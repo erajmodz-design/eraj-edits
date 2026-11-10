@@ -83,6 +83,7 @@ s=frames(T['eyes'],n_of('eyes')/FPS); sy=O.get('streak_y',0.33)
 for i,f in enumerate(s):
     f=whip(f,max(0,1-i/4)); m=np.zeros((H,W),np.uint8)
     cv2.line(m,(0,int(sy*H)),(W,int(sy*H)),255,4); cv2.circle(m,(int(0.42*W),int(sy*H)),14,255,-1); cv2.circle(m,(int(0.58*W),int(sy*H)),14,255,-1)
+    if not O.get('streak',True): out.append(f); continue
     out.append(screen(cv2.convertScaleAbs(f,alpha=0.9,beta=-8),glow(m,(255,250,240),3,26,1.8*(0.8+0.2*np.cos(i*1.3)))))
 # 6 magenta zigzag wipe, 2 frames
 last=out[-1]
