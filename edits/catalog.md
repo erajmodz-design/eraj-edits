@@ -1,0 +1,13 @@
+# Edits
+
+| Date | Edit | Track | Style | Plan / notes |
+|---|---|---|---|---|
+| 2026-11-10 | Shadow (Eminence in Shadow), 9:16, 31 s | Rushex - TRAKELLA, 18.62-49.53 s | hard B&W/colour cuts before the beat, smooth reverse ping-pong from the drop, no 3D | `shadow_trakella_reverse.json`, reference reel DdIXiiTTvCh |
+| 2026-11-10 | Shadow, 1:1, 34 s | Rushex - TRAKELLA, 15.56-49.53 s | ordinary Cid intro, "I am atomic" line from source on the build, explosion on the drop, 3D cards, reverse | built with tools/fx.py (owner preferred the reverse version) |
+| 2026-11-10 | Shadow and Gojo, 1:1, 15 s | none (add in TikTok) | copy of reference DcZHL9tul7- / De_AOGIRgud: 3D card, outline, echo, glint, spin; earshot bank SFX, titles I AM ATOMIC / DOMAIN EXPANSION | tools/fx.py; Gojo pack: twixtor gine.zou |
+| 2026-11-09 | Memes "Кто здесь злодей?" Toji vs Gojo, Muzan vs Tanjiro | - | cover 9:16, chrome title, B&W hero column vs red-neon villain column | tools/cover_villain.py |
+| 2026-11-09 | Memes "Обзор от ИИ" Gojo, Toji, Sukuna | - | search card + red circle on "Нет", manga-processed art, 7 s animated versions | templates/meme_card.html, meme_anim.html, tools/manga.py |
+
+Source files (owner's Drive folder Cloud): `1.mp4` (Shadow 4K CC scenes, 152 s, sound removed), `a.mp4` (atomic scene, 38 s),
+`2_5287712552262847773.mp4` (Shadow 4K repaired), `4_5803232593423901779.mp4`, `2_5397577240168929399.mp4`,
+`2_5247224067362168872 (2).mp4` (Gojo twixtor, gine.zou).

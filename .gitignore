@@ -1,0 +1,15 @@
+*.mp4
+*.mov
+*.mp3
+*.wav
+*.m4a
+*.onnx
+*.pth
+*.data
+*.zip
+*.jpg
+seg/
+out/
+cloud/
+__pycache__/
+graphify-out/
