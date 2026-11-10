@@ -28,7 +28,10 @@ Copy techniques and timing from the reference, never its footage, logos or text 
 4. **Placement rules.** Calm/ordinary shots before the beat; hard cuts on every beat there, doubling speed in the last
    2 beats. Strongest shots on the drop and strong beats. Motion shots get the reverse. Never two dark shots in a row.
    Vertical crop takes the centre: prefer shots whose subject is centred.
-5. **Build.** Reverse style: write a plan JSON like `edits/shadow_trakella_reverse.json` and run `tools/reverse_edit.py`.
+5. **Build.** Reverse style: write a plan JSON like `edits/gojo_trakella_reverse.json` and run `tools/reverse2.py` (v2:
+   each piece is a fast blurred whip that eases to a sharp stop, pieces alternate forward/rewind, first piece colour,
+   rest B&W, motion blur follows speed; strong-beat shot starts get flash + shake + RGB split, others a zoom blur).
+   `tools/reverse_edit.py` is the older constant-speed version.
    Square/effects style: `tools/fx.py` gives `G(kind, dur)` filter graphs (intro, zoomblur, glint, tilt, echo, outline,
    spin, swoosh, whipzoom, card, cardflash, leak, darkblur, redout, black); segment length in frames =
    round(end*60)-round(start*60) so cuts stay on the beat grid. Brand: `ERAJ EDITZ` small, red `#ff1f3d`, Unbounded.
