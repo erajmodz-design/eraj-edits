@@ -41,6 +41,15 @@ Copy techniques and timing from the reference, never its footage, logos or text 
 7. **Deliver.** Copy to the scratchpad, SendUserFile, then a short Russian summary: what is where (by second), what
    was fixed, what to do in TikTok (track from the library, start second, original sound volume).
 
+## Lessons from the owner (keep)
+- Match the reference frame-exactly: measure its cut frames (per-frame difference) and its music beats/onsets with
+  librosa; place every cut, flicker step, reverse turn and burst on those frames. Then the original sound fits.
+- Reverse must be a pendulum: speed eases to zero at each turn and eases back (cosine), never "pause then rewind";
+  turns land on beats; blur comes from averaging the source frames passed (60 fps source).
+- Pick reverse moments by measured motion (mean frame difference over 0.7 s windows), not by looking at stills.
+- The reference's music is only measured for timing, not embedded: the owner adds that sound in the app
+  ("Use audio"), which keeps the post safe from takedowns.
+
 ## SFX
 earshot bank (no network, no licence issue): `earshot sfx list`, `earshot sfx render <id> -o x.wav`; align the
 sound's peak (from the list) to the cut. Openverse search works (`~/.claude/skills/openverse-sfx`), limit 20/min and
