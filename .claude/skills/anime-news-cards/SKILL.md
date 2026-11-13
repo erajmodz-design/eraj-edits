@@ -18,14 +18,13 @@ Channel: TikTok `@anidunews` «Anime News» (avatar: black AN on red `#ff1f3d`).
 ## 2. Images (official only)
 - Only official key/teaser visuals or episode previews (official site, studio/publisher, or the image an
   article reproduces from the official site), with the © line in the source note.
-- Downloading images from news sites was blocked by this session's safety check (2026-11-13). Do not work
-  around it. Ask the owner to save the official visuals on the phone (from the official site / official X or
-  Instagram) and drop them into Drive folder Cloud, named `news1.jpg`, `news2.jpg`, `news3.jpg`.
+- The owner allowed downloading official visuals (2026-11-13). From an article: take its `og:image` /
+  full-size `static.animecorner.me` URL (strip `-1024x576`) with curl into the work folder `img/`; never commit them.
 - Landscape art, character face on the right half; upscale small ones with `tools/upscale_anime.py`.
 
 ## 3. Build
 - Template `templates/anime_news_cards/cards.html` + a data file like `news_2026-11-13.js`
-  (`window.NEWS=[{label,title,date,details,img,bg}]`, `window.META={date,source}`); replace `FONTS/` with
+  (`window.NEWS=[{label,title,date,details,img,pos,bg}]`, `window.META={date,source}`); replace `FONTS/` with
   the fonts dir (`/home/user/montage/fonts/`, fontsource Inter + Anton, see setup).
 - Banner colour = dominant colour of the art, dark (e.g. `#1b2f6b`, `#5a1414`, `#0f3d26`).
 - Render 1080x1920 with Playwright; for a video, 2-3 s per card at -14 LUFS with platform music.

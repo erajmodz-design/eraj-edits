@@ -30,7 +30,7 @@ const N=window.NEWS||[],M=window.META||{};
 document.getElementById('day').textContent=M.date||'';
 document.getElementById('src').textContent=M.source||'';
 for(const n of N){const d=document.createElement('div');d.className='n';d.style.background=n.bg;
- d.innerHTML=(n.img?`<div class="art" style="background-image:url('${n.img}')"></div>`:`<div class="art" style="background:linear-gradient(135deg,rgba(255,255,255,.08),rgba(255,255,255,.02))"></div>`)+
+ d.innerHTML=(n.img?`<div class="art" style="background-image:url('${n.img}');background-position:${n.pos||'center'}"></div>`:`<div class="art" style="background:linear-gradient(135deg,rgba(255,255,255,.08),rgba(255,255,255,.02))"></div>`)+
  `<div class="fade" style="background:linear-gradient(90deg,${n.bg} 38%,transparent 72%)"></div>
  <div class="txt"><div class="lab">${n.label}</div><div class="tit">«${n.title}»</div><div class="dt">${n.date}</div><div class="det">${n.details}</div></div>`;
  document.getElementById('list').appendChild(d);}
