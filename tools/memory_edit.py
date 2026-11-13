@@ -179,7 +179,7 @@ for f in out_frames:
     enc.stdin.write(f.tobytes())
 enc.stdin.close(); enc.wait()
 font = P.get('font')
-brand = (f",drawtext=fontfile={font}:text='ERAJ EDITZ':fontsize=30:fontcolor=0xff1f3d@0.85:x=(w-text_w)/2:y=150" if font else '')
+brand = (f",drawtext=fontfile={font}:text='ERAJ EDITZ':fontsize=34:fontcolor=0xffffff@0.35:borderw=2:bordercolor=0xff1f3d@0.45:x=(w-text_w)/2:y=h*0.77" if font else '')
 subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', 'mem_tmp.mp4', '-ss', str(P.get('music_from', 0)), '-t', f'{dur:.3f}',
                 '-i', P['music'], '-filter_complex',
                 f"[0:v]noise=alls=3:allf=t,vignette=PI/5{brand},format=yuv420p[v];"
