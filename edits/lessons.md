@@ -1,6 +1,7 @@
 # Lessons (read before every edit; skill edit-lessons)
 
 ## Монтаж и ритм
+- 2026-11-13 | Source shots with huge measured motion (>40) are often glitch/transition frames in fan packs: check the frame before using it | why: self-check found a noise frame at 7.4 s | source: gojo_memory
 - 2026-11-10 | Copy a reference frame-exactly: measure its cut frames and beats, place every cut/flicker/turn on them | why: owner asked for a frame-exact copy | source: Gojo DfHTPXuyFH7
 - 2026-11-10 | Reverse is a pendulum: cosine ease to zero at each turn, turns on beats, never pause-then-rewind | why: owner feedback | source: Gojo / Shadow reverse
 - 2026-11-10 | Pick motion moments by measured frame difference, not by stills | why: stills chose static moments | source: Gojo
