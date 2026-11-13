@@ -6,6 +6,9 @@
 - 2026-11-10 | Pick motion moments by measured frame difference, not by stills | why: stills chose static moments | source: Gojo
 
 ## Стиль
+- 2026-11-13 | Body glow: anime-seg (HF skytnt/anime-seg isnetis.onnx, ~1 s/frame) works on lit frames; on dark/greyscale frames it returns nothing - use lit parts only when the frame is dark, else no outline (luminance fallback on busy frames makes noisy outlines) | why: self-check found noise on the final | source: gojo_undress_glow
+- 2026-11-13 | Check every 9:16 crop of a reverse shot on a still before rendering: a wide shot cropped in the middle can be empty background | why: self-check, rev shot 1:17 was blank | source: gojo_undress_glow
+- 2026-11-13 | Real-ESRGAN on CPU = 30 s per frame: not for video; use lanczos+unsharp+hqdn3d, upscale only stills/covers | why: measured | source: gojo_undress_glow
 - 2026-11-10 | Owner preferred the smooth-reverse version over 3D-card fx for Shadow | why: owner choice | source: Shadow trakella
 
 ## Alight Motion XML

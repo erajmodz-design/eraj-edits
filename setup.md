@@ -5,6 +5,7 @@ earshot + real-sound + openverse-sfx skills. Then:
 pip install -q onnxruntime opencv-python-headless fonttools brotli
 pip install -e /tmp/es        # earshot engine (needs the owner's OK; pulls torch), models load on first use
 mkdir -p /home/user/montage/models && cd /home/user/montage/models
+curl -sL -o isnetis.onnx https://huggingface.co/skytnt/anime-seg/resolve/main/isnetis.onnx   # body glow (tools/glow_edit.py)
 curl -sL -o anime6b.onnx https://huggingface.co/RekluzLabs/realesrgan_anime6b.onnx/resolve/main/realesrgan_anime6b.onnx
 curl -sL -o x4.zip https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/real_esrgan_x4plus/releases/v0.66.0/real_esrgan_x4plus-onnx-float.zip && unzip -q x4.zip -d esr
 mkdir -p /home/user/montage/fonts && cd /home/user/montage/fonts && for p in unbounded russo-one oswald; do npm pack -q @fontsource/$p; done
