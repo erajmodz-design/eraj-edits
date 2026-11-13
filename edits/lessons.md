@@ -10,6 +10,7 @@
 - 2026-11-10 | Pick motion moments by measured frame difference, not by stills | why: stills chose static moments | source: Gojo
 
 ## Стиль
+- 2026-11-13 | News posts: hook header, badges, per-card © credit, cut-out character popping above its banner, cut-out faded on the left so it never sits under text; header date = real news dates | why: own critique accepted by the owner («делай всё») | source: anime news v2
 - 2026-11-13 | Anime News avatar: owner picked the flat «AN on red» concept and wanted it bigger - in a profile circle the mark should fill ~85% of the circle | why: owner «сделай крупнее» | source: anime news avatar
 - 2026-11-13 | Logos/avatars: flat, editorial (one bold font, 2-3 colours, no glow, chrome, speed lines, lightning, emoji or decorative katakana); those read as cheap «AI» (owner 4/10). Fonts: Anton, Archivo Black, Inter, Noto Sans JP (fontsource) | why: owner feedback on the first avatar | source: anime news avatar
 - 2026-11-13 | Memory trend: memories behind the hero must flash very fast (~0.13 s accelerating to ~0.06 s, ~20 in 2 s), each with a 2-frame white pop | why: owner «сзади героя должны бить очень быстрее кадры» | source: gojo_memory

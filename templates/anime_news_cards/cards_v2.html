@@ -1,0 +1,64 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+/* Anime news v2: hook header, 3 banners (badge, label, title, yellow date, details, per-card credit),
+   official art with the character cut out and popping above the banner (3D), white separators, watermark.
+   window.render(t) draws the video frame at time t (s); render(99) = final still. Data: window.NEWS, window.META. */
+@font-face{font-family:M;src:url(FONTS/fontsource-montserrat-5.3.0/package/files/montserrat-latin-900-normal.woff2)}
+@font-face{font-family:M;src:url(FONTS/fontsource-montserrat-5.3.0/package/files/montserrat-cyrillic-900-normal.woff2);unicode-range:U+0400-04FF}
+@font-face{font-family:I;font-weight:500;src:url(FONTS/fontsource-inter-5.3.0/package/files/inter-latin-500-normal.woff2)}
+@font-face{font-family:I;font-weight:500;src:url(FONTS/fontsource-inter-5.3.0/package/files/inter-cyrillic-500-normal.woff2);unicode-range:U+0400-04FF}
+@font-face{font-family:I;font-weight:800;src:url(FONTS/fontsource-inter-5.3.0/package/files/inter-latin-800-normal.woff2)}
+@font-face{font-family:I;font-weight:800;src:url(FONTS/fontsource-inter-5.3.0/package/files/inter-cyrillic-800-normal.woff2);unicode-range:U+0400-04FF}
+@font-face{font-family:A;src:url(FONTS/fontsource-anton-5.3.0/package/files/anton-latin-400-normal.woff2)}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#0a0b0f;font-family:I}
+#hd{position:absolute;left:60px;right:60px;top:110px}
+.row{display:flex;align-items:center;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:16px}
+.mark{width:70px;height:70px;background:#ff1f3d;border-radius:14px;display:flex;align-items:center;justify-content:center;font-family:A;font-size:48px;color:#0d0d0d}
+.brand{font-weight:800;font-size:30px;letter-spacing:6px;color:#fff}
+.nick{font-weight:500;font-size:28px;color:rgba(255,255,255,.55)}
+.hook{font-family:M;font-size:66px;white-space:nowrap;line-height:1.02;color:#fff;margin-top:34px;text-transform:uppercase}
+.hook b{color:#ff1f3d;font-weight:inherit}
+.sub{font-weight:500;font-size:32px;color:rgba(255,255,255,.62);margin-top:12px}
+.n{position:absolute;left:0;width:1080px;height:400px}
+.clip{position:absolute;inset:0;overflow:hidden}
+.art{position:absolute;right:0;bottom:0;width:600px;height:490px;transform-origin:100% 60%}
+.art img{position:absolute;left:0;top:0;width:600px;height:490px}
+.fade{position:absolute;right:0;top:0;bottom:0;width:680px}
+.cut{position:absolute;right:0;top:-90px;width:600px;height:490px;transform-origin:100% 60%;
+ -webkit-mask:linear-gradient(180deg,transparent 0,#000 46px),linear-gradient(90deg,transparent 0,transparent 8%,#000 34%);-webkit-mask-composite:source-in;mask-composite:intersect}
+.cut img{width:600px;height:490px;filter:drop-shadow(0 16px 18px rgba(0,0,0,.5))}
+.sep{position:absolute;left:0;right:0;height:6px;background:#f4f1ea}
+.txt{position:absolute;left:60px;top:0;bottom:0;width:520px;display:flex;flex-direction:column;justify-content:center}
+.badge{align-self:flex-start;font-weight:800;font-size:24px;letter-spacing:3px;color:#fff;background:#ff1f3d;padding:8px 16px;border-radius:8px;margin-bottom:14px}
+.badge.y{background:#f6d64a;color:#111}
+.lab{font-weight:800;font-size:30px;color:rgba(255,255,255,.62);margin-bottom:8px}
+.tit{font-family:M;font-size:54px;line-height:1.05;color:#fff;text-transform:uppercase}
+.dt{font-family:M;font-size:52px;color:#f6d64a;margin-top:10px;text-transform:uppercase}
+.det{font-weight:500;font-size:29px;line-height:1.28;color:rgba(255,255,255,.8);margin-top:12px}
+.cr{position:absolute;right:16px;bottom:10px;font-weight:500;font-size:17px;color:rgba(255,255,255,.6);text-shadow:0 1px 3px #000}
+</style></head><body>
+<div id="hd"><div class="row"><div class="logo"><div class="mark">AN</div><div class="brand">ANIME NEWS</div></div><div class="nick" id="nick"></div></div>
+<div class="hook" id="hook"></div><div class="sub" id="sub"></div></div>
+<div id="list"></div>
+<script>
+const N=window.NEWS,M=window.META,T0=360,BH=400,GAP=10;
+document.getElementById('nick').textContent=M.nick;document.getElementById('hook').innerHTML=M.hook;document.getElementById('sub').textContent=M.sub;
+const els=N.map((n,i)=>{const d=document.createElement('div');d.className='n';d.style.top=(T0+i*(BH+GAP))+'px';d.style.background=n.bg;
+ d.innerHTML=`<div class="clip"><div class="art"><img src="${n.art}"></div>
+  <div class="fade" style="background:linear-gradient(90deg,${n.bg} 0%,${n.bg} 6%,${n.bg}00 50%)"></div></div>
+  <div class="cut"><img src="${n.cut}"></div>
+  <div class="txt"><div class="badge ${n.badgeY?'y':''}">${n.badge}</div><div class="lab">${n.label}</div><div class="tit">«${n.title}»</div><div class="dt">${n.date}</div><div class="det">${n.details}</div></div>
+  <div class="cr">${n.credit}</div>`+(i<N.length-1?`<div class="sep" style="top:${BH+2}px"></div>`:'');
+ document.getElementById('list').appendChild(d);return d;});
+const cl=(x)=>Math.max(0,Math.min(1,x)), snap=u=>1-Math.pow(1-cl(u),3), back=u=>{u=cl(u);const c=1.9;return 1+(c+1)*Math.pow(u-1,3)+c*Math.pow(u-1,2)};
+window.render=function(t){
+ const hd=document.getElementById('hd'),h=snap(t/0.25);hd.style.opacity=h;hd.style.transform=`translateY(${(1-h)*-40}px)`;
+ els.forEach((d,i)=>{const s=M.starts[i],u=(t-s)/0.45,x=(1-snap(u))*1080;
+  d.style.transform=`translateX(${x}px)`;d.style.filter=u>0&&u<1?`blur(${(1-snap(u))*10}px)`:'none';d.style.visibility=t<s?'hidden':'visible';
+  const life=cl((t-s)/(M.dur-s)),fl=6*Math.sin(2*Math.PI*(t-s)/2.4+i),base=`translateY(${fl}px) scale(${1.03+0.1*life})`;
+  d.querySelector('.art').style.transform=base;
+  const p=(t-s-0.3)/0.4,c=d.querySelector('.cut');c.style.opacity=cl(p*3);
+  c.style.transform=`translateY(${(1-cl(p))*50+fl}px) scale(${(1.03+0.1*life)*(0.9+0.1*back(p))})`;
+  d.querySelectorAll('.txt>*').forEach((e,j)=>{const q=snap((t-s-0.15-j*0.07)/0.3);e.style.opacity=q;e.style.transform=`translateY(${(1-q)*24}px)`;});});};
+window.render(99);
+</script></body></html>

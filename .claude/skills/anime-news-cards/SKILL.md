@@ -22,7 +22,16 @@ Channel: TikTok `@anidunews` «Anime News» (avatar: black AN on red `#ff1f3d`).
   full-size `static.animecorner.me` URL (strip `-1024x576`) with curl into the work folder `img/`; never commit them.
 - Landscape art, character face on the right half; upscale small ones with `tools/upscale_anime.py`.
 
-## 3. Build
+## 3. Build (v2, default)
+- `templates/anime_news_cards/cards_v2.html` + data file like `news_2026-11-12_v2.js` (hook, sub, nick, starts,
+  dur; per card: badge (ТРЕЙЛЕР / ЗАВТРА / НОВЫЙ ПОСТЕР, badgeY for yellow), label, title, date, details,
+  art, cut, bg, credit). Art prep (python, see edits/catalog.md): crop each visual to 600x490 around the face
+  (face on the right half), anime-seg cutout -> `cut_*.png`; banner colour = darkened background colour of the art.
+- Still: render(99). Video: `rec.js` records render(t) at 30 fps; SFX from the earshot bank (swell at 0,
+  swish on each banner, punch on each cut-out pop); music is added in TikTok.
+- Header says the real date range of the news («Главное за неделю · 11–12 ноября»), never a date the news is not from.
+
+## 3a. Build (v1, simple)
 - Template `templates/anime_news_cards/cards.html` + a data file like `news_2026-11-13.js`
   (`window.NEWS=[{label,title,date,details,img,pos,bg}]`, `window.META={date,source}`); replace `FONTS/` with
   the fonts dir (`/home/user/montage/fonts/`, fontsource Inter + Anton, see setup).
