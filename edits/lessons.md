@@ -7,6 +7,9 @@
 - 2026-11-10 | Pick motion moments by measured frame difference, not by stills | why: stills chose static moments | source: Gojo
 
 ## Стиль
+- 2026-11-13 | Memory trend: memories behind the hero must flash very fast (~0.13 s accelerating to ~0.06 s, ~20 in 2 s), each with a 2-frame white pop | why: owner «сзади героя должны бить очень быстрее кадры» | source: gojo_memory
+- 2026-11-13 | Brand ERAJ EDITZ: low (≈77% height, above the TikTok caption zone), semi-transparent white with thin red outline, not bright red at the top | why: owner asked to move it down and make it transparent | source: gojo_memory
+- 2026-11-13 | Avoid close-ups where only a hand/blur fills the frame on a beat cut: owner calls them weak | why: owner flagged 0:03 | source: gojo_memory
 - 2026-11-13 | Motion edit gojo_motion did NOT satisfy the owner («вообще не устраивает»); wait for their reasons/tutorial references before reusing that style | why: owner correction | source: gojo_motion
 - 2026-11-13 | If an owner message reads ambiguous (typo, missing «не»), ask in one line before recording it as a lesson | why: misread «вообще устраивает» | source: gojo_motion
 - 2026-11-13 | Bloom on anime washes out white hair/bright bg: threshold >=0.82, strength <=0.3, scale eye glow down by blue area | why: self-check round 1, many near-white frames | source: gojo_motion
