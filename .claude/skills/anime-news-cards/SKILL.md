@@ -22,7 +22,24 @@ Channel: TikTok `@anidunews` «Anime News» (avatar: black AN on red `#ff1f3d`).
   full-size `static.animecorner.me` URL (strip `-1024x576`) with curl into the work folder `img/`; never commit them.
 - Landscape art, character face on the right half; upscale small ones with `tools/upscale_anime.py`.
 
-## 3. Build (v2, default)
+## 3. Video v3 (default for TikTok): tension + dopamine sound design
+- Template `templates/anime_news_cards/video_v3.html` + data like `news_2026-11-12_v3.js`: kinetic hook
+  («3» slam + typed «АНИМЕ-НОВОСТИ»), one full-screen 3D card per news (blurred art background, tilted card,
+  cut-out character popping above it, glitch badge, title word by word, date slam, «1/3» counter), a 2 s
+  tension build («А теперь главное…», pulsing red vignette, growing shake, white flash), the last news on the
+  music drop, then summary rows + CTA. Record with `rec_v3.js` (30 fps).
+- Music: rank candidates with earshot (`api.rank(paths, query)`), e.g. Mixkit «Epical Drums 02» (z +4.5 for
+  «tense cinematic trailer drums»); map it with `tools/audio_map.py` and put the last news on the biggest energy
+  jump. Credit Mixkit; music for posting: TikTok library is safer.
+- SFX from the earshot bank (`earshot sfx render`), placed by `tools/news_mix.py` (onset/peak/end alignment,
+  music ducks before the drop and before the summary): kick + impact on the hook, ticks per letter, reverse swell
+  into the first card, whip whoosh + punch per card, pop for the cut-out, glitch for the badge, click per title word,
+  sub hit on the date, a riser ending exactly on the drop with accelerating clock ticks, thump + pops + logo sting at
+  the end (plan: `edits/anime_news_v3_mix.json`).
+- Check: `tools/qa.py`, `earshot timeline --cues`, `earshot sheet` (open the PNG), `earshot critique` (target:
+  all metrics in range).
+
+## 3b. Build (v2)
 - `templates/anime_news_cards/cards_v2.html` + data file like `news_2026-11-12_v2.js` (hook, sub, nick, starts,
   dur; per card: badge (ТРЕЙЛЕР / ЗАВТРА / НОВЫЙ ПОСТЕР, badgeY for yellow), label, title, date, details,
   art, cut, bg, credit). Art prep (python, see edits/catalog.md): crop each visual to 600x490 around the face

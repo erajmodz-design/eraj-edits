@@ -31,6 +31,7 @@
 - 2026-11-13 | A test preset on a synthetic beat means nothing to the owner: always build presets on the owner's real track and say what to do next | why: owner asked «и что с ним делать» | source: test hard preset
 
 ## Звук
+- 2026-11-13 | News video v3 sound: 74 cues on picture events; earshot critique launch-grade 23/23, 86% of cues within 40 ms (median 5 ms), -14.8 LUFS, -2.1 dBTP. Keep AAC true peak <= -2 dBTP (loudnorm TP=-2.5 + limiter) | why: first mix peaked at -0.3 dBTP | source: anime_news_v3
 - 2026-11-10 | Do not embed the reference's music; owner adds it in the app ("Use audio") | why: takedowns | source: Gojo
 
 ## Что заходит (статистика постов)
