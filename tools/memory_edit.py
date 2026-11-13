@@ -137,8 +137,8 @@ for k in range(fr(m1)):
         bgf = at(ms, (t - a) * 1.7 * 30)
         bgf = zoom(bgf, 1.0 + 0.35 * u)                        # 100 -> 135 %
         bgf = cv2.GaussianBlur(doodle(bgf), (0, 0), 2.5)       # depth: background softer
-        if u < 0.12:
-            bgf = bgf * (1 - 0.7 * (1 - u / 0.12)) + 255 * 0.7 * (1 - u / 0.12)
+        if t - a < 2 / FPS:                                   # 2-frame white pop on every memory
+            bgf = bgf * 0.45 + 255 * 0.55
         hc = grade(h)
         gl = hc.mean(2, keepdims=True)
         hc = hc * 0.55 + gl * 0.45 + np.array([6, 4, 0])         # match the grey memories (compositing tint)
