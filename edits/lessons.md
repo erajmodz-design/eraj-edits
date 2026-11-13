@@ -6,6 +6,8 @@
 - 2026-11-10 | Pick motion moments by measured frame difference, not by stills | why: stills chose static moments | source: Gojo
 
 ## Стиль
+- 2026-11-13 | Bloom on anime washes out white hair/bright bg: threshold >=0.82, strength <=0.3, scale eye glow down by blue area | why: self-check round 1, many near-white frames | source: gojo_motion
+- 2026-11-13 | Heavy per-frame blurs: compute at 1/4 size (0.3 s/frame instead of >1.5 s); background renders are cut at 30 min | why: first render was killed | source: gojo_motion
 - 2026-11-13 | Body glow: anime-seg (HF skytnt/anime-seg isnetis.onnx, ~1 s/frame) works on lit frames; on dark/greyscale frames it returns nothing - use lit parts only when the frame is dark, else no outline (luminance fallback on busy frames makes noisy outlines) | why: self-check found noise on the final | source: gojo_undress_glow
 - 2026-11-13 | Check every 9:16 crop of a reverse shot on a still before rendering: a wide shot cropped in the middle can be empty background | why: self-check, rev shot 1:17 was blank | source: gojo_undress_glow
 - 2026-11-13 | Real-ESRGAN on CPU = 30 s per frame: not for video; use lanczos+unsharp+hqdn3d, upscale only stills/covers | why: measured | source: gojo_undress_glow
