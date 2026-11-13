@@ -10,6 +10,7 @@
 - 2026-11-10 | Pick motion moments by measured frame difference, not by stills | why: stills chose static moments | source: Gojo
 
 ## Стиль
+- 2026-11-13 | Logos/avatars: flat, editorial (one bold font, 2-3 colours, no glow, chrome, speed lines, lightning, emoji or decorative katakana); those read as cheap «AI» (owner 4/10). Fonts: Anton, Archivo Black, Inter, Noto Sans JP (fontsource) | why: owner feedback on the first avatar | source: anime news avatar
 - 2026-11-13 | Memory trend: memories behind the hero must flash very fast (~0.13 s accelerating to ~0.06 s, ~20 in 2 s), each with a 2-frame white pop | why: owner «сзади героя должны бить очень быстрее кадры» | source: gojo_memory
 - 2026-11-13 | Brand ERAJ EDITZ: low (≈77% height, above the TikTok caption zone), semi-transparent white with thin red outline, not bright red at the top | why: owner asked to move it down and make it transparent | source: gojo_memory
 - 2026-11-13 | Avoid close-ups where only a hand/blur fills the frame on a beat cut: owner calls them weak | why: owner flagged 0:03 | source: gojo_memory

@@ -1,0 +1,5 @@
+@font-face{font-family:Anton;src:url(file:///home/user/montage/fonts/fontsource-anton-5.3.0/package/files/anton-latin-400-normal.woff2)}
+@font-face{font-family:Archivo;src:url(file:///home/user/montage/fonts/fontsource-archivo-black-5.3.0/package/files/archivo-black-latin-400-normal.woff2)}
+@font-face{font-family:Inter;font-weight:800;src:url(file:///home/user/montage/fonts/fontsource-inter-5.3.0/package/files/inter-latin-800-normal.woff2)}
+@font-face{font-family:Inter;font-weight:500;src:url(file:///home/user/montage/fonts/fontsource-inter-5.3.0/package/files/inter-latin-500-normal.woff2)}
+html,body{margin:0;width:1080px;height:1080px;overflow:hidden}
