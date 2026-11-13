@@ -6,7 +6,8 @@
 - 2026-11-10 | Pick motion moments by measured frame difference, not by stills | why: stills chose static moments | source: Gojo
 
 ## Стиль
-- 2026-11-13 | Motion style (per-shot camera drift + new shake each shot, dives, teal-orange bloom, cut SFX) fully satisfied the owner: default for Gojo-type edits | why: owner «вообще устраивает» | source: gojo_motion
+- 2026-11-13 | Motion edit gojo_motion did NOT satisfy the owner («вообще не устраивает»); wait for their reasons/tutorial references before reusing that style | why: owner correction | source: gojo_motion
+- 2026-11-13 | If an owner message reads ambiguous (typo, missing «не»), ask in one line before recording it as a lesson | why: misread «вообще устраивает» | source: gojo_motion
 - 2026-11-13 | Bloom on anime washes out white hair/bright bg: threshold >=0.82, strength <=0.3, scale eye glow down by blue area | why: self-check round 1, many near-white frames | source: gojo_motion
 - 2026-11-13 | Heavy per-frame blurs: compute at 1/4 size (0.3 s/frame instead of >1.5 s); background renders are cut at 30 min | why: first render was killed | source: gojo_motion
 - 2026-11-13 | Body glow: anime-seg (HF skytnt/anime-seg isnetis.onnx, ~1 s/frame) works on lit frames; on dark/greyscale frames it returns nothing - use lit parts only when the frame is dark, else no outline (luminance fallback on busy frames makes noisy outlines) | why: self-check found noise on the final | source: gojo_undress_glow
