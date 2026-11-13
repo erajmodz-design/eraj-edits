@@ -1,6 +1,7 @@
 # Lessons (read before every edit; skill edit-lessons)
 
 ## Монтаж и ритм
+- 2026-11-13 | Memory trend intro = 1 s of music, then the memories on the hit: trim the track start instead of a long static hero intro | why: owner «музыка 1 секунда, потом анимации позади Годжо»; v4 approved direction | source: gojo_memory
 - 2026-11-13 | The main visual change (memories, drop) must start on the track's biggest energy jump, measured (rms/onset), not on the reference's visual cut time | why: owner «удар не совпадает»; real hit at 3.11 s, not 1.2 s | source: gojo_memory
 - 2026-11-13 | Zoom transitions: in 1.32->1.0 over 9 frames (ease-out), out last 7 frames 1.0->1.28 (ease-in), real motion blur from sub-frame samples; gaussian defocus + linear zoom looks cheap | why: owner «зум и переходы дешёвые» | source: gojo_memory
 - 2026-11-13 | Source shots with huge measured motion (>40) are often glitch/transition frames in fan packs: check the frame before using it | why: self-check found a noise frame at 7.4 s | source: gojo_memory
