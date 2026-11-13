@@ -14,6 +14,7 @@ Copy techniques and timing from the reference, never its footage, logos or text 
 - Track: an mp3 the owner sends. Publishing advice: the same track from the TikTok library.
 
 ## Pipeline (run it end to end, then report once)
+0. Read `edits/lessons.md` first (skill `edit-lessons`) and apply what fits.
 1. **Reference.** `yt-dlp -o ref.mp4 <url>`; `tools/sheet.sh ref.mp4 sheet.jpg 64 8` gives a contact sheet + cut times.
    Read the sheet; for dense parts make a 6-10 fps sheet of that window. Write down per cut: shot length in beats,
    move (reverse ping-pong, punch zoom, whip/zoom blur, spin, tilt), colour (B&W/colour flip), overlays (flash, outline,
@@ -35,7 +36,7 @@ Copy techniques and timing from the reference, never its footage, logos or text 
    Square/effects style: `tools/fx.py` gives `G(kind, dur)` filter graphs (intro, zoomblur, glint, tilt, echo, outline,
    spin, swoosh, whipzoom, card, cardflash, leak, darkblur, redout, black); segment length in frames =
    round(end*60)-round(start*60) so cuts stay on the beat grid. Brand: `ERAJ EDITZ` small, red `#ff1f3d`, Unbounded.
-6. **Check.** Contact sheet of the result at 3-4 fps: replace black, washed-out, wrong-character or watermark frames,
+6. **Check** (skill `self-check`). `python3 tools/qa.py out.mp4 beats.json --offset START`, then contact sheet of the result at 3-4 fps: replace black, washed-out, wrong-character or watermark frames,
    rebuild only those segments. `earshot timeline out.mp4 --detail low`: report % of cuts on the beat grid and LUFS.
    Loudness target -14 LUFS (`loudnorm I=-15` single pass lands near -14).
 7. **Deliver.** Copy to the scratchpad, SendUserFile, then a short Russian summary: what is where (by second), what
