@@ -1,0 +1,36 @@
+---
+name: anime-news-cards
+description: Make an «Anime News» post for TikTok/Instagram in the stacked-banner format (owner's reference: three horizontal news banners, each with a grey label, big title in «quotes», yellow date, small grey details and the official key visual on the right fading into the banner colour). Use when the owner asks «аниме новости», «сделай новости», «проверь сегодняшние новости», or sends a news post as a reference.
+---
+
+# anime-news-cards
+
+Channel: TikTok `@anidunews` «Anime News» (avatar: black AN on red `#ff1f3d`). Russian text, short.
+
+## 1. News (facts first, nothing invented)
+- Search: WebSearch (extended) for the date, then read the articles. Reachable here: `animecorner.me`
+  (curl works; articles quote the official site and carry the © line). ANN shows a bot check: do not bypass it.
+- Pick 3 items with a clear date: season/film premiere, episode date, new key visual/trailer.
+- Per item keep: label («Сезон третий:» / «Фильм второй:» / «Сезон второй, серия 7:»), Russian title
+  (official RU title if it exists, else a faithful translation), date, one line of details (arc, new
+  characters, studio, where to watch), and the source URL. Unverified = not on the card.
+
+## 2. Images (official only)
+- Only official key/teaser visuals or episode previews (official site, studio/publisher, or the image an
+  article reproduces from the official site), with the © line in the source note.
+- Downloading images from news sites was blocked by this session's safety check (2026-11-13). Do not work
+  around it. Ask the owner to save the official visuals on the phone (from the official site / official X or
+  Instagram) and drop them into Drive folder Cloud, named `news1.jpg`, `news2.jpg`, `news3.jpg`.
+- Landscape art, character face on the right half; upscale small ones with `tools/upscale_anime.py`.
+
+## 3. Build
+- Template `templates/anime_news_cards/cards.html` + a data file like `news_2026-11-13.js`
+  (`window.NEWS=[{label,title,date,details,img,bg}]`, `window.META={date,source}`); replace `FONTS/` with
+  the fonts dir (`/home/user/montage/fonts/`, fontsource Inter + Anton, see setup).
+- Banner colour = dominant colour of the art, dark (e.g. `#1b2f6b`, `#5a1414`, `#0f3d26`).
+- Render 1080x1920 with Playwright; for a video, 2-3 s per card at -14 LUFS with platform music.
+- Self-check: titles fit in 2 lines, details in 3, the source line does not overlap a banner, text
+  away from the bottom 20% (TikTok UI).
+
+## 4. Post text
+Hook line + 3 short lines (one per news) + hashtags (#аниме #анименовости + titles) + «Источник: официальные сайты».

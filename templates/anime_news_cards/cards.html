@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+/* Anime news slide: 3 stacked news banners (label, title in quotes, yellow date, details, official art on the right).
+   Data: window.NEWS = [{label,title,date,details,img,bg}], window.META = {date, source}; fonts dir = window.FONTS */
+@font-face{font-family:I;font-weight:800;src:url(FONTS/fontsource-inter-5.3.0/package/files/inter-latin-800-normal.woff2)}
+@font-face{font-family:I;font-weight:800;src:url(FONTS/fontsource-inter-5.3.0/package/files/inter-cyrillic-800-normal.woff2);unicode-range:U+0400-04FF}
+@font-face{font-family:I;font-weight:500;src:url(FONTS/fontsource-inter-5.3.0/package/files/inter-latin-500-normal.woff2)}
+@font-face{font-family:I;font-weight:500;src:url(FONTS/fontsource-inter-5.3.0/package/files/inter-cyrillic-500-normal.woff2);unicode-range:U+0400-04FF}
+@font-face{font-family:A;src:url(FONTS/fontsource-anton-5.3.0/package/files/anton-latin-400-normal.woff2)}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#0b0c10;font-family:I}
+.top{position:absolute;left:60px;right:60px;top:120px;height:120px;display:flex;align-items:center;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:20px}
+.mark{width:96px;height:96px;background:#ff1f3d;border-radius:20px;display:flex;align-items:center;justify-content:center;font-family:A;font-size:66px;color:#0d0d0d}
+.brand{font-weight:800;font-size:40px;letter-spacing:8px;color:#fff}
+.day{font-weight:500;font-size:34px;color:rgba(255,255,255,.55)}
+.list{position:absolute;left:0;right:0;top:300px;display:flex;flex-direction:column;gap:10px}
+.n{position:relative;height:440px;overflow:hidden}
+.art{position:absolute;right:0;top:0;bottom:0;width:640px;background-size:cover;background-position:center}
+.fade{position:absolute;inset:0}
+.txt{position:absolute;left:60px;top:0;bottom:0;width:620px;display:flex;flex-direction:column;justify-content:center}
+.lab{font-weight:800;font-size:36px;color:rgba(255,255,255,.5);margin-bottom:14px}
+.tit{font-weight:800;font-size:58px;line-height:1.08;color:#fff;text-transform:uppercase}
+.dt{font-weight:800;font-size:56px;color:#f6d64a;margin-top:12px;text-transform:uppercase}
+.det{font-weight:500;font-size:28px;line-height:1.3;color:rgba(255,255,255,.55);margin-top:16px}
+.src{position:absolute;left:60px;right:60px;top:1676px;font-weight:500;font-size:26px;color:rgba(255,255,255,.4)}
+</style></head><body>
+<div class="top"><div class="logo"><div class="mark">AN</div><div class="brand">ANIME NEWS</div></div><div class="day" id="day"></div></div>
+<div class="list" id="list"></div><div class="src" id="src"></div>
+<script>
+const N=window.NEWS||[],M=window.META||{};
+document.getElementById('day').textContent=M.date||'';
+document.getElementById('src').textContent=M.source||'';
+for(const n of N){const d=document.createElement('div');d.className='n';d.style.background=n.bg;
+ d.innerHTML=(n.img?`<div class="art" style="background-image:url('${n.img}')"></div>`:`<div class="art" style="background:linear-gradient(135deg,rgba(255,255,255,.08),rgba(255,255,255,.02))"></div>`)+
+ `<div class="fade" style="background:linear-gradient(90deg,${n.bg} 38%,transparent 72%)"></div>
+ <div class="txt"><div class="lab">${n.label}</div><div class="tit">«${n.title}»</div><div class="dt">${n.date}</div><div class="det">${n.details}</div></div>`;
+ document.getElementById('list').appendChild(d);}
+</script></body></html>
