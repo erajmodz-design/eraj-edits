@@ -49,10 +49,8 @@ when unsure of an effect's exact name, say "Эффекты → + → поиск:
   "Upload HD" on. Free AM adds a watermark - say so before promising a clean export.
 
 ## XML presets and project links
-AM shares projects as links and XML presets. Do not invent the XML format. When the owner wants a preset made:
-ask them to export one existing XML preset (Share → XML) and send the file; use it as the template and only
-change values (times, colours, sizes, text). Validate by asking the owner to import it and send a screen recording.
-If they need something AM cannot import, say it with the «Думай» rule.
+Generate presets with skill `am-xml` (builder + linter from real AM projects); timings from `track-ear`,
+look from `anime-stylebook`. Do not hand-write AM XML.
 
 ## Quality bar (check before sending any recipe)
 - Every cut on a beat marker; strongest shots on the drop; no shot longer than ~3 s without a move.

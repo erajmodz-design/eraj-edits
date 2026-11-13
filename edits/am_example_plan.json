@@ -1,0 +1,5 @@
+{"title":"test hard","format":"9:16","fps":60,"duration":14,"audio_map":"map.json","style":"hard","markers":"beats",
+ "clips":"auto:downbeats",
+ "fx":[{"preset":"punch","on":"strong"},{"preset":"shake","on":"drops"},{"preset":"flash","on":"downbeats"},
+       {"preset":"rgb","on":"bass"},{"preset":"exposure","on":"drops"},{"preset":"blur_in","on":"cuts"},{"preset":"slow_zoom"}],
+ "texts":[{"text":"ERAJ EDITZ","from":0,"to":14,"pos":[540,260],"size":40}]}

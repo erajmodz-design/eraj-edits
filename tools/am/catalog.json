@@ -1,0 +1,1107 @@
+{
+ "effects": {
+  "com.alightcreative.effects.chromakey": {
+   "uses": 9,
+   "props": {
+    "keyColor": {
+     "type": "color",
+     "example": "#ffff3193"
+    },
+    "threshold": {
+     "type": "float",
+     "example": "0.100000"
+    },
+    "feather": {
+     "type": "float",
+     "example": "0.050000"
+    },
+    "defringe": {
+     "type": "bool",
+     "example": "false"
+    },
+    "invert": {
+     "type": "bool",
+     "example": "false"
+    }
+   }
+  },
+  "com.alightcreative.effects.counter": {
+   "uses": 12,
+   "props": {
+    "offset": {
+     "type": "float",
+     "example": "650.000000"
+    },
+    "scale": {
+     "type": "float",
+     "example": "1.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.exposure": {
+   "uses": 18,
+   "props": {
+    "exposure": {
+     "type": "float",
+     "example": "2.000000"
+    },
+    "gamma": {
+     "type": "float",
+     "example": "0.010000"
+    },
+    "offset": {
+     "type": "float",
+     "example": "-0.900000"
+    }
+   }
+  },
+  "com.alightcreative.effects.fade": {
+   "uses": 9,
+   "props": {
+    "inTime": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "outTime": {
+     "type": "float",
+     "example": "1.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.gaussianblur": {
+   "uses": 1,
+   "props": {
+    "strength": {
+     "type": "float",
+     "example": "0.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.grid2": {
+   "uses": 1,
+   "props": {
+    "position": {
+     "type": "vec2",
+     "example": "0.000000,0.000000"
+    },
+    "spacing": {
+     "type": "float",
+     "example": "0.100000"
+    },
+    "width": {
+     "type": "float",
+     "example": "0.005000"
+    },
+    "color": {
+     "type": "color",
+     "example": "#ff2d1ef6"
+    },
+    "punchout": {
+     "type": "bool",
+     "example": "false"
+    },
+    "smoothing": {
+     "type": "float",
+     "example": "0.050000"
+    },
+    "screenSpace": {
+     "type": "bool",
+     "example": "false"
+    }
+   }
+  },
+  "com.alightcreative.effects.lift": {
+   "uses": 4,
+   "props": {
+    "fill": {
+     "type": "float",
+     "example": "0.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.magnifybg": {
+   "uses": 8,
+   "props": {
+    "scale": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "scaleMask": {
+     "type": "bool",
+     "example": "true"
+    },
+    "sample": {
+     "type": "int",
+     "example": "1"
+    }
+   }
+  },
+  "com.alightcreative.effects.mirror": {
+   "uses": 6,
+   "props": {
+    "type": {
+     "type": "int",
+     "example": "0"
+    },
+    "blendMode": {
+     "type": "int",
+     "example": "0"
+    },
+    "alpha": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "offset": {
+     "type": "float",
+     "example": "0.426000"
+    }
+   }
+  },
+  "com.alightcreative.effects.oscillate3": {
+   "uses": 12,
+   "props": {
+    "direction": {
+     "type": "int",
+     "example": "0"
+    },
+    "angle": {
+     "type": "float",
+     "example": "45.000000"
+    },
+    "freq": {
+     "type": "float",
+     "example": "2.000000"
+    },
+    "mag": {
+     "type": "float",
+     "example": "25.000000"
+    },
+    "type": {
+     "type": "int",
+     "example": "0"
+    },
+    "phase": {
+     "type": "float",
+     "example": "0.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.palettemap": {
+   "uses": 1,
+   "props": {
+    "palette": {
+     "type": "int",
+     "example": "6"
+    },
+    "alpha": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "color1": {
+     "type": "color",
+     "example": "#ff000000"
+    },
+    "color2": {
+     "type": "color",
+     "example": "#ff000000"
+    },
+    "color3": {
+     "type": "color",
+     "example": "#ff55ff55"
+    },
+    "color4": {
+     "type": "color",
+     "example": "#ff55ffff"
+    },
+    "color5": {
+     "type": "color",
+     "example": "#ffff5555"
+    },
+    "color6": {
+     "type": "color",
+     "example": "#ffff55ff"
+    },
+    "color7": {
+     "type": "color",
+     "example": "#ffffff55"
+    },
+    "color8": {
+     "type": "color",
+     "example": "#ffffffff"
+    },
+    "shades": {
+     "type": "bool",
+     "example": "false"
+    }
+   }
+  },
+  "com.alightcreative.effects.parenthelper": {
+   "uses": 6,
+   "props": {
+    "scaleMode": {
+     "type": "int",
+     "example": "0"
+    },
+    "rotateMode": {
+     "type": "int",
+     "example": "0"
+    },
+    "scaleWeight": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "rotateWeight": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "autoRotate": {
+     "type": "int",
+     "example": "0"
+    },
+    "radiusAdjust": {
+     "type": "float",
+     "example": "0.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.pixelate2": {
+   "uses": 40,
+   "props": {
+    "size": {
+     "type": "float",
+     "example": "2.000000"
+    },
+    "stretch": {
+     "type": "vec2",
+     "example": "1.000000,1.000000"
+    },
+    "angle": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "vignette": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "screenSpace": {
+     "type": "bool",
+     "example": "false"
+    },
+    "threshold": {
+     "type": "float",
+     "example": "0.500000"
+    },
+    "saturation": {
+     "type": "float",
+     "example": "1.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.randomdisplace": {
+   "uses": 6,
+   "props": {
+    "mag": {
+     "type": "float",
+     "example": "50.000000"
+    },
+    "evolution": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "seed": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "scatter": {
+     "type": "float",
+     "example": "0.500000"
+    }
+   }
+  },
+  "com.alightcreative.effects.rays": {
+   "uses": 15,
+   "props": {
+    "strength": {
+     "type": "float",
+     "example": "0.150000"
+    },
+    "intensity": {
+     "type": "float",
+     "example": "3.790000"
+    },
+    "threshold": {
+     "type": "float",
+     "example": "0.600000"
+    },
+    "thresholdColor": {
+     "type": "color",
+     "example": "#ff000000"
+    },
+    "fillColor": {
+     "type": "color",
+     "example": "#ff2d1ef6"
+    },
+    "blend": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "quality": {
+     "type": "float",
+     "example": "150.000000"
+    },
+    "centerPoint": {
+     "type": "vec2",
+     "example": "0.000000,0.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.repeat": {
+   "uses": 31,
+   "props": {
+    "count": {
+     "type": "float",
+     "example": "10.000000"
+    },
+    "time": {
+     "type": "float",
+     "example": "3.300000"
+    },
+    "angle": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "scale": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "alpha": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "offset": {
+     "type": "vec2",
+     "example": "35.000000,10.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.repeat.echokf": {
+   "uses": 8,
+   "props": {
+    "seconds": {
+     "type": "float",
+     "example": "0.159000"
+    },
+    "count": {
+     "type": "float",
+     "example": "5.000000"
+    },
+    "alpha": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "mode": {
+     "type": "int",
+     "example": "0"
+    }
+   }
+  },
+  "com.alightcreative.effects.repeat.line": {
+   "uses": 72,
+   "props": {
+    "count": {
+     "type": "float",
+     "example": "5.000000"
+    },
+    "position": {
+     "type": "vec2",
+     "example": "1080.000000,0.000000"
+    },
+    "offset": {
+     "type": "vec2",
+     "example": "0.000000,0.000000"
+    },
+    "angle": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "scale": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "alpha": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "fillColor": {
+     "type": "color",
+     "example": "#ffff4444"
+    },
+    "blend": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "colorAltCopies": {
+     "type": "bool",
+     "example": "false"
+    },
+    "start": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "end": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "phase": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "easeIn": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "easeOut": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "overlap": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "shape": {
+     "type": "int",
+     "example": "0"
+    },
+    "invert": {
+     "type": "bool",
+     "example": "false"
+    },
+    "randomOrder": {
+     "type": "bool",
+     "example": "false"
+    },
+    "seed": {
+     "type": "float",
+     "example": "0.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.repeat.path": {
+   "uses": 3,
+   "props": {
+    "count": {
+     "type": "float",
+     "example": "25.000000"
+    },
+    "startPos": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "endPos": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "pathPhase": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "tangent": {
+     "type": "bool",
+     "example": "false"
+    },
+    "offset": {
+     "type": "vec2",
+     "example": "0.000000,0.000000"
+    },
+    "angle": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "scale": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "alpha": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "fillColor": {
+     "type": "color",
+     "example": "#ff2d1ef6"
+    },
+    "blend": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "colorAltCopies": {
+     "type": "bool",
+     "example": "false"
+    },
+    "start": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "end": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "phase": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "easeIn": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "easeOut": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "overlap": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "shape": {
+     "type": "int",
+     "example": "0"
+    },
+    "invert": {
+     "type": "bool",
+     "example": "false"
+    },
+    "randomOrder": {
+     "type": "bool",
+     "example": "false"
+    },
+    "seed": {
+     "type": "float",
+     "example": "0.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.repeat.radial": {
+   "uses": 4,
+   "props": {
+    "count": {
+     "type": "float",
+     "example": "8.000000"
+    },
+    "radius": {
+     "type": "float",
+     "example": "300.000000"
+    },
+    "orientation": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "startAngle": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "sweep": {
+     "type": "float",
+     "example": "360.000000"
+    },
+    "baseScale": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "offset": {
+     "type": "vec2",
+     "example": "0.000000,0.000000"
+    },
+    "angle": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "scale": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "alpha": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "fillColor": {
+     "type": "color",
+     "example": "#ff2d1ef6"
+    },
+    "blend": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "colorAltCopies": {
+     "type": "bool",
+     "example": "false"
+    },
+    "start": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "end": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "phase": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "easeIn": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "easeOut": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "overlap": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "shape": {
+     "type": "int",
+     "example": "0"
+    },
+    "invert": {
+     "type": "bool",
+     "example": "false"
+    },
+    "randomOrder": {
+     "type": "bool",
+     "example": "false"
+    },
+    "seed": {
+     "type": "float",
+     "example": "0.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.rgbsep": {
+   "uses": 76,
+   "props": {
+    "strength": {
+     "type": "float",
+     "example": "0.150000"
+    },
+    "angle": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "centerChannel": {
+     "type": "int",
+     "example": "1"
+    },
+    "mode": {
+     "type": "int",
+     "example": "1"
+    }
+   }
+  },
+  "com.alightcreative.effects.scaleassist": {
+   "uses": 10,
+   "props": {
+    "axis": {
+     "type": "int",
+     "example": "3"
+    },
+    "scale": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "damp": {
+     "type": "float",
+     "example": "1.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.spin": {
+   "uses": 3,
+   "props": {
+    "rpm": {
+     "type": "float",
+     "example": "60.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.stretchsegment": {
+   "uses": 94,
+   "props": {
+    "angle": {
+     "type": "float",
+     "example": "90.000000"
+    },
+    "stretch": {
+     "type": "float",
+     "example": "49.000000"
+    },
+    "offset": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "smooth": {
+     "type": "float",
+     "example": "0.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.swing2": {
+   "uses": 10,
+   "props": {
+    "freq": {
+     "type": "float",
+     "example": "2.000000"
+    },
+    "a1": {
+     "type": "float",
+     "example": "-30.000000"
+    },
+    "a2": {
+     "type": "float",
+     "example": "30.000000"
+    },
+    "phase": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "type": {
+     "type": "int",
+     "example": "0"
+    }
+   }
+  },
+  "com.alightcreative.effects.textprogress": {
+   "uses": 9,
+   "props": {
+    "start": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "end": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "cursor": {
+     "type": "int",
+     "example": "0"
+    },
+    "blink": {
+     "type": "bool",
+     "example": "false"
+    }
+   }
+  },
+  "com.alightcreative.effects.textspacing": {
+   "uses": 3,
+   "props": {
+    "letterspacing": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "linespacing": {
+     "type": "float",
+     "example": "1.000000"
+    }
+   }
+  },
+  "com.alightcreative.effects.threshold": {
+   "uses": 16,
+   "props": {
+    "threshold": {
+     "type": "float",
+     "example": "0.500000"
+    },
+    "feather": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "invert": {
+     "type": "bool",
+     "example": "false"
+    },
+    "blendMode": {
+     "type": "int",
+     "example": "0"
+    }
+   }
+  },
+  "com.alightcreative.effects.transform2": {
+   "uses": 27,
+   "props": {
+    "posz": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "posx": {
+     "type": "float",
+     "example": "-150.000000"
+    },
+    "posy": {
+     "type": "float",
+     "example": "270.000000"
+    },
+    "angle": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "zinv": {
+     "type": "bool",
+     "example": "false"
+    },
+    "xinv": {
+     "type": "bool",
+     "example": "false"
+    },
+    "yinv": {
+     "type": "bool",
+     "example": "false"
+    },
+    "ainv": {
+     "type": "bool",
+     "example": "false"
+    }
+   }
+  },
+  "com.alightcreative.effects.wavewarp2": {
+   "uses": 10,
+   "props": {
+    "phase": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "a1d": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "m1": {
+     "type": "float",
+     "example": "20.000000"
+    },
+    "m2": {
+     "type": "float",
+     "example": "4.000000"
+    },
+    "a2d": {
+     "type": "float",
+     "example": "90.000000"
+    },
+    "damping": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "dampingSpace": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "dampingOrigin": {
+     "type": "float",
+     "example": "0.500000"
+    },
+    "screenSpace": {
+     "type": "bool",
+     "example": "false"
+    }
+   }
+  },
+  "com.alightcreative.effects.wipe2": {
+   "uses": 2,
+   "props": {
+    "start": {
+     "type": "float",
+     "example": "0.500000"
+    },
+    "end": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "angle": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "feather": {
+     "type": "float",
+     "example": "0.000000"
+    }
+   }
+  },
+  "com.alightcreative.replacecolor": {
+   "uses": 11,
+   "props": {
+    "oldcolor": {
+     "type": "color",
+     "example": "#ffffffff"
+    },
+    "newcolor": {
+     "type": "color",
+     "example": "#ff0000ff"
+    },
+    "threshold": {
+     "type": "float",
+     "example": "0.250000"
+    },
+    "feather": {
+     "type": "float",
+     "example": "0.250000"
+    },
+    "alpha": {
+     "type": "float",
+     "example": "1.000000"
+    },
+    "lockLuminance": {
+     "type": "bool",
+     "example": "false"
+    }
+   }
+  },
+  "com.alightcreative.solidcolor": {
+   "uses": 6,
+   "props": {
+    "color": {
+     "type": "color",
+     "example": "#ff2d1ef6"
+    },
+    "alpha": {
+     "type": "float",
+     "example": "0.000000"
+    },
+    "blendMode": {
+     "type": "int",
+     "example": "0"
+    }
+   }
+  }
+ },
+ "layer_tags": {
+  "shape": {
+   "id": "102373301",
+   "label": "长方形 1",
+   "startTime": "0",
+   "endTime": "2032",
+   "fillType": "color",
+   "s": ".rect",
+   "fillImage": "amproj:灵魂.png",
+   "blending": "mask",
+   "hidden": "true",
+   "parent": "102373476"
+  },
+  "embedScene": {
+   "id": "10240230",
+   "label": "编组 2",
+   "startTime": "4700",
+   "endTime": "9249",
+   "fillType": "intrinsic",
+   "outTime": "3733",
+   "blending": "mask",
+   "inTime": "33",
+   "parent": "102373416"
+  },
+  "text": {
+   "id": "99830065",
+   "startTime": "0",
+   "endTime": "2032",
+   "fillType": "color",
+   "size": "18.000000",
+   "font": "googlefonts?name=Roboto&weight=400",
+   "wrapWidth": "411",
+   "align": "left",
+   "label": "测试 Test\nTest 测试 Copy 3",
+   "parent": "102373359"
+  },
+  "nullobj": {
+   "id": "102373359",
+   "label": "空 1",
+   "startTime": "0",
+   "endTime": "699",
+   "type": "perspective"
+  },
+  "camera": {
+   "id": "99830014",
+   "label": "相机 1",
+   "startTime": "0",
+   "endTime": "2032",
+   "type": "perspective"
+  }
+ },
+ "transform": {
+  "location": "720.000000,540.000000,0.000000",
+  "pivot": "2.000000,121.211426",
+  "scale": "2.853275,0.702332",
+  "rotation": "50.487804",
+  "opacity": "1.000000"
+ },
+ "blending": [
+  "color",
+  "color-burn",
+  "color-dodge",
+  "darken",
+  "darker-color",
+  "diff",
+  "divide",
+  "exclude",
+  "exclusion",
+  "hard-light",
+  "hue",
+  "lighten",
+  "lighter-color",
+  "linear-burn",
+  "linear-dodge",
+  "luminance",
+  "mask",
+  "multiply",
+  "overlay",
+  "pin-light",
+  "saturation",
+  "screen",
+  "soft-light",
+  "soft-overlay",
+  "subtract",
+  "vivid-light"
+ ],
+ "shapes": [
+  ".arc",
+  ".arrow",
+  ".circle",
+  ".line",
+  ".multifoil",
+  ".penta",
+  ".pie",
+  ".plus",
+  ".poly",
+  ".quad",
+  ".rect",
+  ".roundrect",
+  ".star",
+  ".triangle"
+ ],
+ "easing": {
+  "cyclic": "cyclic 0.08562532 0.0 0.5 0.0 0.0",
+  "cubicBezier": "cubicBezier 0.5572645 0.0 0.75 0.75",
+  "step": "step 0.12416199 0.0",
+  "bounce": "bounce 0.20076536 0.96354425",
+  "reverse": "reverse bounce 0.5319014 0.82634616",
+  "elasticStep": "elasticStep 0.2 0.5",
+  "elastic": "elastic 0.25 1.0 0.5 1.0"
+ },
+ "scene_attrs": {
+  "title": "渐入渐出测试",
+  "width": "1440",
+  "height": "1080",
+  "exportWidth": "1440",
+  "exportHeight": "1080",
+  "precompose": "dynamicResolution",
+  "bgcolor": "#ff000000",
+  "totalTime": "2032",
+  "fps": "30",
+  "modifiedTime": "1773210067204",
+  "amver": "43475",
+  "ffver": "105",
+  "am": "com.taffy.alemon/4.3.4.3019",
+  "amplatform": "android",
+  "retime": "freeze",
+  "retimeAdaptFPS": "false",
+  "type": "element"
+ },
+ "headers": [
+  "a7479ac (2023年2月3日 01:22:25)"
+ ],
+ "files": 178
+}
