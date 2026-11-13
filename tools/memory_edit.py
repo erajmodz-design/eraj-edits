@@ -109,14 +109,14 @@ ease = lambda u: 0.5 - 0.5 * np.cos(np.pi * min(max(u, 0), 1))
 out_frames = []
 hero = P['hero']
 i0, i1 = P['intro']; m1 = P['memory'][-1][1]
-hero_src = read(hero['src'], m1 * 0.6 + 0.5, hero['x'])
+hero_src = read(hero["src"], m1 * 0.55 + 0.3, hero["x"])
 hero_mask = None
 
 # intro + memory share the hero clip (slow, 0.6x)
 for k in range(fr(m1)):
     t = k / FPS
-    h = at(hero_src, t * 0.6 * 30)
-    hz = 1.0 + 0.10 * ease(t / m1)
+    h = at(hero_src, t * 0.55 * 30)
+    hz = 1.0 + 0.12 * (t / m1) ** 1.8
     h = zoom(h, hz)
     if t < i1:
         f = grade(h)
@@ -135,7 +135,9 @@ for k in range(fr(m1)):
         ms = sys._mem[1]
         u = (t - a) / (b - a)
         bgf = at(ms, (t - a) * 1.7 * 30)
-        bgf = zoom(bgf, 1.0 + 0.35 * u)                        # 100 -> 135 %
+        zf = lambda q: 1.0 + 0.35 * (1 - (1 - min(max(q, 0), 1)) ** 2.4)   # 100 -> 135 %, ease-out graph
+        du = 1 / FPS / (b - a)
+        bgf = sum(zoom(bgf, zf(u + o * du)) for o in (-0.4, -0.13, 0.13, 0.4)) / 4   # motion blur
         bgf = cv2.GaussianBlur(doodle(bgf), (0, 0), 2.5)       # depth: background softer
         if t - a < 2 / FPS:                                   # 2-frame white pop on every memory
             bgf = bgf * 0.45 + 255 * 0.55
@@ -150,25 +152,44 @@ for k in range(fr(m1)):
     out_frames.append(np.clip(f, 0, 255).astype(np.uint8))
 
 # montage
-for (a, b, src, x, opt) in P['montage']:
+snap_out = lambda q: 1 - (1 - min(max(q, 0), 1)) ** 3          # fast start, soft landing
+ease_in = lambda q: min(max(q, 0), 1) ** 2.6                    # slow start, fast end
+
+
+def mont_cam(k, n, opt):
+    """in-transition: 1.32 -> 1.0 over 9 frames (ease out); out-transition: last 7 frames 1.0 -> 1.28 (ease in);
+    gentle push in between; rotation follows the zoom a little; decaying shake on hits"""
+    z = 1.03 + 0.05 * ease(k / n)
+    z *= 1 + 0.32 * (1 - snap_out(k / 9))
+    if not opt.get('last'):
+        z *= 1 + 0.28 * ease_in((k - (n - 7)) / 7)
+    r = 2.5 * (1 - snap_out(k / 9)) * (1 if opt.get('i', 0) % 2 else -1)
+    dx = dy = 0.0
+    if opt.get('shake') and k < 16:
+        d = (1 - k / 16) ** 2 * 18
+        dx, dy = d * np.sin(k * 2.3), d * np.cos(k * 1.9)
+    return z, r, dx, dy
+
+
+for i, (a, b, src, x, opt) in enumerate(P['montage']):
     n = fr(b) - fr(a)
+    opt = dict(opt, i=i, last=(i == len(P['montage']) - 1))
     s = read(src, (b - a) * 0.9 + 0.3, x)
     for k in range(n):
         u = k / max(1, n - 1)
-        f = at(s, k * 0.9 * 30 / FPS)
-        f = zoom(f, 1.04 + 0.08 * ease(u))
-        e = max(0.0, 1 - k / 9)
-        if e > 0:
-            f = cv2.GaussianBlur(f, (0, 0), 1 + 22 * e ** 2)          # defocus blur-in
-            f = zoom(f, 1 + 0.12 * e ** 2)
-        if opt.get('shake') and k < 14:
-            d = (1 - k / 14) ** 2 * 20
-            f = zoom(f, 1.03, d * np.sin(k * 2.3), d * np.cos(k * 1.9))
+        base = at(s, k * 0.9 * 30 / FPS)
+        z0 = mont_cam(k, n, opt)[0]; z1 = mont_cam(k + 1, n, opt)[0]
+        smp = 6 if abs(z1 - z0) > 0.01 else 1                     # blur only while the camera moves fast
+        acc = 0
+        for o in np.linspace(-0.45, 0.45, smp):
+            z, r, dx, dy = mont_cam(k + o, n, opt)
+            acc = acc + zoom(base, z, dx, dy, r)
+        f = acc / smp
         f = grade(f)
         if opt.get('eye'):
             f = eye_glow(f, 0.4 + 0.9 * np.exp(-((u - 0.45) / 0.18) ** 2))
-        if opt.get('flash') and k < 4:
-            f = f * (k / 4) + 255 * (1 - k / 4)
+        if opt.get('flash') and k < 3:
+            f = f * (k / 3) + 255 * 0.8 * (1 - k / 3) + f * 0.2 * (1 - k / 3)
         out_frames.append(np.clip(f, 0, 255).astype(np.uint8))
 
 dur = len(out_frames) / FPS
