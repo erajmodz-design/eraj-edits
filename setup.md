@@ -11,5 +11,13 @@ mkdir -p /home/user/montage/fonts && cd /home/user/montage/fonts && for p in unb
 for t in *.tgz; do tar xzf $t --one-top-level; done
 python3 -c "from fontTools.ttLib import TTFont;f=TTFont('fontsource-unbounded-5.3.0/package/files/unbounded-latin-900-normal.woff2');f.flavor=None;f.save('Unbounded-Black.ttf')"
 ```
+Smooth slow-mo, cut-outs, depth (downloaded 2026-11-14, all from Hugging Face):
+```bash
+cd /home/user/montage/models
+curl -sL -o rife.zip https://huggingface.co/hzwer/RIFE/resolve/main/RIFEv4.26_0921.zip && unzip -qo rife.zip -d rife  # tools/smooth_slowmo.py
+curl -sL -o isnetis.onnx https://huggingface.co/skytnt/anime-seg/resolve/main/isnetis.onnx                           # anime character cut-out
+python3 -c "from transformers import pipeline; pipeline('depth-estimation', model='depth-anything/Depth-Anything-V2-Small-hf')"
+```
+No GPU here: RIFE runs about 0.3 s per 608x1080 frame on CPU.
 `tools/upscale_anime.py` expects `/home/user/montage/models/anime6b.onnx`; `tools/upscale_photo.py` expects the
 x4plus model under `/home/user/montage/models/esr/`.
