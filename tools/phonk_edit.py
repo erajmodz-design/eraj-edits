@@ -63,6 +63,9 @@ def src_offset(s, u):
     if "ramp" in s:
         a, b = s["ramp"]; n = 40; xs = np.linspace(0, u, n + 1)
         sp = a + (b - a) * np.array([ease_out(x / s["dur"]) for x in xs]); return float(np.trapezoid(sp, xs))
+    if "pingpong" in s:  # forward then back over `span` source seconds, eased (smooth reverse)
+        x = min(max(u / max(s["dur"], 1e-3), 0), 1); p = x * 2 if x < 0.5 else 2 - x * 2
+        return s["pingpong"] * (3 * p * p - 2 * p * p * p)
     return u * s.get("speed", 1.0)
 
 def crop_box(s, path):
@@ -86,20 +89,20 @@ def crop_box(s, path):
 
 def load_shot(s):
     path = s.get("clip", P["src"]); start = s.get("src", 0.0)
-    need = src_offset(s, s["dur"] + 0.25) + 0.2
+    need = (s["pingpong"] if "pingpong" in s else src_offset(s, s["dur"] + 0.25)) + 0.2
     fr, fps = decode(path, start, need, crop_box(s, path)); s["_fr"], s["_fps"] = fr, fps
     # per-shot exposure fix (notes: correct each clip by its own needs): pull mean luma toward 0.42
     lum = cv2.cvtColor(fr[len(fr) // 2], cv2.COLOR_BGR2GRAY).mean() / 255
     s["_gamma"] = float(np.clip(math.log(0.42) / math.log(max(min(lum, 0.95), 0.05)), 0.7, 1.4))
     s["_lut"] = np.clip(((np.arange(256) / 255) ** s["_gamma"]) * 255, 0, 255).astype(np.uint8)
-    if s.get("text", {}).get("behind"):
+    if s.get("text", {}).get("behind") or s.get("mangabg"):
         s["_masks"] = {}
 
 def get_frame(s, u):
     t = src_offset(s, max(u, 0)); i = min(int(round(t * s["_fps"])), len(s["_fr"]) - 1); return s["_fr"][i], i
 
 def mask_for(s, i, img):
-    k = i - i % 2
+    k = i - i % s.get("mask_every", 2)
     if k not in s["_masks"]:
         key = hashlib.md5(f"{s.get('clip', P['src'])}{s.get('src',0)}{s['cx']}{k}{W}".encode()).hexdigest()[:12]
         f = os.path.join(CACHE, key + ".png")
@@ -193,6 +196,64 @@ def transform(img, z, rot, dx, dy):
 rng = np.random.default_rng(7)
 SH = [(rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1)) for _ in range(5000)]
 TIN, TOUT = 0.17, 0.12
+_panels = None
+def panels():
+    global _panels
+    if _panels is None:
+        _panels = [cv2.resize(cv2.imread(f), (W, H)) for f in P.get("manga", [])]
+    return _panels
+
+def zoomed(img, z):
+    M = cv2.getRotationMatrix2D((W / 2, H / 2), 0, z); return cv2.warpAffine(img, M, (W, H), borderMode=cv2.BORDER_REFLECT)
+
+def manga_bg(pre, m, T):
+    ps = panels(); k = int(T / 0.1); x = (T - k * 0.1) / 0.1
+    bg = zoomed(ps[k % len(ps)], 1 + 0.30 * ease_out(x)).astype(np.float32)
+    mm = cv2.GaussianBlur(m, (0, 0), 1.2)[..., None]
+    rim = np.clip(cv2.GaussianBlur(m, (0, 0), 7 * SC) - m, 0, 1)[..., None] * 2.2   # white rim light like the owner's frame
+    return np.clip(bg * (1 - mm) + pre.astype(np.float32) * mm + rim * 255, 0, 255).astype(np.uint8)
+
+def eye_flicker(pre, e, T):
+    ps = panels(); k = int(T / 0.1) * 3 + 1; pnl = zoomed(ps[k % len(ps)], 1.6)
+    cx, cy, r = int(e.get("cx", 0.5) * W), int(e.get("cy", 0.5) * H), int(e.get("r", 0.11) * W)
+    mk = np.zeros((H, W), np.float32); cv2.circle(mk, (cx, cy), r, 1.0, -1); mk = cv2.GaussianBlur(mk, (0, 0), r * 0.15)[..., None]
+    tint = pnl.astype(np.float32) * np.array([1.0, 0.95, 0.6], np.float32)       # cool tint so it sits in a blue iris
+    return np.clip(pre * (1 - mk * 0.85) + tint * mk * 0.85, 0, 255).astype(np.uint8)
+
+_floor = {}
+def floor_text(pre, f, u):
+    key = json.dumps(f, sort_keys=True)
+    if key not in _floor:
+        tw, th = 2000, 360; im = Image.new("RGBA", (tw, th), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+        font = ImageFont.truetype(f.get("font", FONT), 250); bb = d.textbbox((0, 0), f["s"], font=font)
+        d.text(((tw - bb[2]) / 2 - bb[0], (th - bb[3]) / 2 - bb[1]), f["s"], font=font, fill=f.get("color", "#ff5a6e"))
+        a = np.array(im).astype(np.float32)
+        q = np.float32([[W * 0.20, H * 0.70], [W * 0.80, H * 0.70], [-W * 0.08, H * 0.97], [W * 1.08, H * 0.97]])
+        M = cv2.getPerspectiveTransform(np.float32([[0, 0], [tw, 0], [0, th], [tw, th]]), q)
+        wt = cv2.warpPerspective(a, M, (W, H)); _floor[key] = (wt[..., :3][..., ::-1], wt[..., 3:] / 255)
+    rgb, al = _floor[key]; k = ease_out(u / 0.3) * f.get("alpha", 0.85)
+    glow = cv2.GaussianBlur(al, (0, 0), 10 * SC)[..., None] if al.ndim == 3 else cv2.GaussianBlur(al, (0, 0), 10 * SC)[..., None]
+    al = al if al.ndim == 3 else al[..., None]
+    out = pre.astype(np.float32) + glow * k * np.array([90, 60, 255], np.float32) * 0.7
+    out = out * (1 - al * k) + rgb * al * k
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+def draw_counter(img, T):
+    c = P["counter"]
+    if not (c["t0"] <= T < c["t1"]): return img
+    keys = c["keys"]; v = 1
+    for (ta, va), (tb, vb) in zip(keys, keys[1:]):
+        if ta <= T < tb: v = va + (vb - va) * ((T - ta) / (tb - ta)) ** c.get("curve", 1.0); break
+    else:
+        v = keys[-1][1] if T >= keys[-1][0] else keys[0][1]
+    v = int(min(max(v, 1), 99)); im = Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB)); d = ImageDraw.Draw(im)
+    x0, y0, bw, bh = int(W * 0.62), int(H * 0.05), int(W * 0.33), int(H * 0.045)
+    d.rounded_rectangle([x0, y0, x0 + bw, y0 + bh], radius=int(bh / 2), outline=(255, 255, 255), width=max(2, int(4 * SC)))
+    fill = int((bw - 10 * SC) * v / 99)
+    if fill > 4: d.rounded_rectangle([x0 + 5 * SC, y0 + 5 * SC, x0 + 5 * SC + fill, y0 + bh - 5 * SC], radius=int(bh / 3), fill=(255, 31, 61))
+    font = ImageFont.truetype(FONT, int(H * 0.06)); txt = f"{v}"
+    bb = d.textbbox((0, 0), txt, font=font); d.text((x0 + bw - (bb[2] - bb[0]), y0 + bh + 8 * SC), txt, font=font, fill=(255, 255, 255))
+    return cv2.cvtColor(np.array(im), cv2.COLOR_RGB2BGR)
 
 def render(T, n):
     i = max(k for k in range(len(shots)) if shots[k]["at"] <= T + 1e-6); s = shots[i]; u = T - s["at"]
@@ -215,6 +276,7 @@ def render(T, n):
         elif nt == "spin": rot = -nd * 35 * e; z *= 1 + 0.3 * e; zb = max(zb, e)
     # decaying shakes on hits (notes: strong on the hit, near zero a few frames later)
     fl = (1 - u / 0.25) ** 2 if tin == "flash" and u < 0.25 else 0.0; split = 0.0
+    if "eye" in s and s["end"] - T < 0.12: fl = max(fl, 1 - (s["end"] - T) / 0.12)  # white-out inside the pupil
     for h in P.get("hits", []):
         if 0 <= T - h < 0.45:
             a = math.exp(-(T - h) / 0.11); r = SH[n % 5000]
@@ -224,6 +286,13 @@ def render(T, n):
         if 0 <= T - b < 0.25:
             a = math.exp(-(T - b) / 0.07); r = SH[(n * 7) % 5000]; dx += r[0] * 10 * a; dy += r[1] * 10 * a
     pre = look(img, s, T, u)
+    if s.get("mangabg"):        # manga faces behind the character: new face every 0.1 s, zoom 1.0 -> 1.30 each
+        m = mask_for(s, fi, img); pre = manga_bg(pre, m, T)
+    if "eye" in s:              # flicker manga panels inside the pupil, then fly into it
+        pre = eye_flicker(pre, s["eye"], T)
+        e = ease_in(u / s["dur"]); ez = 1 + s["eye"].get("zoom", 9) * e; z *= ez; zb = max(zb, 0.6 * e)
+    if "floor" in s:
+        pre = floor_text(pre, s["floor"], u)
     sub = mask_for(s, fi, img) if s.get("text", {}).get("behind") else None
     if "text" in s and sub is None:
         pre = draw_text(pre, s, u, None)
@@ -238,6 +307,7 @@ def render(T, n):
     if any(0 <= T - r < 2.0 / FPS for r in P.get("red", [])):
         g = cv2.cvtColor(out, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255
         out = np.clip(g[..., None] * RED * 1.4, 0, 255).astype(np.uint8)
+    if "counter" in P: out = draw_counter(out, T)
     if fl > 0.02: out = np.clip(out.astype(np.float32) + 255 * 0.85 * fl, 0, 255).astype(np.uint8)
     if T < 0.25: out = (out.astype(np.float32) * (T / 0.25)).astype(np.uint8)
     if TOTAL - T < 0.5: out = (out.astype(np.float32) * max((TOTAL - T) / 0.5, 0)).astype(np.uint8)
