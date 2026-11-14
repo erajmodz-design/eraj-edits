@@ -1,0 +1,380 @@
+{
+ "track": "/home/user/montage/gojo_toji2/zora.wav",
+ "t0": 0.0,
+ "t1": 40.9,
+ "fps": 60,
+ "w": 1080,
+ "h": 1080,
+ "beat": 0.5803,
+ "hits": [
+  5.486,
+  7.2269,
+  13.0299,
+  23.3,
+  24.29
+ ],
+ "red": [
+  5.486,
+  23.3
+ ],
+ "soft": [
+  0.91,
+  1.49,
+  2.08,
+  2.68,
+  3.26,
+  8.3875,
+  9.5481,
+  10.7087,
+  11.8693,
+  14.1905,
+  15.3511,
+  16.5117,
+  17.6723,
+  18.8329,
+  19.9935,
+  21.1541
+ ],
+ "counter": {
+  "t0": 0,
+  "t1": 5.505999999999999,
+  "keys": [
+   [
+    0,
+    1
+   ],
+   [
+    0.91,
+    12
+   ],
+   [
+    1.49,
+    25
+   ],
+   [
+    2.08,
+    38
+   ],
+   [
+    2.68,
+    50
+   ],
+   [
+    3.26,
+    63
+   ],
+   [
+    5.4,
+    99
+   ]
+  ]
+ },
+ "fog": [
+  [
+   6.0663,
+   7.2269,
+   "#ff2a3a"
+  ],
+  [
+   7.2269,
+   22.3147,
+   "#a9bbe0"
+  ]
+ ],
+ "grade": {
+  "contrast": 0.2,
+  "vibrance": 0.3
+ },
+ "manga": [
+  "/home/user/montage/gojo_toji/manga/m00.jpg",
+  "/home/user/montage/gojo_toji/manga/m01.jpg",
+  "/home/user/montage/gojo_toji/manga/m02.jpg",
+  "/home/user/montage/gojo_toji/manga/m03.jpg",
+  "/home/user/montage/gojo_toji/manga/m04.jpg",
+  "/home/user/montage/gojo_toji/manga/m05.jpg",
+  "/home/user/montage/gojo_toji/manga/m06.jpg",
+  "/home/user/montage/gojo_toji/manga/m07.jpg",
+  "/home/user/montage/gojo_toji/manga/m08.jpg",
+  "/home/user/montage/gojo_toji/manga/m09.jpg",
+  "/home/user/montage/gojo_toji/manga/m10.jpg",
+  "/home/user/montage/gojo_toji/manga/m11.jpg"
+ ],
+ "shots": [
+  {
+   "at": 0.0,
+   "src": 0.0,
+   "tin": "cut",
+   "speed": 1.3,
+   "clip": "/home/user/montage/gojo_toji2/clips/c00.mp4"
+  },
+  {
+   "at": 1.49,
+   "src": 0.0,
+   "tin": "push",
+   "dir": 1,
+   "remap": [
+    0.75,
+    0.7,
+    0.6,
+    0.5,
+    0.25
+   ],
+   "text": {
+    "s": "MAXIMUM",
+    "size": 210,
+    "y": 0.5,
+    "color": "#ff1f3d",
+    "glow": "#ffffff",
+    "from": 3.996
+   },
+   "clip": "/home/user/montage/gojo_toji2/clips/c01.mp4"
+  },
+  {
+   "at": 6.0663,
+   "src": 0.0,
+   "speed": 0.3,
+   "look": "red",
+   "tin": "flash",
+   "floor": {
+    "s": "ERAJ EDITZ"
+   },
+   "clip": "/home/user/montage/gojo_toji2/clips/c02.mp4"
+  },
+  {
+   "at": 7.2269,
+   "src": 0.0,
+   "tin": "punch",
+   "remap": [
+    1.4,
+    0.4
+   ],
+   "clip": "/home/user/montage/gojo_toji2/clips/c03.mp4"
+  },
+  {
+   "at": 8.3875,
+   "src": 0.0,
+   "tin": "push",
+   "dir": 1,
+   "remap": [
+    1.5,
+    0.5
+   ],
+   "clip": "/home/user/montage/gojo_toji2/clips/c04.mp4"
+  },
+  {
+   "at": 9.5481,
+   "src": 0.0,
+   "tin": "zoom",
+   "remap": [
+    1.6,
+    0.4,
+    1.0
+   ],
+   "comp": true,
+   "clip": "/home/user/montage/gojo_toji2/clips/c05.mp4"
+  },
+  {
+   "at": 10.7087,
+   "src": 0.0,
+   "tin": "spin",
+   "dir": 1,
+   "remap": [
+    1.2,
+    0.5
+   ],
+   "clip": "/home/user/montage/gojo_toji2/clips/c06.mp4"
+  },
+  {
+   "at": 11.8693,
+   "src": 0.0,
+   "tin": "push",
+   "dir": -1,
+   "remap": [
+    1.0,
+    0.4
+   ],
+   "comp": true,
+   "rim": "#ffd0d0",
+   "clip": "/home/user/montage/gojo_toji2/clips/c07.mp4"
+  },
+  {
+   "at": 13.0299,
+   "src": 0.0,
+   "tin": "zoom",
+   "remap": [
+    1.5,
+    0.4
+   ],
+   "clip": "/home/user/montage/gojo_toji2/clips/c08.mp4"
+  },
+  {
+   "at": 14.1905,
+   "src": 0.0,
+   "tin": "push",
+   "dir": 1,
+   "remap": [
+    1.0,
+    0.5
+   ],
+   "clip": "/home/user/montage/gojo_toji2/clips/c09.mp4"
+  },
+  {
+   "at": 15.3511,
+   "src": 0.0,
+   "tin": "zoom",
+   "remap": [
+    1.2,
+    0.5
+   ],
+   "clip": "/home/user/montage/gojo_toji2/clips/c10.mp4"
+  },
+  {
+   "at": 16.5117,
+   "src": 0.0,
+   "tin": "cut",
+   "look": "bw",
+   "speed": 0.5,
+   "clip": "/home/user/montage/gojo_toji2/clips/c11.mp4"
+  },
+  {
+   "at": 17.6723,
+   "src": 0.0,
+   "tin": "punch",
+   "remap": [
+    1.2,
+    0.5
+   ],
+   "clip": "/home/user/montage/gojo_toji2/clips/c12.mp4"
+  },
+  {
+   "at": 18.8329,
+   "src": 0.0,
+   "tin": "push",
+   "dir": -1,
+   "remap": [
+    1.0,
+    0.5
+   ],
+   "comp": true,
+   "rim": "#ffe2a8",
+   "clip": "/home/user/montage/gojo_toji2/clips/c13.mp4"
+  },
+  {
+   "at": 19.9935,
+   "src": 0.0,
+   "tin": "zoom",
+   "remap": [
+    1.2,
+    0.5
+   ],
+   "glow": 0.3,
+   "clip": "/home/user/montage/gojo_toji2/clips/c14.mp4"
+  },
+  {
+   "at": 21.1541,
+   "src": 0.0,
+   "tin": "spin",
+   "dir": -1,
+   "remap": [
+    1.0,
+    0.4
+   ],
+   "comp": true,
+   "rim": "#ffe2a8",
+   "glow": 0.4,
+   "clip": "/home/user/montage/gojo_toji2/clips/c15.mp4"
+  },
+  {
+   "at": 22.3147,
+   "src": 0.0,
+   "tin": "punch",
+   "speed": 0.5,
+   "glow": 0.6,
+   "clip": "/home/user/montage/gojo_toji2/clips/c16.mp4"
+  },
+  {
+   "at": 22.895,
+   "src": 0.0,
+   "tin": "zoom",
+   "speed": 0.6,
+   "glow": 0.5,
+   "clip": "/home/user/montage/gojo_toji2/clips/c17.mp4"
+  },
+  {
+   "at": 23.3,
+   "src": 0.0,
+   "tin": "push",
+   "dir": 1,
+   "speed": 0.6,
+   "glow": 0.4,
+   "clip": "/home/user/montage/gojo_toji2/clips/c18.mp4"
+  },
+  {
+   "at": 23.66,
+   "src": 0.0,
+   "speed": 0.5,
+   "tin": "cut",
+   "eye": {
+    "cx": 0.5,
+    "cy": 0.5,
+    "r": 0.075,
+    "zoom": 10
+   },
+   "clip": "/home/user/montage/gojo_toji2/clips/c19.mp4"
+  },
+  {
+   "at": 24.29,
+   "src": 0.0,
+   "speed": 0.5,
+   "tin": "flash",
+   "mangabg": true,
+   "mask_every": 6,
+   "clip": "/home/user/montage/gojo_toji2/clips/c20.mp4"
+  },
+  {
+   "at": 26.7612,
+   "src": 0.0,
+   "pingpong": 1.3,
+   "tin": "zoom",
+   "dir": 1,
+   "glow": 0.3,
+   "clip": "/home/user/montage/gojo_toji2/clips/c21.mp4"
+  },
+  {
+   "at": 29.6627,
+   "src": 0.0,
+   "pingpong": 1.1,
+   "tin": "push",
+   "dir": -1,
+   "glow": 0.3,
+   "clip": "/home/user/montage/gojo_toji2/clips/c22.mp4"
+  },
+  {
+   "at": 32.5642,
+   "src": 0.0,
+   "pingpong": 0.9,
+   "tin": "spin",
+   "dir": 1,
+   "glow": 0.3,
+   "clip": "/home/user/montage/gojo_toji2/clips/c23.mp4"
+  },
+  {
+   "at": 35.4657,
+   "src": 0.0,
+   "pingpong": 1.2,
+   "tin": "push",
+   "dir": -1,
+   "glow": 0.3,
+   "clip": "/home/user/montage/gojo_toji2/clips/c24.mp4"
+  },
+  {
+   "at": 38.3672,
+   "src": 0.0,
+   "pingpong": 1.2,
+   "tin": "zoom",
+   "dir": 1,
+   "glow": 0.3,
+   "clip": "/home/user/montage/gojo_toji2/clips/c25.mp4"
+  }
+ ]
+}
