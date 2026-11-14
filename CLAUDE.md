@@ -9,4 +9,5 @@ The owner writes Russian from a phone and is not a programmer: answer in short R
   with their plan JSON. First-time setup of models and fonts: `setup.md`.
 - Never commit videos, frames from anime, music or models (see `.gitignore`): the repo holds code, plans and notes only.
   Finished videos go to the owner (phone, Google Drive folder Cloud).
+- Never send the owner a video without music: always mux the track (owner, 2026-11-14).
 - Credit twixtor packs in the post text (e.g. "twixtor: gine.zou"). Music for posting: the platform's own library.
