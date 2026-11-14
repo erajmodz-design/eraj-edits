@@ -4,6 +4,7 @@ Workshop of the channel **ERAJ EDITZ** (TikTok `@eraj_editz`): anime edits, meme
 The owner writes Russian from a phone and is not a programmer: answer in short Russian, deliver files with SendUserFile.
 
 - To copy a reference edit, follow `.claude/skills/reference-edit/SKILL.md`.
+- Learning notes from tutorials are in `notes/`.
 - Tools are in `tools/`, image overlays and HTML templates in `templates/`, finished edits are listed in `edits/catalog.md`
   with their plan JSON. First-time setup of models and fonts: `setup.md`.
 - Never commit videos, frames from anime, music or models (see `.gitignore`): the repo holds code, plans and notes only.
