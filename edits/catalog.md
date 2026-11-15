@@ -16,6 +16,7 @@
 | 2026-11-09 | Memes "Кто здесь злодей?" Toji vs Gojo, Muzan vs Tanjiro | - | cover 9:16, chrome title, B&W hero column vs red-neon villain column | tools/cover_villain.py |
 | 2026-11-09 | Memes "Обзор от ИИ" Gojo, Toji, Sukuna | - | search card + red circle on "Нет", manga-processed art, 7 s animated versions | templates/meme_card.html, meme_anim.html, tools/manga.py |
 | 2026-11-15 | Gojo — Montagem Zora (1:1, 40.9 s, 60 fps) | MONTAGEM ZORA | 32 shots from gojo.mp4/toji.mp4 on a 103 BPM grid, RIFE slow-mo, glow bound to hand-marked irises, cyan rim on white hair only, whip/zoom/spin/push/mask/glitch transitions, cold grade, -14 LUFS | tools/zora_edit.py, tools/gojo_fx.py, edits/gojo_zora_make_plan.py, gojo_zora_eyes.json, gojo_zora_storyboard.json |
+| 2026-11-15 | Gojo — ERROR-style (3:4, 10.7 s, 60 fps) | reference track (owner upload) | frame-exact copy of the football "ERROR" reel: hook clip x4 with black gaps, invert-flash teasers, whip drop, zoom-out bump, radial zoom, censor bar / black squares / split negative-colour, purple orb punch, loop ending | tools/error_edit.py, edits/gojo_error_plan.json, notes/ref_football_error_edit.md |
 
 Source files (owner's Drive folder Cloud): `1.mp4` (Shadow 4K CC scenes, 152 s, sound removed), `a.mp4` (atomic scene, 38 s),
 `2_5287712552262847773.mp4` (Shadow 4K repaired), `4_5803232593423901779.mp4`, `2_5397577240168929399.mp4`,

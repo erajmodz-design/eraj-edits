@@ -1,0 +1,9 @@
+{"track": "/home/user/montage/err/track.wav",
+ "clips": {"A": {"file": "clips/A.mp4", "speed": 0.6},
+           "B": {"file": "clips/B.mp4", "speed": 0.7},
+           "C": {"file": "clips/C.mp4", "speed": 0.55},
+           "D": {"file": "clips/D.mp4", "speed": 0.8},
+           "E": {"file": "clips/E.mp4", "speed": 0.8},
+           "F1": {"file": "clips/F1.mp4", "speed": 0.5},
+           "F2": {"file": "clips/F2.mp4", "off": 8, "speed": 0.5}},
+ "glitch": {"bar": [500, 350, 700, 445], "sq1": [80, 560, 220, 690], "sq2": [540, 690, 690, 830], "split": 360, "orb": [0.35, 0.5]}}
