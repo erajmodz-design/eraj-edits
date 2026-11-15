@@ -63,46 +63,49 @@ def sq(img, x0, y0, x1, y1, inner=None):
     return out
 
 
-# ------------------------------------------------------------------ owner's reverse recipe (CapCut)
-# piece 1: keyframes at start/end, zoom 100 -> 130 %, speed curve custom with only the first and last points,
-#          first point 2.6x (last 1x), easing "out cubic";
-# piece 2: a copy, speed curve 1x -> 3.6x, smooth (optical-flow) quality, reversed, zoom keys 100 -> 130 % with "in cubic".
-def _curve(a, b, n):
-    """source positions 0..1 for n timeline frames when the speed goes smoothly from a to b."""
-    u = (np.arange(n) + .5) / n; v = a + (b - a) * (u * u * (3 - 2 * u)); p = np.cumsum(v); return np.concatenate([[0], p[:-1]]) / p[-1]
-def pend(k, g, n1, n2, off=0, a1=2.6, b2=3.6):
-    S = (a1 + 1) / 2 * n1                                     # source frames covered by piece 1 (average speed x length)
-    if g < n1:
-        u = g / max(n1 - 1, 1); i = off + S * _curve(a1, 1.0, n1)[g]; z = 1 + .3 * (1 - (1 - u) ** 3)
+# ------------------------------------------------------------------ reverse by the owner's director rules (2026-11-15)
+# forward with ease-out into the peak of the action -> turn point (near-freeze, zoom kick, shake, small rotation hide the
+# join) -> reverse: slow start, whip in the middle, ease-in stop. Counter-zoom: zoom in on the forward pass, zoom out on
+# the reverse. Motion blur follows the playback speed (averaged neighbour frames; clips are optical-flow interpolated).
+def _eo(u): return 1 - (1 - u) ** 3
+def _sm(u): return u * u * u * (u * (u * 6 - 15) + 10)
+def rev(k, g, nf, nt, nr, S, zp=.2, off=0):
+    if g < nf:
+        u = g / max(nf - 1, 1); p = S * _eo(u); z = 1 + zp * _eo(u); rot = 0; v = S * 3 * (1 - u) ** 2 / nf
+    elif g < nf + nt:
+        u = (g - nf) / max(nt - 1, 1); p = S; z = 1 + zp + .05 * np.sin(np.pi * u); v = 0
+        rot = 2.5 * np.sin(u * np.pi * 3) * (1 - u)                    # shake at the turn
     else:
-        g -= n1; u = g / max(n2 - 1, 1); i = off + S * (1 - _curve(1.0, b2, n2)[g]); z = 1 + .3 * u ** 3
-    return zoom(shot(k, i), z)
+        u = (g - nf - nt) / max(nr - 1, 1); p = S * (1 - _sm(u)); z = 1 + zp * (1 - _sm(u)); rot = 0
+        v = S * 30 * u * u * (1 - u) ** 2 / nr
+    img = shot(k, off + p)
+    if v > .8:                                                     # blur from the frames passed at this speed
+        img = cv2.addWeighted(img, .5, cv2.addWeighted(shot(k, off + p - v * .5), .5, shot(k, off + p + v * .5), .5, 0), .5, 0)
+    M = cv2.getRotationMatrix2D((W / 2, H * .45), rot, z)
+    return cv2.warpAffine(img, M, (W, H), borderMode=cv2.BORDER_REFLECT)
 
 G = P.get("glitch", {})
 def frame(f):
     # intro: hook clip A repeated on the beats, black between, invert-flash teasers of the drop shot B
     for a, b in ((0, 30), (69, 99), (140, 163), (177, 201)):
         if a <= f < b: return blurin(shot("A", f - a), f - a)
-    if 30 <= f < 34 or 99 <= f < 103 or 246 <= f < 250 or 560 <= f < 564: return invert(shot("B", 0))
-    if f in (34, 103, 250, 564): return radial(invert(shot("B", 0)), .35)
-    if f in (35, 251, 565): return mblur(gblur(shot("B", 2), 6), 120, 20)
+    if 30 <= f < 34 or 99 <= f < 103 or 246 <= f < 250 or 560 <= f < 564: return invert(shot("R1", 20))
+    if f in (34, 103, 250, 564): return radial(invert(shot("R1", 20)), .35)
+    if f in (35, 251, 565): return mblur(gblur(shot("R1", 2), 6), 120, 20)
     if 36 <= f < 69 or 104 <= f < 140 or 163 <= f < 177 or 201 <= f < 216: return BLACK
     if f == 216: return WHITE
     if 217 <= f < 246: return blurin(shot("A", f - 217), f - 216)
     # drop: B whips in (same frames again at 566 for the loop ending)
-    # drop: B as an owner-style reverse pendulum, a different shot (eyes) flashes in where the reference mirrors
+    # drop (252-291): blue explosion (debris = gravity/destruction), reverse with the turn at the debris peak;
+    # 292-369: hair in the dark (mouth closed, head and hair move), reverse whip starts on the beat at 336
     if 252 <= f < 292 or 566 <= f < 606:
-        g = f - (252 if f < 566 else 566)
-        if 20 <= g < 26: return zoom(shot("X", g - 20), 1.08)
-        img = pend("B", g if g < 20 else g - 6, 20, 14)
+        g = f - (252 if f < 566 else 566); img = rev("R1", g, 18, 4, 18, 27, zp=.22)
         if g < 4: img = mblur(img, 120 * (1 - g / 4) ** 1.5, 0)
         return img
-    # C: two reverse pendulums, the second starts on the beat at frame 336
     if 292 <= f < 370 or 606 <= f < N:
-        g = f if f < 606 else f - 314; k = g - 292
-        if k < 44: img = pend("C", k, 22, 22)
-        else: img = pend("C", k - 44, 22, 12, off=10)
-        if g >= 366: img = radial(img, .1 * (g - 365))
+        g = f - 292 if f < 606 else f - 606
+        img = rev("R2", g, 41, 4, 33, 45, zp=.15)
+        if f >= 366 and f < 370: img = radial(img, .1 * (f - 365))
         return img
     # D: radial zoom-in with echo (370-406), smear and white flash into E
     if 370 <= f < 407:

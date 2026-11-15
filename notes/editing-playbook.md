@@ -55,11 +55,15 @@ Read this before any edit. Details per tutorial are in the other files of `notes
 - No GPU: interpolation and upscaling are slow (about an hour per edit).
 - No ready packs of fog/flares/particles like the pros: made in code, simpler.
 
-## Owner's reverse recipe (CapCut, 2026-11-15) - use this for every "реверс"
-1. Take a piece (~1 s, depends on the shot). Keyframes at its start and end; zoom +30 % (100 -> 130 %).
-2. Speed -> Curve -> Custom: delete all points except the first and last; first point 2.6x. Keyframe easing: "out cubic".
-3. Copy the piece. On the copy: speed curve first point 1x, last 3.6x, "higher quality" (optical flow) on; Reverse;
-   easing "in cubic".
-Code: `pend()` in `tools/error_edit.py` (speed curve -> source positions, zoom 1 -> 1.3 with the two easings).
-Mirror: when a reference mirrors a shot, insert a different shot there instead (eye shots are fine; the owner's
-"no eyes" meant no eye-glow effect, not avoiding shots where the eyes are visible).
+## Reverse: the owner's director rules (2026-11-15, replace the earlier CapCut recipe)
+1. Fragment: start the turn at the peak of the action (impact, top of a jump, debris at full spread, sharp head turn);
+   no heavy motion blur at the turn unless it is the effect; look for anchors so the join is invisible.
+2. Speed: never linear 100 %. Forward eases out into the turn, reverse starts slow, whips in the middle, eases in at
+   the end. Optical flow (RIFE clips) against micro-stutter.
+3. Camera: counter-move: zoom in on the forward pass, zoom out on the reverse; at the turn a scale kick + light
+   rotation/shake hides the join.
+4. Face: no talking or laughing mouths in a reverse (lips give it away); use closed mouth, a look or a still emotion;
+   keep the face centred (tracking) and in focus at the turn.
+Best material: gravity and destruction: debris, water, falling hair, smoke, jumps, thrown objects. Hide the join in the
+fastest motion or when something covers the frame.
+Code: `rev()` in `tools/error_edit.py`. Mirror in a reference -> insert a different shot instead (eye shots are fine).
