@@ -11,10 +11,46 @@ CYAN = np.array([255, 235, 120], np.float32)       # BGR, Six Eyes cyan
 CORE = np.array([255, 250, 225], np.float32)
 
 def eyes(img, mask=None, max_n=3):
+    a = _eyes(img, mask, max_n, 5); b = _eyes(img, mask, max_n, max(9, img.shape[1] // 40))
+    ra = max([e[2] for e in a], default=0); rb = max([e[2] for e in b], default=0)
+    found = b if rb > ra * 1.6 else a                               # cracked / textured iris: glue fragments
+    big = _hough(img)                                               # large irises: the dark circular outline is the best cue
+    grown = sorted(big + [_grow(img, e) for e in found], key=lambda e: -e[2]); out = []
+    for e in grown:                                                 # one ring per iris: drop blobs inside a bigger one
+        if all(np.hypot(e[0] - o[0], e[1] - o[1]) > o[2] * .9 for o in out): out.append(e)
+    return out
+
+def _hough(img):
+    h, w = img.shape[:2]; g = cv2.medianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), 7)
+    c = cv2.HoughCircles(g, cv2.HOUGH_GRADIENT, dp=2, minDist=w * .3, param1=80, param2=60, minRadius=int(w * .1), maxRadius=int(w * .3))
+    if c is None: return []
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV); cyan = (hsv[..., 0] >= 78) & (hsv[..., 0] <= 118) & (hsv[..., 1] >= 35)
+    out = []
+    for x, y, r in c[0][:4]:
+        m = np.zeros((h, w), np.uint8); cv2.circle(m, (int(x), int(y)), int(r * .8), 1, -1)
+        if m.sum() and cyan[m > 0].mean() >= .42: out.append((float(x), float(y), float(r)))
+    return out[:2]
+
+def _grow(img, e):
+    """grow the iris from the detected seed with looser colour limits, so the glow follows the real iris edge."""
+    cx, cy, r = e; h, w = img.shape[:2]; R = int(r * 4)
+    x0, y0, x1, y1 = max(0, int(cx - R)), max(0, int(cy - R)), min(w, int(cx + R)), min(h, int(cy + R))
+    hsv = cv2.cvtColor(img[y0:y1, x0:x1], cv2.COLOR_BGR2HSV); H, S, V = cv2.split(hsv)
+    loose = ((H >= 78) & (H <= 118) & (S >= 38) & (V >= 45)).astype(np.uint8)
+    dark = (V < 90).astype(np.uint8)                                # pupil and iris lines belong to the eye too
+    m = cv2.morphologyEx(loose | (dark & cv2.dilate(loose, np.ones((9, 9), np.uint8))), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    n, lab = cv2.connectedComponents(m, 8); sx, sy = int(cx - x0), int(cy - y0)
+    if not (0 <= sy < lab.shape[0] and 0 <= sx < lab.shape[1]) or lab[sy, sx] == 0: return e
+    comp = (lab == lab[sy, sx]).astype(np.uint8); ys, xs = np.nonzero(comp)
+    a = comp.sum(); bw, bh = np.ptp(xs) + 1, np.ptp(ys) + 1
+    if a < np.pi * r * r * .9 or not (.5 < bw / bh < 2.0) or a / (bw * bh) < .45: return e
+    return (float(xs.mean() + x0), float(ys.mean() + y0), float(np.sqrt(a / np.pi)))
+
+def _eyes(img, mask=None, max_n=3, close=5):
     """iris = bright cyan-blue, roundish blob that has a dark pupil inside (sky gaps have none)."""
     h, w = img.shape[:2]; hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV); H, S, V = cv2.split(hsv)
     m = ((H >= 85) & (H <= 112) & (S >= 100) & (V >= 140)).astype(np.uint8)
-    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((close, close), np.uint8))
     n, lab, st, cen = cv2.connectedComponentsWithStats(m, 8); A = h * w; out = []
     use_mask = mask is not None and (mask > .5).mean() > .05
     for i in range(1, n):
