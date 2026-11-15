@@ -21,3 +21,12 @@ python3 -c "from transformers import pipeline; pipeline('depth-estimation', mode
 No GPU here: RIFE runs about 0.3 s per 608x1080 frame on CPU.
 `tools/upscale_anime.py` expects `/home/user/montage/models/anime6b.onnx`; `tools/upscale_photo.py` expects the
 x4plus model under `/home/user/montage/models/esr/`.
+
+Seeing and hearing tools (installed 2026-11-15; third-party code reviewed: local only, no keys set, telemetry off):
+```bash
+pip install -q -e /tmp/es                                   # earshot (hearing)
+NODE_USE_ENV_PROXY=1 npx -y skills add gitethanwoo/video-editing@analyze-video-editing -g -y
+NODE_USE_ENV_PROXY=1 npx -y skills add gitethanwoo/video-editing@video-editing -g -y
+NODE_USE_ENV_PROXY=1 npx -y skills add oxbshw/watch-skill@watching-videos -g -y
+git clone -q --depth 1 https://github.com/oxbshw/watch-skill /tmp/ws && pip install -q "/tmp/ws[perceive]"   # watch-skill CLI
+```

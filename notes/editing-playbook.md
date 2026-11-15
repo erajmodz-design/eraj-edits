@@ -46,6 +46,11 @@ Read this before any edit. Details per tutorial are in the other files of `notes
 - Seeing: contact sheets and frame grabs (`tools/sheet.sh`), read as images. Hearing: `earshot` (installed
   2026-11-15 with `pip install -e /tmp/es`): `earshot timeline out.mp4 --detail low`, `earshot sheet` for a PNG.
 
+- Watching: skill `watching-videos` (`watch-skill watch file.mp4 --max-frames 24`: scene-aware key frames, OCR).
+- Breaking down a reference: skill `analyze-video-editing`
+  (`python3 ~/.claude/skills/analyze-video-editing/scripts/video_analyzer.py analyze ref.mp4 --work-dir out`):
+  timeline.md with every shot, cut score and camera motion, plus contact sheets and transition strips.
+
 ## Limits
 - No GPU: interpolation and upscaling are slow (about an hour per edit).
 - No ready packs of fog/flares/particles like the pros: made in code, simpler.
