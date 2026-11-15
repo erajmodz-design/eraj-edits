@@ -89,23 +89,25 @@ def frame(f):
     # intro: hook clip A repeated on the beats, black between, invert-flash teasers of the drop shot B
     for a, b in ((0, 30), (69, 99), (140, 163), (177, 201)):
         if a <= f < b: return blurin(shot("A", f - a), f - a)
-    if 30 <= f < 34 or 99 <= f < 103 or 246 <= f < 250 or 560 <= f < 564: return invert(shot("R1", 20))
-    if f in (34, 103, 250, 564): return radial(invert(shot("R1", 20)), .35)
+    if 30 <= f < 34 or 99 <= f < 103 or 246 <= f < 250 or 560 <= f < 564: return invert(shot("R1", 75))
+    if f in (34, 103, 250, 564): return radial(invert(shot("R1", 75)), .35)
     if f in (35, 251, 565): return mblur(gblur(shot("R1", 2), 6), 120, 20)
     if 36 <= f < 69 or 104 <= f < 140 or 163 <= f < 177 or 201 <= f < 216: return BLACK
     if f == 216: return WHITE
     if 217 <= f < 246: return blurin(shot("A", f - 217), f - 216)
     # drop: B whips in (same frames again at 566 for the loop ending)
-    # drop (252-291): blue explosion (debris = gravity/destruction), reverse with the turn at the debris peak;
-    # 292-369: hair in the dark (mouth closed, head and hair move), reverse whip starts on the beat at 336
+    # drop (252-291): Gojo's strike with flying debris (toji 269.3 s): forward into the peak (arm up), the mirrored
+    # flash of another shot (eyes) covers the turn, then the reverse back; 292-369: Red swirl, reverse whip on beat 336
     if 252 <= f < 292 or 566 <= f < 606:
-        g = f - (252 if f < 566 else 566); img = rev("R1", g, 18, 4, 18, 27, zp=.22)
+        g = f - (252 if f < 566 else 566)
+        if 20 <= g < 26: return (cv2.flip(zoom(shot("X", g - 20), 1.08), 1) * .85).astype(np.uint8)
+        img = rev("R1", g, 20, 0, 14, 50, zp=.25) if g < 20 else rev("R1", g - 6, 20, 0, 14, 50, zp=.25)
         if g < 4: img = mblur(img, 120 * (1 - g / 4) ** 1.5, 0)
         return img
     if 292 <= f < 370 or 606 <= f < N:
         g = f - 292 if f < 606 else f - 606
-        img = rev("R2", g, 41, 4, 33, 45, zp=.15)
-        if f >= 366 and f < 370: img = radial(img, .1 * (f - 365))
+        img = rev("R2", g, 40, 4, 34, int(len(CL["R2"]["fr"]) * .92), zp=.12)
+        if 366 <= f < 370: img = radial(img, .1 * (f - 365))
         return img
     # D: radial zoom-in with echo (370-406), smear and white flash into E
     if 370 <= f < 407:
