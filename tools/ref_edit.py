@@ -57,7 +57,13 @@ def gmap(l, lo, mid, hi):
 def look(img, kind):
     f = img.astype(np.float32); l = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.float32)[..., None] / 255
     l = np.clip((l - .45) * 1.4 + .45, 0, 1)
-    if kind == "orange":
+    if kind == "natural":   # keep the source colours (gold, purple, blood): S-curve, vibrance, cool shadows
+        c = np.clip((f / 255 - .5) * 1.18 + .5, 0, 1)
+        hsv = cv2.cvtColor((c * 255).astype(np.uint8), cv2.COLOR_BGR2HSV).astype(np.float32); s = hsv[..., 1] / 255
+        hsv[..., 1] = np.clip((s + .35 * s * (1 - s)) * 255, 0, 255)
+        out = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR).astype(np.float32)
+        out += np.array([14, 4, -4], np.float32) * (1 - l) ** 2                     # teal-ish shadows like the reference
+    elif kind == "orange":
         out = gmap(l, (6, 8, 22), (30, 105, 235), (200, 235, 255)) * .85 + f * .15
     else:
         out = gmap(l, (22, 8, 2), (235, 135, 35), (255, 245, 215)) * .87 + f * .13
