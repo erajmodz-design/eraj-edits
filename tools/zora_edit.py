@@ -51,6 +51,10 @@ def load(s):
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", s["clip"], "-vf", f"scale={W}:{H}:flags=lanczos", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
                          capture_output=True).stdout
     s["_fr"] = np.frombuffer(raw, np.uint8).reshape(-1, H, W, 3); s["_fps"] = fps_of(s["clip"]); s["_m"] = {}; s["_eyes"] = {}
+    s["_n0"] = len(s["_fr"])
+    if s.get("cut"): s["_fr"] = s["_fr"][:s["cut"]]                                      # another scene follows: never show it
+    need = src_t(s, s["end"] - s["at"]) * s["_fps"]
+    s["_stretch"] = min(1.0, (len(s["_fr"]) - 1) / need) if need > 0 else 1.0           # too short after the cut: slow it down
     lum = cv2.cvtColor(s["_fr"][len(s["_fr"]) // 2], cv2.COLOR_BGR2GRAY).mean() / 255
     g = float(np.clip(math.log(.42) / math.log(min(max(lum, .05), .95)), .8, 1.25))      # per-clip exposure fix
     s["_lut"] = np.clip(((np.arange(256) / 255) ** g) * 255, 0, 255).astype(np.uint8)
@@ -67,6 +71,15 @@ def mask_of(s, i):
 def eyes_of(s, i):
     """iris positions, smoothed: detection per frame, then averaged over neighbours so the glow never jumps."""
     if not s.get("eye"): return []
+    if "eyes_kf" in s:                                            # hand-marked irises: interpolate between keyframes
+        kf = s["eyes_kf"]; u = i / max(s["_n0"] - 1, 1); sc = W / 1080
+        if u <= kf[0][0]: e = kf[0][1]
+        elif u >= kf[-1][0]: e = kf[-1][1]
+        else:
+            for (ua, ea), (ub, eb) in zip(kf, kf[1:]):
+                if ua <= u <= ub:
+                    f = (u - ua) / (ub - ua); e = [[a + (b - a) * f for a, b in zip(p, q)] for p, q in zip(ea, eb)]; break
+        return [tuple(v * sc for v in p) for p in e]
     def det(j):
         j = min(max(j, 0), len(s["_fr"]) - 1)
         if j not in s["_eyes"]: s["_eyes"][j] = gf.eyes(s["_fr"][j], mask_of(s, j) if s.get("hair") else None)
@@ -105,7 +118,7 @@ def eye_k(T):
     return c[-1][1] * (.75 + .25 * math.exp(-ph * 5))                                         # pulse on every beat
 
 def shot_frame(i, T):
-    s = shots[i]; u = max(T - s["at"], 0); fi = min(int(round(src_t(s, u) * s["_fps"])), len(s["_fr"]) - 1)
+    s = shots[i]; u = max(T - s["at"], 0); fi = min(int(round(src_t(s, u) * s["_fps"] * s["_stretch"])), len(s["_fr"]) - 1)
     img = grade(cv2.LUT(s["_fr"][fi], s["_lut"]))
     if s.get("hair"): img = gf.hair_rim(img, mask_of(s, fi), .85, light=(-1, -1), t=T)
     if s.get("eye"): img = gf.eye_glow(img, eyes_of(s, fi), eye_k(T), t=T)
