@@ -4,6 +4,7 @@ Workshop of the channel **ERAJ EDITZ** (TikTok `@eraj_editz`): anime edits, meme
 The owner writes Russian from a phone and is not a programmer: answer in short Russian, deliver files with SendUserFile.
 
 - To copy a reference edit, follow `.claude/skills/reference-edit/SKILL.md`.
+- Choosing frames and every storyboard: follow `.claude/skills/anime-frame-selection/SKILL.md` (owner: "запомни навсегда"); review the storyboard with the owner before any editing.
 - Learning notes from tutorials are in `notes/`; read `notes/editing-playbook.md` before any edit.
 - Tools are in `tools/`, image overlays and HTML templates in `templates/`, finished edits are listed in `edits/catalog.md`
   with their plan JSON. First-time setup of models and fonts: `setup.md`.
