@@ -62,6 +62,22 @@ def sq(img, x0, y0, x1, y1, inner=None):
         r = cv2.resize(inner, (x1 - x0 - 16, y1 - y0 - 16)); out[y0 + 8:y1 - 8, x0 + 8:x1 - 8] = (r * .45).astype(np.uint8)
     return out
 
+
+# ------------------------------------------------------------------ owner's reverse recipe (CapCut)
+# piece 1: keyframes at start/end, zoom 100 -> 130 %, speed curve custom with only the first and last points,
+#          first point 2.6x (last 1x), easing "out cubic";
+# piece 2: a copy, speed curve 1x -> 3.6x, smooth (optical-flow) quality, reversed, zoom keys 100 -> 130 % with "in cubic".
+def _curve(a, b, n):
+    """source positions 0..1 for n timeline frames when the speed goes smoothly from a to b."""
+    u = (np.arange(n) + .5) / n; v = a + (b - a) * (u * u * (3 - 2 * u)); p = np.cumsum(v); return np.concatenate([[0], p[:-1]]) / p[-1]
+def pend(k, g, n1, n2, off=0, a1=2.6, b2=3.6):
+    S = (a1 + 1) / 2 * n1                                     # source frames covered by piece 1 (average speed x length)
+    if g < n1:
+        u = g / max(n1 - 1, 1); i = off + S * _curve(a1, 1.0, n1)[g]; z = 1 + .3 * (1 - (1 - u) ** 3)
+    else:
+        g -= n1; u = g / max(n2 - 1, 1); i = off + S * (1 - _curve(1.0, b2, n2)[g]); z = 1 + .3 * u ** 3
+    return zoom(shot(k, i), z)
+
 G = P.get("glitch", {})
 def frame(f):
     # intro: hook clip A repeated on the beats, black between, invert-flash teasers of the drop shot B
@@ -74,36 +90,18 @@ def frame(f):
     if f == 216: return WHITE
     if 217 <= f < 246: return blurin(shot("A", f - 217), f - 216)
     # drop: B whips in (same frames again at 566 for the loop ending)
+    # drop: B as an owner-style reverse pendulum, a different shot (eyes) flashes in where the reference mirrors
     if 252 <= f < 292 or 566 <= f < 606:
         g = f - (252 if f < 566 else 566)
-        # measured: forward 0-19, mirrored freeze 20-25 (darker), slow rewind 26-31, mirrored fast rewind 32-37, start 38-39
-        if g < 20: i, m = g, 0
-        elif g < 26: i, m = 19, 1
-        elif g < 32: i, m = 19 - (g - 26) * .35, 0
-        elif g < 38: i, m = 17 - (g - 32) * 2.4, 1
-        else: i, m = 1, 0
-        img = shot("B", i)
-        if m: img = (cv2.flip(img, 1) * .8).astype(np.uint8)
-        if g < 6: img = zoom(mblur(img, 140 * (1 - g / 6) ** 1.5, 0), 1 + .15 * (1 - g / 6))
-        if 32 <= g < 38: img = mblur(img, 30, 0)                       # rewind smear
-        if g >= 38: img = mblur(gblur(img, 4), 80, 0)
-        return zoom(img, 1.03 + .02 * np.sin(g / 9))
-    # C: base zoom 1.3, zoom-out bump on the beat (310-333), radial zoom out of the shot (366-369)
+        if 20 <= g < 26: return zoom(shot("X", g - 20), 1.08)
+        img = pend("B", g if g < 20 else g - 6, 20, 14)
+        if g < 4: img = mblur(img, 120 * (1 - g / 4) ** 1.5, 0)
+        return img
+    # C: two reverse pendulums, the second starts on the beat at frame 336
     if 292 <= f < 370 or 606 <= f < N:
         g = f if f < 606 else f - 314; k = g - 292
-        # measured: forward 0-17, jump back to the start and hold while zoomed out (18-43), forward at half speed (44-71),
-        # fast rewind to the start (72-77)
-        if k < 18: i = k
-        elif k < 44: i = 2
-        elif k < 72: i = 2 + (k - 44) * .5
-        else: i = 16 - (k - 72) * 2.7
-        img = shot("C", i)
-        if k >= 72: img = mblur(img, 25, 90)
-        z = 1.3
-        if 310 <= g < 313: t = (g - 309) / 3; z = 1.3 - .3 * t; img = radial(img, .08 * (1 - t) + .04)
-        elif 313 <= g < 330: z = 1.0
-        elif 330 <= g < 334: t = (g - 329) / 4; z = 1.0 + .3 * t; img = radial(img, .1 * (1 - t))
-        img = zoom(img, z)
+        if k < 44: img = pend("C", k, 22, 22)
+        else: img = pend("C", k - 44, 22, 12, off=10)
         if g >= 366: img = radial(img, .1 * (g - 365))
         return img
     # D: radial zoom-in with echo (370-406), smear and white flash into E

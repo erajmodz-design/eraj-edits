@@ -54,3 +54,12 @@ Read this before any edit. Details per tutorial are in the other files of `notes
 ## Limits
 - No GPU: interpolation and upscaling are slow (about an hour per edit).
 - No ready packs of fog/flares/particles like the pros: made in code, simpler.
+
+## Owner's reverse recipe (CapCut, 2026-11-15) - use this for every "реверс"
+1. Take a piece (~1 s, depends on the shot). Keyframes at its start and end; zoom +30 % (100 -> 130 %).
+2. Speed -> Curve -> Custom: delete all points except the first and last; first point 2.6x. Keyframe easing: "out cubic".
+3. Copy the piece. On the copy: speed curve first point 1x, last 3.6x, "higher quality" (optical flow) on; Reverse;
+   easing "in cubic".
+Code: `pend()` in `tools/error_edit.py` (speed curve -> source positions, zoom 1 -> 1.3 with the two easings).
+Mirror: when a reference mirrors a shot, insert a different shot there instead (eye shots are fine; the owner's
+"no eyes" meant no eye-glow effect, not avoiding shots where the eyes are visible).
