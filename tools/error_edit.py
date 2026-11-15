@@ -20,7 +20,7 @@ for k, c in P["clips"].items():
     CL[k] = dict(fr=fr, step=fps / FPS * c.get("speed", 1.0), off=c.get("off", 0))
 
 def shot(k, i):
-    """frame i (output frames since the shot started) of clip k, played at its speed."""
+    """frame i (output frames since the shot started, may be fractional) of clip k, played at its speed."""
     c = CL[k]; j = int(round(c["off"] + i * c["step"])); return c["fr"][min(max(j, 0), len(c["fr"]) - 1)].copy()
 
 # ------------------------------------------------------------------ effects
@@ -75,12 +75,30 @@ def frame(f):
     if 217 <= f < 246: return blurin(shot("A", f - 217), f - 216)
     # drop: B whips in (same frames again at 566 for the loop ending)
     if 252 <= f < 292 or 566 <= f < 606:
-        i = f - (252 if f < 566 else 566); img = shot("B", i)
-        if i < 6: img = zoom(mblur(img, 140 * (1 - i / 6) ** 1.5, 0), 1 + .15 * (1 - i / 6))
-        return zoom(img, 1.03 + .02 * np.sin(i / 9))
+        g = f - (252 if f < 566 else 566)
+        # measured: forward 0-19, mirrored freeze 20-25 (darker), slow rewind 26-31, mirrored fast rewind 32-37, start 38-39
+        if g < 20: i, m = g, 0
+        elif g < 26: i, m = 19, 1
+        elif g < 32: i, m = 19 - (g - 26) * .35, 0
+        elif g < 38: i, m = 17 - (g - 32) * 2.4, 1
+        else: i, m = 1, 0
+        img = shot("B", i)
+        if m: img = (cv2.flip(img, 1) * .8).astype(np.uint8)
+        if g < 6: img = zoom(mblur(img, 140 * (1 - g / 6) ** 1.5, 0), 1 + .15 * (1 - g / 6))
+        if 32 <= g < 38: img = mblur(img, 30, 0)                       # rewind smear
+        if g >= 38: img = mblur(gblur(img, 4), 80, 0)
+        return zoom(img, 1.03 + .02 * np.sin(g / 9))
     # C: base zoom 1.3, zoom-out bump on the beat (310-333), radial zoom out of the shot (366-369)
     if 292 <= f < 370 or 606 <= f < N:
-        i = f - (292 if f < 606 else 606); g = f if f < 606 else f - 314; img = shot("C", i)
+        g = f if f < 606 else f - 314; k = g - 292
+        # measured: forward 0-17, jump back to the start and hold while zoomed out (18-43), forward at half speed (44-71),
+        # fast rewind to the start (72-77)
+        if k < 18: i = k
+        elif k < 44: i = 2
+        elif k < 72: i = 2 + (k - 44) * .5
+        else: i = 16 - (k - 72) * 2.7
+        img = shot("C", i)
+        if k >= 72: img = mblur(img, 25, 90)
         z = 1.3
         if 310 <= g < 313: t = (g - 309) / 3; z = 1.3 - .3 * t; img = radial(img, .08 * (1 - t) + .04)
         elif 313 <= g < 330: z = 1.0
@@ -116,8 +134,8 @@ def frame(f):
     # F: climax, close (F1) and wide (F2) swapped on the beats, radial zoom-in at each switch, punch on the orb
     if 446 <= f < 474: i = f - 446; return zoom(radial(shot("F1", i), max(0, .4 * (1 - i / 6))), 1.0 + .05 * i / 28)
     if 474 <= f < 491: i = f - 474; return zoom(shot("F2", i), 1.0 + .03 * i / 17)
-    if 491 <= f < 505:
-        i = f - 491; img = shot("F1", 28 + i); z = 1.05 + .25 * (1 - (1 - min(i / 6, 1)) ** 3)
+    if 491 <= f < 505:                                                     # close-up replays from the start (measured)
+        i = f - 491; img = shot("F1", 2 + i * 1.4); z = 1.05 + .25 * (1 - (1 - min(i / 6, 1)) ** 3)
         img = zoom(radial(img, max(0, .35 * (1 - i / 4))), z, *G.get("orb", (.4, .5)))
         if f >= 502: img = radial(img, .1 * (f - 501))
         return img

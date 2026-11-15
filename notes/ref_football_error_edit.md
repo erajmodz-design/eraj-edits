@@ -20,6 +20,12 @@ Studied every 0.1 s and every frame around each transition.
 - 8.67 white frame, B&W blur, 8.83 white flash -> back to intro A (loop close).
 - 9.33-10.70 replay of the drop (invert flash -> B -> C) = ending repeats the hook.
 
+## Reverse and mirror (measured by matching every frame to earlier frames, incl. flipped)
+- B (252-291): forward 252-271, **mirrored freeze** 272-277 (darker), slow rewind 278-283, **mirrored fast rewind** 284-289 back to the start.
+- C (292-369): forward 292-309, jumps back to its start and holds while zoomed out 310-335, forward at half speed 336-363,
+  **fast rewind** to the start 364-369.
+- F: the close-up replays from its start after the wide shot (494-508), then the wide shot again.
+
 ## Effects list
 blur-in from white (gaussian 40->0 over ~8 frames), invert flash, black holds, 1-frame white flash, radial zoom blur,
 whip blur, zoom-out bump on beat, censor bar, black square pops, split-screen B&W-negative/colour, B&W->colour,
