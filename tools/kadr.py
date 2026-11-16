@@ -155,7 +155,7 @@ WORDS = {
     "@":       ("@N after a clip name: start N frames into the shot (shot time, at the clip's speed)", "basic"),
     "*":       ("*K after a clip name: play K times faster (time remap)", "collab guide: time remap"),
     "blurin":  ("appear out of a white smear in 9 frames (gauss 55 -> 0)", "ERROR reference fr 0-9"),
-    "invert":  ("milky negative of the frame: the drop teaser", "ERROR reference 0.50 s"),
+    "invert":  ("milky negative of the frame: the drop teaser; invert=1.5 adds contrast so the hero reads; invert=1.5,bw makes it a cold white negative", "ERROR reference 0.50 s"),
     "radial":  ("radial zoom blur, strength 0..0.5; ramps a>b[/frames][@start][:out|in|io]", "ERROR ref; Xenoz zoom-blur cuts"),
     "blur":    ("gaussian blur sigma", "basic"),
     "smear":   ("directional motion blur: smear=length[,angle]", "collab guide: motion blur from real speed"),
@@ -163,6 +163,7 @@ WORDS = {
     "rot":     ("rotation in degrees (rotate the way the shot already moves)", "Xenoz: edge rotation"),
     "shake":   ("shake amplitude px, must decay: shake=18>0/8:out", "collab guide: shakes with decay"),
     "white":   ("mix toward white 0..1 (flash)", "basic"),
+    "bright":  ("bright=gain[,contrast]: lift a dark shot on a key moment (drop must not be dimmer than the hook)", "Fable critic v6; collab guide: fix exposure per clip"),
     "dim":     ("darken by factor (0.85 = 15 % darker)", "ERROR ref mirrored freeze"),
     "bw":      ("black and white, bw or bw=0.6 for partial", "ERROR ref; colour flips"),
     "flip":    ("mirror horizontally (owner: mirror only an inserted different shot)", "owner 2026-11-15"),
@@ -192,7 +193,13 @@ def render_frame(r, E, s, f):
     if "blur" in W: img = gblur(img, g("blur"))
     if "smear" in W: img = mblur(img, g("smear"), g("smear", 1, 0))
     if "blurin" in W: img = blurin(img, i - int(g("blurin", 0, 0)))
-    if "invert" in W: img = invert(img)
+    if "bright" in W:                                                    # exposure gain, contrast around mid grey
+        x = img.astype(np.float32) * g("bright", 0, 1.0); c = g("bright", 1, 1.0)
+        img = np.clip((x - 128) * c + 128, 0, 255).astype(np.uint8)
+    if "invert" in W:
+        if len(W["invert"]) > 1 and W["invert"][1] == "bw": img = bw(img)       # cold white negative, no colour cast
+        img = invert(img); c = g("invert", 0, 1.0)
+        if c != 1.0: img = np.clip((img.astype(np.float32) - 128) * c + 128, 0, 255).astype(np.uint8)
     if "radial" in W: img = radial(img, g("radial"))
     if any(x in W for x in ("zoom", "rot", "shake")):
         sh = g("shake", 0, 0); rr = np.random.default_rng(f)
@@ -209,6 +216,19 @@ def render_frame(r, E, s, f):
     return img, True
 
 # ======================================================================================== rules
+_MOT = {}
+def motion_of(E, k):
+    """mean frame-to-frame change of a clip at 60 fps on a 96x128 copy (measured, tags can lie)."""
+    if k not in _MOT:
+        cap = cv2.VideoCapture(E.clips[k]["file"]); fps = cap.get(cv2.CAP_PROP_FPS) or 60; prev = None; d = []
+        while True:
+            ok, f = cap.read()
+            if not ok: break
+            g = cv2.resize(cv2.cvtColor(f, cv2.COLOR_BGR2GRAY), (96, 128)).astype(np.float32)
+            if prev is not None: d.append(np.abs(g - prev).mean())
+            prev = g
+        _MOT[k] = float(np.mean(d)) * fps / 60 if d else 0.0
+    return _MOT[k]
 def check(E, measure=True):
     """the editing knowledge as checks. Returns (errors, warnings, notes)."""
     err, warn, note = [], [], []
@@ -232,6 +252,9 @@ def check(E, measure=True):
             face = E.clips[k]["tags"].get("face")
             if face in ("talk", "laugh"): err.append(f"{at(s)}: REVERSE-FACE: clip {k} has face={face}: lips give a reverse away")
             if E.clips[k]["tags"].get("motion") == "low": warn.append(f"{at(s)}: REVERSE-MOTION: clip {k} barely moves, the reverse will not read")
+            if E.clips[k]["tags"].get("face") == "hidden": err.append(f"{at(s)}: HERO-FACE: the reverse shows the hero without a face (back, covered): the face must be visible")
+            mv = motion_of(E, k)
+            if mv < 1.2: warn.append(f"{at(s)}: REVERSE-MOTION: clip {k} measured motion {mv:.1f} (< 1.2): the reverse will not read, whatever the tags say")
             hero = E.clips[k]["tags"].get("hero")
             if hero is None: err.append(f"{at(s)}: HERO: tag clip {k} with hero=yes|no (is the main character visible?)")
             elif hero != "yes": err.append(f"{at(s)}: HERO: the reverse shows no main character (clip {k}): the viewer must see the hero")

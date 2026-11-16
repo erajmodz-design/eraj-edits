@@ -46,7 +46,8 @@ let tease R1@75 invert         # a macro, used as $tease
 | HOOK: open on a strong shot, not black; first shot >= 0.3 s | error / warning | owner, Gojo v1 feedback |
 | REVERSE-FACE: no reverse on `face=talk`/`laugh` | error | owner's reverse rules |
 | HERO: every reverse and the opening shot must show the main character (`hero=yes`) | error | owner 2026-11-16 (debris-only reverse rejected) |
-| REVERSE-MOTION: `motion=low` clip in a reverse | warning | owner's reverse rules |
+| HERO-FACE: a reverse on `face=hidden` (back, covered face) | error | Fable critic, v5 drop |
+| REVERSE-MOTION: `motion=low` tag or measured motion < 1.2 | warning | owner's reverse rules; Fable: tags can lie |
 | SHAKE-DECAY: a shake must ramp down | error | collab guide (shakes with decay) |
 | MIRROR: flip an inserted different shot only | error | owner 2026-11-15 |
 | unknown word / clip, GAP, OVERLAP | error / warning | basic |

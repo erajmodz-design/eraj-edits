@@ -1,0 +1,88 @@
+# Gojo on the mechanics of the football "ERROR" reel, v6 (owner approved the v6 storyboard, 2026-11-16).
+# Fixes from the Fable review of v5: face visible in every reverse, reverses on shots that really move,
+# readable negative teaser, a stronger cold shot for the glitch pack, Purple wide instead of the weak jump,
+# climax cuts on the reference's frames (472, 491, 512) with a radial zoom on every switch.
+edit 720x960 60fps 642f
+track ../../../montage/err/track.wav
+beats list 1.16 1.76 2.37 2.97 3.62 4.30 4.95 5.60 6.25 6.92 7.57 8.22 8.87 9.52 10.05
+look cold
+
+clip A  ../../../montage/err/clips/A.mp4   speed=.6 face=smirk hero=yes        # gojo 568.8-569.6, smirk under the fringe
+clip R1 ../../../montage/err/clips6/R1.mp4 face=still hero=yes                  # gojo 215.15-216.7, blindfold, blue energy bursts
+clip R2 ../../../montage/err/clips6/R2.mp4 face=still hero=yes                  # gojo 428.95-429.62, glasses slide down, mouth closed
+clip X  ../../../montage/err/clips/X.mp4   speed=.6 hero=yes                    # gojo 165.85-166.8, glowing eyes (mirrored insert)
+clip D  ../../../montage/err/clips/D.mp4   speed=.8 hero=yes                    # toji.mp4 308.0-308.9, Gojo's palm to camera (his hair top right)
+clip E  ../../../montage/err/clips6/E.mp4  speed=.8                             # gojo 151.6-152.9, cold profile, cyan eye
+clip F1 ../../../montage/err/clips/F1.mp4  speed=.5                             # gojo 600.3-601.7, Hollow Purple close
+clip F2 ../../../montage/err/clips6/F2.mp4 speed=.6                             # gojo 596.4-597.8, Purple fired, wide
+
+let tease R1@40 invert=1.6,bw zoom=1.1,.4,.42
+let drop1 R1 rev=20,0,12,60,.22 bright=1.35,1.2 zoom=1.15,.62,.45
+let ezoom zoom=1.25,.62,.18
+
+# ---- build: the hook four times on the beats, black between, negative teasers of the drop
+0-30      A   blurin
+30-34     $tease
+34        $tease radial=.35
+35        R1@4 blur=6 smear=120,20
+36-69     black
+69-99     A   blurin
+99-103    $tease
+103       $tease radial=.35
+104-140   black
+140-163   A   blurin
+163-177   black
+177-201   A   blurin
+201-216   black
+216       white
+217-246   A   blurin=-1
+246-250   $tease
+250       $tease radial=.35
+251       R1@4 blur=6 smear=120,20
+# ---- drop: energy bursts out, the mirrored eye shot covers the turn, the energy flows back
+252-272   $drop1 smear=120>0/4:out
+272-280   X   zoom=1.08 flip dim=.85
+280-292   $drop1 t=20
+# ---- glasses slide down, the reference's zoom-out bump on the beat (310-334), shake at the turn, slide back up
+292-310   R2  rev=36,4,34,40,.14 zoom=1.3,.5,.28
+310-313   R2  rev=36,4,34,40,.14 t=18 zoom=1.3>1/3:out,.5,.28 radial=.12>.04/3
+313-328   R2  rev=36,4,34,40,.14 t=21 zoom=1,.5,.28
+328-330   R2  rev=36,4,34,40,.14 t=36 shake=10>0/2:out
+330-334   R2  rev=36,4,34,40,.14 t=38 zoom=1>1.3/4:out,.5,.28 radial=.1>0/4 shake=6>0/4:out
+334-366   R2  rev=36,4,34,40,.14 t=42 zoom=1.3,.5,.28
+366-370   R2@2 radial=.1>.5/4 zoom=1.3,.5,.28
+# ---- palm to camera, flash, glitch pack on the cold profile
+370-404   D   radial=.45>0/22:out echo=6,.2>0/22 zoom=1.05>1.13/36
+404-407   D@34 smear=40>120/2 zoom=1.13
+407-409   E   blur=10 smear=160,80 $ezoom
+409       white
+410-414   E   blur=30>2/4 white=.5>0/4 $ezoom
+414-425   E@4 $ezoom
+425-429   E@15 bw=.7 $ezoom bar=395,105,565,195
+429-431   E@19 bw=.6 $ezoom pop=80,560,230,700
+431-432   E@21 bw=.6 $ezoom pop=80,560,230,700 pop=470,700,640,850
+432-434   E@22 $ezoom pop=470,700,640,850
+434-440   E@24 $ezoom split=360
+440-444   E@30 bw $ezoom
+444-446   E@34 smear=70>140 $ezoom
+# ---- climax: Purple close / Purple wide on the reference's cut frames, radial zoom on every switch
+446-470   F1  radial=.4>0/6 zoom=1>1.05
+470-472   F1@24 radial=.2>.45 zoom=1.05
+472-489   F2  radial=.4>0/5:out zoom=1.12>1.02:out
+489-491   F2@17 radial=.2>.45 zoom=1.02
+491-508   F1@0*.8 radial=.35>0/4 zoom=1.05>1.15/6:out,.35,.5
+508-512   F1@14*.8 radial=.1>.45 zoom=1.15,.35,.5
+512-520   F2@24 radial=.35>0/4:out zoom=1.1>1.04
+520       white
+521-530   F2@32 bw blur=28>2/9
+530       white
+531       A   blur=40 white=.3
+532-560   A   blurin=-2
+560-564   $tease
+564       $tease radial=.35
+565       R1@4 blur=6 smear=120,20
+# ---- loop ending: the drop again, then the glasses
+566-586   $drop1 smear=120>0/4:out
+586-594   X   zoom=1.08 flip dim=.85
+594-606   $drop1 t=20
+606-642   R2  rev=36,0,0,40,.14 zoom=1.2,.5,.22   # ends on the eyes, glasses down
