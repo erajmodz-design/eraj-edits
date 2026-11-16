@@ -1,0 +1,76 @@
+# Gojo on the mechanics of the football "ERROR" reel (notes/ref_football_error_edit.md), v5 written in KADR.
+# Paths are relative to this file; clips are made with tools/smooth_slowmo.py (see the 'from' comments).
+edit 720x960 60fps 642f
+track ../../../montage/err/track.wav
+beats list 1.16 1.76 2.37 2.97 3.62 4.30 4.95 5.60 6.25 6.92 7.57 8.22 8.87 9.52 10.05
+look cold
+
+clip A  ../../../montage/err/clips/A.mp4  speed=.6  face=smirk            # from gojo 568.8-569.6 crop 635:810
+clip R1 ../../../montage/err/clips/R1.mp4 face=hidden motion=high         # toji 269.3-270.55, strike with debris
+clip R2 ../../../montage/err/clips/R2.mp4 face=still motion=high          # gojo 579.2-580.5, gesture + camera pull-back
+clip X  ../../../montage/err/clips/X.mp4  speed=.6                         # gojo 165.85-166.8, glowing eyes
+clip D  ../../../montage/err/clips/D.mp4  speed=.8                         # toji 308.0-308.9, palm to camera
+clip E  ../../../montage/err/clips/E.mp4  speed=.8                         # gojo 370.9-372.0, Gojo and Geto
+clip F1 ../../../montage/err/clips/F1.mp4 speed=.5                         # gojo 600.3-601.7, Hollow Purple
+clip F2 ../../../montage/err/clips/F2.mp4 speed=.5                         # gojo 139.5-140.7, jump over the city
+
+let tease R1@75 invert
+
+# ---- build: one hook clip four times on the beats, black between, negative teasers of the drop
+0-30      A   blurin
+30-34     $tease
+34        $tease radial=.35
+35        R1@2 blur=6 smear=120,20
+36-69     black
+69-99     A   blurin
+99-103    $tease
+103       $tease radial=.35
+104-140   black
+140-163   A   blurin
+163-177   black
+177-201   A   blurin
+201-216   black
+216       white
+217-246   A   blurin=-1
+246-250   $tease
+250       $tease radial=.35
+251       R1@2 blur=6 smear=120,20
+# ---- drop: reverse pendulum, the mirrored eye shot covers the turn
+252-272   R1  rev=20,0,14,50,.25 smear=120>0/4:out
+272-278   X   zoom=1.08 flip dim=.85
+278-292   R1  rev=20,0,14,50,.25 t=20
+292-366   R2  rev=40,4,34,71,.12
+366-370   R2  rev=40,4,34,71,.12 t=74 radial=.1>.5/4
+# ---- palm to camera, flash, the glitch pack
+370-404   D   radial=.45>0/22:out echo=6,.2>0/22 zoom=1.05>1.13/36
+404-407   D@34 smear=40>120/2 zoom=1.13
+407-409   E   blur=10 smear=160,80
+409       white
+410-414   E   blur=30>2/4 white=.5>0/4
+414-425   E@4
+425-429   E@15 bw=.7 bar=500,350,700,445
+429-431   E@19 pop=80,560,220,690 bw=.6
+431-432   E@21 pop=80,560,220,690 bw=.6 pop=540,690,690,830
+432-434   E@22 pop=540,690,690,830
+434-440   E@24 split=360
+440-444   E@30 bw
+444-446   E@34 smear=70>140
+# ---- climax: close / wide on the beats, punch on the orb
+446-474   F1  radial=.4>0/6 zoom=1>1.05
+474-491   F2@16 zoom=1>1.03
+491-502   F1@2*1.4 radial=.35>0/4 zoom=1.05>1.3/6:out,.35,.5
+502-505   F1@17*1.4 radial=.1>.3 zoom=1.3,.35,.5
+505-520   F2@33 zoom=1.03>1.06
+520       white
+521-530   F2@48 bw blur=28>2/9
+530       white
+531       A   blur=40 white=.3
+532-560   A   blurin=-2
+560-564   $tease
+564       $tease radial=.35
+565       R1@2 blur=6 smear=120,20
+# ---- loop ending: the drop again
+566-586   R1  rev=20,0,14,50,.25 smear=120>0/4:out
+586-592   X   zoom=1.08 flip dim=.85
+592-606   R1  rev=20,0,14,50,.25 t=20
+606-642   R2  rev=40,4,34,71,.12
