@@ -26,7 +26,7 @@ def to_frame(tok, E):
     return int(tok)
 
 def parse(path):
-    E = Edit(); E.src = path; base = os.path.dirname(os.path.abspath(path))
+    E = Edit(); E.src = path; base = os.path.dirname(os.path.abspath(path)); E.base = base
     for ln, raw in enumerate(open(path, encoding="utf-8"), 1):
         line = raw.split("#", 1)[0].strip()
         if not line: continue
@@ -100,6 +100,12 @@ class R:
         return s.cache[k]
     def shot(s, k, i):
         fr, step = s.frames(k); j = int(round(i * step)); return fr[min(max(j, 0), len(fr) - 1)].copy()
+
+_CAM = {}
+def camcurve(path):
+    if path not in _CAM:
+        import json; _CAM[path] = json.load(open(path))
+    return _CAM[path]
 
 def gblur(img, s): return img if s < .5 else cv2.GaussianBlur(img, (0, 0), s)
 def mblur(img, L, ang=0):
@@ -231,6 +237,12 @@ WORDS = {
     "sparkle": ("glitter dust overlay, 0..1 (story moods)", "ref Yuta edit story"),
     "gridstep":("frames between the strips of a GRID appearing", "ref Yuta edit 18.4 s"),
     "grid":    ("source GRID: grid=c1,c2,c3[,c4] vertical strips, gridstep=frames between strips", "ref Yuta edit 18.4 s"),
+    "tr":      ("Remotion transition from the previous shot: tr=name[,frames:16][,prop:val]; names: kadr.py words", "@remotion/transitions"),
+    "rfx":     ("Remotion effect on the shot: rfx=name[,prop:val|a>b]; rfx2=, rfx3= to stack", "@remotion/effects"),
+    "rfx2":    ("second Remotion effect", "@remotion/effects"), "rfx3": ("third Remotion effect", "@remotion/effects"),
+    "ovl":     ("Remotion overlay, screen blend: ovl=lightLeak,seed:3,hueShift:200,progress:0>1", "@remotion/effects"),
+    "cam":     ("camera work extracted from a reference: cam=curve.json[,all|move|shake][,gain][,start frame] (tools/motion_extract.py)", "reference edits (measured)"),
+    "flashcurve": ("white flashes on the reference's measured brightness hits: flashcurve=curve.json", "reference edits (measured)"),
     "t":       ("t=N: segment-local time starts at N (continue a shot after an insert)", "basic"),
     "black":   ("source 'black': black frame (hold)", "ERROR ref black holds"),
     "white!":  ("source 'white': one white frame", "ERROR ref white frames"),
@@ -263,6 +275,15 @@ def render_frame(r, E, s, f):
         img = invert(img); c = g("invert", 0, 1.0)
         if c != 1.0: img = np.clip((img.astype(np.float32) - 128) * c + 128, 0, 255).astype(np.uint8)
     if "radial" in W: img = radial(img, g("radial"))
+    if "cam" in W:                                                       # camera work extracted from a reference
+        cv_ = camcurve(os.path.join(E.base, W["cam"][0])); mode = W["cam"][1] if len(W["cam"]) > 1 else "all"; gain = float(W["cam"][2]) if len(W["cam"]) > 2 else 1.0
+        o = int(W["cam"][3]) if len(W["cam"]) > 3 else 0                # start frame inside the curve
+        j = min(li + o, len(cv_["move"]) - 1); mv = np.array(cv_["move"][j]); mv0 = np.array(cv_["move"][o]); sh = np.array(cv_["shake"][j])
+        v = (mv - mv0 if mode in ("all", "move") else 0) + (sh if mode in ("all", "shake") else 0)
+        z = (mv[2] / mv0[2] if mode in ("all", "move") else 1) * (1 + sh[2] if mode in ("all", "shake") else 1)
+        img = xform(img, 1 + (z - 1) * gain, v[3] * gain if np.ndim(v) else 0, dx=(v[0] if np.ndim(v) else 0) * E.W * gain, dy=(v[1] if np.ndim(v) else 0) * E.H * gain)
+    if "flashcurve" in W:
+        cv_ = camcurve(os.path.join(E.base, W["flashcurve"][0])); j = min(li, len(cv_["flash"]) - 1); img = mix(img, np.full_like(img, 245), min(cv_["flash"][j], 1.0))
     if any(x in W for x in ("zoom", "rot", "shake")):
         sh = g("shake", 0, 0); rr = np.random.default_rng(f)
         img = xform(img, g("zoom", 0, 1), g("rot", 0, 0), g("zoom", 1, .5), g("zoom", 2, .5), sh * rr.uniform(-1, 1), sh * rr.uniform(-1, 1))
@@ -310,7 +331,12 @@ def check(E, measure=True):
     for s in E.segs:
         m = re.fullmatch(r"(\w+)", s["src"].split("@")[0].split("*")[0]); k = m.group(1)
         if k not in ("black", "white", "GRID") and k not in E.clips: err.append(f"{at(s)}: unknown clip '{k}'")
-        for w, _ in s["words"]:
+        for w, v in s["words"]:
+            if w == "tr" and v and v[0] not in TRANS_NAMES: err.append(f"{at(s)}: unknown transition '{v[0]}' (known: {', '.join(TRANS_NAMES)})")
+            if w in ("rfx", "rfx2", "rfx3", "ovl") and v and v[0] not in FX_NAMES: err.append(f"{at(s)}: unknown effect '{v[0]}' (known: {', '.join(FX_NAMES)})")
+            if w in ("rfx", "rfx2", "rfx3", "ovl") and not os.environ.get("KADR_GPU"):
+                err.append(f"{at(s)}: NO-GPU: Remotion effects render blank without a GPU (tested 2026-11-16); use KADR words "
+                           f"(bloom, leak, rgb, sparkle, radial) or run on a GPU server with KADR_GPU=1")
             if w not in WORDS: err.append(f"{at(s)}: unknown word '{w}' (kadr.py words)")
         W = dict(s["words"])
         # owner reverse rules: no talking/laughing mouth, needs motion
@@ -406,16 +432,98 @@ def mix_audio(E, out_wav):
     fl.append(f"[mu][vo]amix=inputs=2:normalize=0,atrim=0:{E.N / E.fps:.3f},loudnorm=I=-14:TP=-1[a]")
     subprocess.run(cmd + ["-filter_complex", ";".join(fl), "-map", "[a]", out_wav], check=True)
 
+# ======================================================================================== Remotion bridge
+# tr=   transition from the previous segment into this one:  tr=crossZoom[,frames:16][,strength:0.6]
+# rfx=  Remotion effect on this segment's frames:          rfx=glow[,intensity:0.6] (several: rfx=... rfx2=...)
+# ovl=  Remotion overlay screen-blended over the segment:   ovl=lightLeak,seed:3,hueShift:200,progress:0>1
+# Param values: number, text, or a ramp a>b (optionally a>b~in|out|io) animated over the clip.
+FXDIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kadrfx")
+TRANS_NAMES = ["fade", "slide", "wipe", "cube", "flip", "clockWipe", "bookFlip", "zoomBlur", "dreamyZoom", "filmBurn", "linearBlur",
+               "zoomInOut", "iris", "dissolve", "ripple", "crosswarp", "crossZoom", "swap", "pushCut", "blurSlide"]
+FX_NAMES = ["glow", "chromaticAberration", "shatter", "tear", "lightTrail", "starburst", "tvSignalOff", "shine", "lightLeak", "zoomBlur",
+            "filmBurn", "barrelDistortion", "noiseDisplacement", "pixelDissolve", "scanlines", "halftone", "outline", "vignette", "wave",
+            "fisheye", "mirror", "lensBlur", "evolve"]
+
+def fxspec(vals):
+    name = vals[0]; props = {}; frames = None
+    for kv in vals[1:]:
+        k, _, v = kv.partition(":")
+        m = re.fullmatch(r"(-?[\d.]+)>(-?[\d.]+)(?:~(\w+))?", v)
+        if m: val_ = [float(m.group(1)), float(m.group(2))] + ([m.group(3)] if m.group(3) else [])
+        else:
+            try: val_ = float(v)
+            except ValueError: val_ = {"true": True, "false": False}.get(v, v)
+        if k == "frames": frames = int(val_)
+        else: props[k] = val_
+    return name, props, frames
+
+def write_mp4(frames, path, fps):
+    h, w = frames[0].shape[:2]
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
+                          "-c:v", "libx264", "-crf", "12", "-pix_fmt", "yuv420p", path], stdin=subprocess.PIPE)
+    for f in frames: p.stdin.write(f.tobytes())
+    p.stdin.close(); p.wait()
+
+def read_mp4(path, W, H):
+    cap = cv2.VideoCapture(path); out = []
+    while True:
+        ok, f = cap.read()
+        if not ok: break
+        out.append(cv2.resize(f, (W, H)) if f.shape[1] != W else f)
+    return out
+
+def remotion_pass(E, r, segs, out):
+    """render every tr=/rfx=/ovl= through Remotion once (cached), return {frame: image} replacements."""
+    import hashlib, json
+    work = out + ".fx"; os.makedirs(work, exist_ok=True); jobs = []; plan = []
+    def pix(f, s):                                            # graded KADR pixels of segment s at frame f (may be outside s)
+        img, gr = render_frame(r, E, s, f); return grade(img, E.look) if gr else img
+    for n, s in enumerate(segs):
+        W_ = dict(s["words"])
+        if "tr" in W_ and n:
+            name, props, T = fxspec(W_["tr"]); T = T or 16; c = s["a"]; a0 = c - T // 2; prev = segs[n - 1]
+            A = [pix(f, prev) for f in range(a0, a0 + T)]; B = [pix(f, s) for f in range(a0, a0 + T)]
+            plan.append(("tr", a0, T, dict(trans=dict(name=name, props=props)), A, B))
+        for key in [k for k in W_ if k.startswith("rfx")]:
+            name, props, _ = fxspec(W_[key])
+            plan.append(("rfx", s["a"], s["b"] - s["a"], dict(effects=[dict(name=name, props=props)]), None, None))
+        if "ovl" in W_:
+            name, props, _ = fxspec(W_["ovl"])
+            plan.append(("ovl", s["a"], s["b"] - s["a"], dict(overlay=dict(name=name, props=props)), None, None))
+    if not plan: return {}
+    rep_ = {}; ovl = {}; todo = []
+    for kind, a0, T, extra, A, B in plan:                        # rfx stacks on whatever is already there
+        if kind == "rfx": A = [rep_.get(f) if f in rep_ else pix(f, next(x for x in segs if x["a"] <= f < x["b"])) for f in range(a0, a0 + T)]
+        key = hashlib.md5((kind + json.dumps(extra, sort_keys=True) + str(T) +
+                           ("" if A is None else str([float(x.mean()) for x in A[::3]])) + ("" if B is None else str([float(x.mean()) for x in B[::3]]))).encode()).hexdigest()[:12]
+        d = os.path.join(work, key); os.makedirs(d, exist_ok=True); res = os.path.join(d, "out.mp4")
+        if not os.path.exists(res):
+            if A is not None: write_mp4(A, os.path.join(d, "a.mp4"), E.fps)
+            if B is not None: write_mp4(B, os.path.join(d, "b.mp4"), E.fps)
+            props = dict(w=E.W, h=E.H, fps=E.fps, frames=T, a="a.mp4", b="b.mp4", **extra)
+            subprocess.run(["node", os.path.join(FXDIR, "render.mjs"), "/dev/stdin"], input=json.dumps([dict(id=key, dir=d, out=res, props=props)]).encode(),
+                           check=True, cwd=FXDIR)
+        got = read_mp4(res, E.W, E.H)
+        for k, im in enumerate(got[:T]):
+            if kind == "ovl": ovl[a0 + k] = im
+            else: rep_[a0 + k] = im
+        print(f"remotion {kind} {extra.get('trans', extra.get('effects', [extra.get('overlay')]))} frames {a0}-{a0 + T}")
+    return rep_, ovl
+
 def render(E, out):
     r = R(E); segs = sorted(E.segs, key=lambda s: s["a"])
+    rp = remotion_pass(E, r, segs, out); REP, OVL = rp if rp else ({}, {})
     wav = out + ".mix.wav"; mix_audio(E, wav); E.track = wav
     p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{E.W}x{E.H}", "-r", str(E.fps), "-i", "-",
                           "-i", E.track, "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-crf", "16", "-preset", "medium",
                           "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", out], stdin=subprocess.PIPE)
     for f in range(E.N):
-        s = next((x for x in segs if x["a"] <= f < x["b"]), None)
-        img, gr = render_frame(r, E, s, f) if s else (np.zeros((E.H, E.W, 3), np.uint8), False)
-        if gr: img = grade(img, E.look)
+        if f in REP: img = REP[f]
+        else:
+            s = next((x for x in segs if x["a"] <= f < x["b"]), None)
+            img, gr = render_frame(r, E, s, f) if s else (np.zeros((E.H, E.W, 3), np.uint8), False)
+            if gr: img = grade(img, E.look)
+        if f in OVL: o = OVL[f].astype(np.float32); img = np.clip(255 - (255 - img.astype(np.float32)) * (255 - o) / 255, 0, 255).astype(np.uint8)
         img = draw_subs(img, E, f)
         p.stdin.write(img.tobytes())
     p.stdin.close(); p.wait(); os.remove(wav); print("done", out)
@@ -424,6 +532,7 @@ def main():
     if len(sys.argv) < 2 or sys.argv[1] not in ("check", "render", "words"): sys.exit(__doc__)
     if sys.argv[1] == "words":
         for k, (d, src) in WORDS.items(): print(f"{k:8s} {d}   [{src}]")
+        print("\nRemotion transitions (tr=):", ", ".join(TRANS_NAMES)); print("Remotion effects (rfx=, ovl=):", ", ".join(FX_NAMES))
         return
     E = parse(sys.argv[2]); err, warn, note = check(E)
     for x in err: print("ERROR  ", x)

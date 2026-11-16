@@ -39,6 +39,17 @@ let tease R1@75 invert         # a macro, used as $tease
 - Look: `bw`, `dim`, `blur`, `echo=frames,strength`, `flip`.
 - Glitch pack [ERROR ref]: `bar` (censor bar), `pop` (black square with a dim copy), `split` (negative half).
 
+## Library effects (Remotion) and effects taken from reference videos
+- `tr=name[,frames:16][,prop:val]`: a professional transition from the previous shot, rendered by Remotion
+  (`tools/kadrfx`, CPU software WebGL, about 30-50 s per transition, cached). 20 names: fade, slide, wipe, cube, flip,
+  clockWipe, bookFlip, zoomBlur, dreamyZoom, filmBurn, linearBlur, zoomInOut, iris, dissolve, ripple, crosswarp,
+  crossZoom, swap, pushCut, blurSlide. Demo sheet of all of them: `edits/kadr/transitions-demo.md`.
+- `rfx=` / `ovl=` (Remotion glow, shatter, tear, light leak, starburst, chromatic aberration...) are wired but need a GPU:
+  on this server they render blank, so `check` refuses them (NO-GPU) unless `KADR_GPU=1` on a GPU machine.
+- `cam=curve.json[,all|move|shake][,gain][,start]`: replays camera work measured from any reference video;
+  `flashcurve=curve.json` replays its flash hits. Make the curve with
+  `python3 tools/motion_extract.py ref.mp4 <start s> <end s> curve.json` (only motion and timing are taken, never pixels).
+
 ## Rules checked before every render
 | Rule | Level | Knowledge |
 |---|---|---|
