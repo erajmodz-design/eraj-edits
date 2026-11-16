@@ -1,0 +1,33 @@
+# Mechanics of ref.mp4 taken by tools/steal.py: cut times, transition types, camera moves, shakes, flashes.
+# Replace each placeholder clip S1, S2, ... with our footage (clip S1 path ...), add track/look, then kadr.py check/render.
+edit 1280x720 60fps 10.700s
+0.017s-0.500s S2 cam=lib/error/cam_2.json,all,1 flashcurve=lib/error/cam_2.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 2: in=zoomblur, zoom x1.04, rot 1.8 deg, shake 22.7%
+0.500s-0.583s S3 cam=lib/error/cam_3.json,all,1 flashcurve=lib/error/cam_3.json blurin   # ref shot 3: in=black, zoom x1.00, rot 0.0 deg, shake 3.1%
+0.583s-1.150s S4 cam=lib/error/cam_4.json,all,1 flashcurve=lib/error/cam_4.json blurin   # ref shot 4: in=black, zoom x1.00, rot 0.0 deg, shake 0.0%
+1.150s-1.650s S5 cam=lib/error/cam_5.json,all,1 flashcurve=lib/error/cam_5.json blurin   # ref shot 5: in=black, zoom x1.05, rot 1.3 deg, shake 21.8%
+1.650s-1.733s S6 cam=lib/error/cam_6.json,all,1 flashcurve=lib/error/cam_6.json blurin   # ref shot 6: in=black, zoom x1.00, rot 0.0 deg, shake 3.2%
+1.733s-2.333s S7 cam=lib/error/cam_7.json,all,1 flashcurve=lib/error/cam_7.json blurin   # ref shot 7: in=black, zoom x1.00, rot 0.0 deg, shake 1.9%
+2.333s-2.717s S8 cam=lib/error/cam_8.json,all,1 flashcurve=lib/error/cam_8.json blurin   # ref shot 8: in=black, zoom x1.06, rot 0.5 deg, shake 22.4%
+2.717s-2.950s S9 cam=lib/error/cam_9.json,all,1 flashcurve=lib/error/cam_9.json blurin   # ref shot 9: in=black, zoom x1.00, rot 0.0 deg, shake 0.0%
+2.950s-3.350s S10 cam=lib/error/cam_10.json,all,1 flashcurve=lib/error/cam_10.json blurin   # ref shot 10: in=black, zoom x1.06, rot 0.5 deg, shake 21.3%
+3.350s-3.600s S11 cam=lib/error/cam_11.json,all,1 flashcurve=lib/error/cam_11.json blurin   # ref shot 11: in=black, zoom x1.00, rot 0.0 deg, shake 0.0%
+3.600s-3.683s S12 cam=lib/error/cam_12.json,all,1 flashcurve=lib/error/cam_12.json white=.95>0/6:out   # ref shot 12: in=flash, zoom x1.00, rot 0.0 deg, shake 0.0%
+3.683s-4.100s S13 cam=lib/error/cam_13.json,all,1 flashcurve=lib/error/cam_13.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 13: in=zoomblur, zoom x1.01, rot 1.8 deg, shake 2.9%
+4.100s-4.183s S14 cam=lib/error/cam_14.json,all,1 flashcurve=lib/error/cam_14.json   # ref shot 14: in=cut, zoom x1.00, rot 0.0 deg, shake 3.2%
+4.183s-4.533s S15 cam=lib/error/cam_15.json,all,1 flashcurve=lib/error/cam_15.json   # ref shot 15: in=cut, zoom x1.00, rot 12.0 deg, shake 10.0%
+4.533s-4.733s S16 cam=lib/error/cam_16.json,all,1 flashcurve=lib/error/cam_16.json   # ref shot 16: in=cut, zoom x1.00, rot 1.2 deg, shake 0.3%
+4.733s-4.833s S17 cam=lib/error/cam_17.json,all,1 flashcurve=lib/error/cam_17.json   # ref shot 17: in=cut, zoom x1.05, rot 2.3 deg, shake 2.3%
+4.833s-6.183s S18 cam=lib/error/cam_18.json,all,1 flashcurve=lib/error/cam_18.json   # ref shot 18: in=cut, zoom x1.37, rot 1.8 deg, shake 5.6%
+6.183s-6.817s S19 cam=lib/error/cam_19.json,all,1 flashcurve=lib/error/cam_19.json   # ref shot 19: in=cut, zoom x1.49, rot 2.3 deg, shake 9.1%
+6.817s-7.100s S20 cam=lib/error/cam_20.json,all,1 flashcurve=lib/error/cam_20.json smear=110>0/6:out   # ref shot 20: in=smear-h, zoom x1.00, rot 3.1 deg, shake 1.8%
+7.100s-7.200s S21 cam=lib/error/cam_21.json,all,1 flashcurve=lib/error/cam_21.json   # ref shot 21: in=cut, zoom x1.00, rot 0.0 deg, shake 0.2%
+7.200s-7.300s S22 cam=lib/error/cam_22.json,all,1 flashcurve=lib/error/cam_22.json   # ref shot 22: in=cut, zoom x1.00, rot 0.0 deg, shake 0.0%
+7.300s-7.433s S23 cam=lib/error/cam_23.json,all,1 flashcurve=lib/error/cam_23.json   # ref shot 23: in=cut, zoom x1.09, rot 0.6 deg, shake 1.9%
+7.433s-8.667s S24 cam=lib/error/cam_24.json,all,1 flashcurve=lib/error/cam_24.json   # ref shot 24: in=cut, zoom x1.44, rot 1.5 deg, shake 6.9%
+8.667s-8.833s S25 cam=lib/error/cam_25.json,all,1 flashcurve=lib/error/cam_25.json smear=110>0/6:out   # ref shot 25: in=smear-h, zoom x1.00, rot 2.8 deg, shake 11.1%
+8.833s-9.333s S26 cam=lib/error/cam_26.json,all,1 flashcurve=lib/error/cam_26.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 26: in=zoomblur, zoom x1.06, rot 1.3 deg, shake 2.6%
+9.333s-9.417s S27 cam=lib/error/cam_27.json,all,1 flashcurve=lib/error/cam_27.json   # ref shot 27: in=cut, zoom x1.00, rot 0.0 deg, shake 3.3%
+9.417s-9.767s S28 cam=lib/error/cam_28.json,all,1 flashcurve=lib/error/cam_28.json   # ref shot 28: in=cut, zoom x1.00, rot 9.8 deg, shake 9.4%
+9.767s-9.967s S29 cam=lib/error/cam_29.json,all,1 flashcurve=lib/error/cam_29.json   # ref shot 29: in=cut, zoom x1.00, rot 0.6 deg, shake 0.3%
+9.967s-10.067s S30 cam=lib/error/cam_30.json,all,1 flashcurve=lib/error/cam_30.json   # ref shot 30: in=cut, zoom x1.06, rot 1.4 deg, shake 2.2%
+10.067s-10.700s S31 cam=lib/error/cam_31.json,all,1 flashcurve=lib/error/cam_31.json   # ref shot 31: in=cut, zoom x1.25, rot 1.8 deg, shake 4.5%

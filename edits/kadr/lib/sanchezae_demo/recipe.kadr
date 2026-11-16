@@ -1,0 +1,73 @@
+# Mechanics of sanchezae.mp4 taken by tools/steal.py: cut times, transition types, camera moves, shakes, flashes.
+# Replace each placeholder clip S1, S2, ... with our footage (clip S1 path ...), add track/look, then kadr.py check/render.
+edit 1280x720 60fps 170.017s
+0.000s-10.083s S1 cam=lib/sanchezae_demo/cam_1.json,all,1 flashcurve=lib/sanchezae_demo/cam_1.json   # ref shot 1: in=start, zoom x1.00, rot 0.7 deg, shake 0.2%
+10.083s-16.300s S2 cam=lib/sanchezae_demo/cam_2.json,all,1 flashcurve=lib/sanchezae_demo/cam_2.json blurin   # ref shot 2: in=black, zoom x1.10, rot 8.5 deg, shake 6.4%
+16.300s-18.050s S3 cam=lib/sanchezae_demo/cam_3.json,all,1 flashcurve=lib/sanchezae_demo/cam_3.json blurin   # ref shot 3: in=black, zoom x1.00, rot 5.5 deg, shake 1.1%
+18.050s-19.150s S4 cam=lib/sanchezae_demo/cam_4.json,all,1 flashcurve=lib/sanchezae_demo/cam_4.json smear=110>0/6:out   # ref shot 4: in=smear-h, zoom x1.02, rot 2.0 deg, shake 1.8%
+19.150s-19.317s S5 cam=lib/sanchezae_demo/cam_5.json,all,1 flashcurve=lib/sanchezae_demo/cam_5.json   # ref shot 5: in=cut, zoom x1.00, rot 0.0 deg, shake 0.0%
+19.317s-19.383s S6 cam=lib/sanchezae_demo/cam_6.json,all,1 flashcurve=lib/sanchezae_demo/cam_6.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 6: in=zoomblur, zoom x1.00, rot 0.0 deg, shake 0.0%
+19.383s-22.217s S7 cam=lib/sanchezae_demo/cam_7.json,all,1 flashcurve=lib/sanchezae_demo/cam_7.json   # ref shot 7: in=cut, zoom x1.20, rot 2.0 deg, shake 3.0%
+22.217s-22.417s S8 cam=lib/sanchezae_demo/cam_8.json,all,1 flashcurve=lib/sanchezae_demo/cam_8.json white=.95>0/6:out   # ref shot 8: in=flash, zoom x1.00, rot 0.0 deg, shake 0.1%
+22.417s-27.700s S9 cam=lib/sanchezae_demo/cam_9.json,all,1 flashcurve=lib/sanchezae_demo/cam_9.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 9: in=zoomblur, zoom x1.00, rot 10.8 deg, shake 7.5%
+27.700s-40.950s S10 cam=lib/sanchezae_demo/cam_10.json,all,1 flashcurve=lib/sanchezae_demo/cam_10.json blurin   # ref shot 10: in=black, zoom x2.24, rot 32.2 deg, shake 4.9%
+40.950s-41.617s S11 cam=lib/sanchezae_demo/cam_11.json,all,1 flashcurve=lib/sanchezae_demo/cam_11.json   # ref shot 11: in=cut, zoom x1.00, rot 2.8 deg, shake 1.7%
+41.617s-41.683s S12 cam=lib/sanchezae_demo/cam_12.json,all,1 flashcurve=lib/sanchezae_demo/cam_12.json   # ref shot 12: in=cut, zoom x1.00, rot 0.2 deg, shake 0.2%
+41.683s-41.917s S13 cam=lib/sanchezae_demo/cam_13.json,all,1 flashcurve=lib/sanchezae_demo/cam_13.json   # ref shot 13: in=cut, zoom x1.00, rot 0.3 deg, shake 0.6%
+41.917s-42.617s S14 cam=lib/sanchezae_demo/cam_14.json,all,1 flashcurve=lib/sanchezae_demo/cam_14.json   # ref shot 14: in=cut, zoom x1.03, rot 2.5 deg, shake 1.6%
+42.617s-43.050s S15 cam=lib/sanchezae_demo/cam_15.json,all,1 flashcurve=lib/sanchezae_demo/cam_15.json   # ref shot 15: in=cut, zoom x1.00, rot 1.6 deg, shake 1.1%
+43.050s-43.467s S16 cam=lib/sanchezae_demo/cam_16.json,all,1 flashcurve=lib/sanchezae_demo/cam_16.json   # ref shot 16: in=cut, zoom x1.00, rot 10.2 deg, shake 7.5%
+43.467s-44.850s S17 cam=lib/sanchezae_demo/cam_17.json,all,1 flashcurve=lib/sanchezae_demo/cam_17.json blurin   # ref shot 17: in=black, zoom x1.00, rot 0.0 deg, shake 0.0%
+44.850s-54.733s S18 cam=lib/sanchezae_demo/cam_18.json,all,1 flashcurve=lib/sanchezae_demo/cam_18.json white=.95>0/6:out   # ref shot 18: in=flash, zoom x1.00, rot 20.1 deg, shake 8.2%
+54.733s-57.517s S19 cam=lib/sanchezae_demo/cam_19.json,all,1 flashcurve=lib/sanchezae_demo/cam_19.json blurin   # ref shot 19: in=black, zoom x1.00, rot 2.6 deg, shake 0.8%
+57.517s-57.583s S20 cam=lib/sanchezae_demo/cam_20.json,all,1 flashcurve=lib/sanchezae_demo/cam_20.json blurin   # ref shot 20: in=black, zoom x1.00, rot 0.0 deg, shake 0.1%
+57.583s-61.783s S21 cam=lib/sanchezae_demo/cam_21.json,all,1 flashcurve=lib/sanchezae_demo/cam_21.json blurin   # ref shot 21: in=black, zoom x2.90, rot 5.6 deg, shake 7.5%
+61.783s-61.883s S22 cam=lib/sanchezae_demo/cam_22.json,all,1 flashcurve=lib/sanchezae_demo/cam_22.json   # ref shot 22: in=cut, zoom x1.00, rot 0.0 deg, shake 0.1%
+61.883s-62.433s S23 cam=lib/sanchezae_demo/cam_23.json,all,1 flashcurve=lib/sanchezae_demo/cam_23.json   # ref shot 23: in=cut, zoom x1.00, rot 0.1 deg, shake 0.4%
+62.433s-63.217s S24 cam=lib/sanchezae_demo/cam_24.json,all,1 flashcurve=lib/sanchezae_demo/cam_24.json blurin   # ref shot 24: in=black, zoom x1.00, rot 0.0 deg, shake 0.0%
+63.217s-65.833s S25 cam=lib/sanchezae_demo/cam_25.json,all,1 flashcurve=lib/sanchezae_demo/cam_25.json blurin   # ref shot 25: in=black, zoom x1.00, rot 2.5 deg, shake 1.9%
+65.833s-67.383s S26 cam=lib/sanchezae_demo/cam_26.json,all,1 flashcurve=lib/sanchezae_demo/cam_26.json blurin   # ref shot 26: in=black, zoom x1.48, rot 0.7 deg, shake 5.0%
+67.383s-70.383s S27 cam=lib/sanchezae_demo/cam_27.json,all,1 flashcurve=lib/sanchezae_demo/cam_27.json white=.95>0/6:out   # ref shot 27: in=flash, zoom x1.00, rot 6.7 deg, shake 1.1%
+70.383s-70.517s S28 cam=lib/sanchezae_demo/cam_28.json,all,1 flashcurve=lib/sanchezae_demo/cam_28.json   # ref shot 28: in=cut, zoom x1.00, rot 0.0 deg, shake 0.0%
+70.517s-71.967s S29 cam=lib/sanchezae_demo/cam_29.json,all,1 flashcurve=lib/sanchezae_demo/cam_29.json   # ref shot 29: in=cut, zoom x1.01, rot 6.0 deg, shake 0.5%
+71.967s-74.233s S30 cam=lib/sanchezae_demo/cam_30.json,all,1 flashcurve=lib/sanchezae_demo/cam_30.json blurin   # ref shot 30: in=black, zoom x1.03, rot 0.3 deg, shake 0.4%
+74.233s-76.633s S31 cam=lib/sanchezae_demo/cam_31.json,all,1 flashcurve=lib/sanchezae_demo/cam_31.json blurin   # ref shot 31: in=black, zoom x1.01, rot 0.3 deg, shake 0.2%
+76.633s-81.550s S32 cam=lib/sanchezae_demo/cam_32.json,all,1 flashcurve=lib/sanchezae_demo/cam_32.json blurin   # ref shot 32: in=black, zoom x1.07, rot 4.6 deg, shake 5.1%
+81.550s-84.283s S33 cam=lib/sanchezae_demo/cam_33.json,all,1 flashcurve=lib/sanchezae_demo/cam_33.json blurin   # ref shot 33: in=black, zoom x1.05, rot 7.0 deg, shake 4.4%
+84.283s-88.200s S34 cam=lib/sanchezae_demo/cam_34.json,all,1 flashcurve=lib/sanchezae_demo/cam_34.json blurin   # ref shot 34: in=black, zoom x1.99, rot 4.6 deg, shake 2.7%
+88.200s-89.217s S35 cam=lib/sanchezae_demo/cam_35.json,all,1 flashcurve=lib/sanchezae_demo/cam_35.json blurin   # ref shot 35: in=black, zoom x1.29, rot 2.2 deg, shake 3.2%
+89.217s-89.733s S36 cam=lib/sanchezae_demo/cam_36.json,all,1 flashcurve=lib/sanchezae_demo/cam_36.json blurin   # ref shot 36: in=black, zoom x1.00, rot 0.9 deg, shake 1.4%
+89.733s-90.033s S37 cam=lib/sanchezae_demo/cam_37.json,all,1 flashcurve=lib/sanchezae_demo/cam_37.json blurin   # ref shot 37: in=black, zoom x1.00, rot 0.0 deg, shake 0.0%
+90.033s-93.933s S38 cam=lib/sanchezae_demo/cam_38.json,all,1 flashcurve=lib/sanchezae_demo/cam_38.json blurin   # ref shot 38: in=black, zoom x1.00, rot 2.6 deg, shake 1.1%
+93.933s-95.267s S39 cam=lib/sanchezae_demo/cam_39.json,all,1 flashcurve=lib/sanchezae_demo/cam_39.json blurin   # ref shot 39: in=black, zoom x1.30, rot 1.1 deg, shake 1.0%
+95.267s-110.333s S40 cam=lib/sanchezae_demo/cam_40.json,all,1 flashcurve=lib/sanchezae_demo/cam_40.json blurin   # ref shot 40: in=black, zoom x1.04, rot 36.8 deg, shake 4.5%
+110.333s-110.650s S41 cam=lib/sanchezae_demo/cam_41.json,all,1 flashcurve=lib/sanchezae_demo/cam_41.json   # ref shot 41: in=cut, zoom x1.05, rot 0.6 deg, shake 0.7%
+110.650s-111.783s S42 cam=lib/sanchezae_demo/cam_42.json,all,1 flashcurve=lib/sanchezae_demo/cam_42.json   # ref shot 42: in=cut, zoom x1.00, rot 2.6 deg, shake 2.2%
+111.783s-111.950s S43 cam=lib/sanchezae_demo/cam_43.json,all,1 flashcurve=lib/sanchezae_demo/cam_43.json   # ref shot 43: in=cut, zoom x1.01, rot 0.6 deg, shake 0.4%
+111.950s-112.583s S44 cam=lib/sanchezae_demo/cam_44.json,all,1 flashcurve=lib/sanchezae_demo/cam_44.json   # ref shot 44: in=cut, zoom x1.00, rot 1.0 deg, shake 1.3%
+112.583s-113.867s S45 cam=lib/sanchezae_demo/cam_45.json,all,1 flashcurve=lib/sanchezae_demo/cam_45.json blurin   # ref shot 45: in=black, zoom x1.00, rot 1.4 deg, shake 1.5%
+113.867s-114.033s S46 cam=lib/sanchezae_demo/cam_46.json,all,1 flashcurve=lib/sanchezae_demo/cam_46.json blurin   # ref shot 46: in=black, zoom x1.00, rot 0.1 deg, shake 0.1%
+114.033s-115.400s S47 cam=lib/sanchezae_demo/cam_47.json,all,1 flashcurve=lib/sanchezae_demo/cam_47.json blurin   # ref shot 47: in=black, zoom x1.00, rot 2.3 deg, shake 1.3%
+115.400s-118.250s S48 cam=lib/sanchezae_demo/cam_48.json,all,1 flashcurve=lib/sanchezae_demo/cam_48.json blurin   # ref shot 48: in=black, zoom x1.00, rot 3.9 deg, shake 2.3%
+118.250s-119.633s S49 cam=lib/sanchezae_demo/cam_49.json,all,1 flashcurve=lib/sanchezae_demo/cam_49.json   # ref shot 49: in=cut, zoom x1.38, rot 8.2 deg, shake 2.0%
+119.633s-123.433s S50 cam=lib/sanchezae_demo/cam_50.json,all,1 flashcurve=lib/sanchezae_demo/cam_50.json blurin   # ref shot 50: in=black, zoom x1.23, rot 0.9 deg, shake 1.0%
+123.433s-129.050s S51 cam=lib/sanchezae_demo/cam_51.json,all,1 flashcurve=lib/sanchezae_demo/cam_51.json blurin   # ref shot 51: in=black, zoom x1.06, rot 40.8 deg, shake 8.5%
+129.050s-130.250s S52 cam=lib/sanchezae_demo/cam_52.json,all,1 flashcurve=lib/sanchezae_demo/cam_52.json blurin   # ref shot 52: in=black, zoom x1.00, rot 6.1 deg, shake 1.3%
+130.250s-130.317s S53 cam=lib/sanchezae_demo/cam_53.json,all,1 flashcurve=lib/sanchezae_demo/cam_53.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 53: in=zoomblur, zoom x1.00, rot 0.0 deg, shake 0.0%
+130.317s-135.150s S54 cam=lib/sanchezae_demo/cam_54.json,all,1 flashcurve=lib/sanchezae_demo/cam_54.json   # ref shot 54: in=cut, zoom x1.32, rot 15.9 deg, shake 3.9%
+135.150s-135.950s S55 cam=lib/sanchezae_demo/cam_55.json,all,1 flashcurve=lib/sanchezae_demo/cam_55.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 55: in=zoomblur, zoom x1.00, rot 0.4 deg, shake 0.3%
+135.950s-136.617s S56 cam=lib/sanchezae_demo/cam_56.json,all,1 flashcurve=lib/sanchezae_demo/cam_56.json blurin   # ref shot 56: in=black, zoom x1.06, rot 0.5 deg, shake 1.0%
+136.617s-137.550s S57 cam=lib/sanchezae_demo/cam_57.json,all,1 flashcurve=lib/sanchezae_demo/cam_57.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 57: in=zoomblur, zoom x1.00, rot 6.3 deg, shake 5.7%
+137.550s-137.783s S58 cam=lib/sanchezae_demo/cam_58.json,all,1 flashcurve=lib/sanchezae_demo/cam_58.json   # ref shot 58: in=cut, zoom x1.00, rot 0.7 deg, shake 0.6%
+137.783s-137.850s S59 cam=lib/sanchezae_demo/cam_59.json,all,1 flashcurve=lib/sanchezae_demo/cam_59.json   # ref shot 59: in=cut, zoom x1.00, rot 0.0 deg, shake 0.0%
+137.850s-138.767s S60 cam=lib/sanchezae_demo/cam_60.json,all,1 flashcurve=lib/sanchezae_demo/cam_60.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 60: in=zoomblur, zoom x1.00, rot 1.4 deg, shake 1.9%
+138.767s-139.817s S61 cam=lib/sanchezae_demo/cam_61.json,all,1 flashcurve=lib/sanchezae_demo/cam_61.json blurin   # ref shot 61: in=black, zoom x1.00, rot 2.4 deg, shake 0.9%
+139.817s-140.683s S62 cam=lib/sanchezae_demo/cam_62.json,all,1 flashcurve=lib/sanchezae_demo/cam_62.json blurin   # ref shot 62: in=black, zoom x1.00, rot 0.8 deg, shake 0.6%
+140.683s-146.450s S63 cam=lib/sanchezae_demo/cam_63.json,all,1 flashcurve=lib/sanchezae_demo/cam_63.json blurin   # ref shot 63: in=black, zoom x1.00, rot 3.5 deg, shake 0.8%
+146.450s-159.183s S64 cam=lib/sanchezae_demo/cam_64.json,all,1 flashcurve=lib/sanchezae_demo/cam_64.json white=.95>0/6:out   # ref shot 64: in=flash, zoom x1.63, rot 12.1 deg, shake 4.4%
+159.183s-163.000s S65 cam=lib/sanchezae_demo/cam_65.json,all,1 flashcurve=lib/sanchezae_demo/cam_65.json blurin   # ref shot 65: in=black, zoom x1.00, rot 3.4 deg, shake 2.9%
+163.000s-163.383s S66 cam=lib/sanchezae_demo/cam_66.json,all,1 flashcurve=lib/sanchezae_demo/cam_66.json blurin   # ref shot 66: in=black, zoom x1.00, rot 0.0 deg, shake 0.0%
+163.383s-166.100s S67 cam=lib/sanchezae_demo/cam_67.json,all,1 flashcurve=lib/sanchezae_demo/cam_67.json blurin   # ref shot 67: in=black, zoom x1.00, rot 4.1 deg, shake 0.9%
+166.100s-167.617s S68 cam=lib/sanchezae_demo/cam_68.json,all,1 flashcurve=lib/sanchezae_demo/cam_68.json blurin   # ref shot 68: in=black, zoom x1.01, rot 3.0 deg, shake 0.6%
+167.617s-169.300s S69 cam=lib/sanchezae_demo/cam_69.json,all,1 flashcurve=lib/sanchezae_demo/cam_69.json   # ref shot 69: in=cut, zoom x1.00, rot 0.2 deg, shake 0.1%
+169.300s-170.017s S70 cam=lib/sanchezae_demo/cam_70.json,all,1 flashcurve=lib/sanchezae_demo/cam_70.json blurin   # ref shot 70: in=black, zoom x1.00, rot 0.1 deg, shake 0.1%

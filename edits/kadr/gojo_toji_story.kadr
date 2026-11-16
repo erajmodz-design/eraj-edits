@@ -58,56 +58,56 @@ sub 50.39s-52.49s Иллюзорная@50.41 техника.@51.11 Пурпур�
 11.8s-13.65s s6 zoom=1>1.08 bloom=.45 sparkle=.45 leak=.22
 13.65s-16.37s s7 zoom=1>1.22:io bloom=.45 sparkle=.45 leak=.22
 16.37s-16.93s s7@108 zoom=1.22>1.6:in radial=.05>.5 white=0>.97:in smear=0>90
-16.93s-18.40s e254_0 smear=110>0/6:out zoom=1.12>1/8:out
+16.93s-18.40s e254_0 cam=lib/yuta/cam_14.json,all,.6,0 tr=blurSlide,frames:12
 18.40s-20.97s GRID grid=e320_0:.35,e247_5:.27,e205_0:.4,e345_0:.5 gridstep=4 rgb=12>0/6
-20.97s-21.57s e160_5 white=.85>0/5 zoom=1.1>1/6:out
-21.57s-22.83s e303_0 rgb=16>0/7 shake=14>0/8:out
-22.83s-23.40s e328_0 zoom=1.25>1.05/7:out radial=.2>0/5
-23.40s-24.00s e598_0 smear=90>0/5:out,90 rgb=10>0/5
-24.00s-24.63s e345_0 smear=110>0/6:out zoom=1.12>1/8:out
-24.63s-25.23s e348_0 radial=.45>0/7:out
-25.23s-25.83s e380_0 white=.85>0/5 zoom=1.1>1/6:out
-25.83s-26.40s e429_0 rgb=16>0/7 shake=14>0/8:out
-26.40s-27.03s e618_0 zoom=1.25>1.05/7:out radial=.2>0/5
-27.03s-28.23s e460_0 smear=90>0/5:out,90 rgb=10>0/5
-28.23s-28.80s e502_0 smear=110>0/6:out zoom=1.12>1/8:out leak=.25>0/20
-28.80s-30.00s e506_0 radial=.45>0/7:out
-30.00s-30.60s e676_5 white=.85>0/5 zoom=1.1>1/6:out
-30.60s-31.83s e688_5 rgb=16>0/7 shake=14>0/8:out leak=.25>0/20
-31.83s-32.43s e694_0 zoom=1.25>1.05/7:out radial=.2>0/5
-32.43s-33.03s e698_0 smear=90>0/5:out,90 rgb=10>0/5
-33.03s-33.63s e716_0 smear=110>0/6:out zoom=1.12>1/8:out
-33.63s-34.20s e205_0 radial=.45>0/7:out
-34.20s-34.83s e380_0 white=.85>0/5 zoom=1.1>1/6:out
+20.97s-21.57s e160_5 cam=lib/yuta/cam_19.json,all,.6,0
+21.57s-22.83s e303_0 cam=lib/yuta/cam_21.json,all,.6,0
+22.83s-23.40s e328_0 cam=lib/yuta/cam_23.json,all,.6,0 white=.95>0/6:out
+23.40s-24.00s e598_0 cam=lib/yuta/cam_24.json,all,.6,2 tr=blurSlide,frames:12
+24.00s-24.63s e345_0 cam=lib/yuta/cam_25.json,all,.6,0 tr=crossZoom,frames:12
+24.63s-25.23s e348_0 cam=lib/yuta/cam_26.json,all,.6,4 tr=crossZoom,frames:12
+25.23s-25.83s e380_0 cam=lib/yuta/cam_28.json,all,.6,2 tr=crossZoom,frames:12
+25.83s-26.40s e429_0 cam=lib/yuta/cam_30.json,all,.6,0 tr=crossZoom,frames:12
+26.40s-27.03s e618_0 cam=lib/yuta/cam_31.json,all,.6,0 tr=crossZoom,frames:12
+27.03s-28.23s e460_0 cam=lib/yuta/cam_32.json,all,.6,2 tr=crossZoom,frames:12
+28.23s-28.80s e502_0 cam=lib/yuta/cam_34.json,all,.6,0 tr=crossZoom,frames:12 leak=.25>0/20
+28.80s-30.00s e506_0 cam=lib/yuta/cam_35.json,all,.6,4 tr=blurSlide,frames:12
+30.00s-30.60s e676_5 cam=lib/yuta/cam_37.json,all,.6,0
+30.60s-31.83s e688_5 cam=lib/yuta/cam_38.json,all,.6,0 tr=crossZoom,frames:12 leak=.25>0/20
+31.83s-32.43s e694_0 cam=lib/yuta/cam_40.json,all,.6,4 tr=blurSlide,frames:12
+32.43s-33.03s e698_0 cam=lib/yuta/cam_41.json,all,.6,2 tr=crossZoom,frames:12
+33.03s-33.63s e716_0 cam=lib/yuta/cam_42.json,all,.6,2 tr=crossZoom,frames:12
+33.63s-34.20s e205_0 cam=lib/yuta/cam_43.json,all,.6,0 tr=blurSlide,frames:12
+34.20s-34.83s e380_0 cam=lib/yuta/cam_44.json,all,.6,0
 34.83s-35.13s e254_0 zoom=1.15 rgb=12 radial=.2
 35.13s-35.43s e502_0 zoom=1.15 rgb=12 radial=.2
 35.43s-35.80s e688_5 zoom=1.15 rgb=12 radial=.2
 35.80s-36.00s e460_0 zoom=1.15 rgb=12 radial=.2
 36.00s-36.47s e698_0 zoom=1.15 rgb=12 radial=.2
 36.47s-37.2s e716_0 zoom=1>1.5:in white=0>.95:in radial=.05>.4
-37.20s-37.80s e254_0 rgb=16>0/7 shake=14>0/8:out
-37.80s-38.37s e205_0 zoom=1.25>1.05/7:out radial=.2>0/5
+37.20s-37.80s e254_0 cam=lib/yuta/cam_51.json,all,.6,2 tr=crossZoom,frames:12
+37.80s-38.37s e205_0 cam=lib/yuta/cam_52.json,all,.6,0 tr=crossZoom,frames:12
 38.37s-40.70s GRID grid=e345_0:.5,e205_0:.4,e247_5:.27,e320_0:.35 gridstep=4 rgb=12>0/6 shake=10>0/6:out
-40.70s-41.97s e160_5 smear=110>0/6:out zoom=1.12>1/8:out
-41.97s-42.53s e303_0 radial=.45>0/7:out
-42.53s-43.13s e598_0 white=.85>0/5 zoom=1.1>1/6:out
-43.13s-43.77s e345_0 rgb=16>0/7 shake=14>0/8:out
-43.77s-44.97s e429_0 zoom=1.25>1.05/7:out radial=.2>0/5
-44.97s-45.53s e618_0 smear=90>0/5:out,90 rgb=10>0/5
-45.53s-46.17s e460_0 smear=110>0/6:out zoom=1.12>1/8:out
-46.17s-46.77s e380_0 radial=.45>0/7:out
-46.77s-47.37s e328_0 white=.85>0/5 zoom=1.1>1/6:out
-47.37s-47.93s e348_0 rgb=16>0/7 shake=14>0/8:out
-47.93s-48.53s e576_0 zoom=1.25>1.05/7:out radial=.2>0/5
-48.53s-49.13s e502_0 smear=90>0/5:out,90 rgb=10>0/5 leak=.25>0/20
-49.13s-49.73s e506_0 smear=110>0/6:out zoom=1.12>1/8:out
-49.73s-50.37s e676_5 radial=.45>0/7:out
-50.37s-51.57s e688_5 white=.85>0/5 zoom=1.1>1/6:out leak=.25>0/20
-51.57s-52.17s e694_0 rgb=16>0/7 shake=14>0/8:out
-52.17s-52.77s e698_0 zoom=1.25>1.05/7:out radial=.2>0/5
-52.77s-53.33s e205_0 smear=90>0/5:out,90 rgb=10>0/5
-53.33s-53.97s e716_0 smear=110>0/6:out zoom=1.12>1/8:out
-53.97s-54.27s e618_0 radial=.45>0/7:out
-54.27s-54.57s e502_0 white=.85>0/5 zoom=1.1>1/6:out leak=.25>0/20
-54.57s-55.13s e688_5 rgb=16>0/7 shake=14>0/8:out leak=.25>0/20
+40.70s-41.97s e160_5 cam=lib/yuta/cam_57.json,all,.6,0 tr=crossZoom,frames:12
+41.97s-42.53s e303_0 cam=lib/yuta/cam_59.json,all,.6,0 white=.95>0/6:out
+42.53s-43.13s e598_0 cam=lib/yuta/cam_60.json,all,.6,2 tr=blurSlide,frames:12
+43.13s-43.77s e345_0 cam=lib/yuta/cam_61.json,all,.6,0 tr=blurSlide,frames:12
+43.77s-44.97s e429_0 cam=lib/yuta/cam_63.json,all,.6,0 tr=crossZoom,frames:12
+44.97s-45.53s e618_0 cam=lib/yuta/cam_65.json,all,.6,0 tr=crossZoom,frames:12
+45.53s-46.17s e460_0 cam=lib/yuta/cam_66.json,all,.6,0 tr=crossZoom,frames:12
+46.17s-46.77s e380_0 cam=lib/yuta/cam_67.json,all,.6,2 tr=crossZoom,frames:12
+46.77s-47.37s e328_0 cam=lib/yuta/cam_68.json,all,.6,2 tr=blurSlide,frames:12
+47.37s-47.93s e348_0 cam=lib/yuta/cam_69.json,all,.6,0 tr=crossZoom,frames:12
+47.93s-48.53s e576_0 cam=lib/yuta/cam_70.json,all,.6,4 tr=blurSlide,frames:12
+48.53s-49.13s e502_0 cam=lib/yuta/cam_71.json,all,.6,2 blurin leak=.25>0/20
+49.13s-49.73s e506_0 cam=lib/yuta/cam_72.json,all,.6,0 white=.95>0/6:out
+49.73s-50.37s e676_5 cam=lib/yuta/cam_73.json,all,.6,0 tr=blurSlide,frames:12
+50.37s-51.57s e688_5 cam=lib/yuta/cam_74.json,all,.6,2 tr=blurSlide,frames:12 leak=.25>0/20
+51.57s-52.17s e694_0 cam=lib/yuta/cam_76.json,all,.6,2 tr=crossZoom,frames:12
+52.17s-52.77s e698_0 cam=lib/yuta/cam_77.json,all,.6,2 tr=crossZoom,frames:12
+52.77s-53.33s e205_0 cam=lib/yuta/cam_78.json,all,.6,0 tr=blurSlide,frames:12
+53.33s-53.97s e716_0 cam=lib/yuta/cam_79.json,all,.6,0
+53.97s-54.27s e618_0 cam=lib/yuta/cam_80.json,all,.6,0 tr=crossZoom,frames:12
+54.27s-54.57s e502_0 cam=lib/yuta/cam_81.json,all,.6,0 leak=.25>0/20
+54.57s-55.13s e688_5 cam=lib/yuta/cam_82.json,all,.6,0 tr=crossZoom,frames:12 leak=.25>0/20
 55.13s-57.10s e798_5 zoom=1.1>1.0:out radial=.3>0/8:out bloom=.3 leak=.3

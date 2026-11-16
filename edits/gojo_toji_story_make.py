@@ -48,10 +48,22 @@ for a, b, k, x in S: w(f"{a}-{b} {k} {x} {mood}")
 w("16.37s-16.93s s7@108 zoom=1.22>1.6:in radial=.05>.5 white=0>.97:in smear=0>90")
 
 # ---- EDIT: one transition word-set per cut, rotated; edit 2 uses the same shots with a shifted rotation
+import json as _j
+REF = _j.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "kadr", "lib", "yuta", "lib.json")))["shots"]
+def ref_at(t):
+    """the reference shot playing at music time t and the type of the cut into it (measured by tools/steal.py)."""
+    s = min(REF, key=lambda s: abs(s["start"] - t)) if any(abs(s["start"] - t) < .12 for s in REF) else next((s for s in REF if s["start"] <= t < s["end"]), REF[-1])
+    return s
+KIND = {"zoomblur": "tr=crossZoom,frames:12", "smear-h": "tr=blurSlide,frames:12", "smear-v": "tr=blurSlide,frames:12,direction:from-bottom",
+        "flash": "white=.95>0/6:out", "black": "blurin", "cut": "", "start": ""}
+def steal(a, b):
+    s = ref_at(a); off = int(round((a - s["start"]) * 60)) if s["start"] <= a else 0
+    cut = KIND[s["cut_in"]] if abs(s["start"] - a) < .12 and b - a > .3 else ""
+    return f"cam=lib/yuta/cam_{s['n']}.json,all,.6,{max(off, 0)} {cut}".rstrip()
 T = ["smear=110>0/6:out zoom=1.12>1/8:out", "radial=.45>0/7:out", "white=.85>0/5 zoom=1.1>1/6:out", "rgb=16>0/7 shake=14>0/8:out",
      "zoom=1.25>1.05/7:out radial=.2>0/5", "smear=90>0/5:out,90 rgb=10>0/5"]
 def seg(a, b, src, j, extra=""):
-    w(f"{a:.2f}s-{b:.2f}s {src} {T[j % len(T)]} {extra}".rstrip())
+    w(f"{a:.2f}s-{b:.2f}s {src} {steal(a, b)} {extra}".rstrip())          # the reference's own cut type and camera move
 cuts1 = [16.93, 18.4, 20.97, 21.57, 22.83, 23.4, 24.0, 24.63, 25.23, 25.83, 26.4, 27.03, 28.23, 28.8, 30.0, 30.6, 31.83, 32.43, 33.03, 33.63, 34.2, 34.83]
 shots1 = ["254.0", "GRID", "160.5", "303.0", "328.0", "598.0", "345.0", "348.0", "380.0", "429.0", "618.0", "460.0",
           "502.0", "506.0", "676.5", "688.5", "694.0", "698.0", "716.0", "205.0", "380.0"]

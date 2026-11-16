@@ -1,0 +1,90 @@
+# Mechanics of ref.mp4 taken by tools/steal.py: cut times, transition types, camera moves, shakes, flashes.
+# Replace each placeholder clip S1, S2, ... with our footage (clip S1 path ...), add track/look, then kadr.py check/render.
+edit 1280x720 60fps 57.233s
+0.000s-1.600s S1 cam=lib/yuta/cam_1.json,all,1 flashcurve=lib/yuta/cam_1.json   # ref shot 1: in=start, zoom x1.00, rot 15.3 deg, shake 15.7%
+1.600s-2.733s S2 cam=lib/yuta/cam_2.json,all,1 flashcurve=lib/yuta/cam_2.json   # ref shot 2: in=cut, zoom x1.86, rot 7.9 deg, shake 4.3%
+2.733s-4.100s S3 cam=lib/yuta/cam_3.json,all,1 flashcurve=lib/yuta/cam_3.json smear=110>0/6:out   # ref shot 3: in=smear-h, zoom x1.77, rot 3.9 deg, shake 1.7%
+4.100s-4.233s S4 cam=lib/yuta/cam_4.json,all,1 flashcurve=lib/yuta/cam_4.json smear=110>0/6:out   # ref shot 4: in=smear-h, zoom x1.00, rot 0.0 deg, shake 0.1%
+4.233s-4.400s S5 cam=lib/yuta/cam_5.json,all,1 flashcurve=lib/yuta/cam_5.json smear=110>0/6:out   # ref shot 5: in=smear-h, zoom x1.00, rot 0.0 deg, shake 0.1%
+4.400s-4.600s S6 cam=lib/yuta/cam_6.json,all,1 flashcurve=lib/yuta/cam_6.json smear=110>0/6:out   # ref shot 6: in=smear-h, zoom x1.00, rot 0.8 deg, shake 0.6%
+4.600s-4.733s S7 cam=lib/yuta/cam_7.json,all,1 flashcurve=lib/yuta/cam_7.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 7: in=zoomblur, zoom x1.00, rot 0.0 deg, shake 0.2%
+4.733s-6.600s S8 cam=lib/yuta/cam_8.json,all,1 flashcurve=lib/yuta/cam_8.json   # ref shot 8: in=cut, zoom x1.01, rot 2.2 deg, shake 2.3%
+6.600s-7.700s S9 cam=lib/yuta/cam_9.json,all,1 flashcurve=lib/yuta/cam_9.json   # ref shot 9: in=cut, zoom x1.00, rot 7.3 deg, shake 7.1%
+7.700s-9.000s S10 cam=lib/yuta/cam_10.json,all,1 flashcurve=lib/yuta/cam_10.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 10: in=zoomblur, zoom x1.00, rot 15.0 deg, shake 4.0%
+9.000s-10.867s S11 cam=lib/yuta/cam_11.json,all,1 flashcurve=lib/yuta/cam_11.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 11: in=zoomblur, zoom x1.00, rot 7.2 deg, shake 3.0%
+10.867s-14.967s S12 cam=lib/yuta/cam_12.json,all,1 flashcurve=lib/yuta/cam_12.json smear=110>0/6:out   # ref shot 12: in=smear-h, zoom x1.28, rot 20.1 deg, shake 2.7%
+14.967s-16.933s S13 cam=lib/yuta/cam_13.json,all,1 flashcurve=lib/yuta/cam_13.json   # ref shot 13: in=cut, zoom x1.31, rot 4.5 deg, shake 4.0%
+16.933s-17.100s S14 cam=lib/yuta/cam_14.json,all,1 flashcurve=lib/yuta/cam_14.json smear=110>0/6:out   # ref shot 14: in=smear-h, zoom x1.00, rot 0.0 deg, shake 8.8%
+17.100s-18.400s S15 cam=lib/yuta/cam_15.json,all,1 flashcurve=lib/yuta/cam_15.json   # ref shot 15: in=cut, zoom x1.09, rot 2.1 deg, shake 0.5%
+18.400s-18.533s S16 cam=lib/yuta/cam_16.json,all,1 flashcurve=lib/yuta/cam_16.json   # ref shot 16: in=cut, zoom x1.00, rot 0.0 deg, shake 0.0%
+18.533s-19.900s S17 cam=lib/yuta/cam_17.json,all,1 flashcurve=lib/yuta/cam_17.json   # ref shot 17: in=cut, zoom x1.09, rot 5.7 deg, shake 0.5%
+19.900s-20.967s S18 cam=lib/yuta/cam_18.json,all,1 flashcurve=lib/yuta/cam_18.json   # ref shot 18: in=cut, zoom x1.00, rot 4.4 deg, shake 2.5%
+20.967s-21.100s S19 cam=lib/yuta/cam_19.json,all,1 flashcurve=lib/yuta/cam_19.json   # ref shot 19: in=cut, zoom x1.00, rot 0.0 deg, shake 0.0%
+21.100s-21.567s S20 cam=lib/yuta/cam_20.json,all,1 flashcurve=lib/yuta/cam_20.json   # ref shot 20: in=cut, zoom x1.00, rot 1.4 deg, shake 2.2%
+21.567s-22.133s S21 cam=lib/yuta/cam_21.json,all,1 flashcurve=lib/yuta/cam_21.json   # ref shot 21: in=cut, zoom x1.00, rot 2.5 deg, shake 2.6%
+22.133s-22.833s S22 cam=lib/yuta/cam_22.json,all,1 flashcurve=lib/yuta/cam_22.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 22: in=zoomblur, zoom x1.37, rot 0.8 deg, shake 1.0%
+22.833s-23.367s S23 cam=lib/yuta/cam_23.json,all,1 flashcurve=lib/yuta/cam_23.json white=.95>0/6:out   # ref shot 23: in=flash, zoom x1.00, rot 4.2 deg, shake 3.3%
+23.367s-24.000s S24 cam=lib/yuta/cam_24.json,all,1 flashcurve=lib/yuta/cam_24.json smear=110>0/6:out   # ref shot 24: in=smear-h, zoom x1.00, rot 2.6 deg, shake 3.1%
+24.000s-24.567s S25 cam=lib/yuta/cam_25.json,all,1 flashcurve=lib/yuta/cam_25.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 25: in=zoomblur, zoom x1.08, rot 1.3 deg, shake 1.5%
+24.567s-24.700s S26 cam=lib/yuta/cam_26.json,all,1 flashcurve=lib/yuta/cam_26.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 26: in=zoomblur, zoom x1.00, rot 0.0 deg, shake 0.0%
+24.700s-25.200s S27 cam=lib/yuta/cam_27.json,all,1 flashcurve=lib/yuta/cam_27.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 27: in=zoomblur, zoom x1.16, rot 1.1 deg, shake 1.9%
+25.200s-25.533s S28 cam=lib/yuta/cam_28.json,all,1 flashcurve=lib/yuta/cam_28.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 28: in=zoomblur, zoom x1.00, rot 1.1 deg, shake 3.2%
+25.533s-25.833s S29 cam=lib/yuta/cam_29.json,all,1 flashcurve=lib/yuta/cam_29.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 29: in=zoomblur, zoom x1.00, rot 1.0 deg, shake 21.0%
+25.833s-26.400s S30 cam=lib/yuta/cam_30.json,all,1 flashcurve=lib/yuta/cam_30.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 30: in=zoomblur, zoom x1.15, rot 1.5 deg, shake 2.3%
+26.400s-27.000s S31 cam=lib/yuta/cam_31.json,all,1 flashcurve=lib/yuta/cam_31.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 31: in=zoomblur, zoom x1.00, rot 1.6 deg, shake 12.2%
+27.000s-27.600s S32 cam=lib/yuta/cam_32.json,all,1 flashcurve=lib/yuta/cam_32.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 32: in=zoomblur, zoom x1.14, rot 1.2 deg, shake 3.0%
+27.600s-28.233s S33 cam=lib/yuta/cam_33.json,all,1 flashcurve=lib/yuta/cam_33.json smear=110>0/6:out   # ref shot 33: in=smear-h, zoom x1.30, rot 4.2 deg, shake 4.2%
+28.233s-28.733s S34 cam=lib/yuta/cam_34.json,all,1 flashcurve=lib/yuta/cam_34.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 34: in=zoomblur, zoom x1.11, rot 2.7 deg, shake 3.2%
+28.733s-29.367s S35 cam=lib/yuta/cam_35.json,all,1 flashcurve=lib/yuta/cam_35.json smear=110>0/6:out   # ref shot 35: in=smear-h, zoom x1.25, rot 1.4 deg, shake 3.1%
+29.367s-30.000s S36 cam=lib/yuta/cam_36.json,all,1 flashcurve=lib/yuta/cam_36.json blurin   # ref shot 36: in=black, zoom x2.04, rot 4.5 deg, shake 4.7%
+30.000s-30.600s S37 cam=lib/yuta/cam_37.json,all,1 flashcurve=lib/yuta/cam_37.json   # ref shot 37: in=cut, zoom x1.35, rot 2.9 deg, shake 2.7%
+30.600s-31.200s S38 cam=lib/yuta/cam_38.json,all,1 flashcurve=lib/yuta/cam_38.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 38: in=zoomblur, zoom x1.30, rot 1.7 deg, shake 2.3%
+31.200s-31.767s S39 cam=lib/yuta/cam_39.json,all,1 flashcurve=lib/yuta/cam_39.json smear=110>0/6:out   # ref shot 39: in=smear-h, zoom x1.00, rot 2.2 deg, shake 2.3%
+31.767s-32.400s S40 cam=lib/yuta/cam_40.json,all,1 flashcurve=lib/yuta/cam_40.json smear=110>0/6:out   # ref shot 40: in=smear-h, zoom x1.00, rot 1.9 deg, shake 2.2%
+32.400s-33.000s S41 cam=lib/yuta/cam_41.json,all,1 flashcurve=lib/yuta/cam_41.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 41: in=zoomblur, zoom x1.00, rot 5.2 deg, shake 5.6%
+33.000s-33.633s S42 cam=lib/yuta/cam_42.json,all,1 flashcurve=lib/yuta/cam_42.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 42: in=zoomblur, zoom x1.00, rot 4.3 deg, shake 4.4%
+33.633s-34.200s S43 cam=lib/yuta/cam_43.json,all,1 flashcurve=lib/yuta/cam_43.json smear=110>0/6:out   # ref shot 43: in=smear-h, zoom x1.22, rot 1.2 deg, shake 2.4%
+34.200s-34.833s S44 cam=lib/yuta/cam_44.json,all,1 flashcurve=lib/yuta/cam_44.json   # ref shot 44: in=cut, zoom x1.12, rot 2.1 deg, shake 2.0%
+34.833s-35.133s S45 cam=lib/yuta/cam_45.json,all,1 flashcurve=lib/yuta/cam_45.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 45: in=zoomblur, zoom x1.00, rot 1.1 deg, shake 2.1%
+35.133s-35.433s S46 cam=lib/yuta/cam_46.json,all,1 flashcurve=lib/yuta/cam_46.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 46: in=zoomblur, zoom x1.00, rot 1.1 deg, shake 3.6%
+35.433s-35.800s S47 cam=lib/yuta/cam_47.json,all,1 flashcurve=lib/yuta/cam_47.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 47: in=zoomblur, zoom x1.00, rot 5.3 deg, shake 2.2%
+35.800s-35.933s S48 cam=lib/yuta/cam_48.json,all,1 flashcurve=lib/yuta/cam_48.json white=.95>0/6:out   # ref shot 48: in=flash, zoom x1.09, rot 0.6 deg, shake 2.7%
+35.933s-36.567s S49 cam=lib/yuta/cam_49.json,all,1 flashcurve=lib/yuta/cam_49.json white=.95>0/6:out   # ref shot 49: in=flash, zoom x1.14, rot 3.3 deg, shake 2.8%
+36.567s-37.167s S50 cam=lib/yuta/cam_50.json,all,1 flashcurve=lib/yuta/cam_50.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 50: in=zoomblur, zoom x1.00, rot 1.0 deg, shake 1.8%
+37.167s-37.800s S51 cam=lib/yuta/cam_51.json,all,1 flashcurve=lib/yuta/cam_51.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 51: in=zoomblur, zoom x1.00, rot 6.9 deg, shake 8.6%
+37.800s-38.367s S52 cam=lib/yuta/cam_52.json,all,1 flashcurve=lib/yuta/cam_52.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 52: in=zoomblur, zoom x1.00, rot 1.6 deg, shake 2.9%
+38.367s-39.133s S53 cam=lib/yuta/cam_53.json,all,1 flashcurve=lib/yuta/cam_53.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 53: in=zoomblur, zoom x1.00, rot 2.1 deg, shake 3.4%
+39.133s-40.100s S54 cam=lib/yuta/cam_54.json,all,1 flashcurve=lib/yuta/cam_54.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 54: in=zoomblur, zoom x1.00, rot 2.2 deg, shake 6.5%
+40.100s-40.233s S55 cam=lib/yuta/cam_55.json,all,1 flashcurve=lib/yuta/cam_55.json smear=110>0/6:out   # ref shot 55: in=smear-h, zoom x1.00, rot 0.0 deg, shake 0.2%
+40.233s-40.700s S56 cam=lib/yuta/cam_56.json,all,1 flashcurve=lib/yuta/cam_56.json smear=110>0/6:out   # ref shot 56: in=smear-h, zoom x1.00, rot 1.5 deg, shake 2.1%
+40.700s-41.267s S57 cam=lib/yuta/cam_57.json,all,1 flashcurve=lib/yuta/cam_57.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 57: in=zoomblur, zoom x1.00, rot 6.0 deg, shake 3.2%
+41.267s-41.967s S58 cam=lib/yuta/cam_58.json,all,1 flashcurve=lib/yuta/cam_58.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 58: in=zoomblur, zoom x1.55, rot 2.1 deg, shake 17.9%
+41.967s-42.500s S59 cam=lib/yuta/cam_59.json,all,1 flashcurve=lib/yuta/cam_59.json white=.95>0/6:out   # ref shot 59: in=flash, zoom x1.00, rot 3.8 deg, shake 2.8%
+42.500s-43.133s S60 cam=lib/yuta/cam_60.json,all,1 flashcurve=lib/yuta/cam_60.json smear=110>0/6:out   # ref shot 60: in=smear-h, zoom x1.00, rot 2.1 deg, shake 12.2%
+43.133s-43.700s S61 cam=lib/yuta/cam_61.json,all,1 flashcurve=lib/yuta/cam_61.json smear=110>0/6:out   # ref shot 61: in=smear-h, zoom x1.08, rot 0.5 deg, shake 1.4%
+43.700s-43.833s S62 cam=lib/yuta/cam_62.json,all,1 flashcurve=lib/yuta/cam_62.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 62: in=zoomblur, zoom x1.00, rot 0.0 deg, shake 0.0%
+43.833s-44.333s S63 cam=lib/yuta/cam_63.json,all,1 flashcurve=lib/yuta/cam_63.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 63: in=zoomblur, zoom x1.14, rot 1.0 deg, shake 1.9%
+44.333s-44.967s S64 cam=lib/yuta/cam_64.json,all,1 flashcurve=lib/yuta/cam_64.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 64: in=zoomblur, zoom x1.00, rot 4.4 deg, shake 24.2%
+44.967s-45.533s S65 cam=lib/yuta/cam_65.json,all,1 flashcurve=lib/yuta/cam_65.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 65: in=zoomblur, zoom x1.13, rot 1.5 deg, shake 2.7%
+45.533s-46.133s S66 cam=lib/yuta/cam_66.json,all,1 flashcurve=lib/yuta/cam_66.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 66: in=zoomblur, zoom x1.00, rot 0.9 deg, shake 12.2%
+46.133s-46.733s S67 cam=lib/yuta/cam_67.json,all,1 flashcurve=lib/yuta/cam_67.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 67: in=zoomblur, zoom x1.13, rot 2.1 deg, shake 2.9%
+46.733s-47.367s S68 cam=lib/yuta/cam_68.json,all,1 flashcurve=lib/yuta/cam_68.json smear=110>0/6:out   # ref shot 68: in=smear-h, zoom x1.33, rot 3.8 deg, shake 4.1%
+47.367s-47.867s S69 cam=lib/yuta/cam_69.json,all,1 flashcurve=lib/yuta/cam_69.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 69: in=zoomblur, zoom x1.15, rot 1.9 deg, shake 5.6%
+47.867s-48.500s S70 cam=lib/yuta/cam_70.json,all,1 flashcurve=lib/yuta/cam_70.json smear=110>0/6:out   # ref shot 70: in=smear-h, zoom x1.20, rot 2.0 deg, shake 3.5%
+48.500s-49.133s S71 cam=lib/yuta/cam_71.json,all,1 flashcurve=lib/yuta/cam_71.json blurin   # ref shot 71: in=black, zoom x2.04, rot 5.6 deg, shake 4.7%
+49.133s-49.733s S72 cam=lib/yuta/cam_72.json,all,1 flashcurve=lib/yuta/cam_72.json white=.95>0/6:out   # ref shot 72: in=flash, zoom x1.19, rot 3.5 deg, shake 1.7%
+49.733s-50.333s S73 cam=lib/yuta/cam_73.json,all,1 flashcurve=lib/yuta/cam_73.json smear=110>0/6:out   # ref shot 73: in=smear-h, zoom x1.28, rot 1.4 deg, shake 2.1%
+50.333s-50.900s S74 cam=lib/yuta/cam_74.json,all,1 flashcurve=lib/yuta/cam_74.json smear=110>0/6:out   # ref shot 74: in=smear-h, zoom x1.00, rot 1.1 deg, shake 3.5%
+50.900s-51.533s S75 cam=lib/yuta/cam_75.json,all,1 flashcurve=lib/yuta/cam_75.json smear=110>0/6:out   # ref shot 75: in=smear-h, zoom x1.00, rot 1.4 deg, shake 2.3%
+51.533s-52.133s S76 cam=lib/yuta/cam_76.json,all,1 flashcurve=lib/yuta/cam_76.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 76: in=zoomblur, zoom x1.00, rot 5.9 deg, shake 6.4%
+52.133s-52.767s S77 cam=lib/yuta/cam_77.json,all,1 flashcurve=lib/yuta/cam_77.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 77: in=zoomblur, zoom x1.00, rot 2.5 deg, shake 4.8%
+52.767s-53.333s S78 cam=lib/yuta/cam_78.json,all,1 flashcurve=lib/yuta/cam_78.json smear=110>0/6:out   # ref shot 78: in=smear-h, zoom x1.23, rot 1.8 deg, shake 2.7%
+53.333s-53.967s S79 cam=lib/yuta/cam_79.json,all,1 flashcurve=lib/yuta/cam_79.json   # ref shot 79: in=cut, zoom x1.12, rot 2.2 deg, shake 1.9%
+53.967s-54.267s S80 cam=lib/yuta/cam_80.json,all,1 flashcurve=lib/yuta/cam_80.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 80: in=zoomblur, zoom x1.00, rot 0.5 deg, shake 2.2%
+54.267s-54.567s S81 cam=lib/yuta/cam_81.json,all,1 flashcurve=lib/yuta/cam_81.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 81: in=zoomblur, zoom x1.00, rot 0.3 deg, shake 4.7%
+54.567s-54.933s S82 cam=lib/yuta/cam_82.json,all,1 flashcurve=lib/yuta/cam_82.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 82: in=zoomblur, zoom x1.00, rot 5.0 deg, shake 2.2%
+54.933s-55.067s S83 cam=lib/yuta/cam_83.json,all,1 flashcurve=lib/yuta/cam_83.json white=.95>0/6:out   # ref shot 83: in=flash, zoom x1.09, rot 0.0 deg, shake 2.4%
+55.067s-55.700s S84 cam=lib/yuta/cam_84.json,all,1 flashcurve=lib/yuta/cam_84.json white=.95>0/6:out   # ref shot 84: in=flash, zoom x1.14, rot 2.8 deg, shake 10.7%
+55.700s-56.300s S85 cam=lib/yuta/cam_85.json,all,1 flashcurve=lib/yuta/cam_85.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 85: in=zoomblur, zoom x1.00, rot 1.7 deg, shake 3.8%
+56.300s-56.900s S86 cam=lib/yuta/cam_86.json,all,1 flashcurve=lib/yuta/cam_86.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 86: in=zoomblur, zoom x1.00, rot 5.5 deg, shake 8.6%
+56.900s-57.233s S87 cam=lib/yuta/cam_87.json,all,1 flashcurve=lib/yuta/cam_87.json blurin   # ref shot 87: in=black, zoom x1.00, rot 4.1 deg, shake 4.7%

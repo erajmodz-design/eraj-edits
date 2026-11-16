@@ -48,6 +48,14 @@ let tease R1@75 invert         # a macro, used as $tease
   `flashcurve=curve.json` replays its flash hits. Make the curve with
   `python3 tools/motion_extract.py ref.mp4 <start s> <end s> curve.json` (only motion and timing are taken, never pixels).
 
+## Taking the mechanics of pro edits (tools/steal.py)
+`python3 tools/steal.py ref.mp4 <name> [--start s --end s]` cuts a pro edit into shots and stores, per shot, its camera
+move, shake and flashes (`edits/kadr/lib/<name>/cam_<n>.json`), the type of every cut (cut, zoomblur, smear-h/v, flash,
+black) and `recipe.kadr`: the whole timeline with placeholder clips. `tools/steal_index.py` lists the best moves by kind
+in `edits/kadr/lib/INDEX.md`. Taken so far: ERROR reel, Yuta/Rika AMV, Instagram Gojo edit, demo edits from the
+Sanchezae, Xenoz and collab tutorials. Only motion, timing and cut types are taken, never pixels or audio.
+Mapping of cut types to KADR: zoomblur -> tr=crossZoom, smear -> tr=blurSlide, flash -> white, black -> blurin.
+
 ## Rules checked before every render
 | Rule | Level | Knowledge |
 |---|---|---|

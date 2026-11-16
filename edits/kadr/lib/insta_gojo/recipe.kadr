@@ -1,0 +1,32 @@
+# Mechanics of ref.mp4 taken by tools/steal.py: cut times, transition types, camera moves, shakes, flashes.
+# Replace each placeholder clip S1, S2, ... with our footage (clip S1 path ...), add track/look, then kadr.py check/render.
+edit 1280x720 60fps 26.383s
+0.000s-0.050s S1 cam=lib/insta_gojo/cam_1.json,all,1 flashcurve=lib/insta_gojo/cam_1.json   # ref shot 1: in=start, zoom x1.00, rot 0.0 deg, shake 0.0%
+0.050s-0.283s S2 cam=lib/insta_gojo/cam_2.json,all,1 flashcurve=lib/insta_gojo/cam_2.json blurin   # ref shot 2: in=black, zoom x1.00, rot 0.9 deg, shake 6.2%
+0.283s-0.917s S3 cam=lib/insta_gojo/cam_3.json,all,1 flashcurve=lib/insta_gojo/cam_3.json   # ref shot 3: in=cut, zoom x1.00, rot 11.2 deg, shake 2.1%
+0.917s-1.917s S4 cam=lib/insta_gojo/cam_4.json,all,1 flashcurve=lib/insta_gojo/cam_4.json smear=110>0/6:out,90   # ref shot 4: in=smear-v, zoom x1.03, rot 0.6 deg, shake 2.4%
+1.917s-2.000s S5 cam=lib/insta_gojo/cam_5.json,all,1 flashcurve=lib/insta_gojo/cam_5.json   # ref shot 5: in=cut, zoom x1.00, rot 0.0 deg, shake 0.1%
+2.000s-5.533s S6 cam=lib/insta_gojo/cam_6.json,all,1 flashcurve=lib/insta_gojo/cam_6.json   # ref shot 6: in=cut, zoom x1.13, rot 2.0 deg, shake 2.0%
+5.533s-8.083s S7 cam=lib/insta_gojo/cam_7.json,all,1 flashcurve=lib/insta_gojo/cam_7.json   # ref shot 7: in=cut, zoom x1.81, rot 1.7 deg, shake 5.9%
+8.083s-9.283s S8 cam=lib/insta_gojo/cam_8.json,all,1 flashcurve=lib/insta_gojo/cam_8.json   # ref shot 8: in=cut, zoom x1.31, rot 4.4 deg, shake 2.8%
+9.283s-9.417s S9 cam=lib/insta_gojo/cam_9.json,all,1 flashcurve=lib/insta_gojo/cam_9.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 9: in=zoomblur, zoom x1.00, rot 0.3 deg, shake 1.6%
+9.417s-9.533s S10 cam=lib/insta_gojo/cam_10.json,all,1 flashcurve=lib/insta_gojo/cam_10.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 10: in=zoomblur, zoom x1.00, rot 0.0 deg, shake 0.1%
+9.533s-10.500s S11 cam=lib/insta_gojo/cam_11.json,all,1 flashcurve=lib/insta_gojo/cam_11.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 11: in=zoomblur, zoom x2.12, rot 4.7 deg, shake 7.3%
+10.500s-13.150s S12 cam=lib/insta_gojo/cam_12.json,all,1 flashcurve=lib/insta_gojo/cam_12.json   # ref shot 12: in=cut, zoom x9.00, rot 10.6 deg, shake 3.9%
+13.150s-13.300s S13 cam=lib/insta_gojo/cam_13.json,all,1 flashcurve=lib/insta_gojo/cam_13.json   # ref shot 13: in=cut, zoom x1.00, rot 0.0 deg, shake 0.0%
+13.300s-14.250s S14 cam=lib/insta_gojo/cam_14.json,all,1 flashcurve=lib/insta_gojo/cam_14.json white=.95>0/6:out   # ref shot 14: in=flash, zoom x1.00, rot 2.5 deg, shake 7.4%
+14.250s-15.183s S15 cam=lib/insta_gojo/cam_15.json,all,1 flashcurve=lib/insta_gojo/cam_15.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 15: in=zoomblur, zoom x1.76, rot 3.3 deg, shake 5.6%
+15.183s-16.133s S16 cam=lib/insta_gojo/cam_16.json,all,1 flashcurve=lib/insta_gojo/cam_16.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 16: in=zoomblur, zoom x1.00, rot 5.2 deg, shake 5.5%
+16.133s-16.233s S17 cam=lib/insta_gojo/cam_17.json,all,1 flashcurve=lib/insta_gojo/cam_17.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 17: in=zoomblur, zoom x1.11, rot 0.3 deg, shake 5.1%
+16.233s-17.017s S18 cam=lib/insta_gojo/cam_18.json,all,1 flashcurve=lib/insta_gojo/cam_18.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 18: in=zoomblur, zoom x1.35, rot 4.4 deg, shake 4.6%
+17.017s-17.100s S19 cam=lib/insta_gojo/cam_19.json,all,1 flashcurve=lib/insta_gojo/cam_19.json smear=110>0/6:out   # ref shot 19: in=smear-h, zoom x1.00, rot 0.0 deg, shake 0.1%
+17.100s-18.067s S20 cam=lib/insta_gojo/cam_20.json,all,1 flashcurve=lib/insta_gojo/cam_20.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 20: in=zoomblur, zoom x2.09, rot 8.4 deg, shake 6.4%
+18.067s-20.717s S21 cam=lib/insta_gojo/cam_21.json,all,1 flashcurve=lib/insta_gojo/cam_21.json   # ref shot 21: in=cut, zoom x9.24, rot 8.3 deg, shake 3.4%
+20.717s-20.867s S22 cam=lib/insta_gojo/cam_22.json,all,1 flashcurve=lib/insta_gojo/cam_22.json   # ref shot 22: in=cut, zoom x1.00, rot 0.0 deg, shake 0.0%
+20.867s-21.800s S23 cam=lib/insta_gojo/cam_23.json,all,1 flashcurve=lib/insta_gojo/cam_23.json white=.95>0/6:out   # ref shot 23: in=flash, zoom x1.00, rot 3.8 deg, shake 6.9%
+21.800s-22.750s S24 cam=lib/insta_gojo/cam_24.json,all,1 flashcurve=lib/insta_gojo/cam_24.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 24: in=zoomblur, zoom x1.92, rot 2.4 deg, shake 7.3%
+22.750s-23.700s S25 cam=lib/insta_gojo/cam_25.json,all,1 flashcurve=lib/insta_gojo/cam_25.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 25: in=zoomblur, zoom x1.00, rot 2.7 deg, shake 7.1%
+23.700s-23.800s S26 cam=lib/insta_gojo/cam_26.json,all,1 flashcurve=lib/insta_gojo/cam_26.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 26: in=zoomblur, zoom x1.12, rot 0.0 deg, shake 4.8%
+23.800s-24.583s S27 cam=lib/insta_gojo/cam_27.json,all,1 flashcurve=lib/insta_gojo/cam_27.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 27: in=zoomblur, zoom x1.37, rot 3.7 deg, shake 4.8%
+24.583s-24.667s S28 cam=lib/insta_gojo/cam_28.json,all,1 flashcurve=lib/insta_gojo/cam_28.json blurin   # ref shot 28: in=black, zoom x1.00, rot 0.0 deg, shake 0.1%
+24.667s-26.383s S29 cam=lib/insta_gojo/cam_29.json,all,1 flashcurve=lib/insta_gojo/cam_29.json blurin   # ref shot 29: in=black, zoom x1.00, rot 0.0 deg, shake 0.0%

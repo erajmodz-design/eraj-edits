@@ -1,0 +1,22 @@
+# Mechanics of xenoz.mp4 taken by tools/steal.py: cut times, transition types, camera moves, shakes, flashes.
+# Replace each placeholder clip S1, S2, ... with our footage (clip S1 path ...), add track/look, then kadr.py check/render.
+edit 1280x720 60fps 52.017s
+0.000s-2.217s S1 cam=lib/xenoz_final/cam_1.json,all,1 flashcurve=lib/xenoz_final/cam_1.json   # ref shot 1: in=start, zoom x1.00, rot 2.3 deg, shake 0.5%
+2.217s-3.283s S2 cam=lib/xenoz_final/cam_2.json,all,1 flashcurve=lib/xenoz_final/cam_2.json   # ref shot 2: in=cut, zoom x1.02, rot 1.5 deg, shake 0.6%
+3.283s-3.950s S3 cam=lib/xenoz_final/cam_3.json,all,1 flashcurve=lib/xenoz_final/cam_3.json   # ref shot 3: in=cut, zoom x1.05, rot 2.4 deg, shake 1.7%
+3.950s-5.150s S4 cam=lib/xenoz_final/cam_4.json,all,1 flashcurve=lib/xenoz_final/cam_4.json   # ref shot 4: in=cut, zoom x1.07, rot 6.1 deg, shake 6.8%
+5.150s-7.817s S5 cam=lib/xenoz_final/cam_5.json,all,1 flashcurve=lib/xenoz_final/cam_5.json   # ref shot 5: in=cut, zoom x1.02, rot 1.8 deg, shake 1.6%
+7.817s-12.950s S6 cam=lib/xenoz_final/cam_6.json,all,1 flashcurve=lib/xenoz_final/cam_6.json   # ref shot 6: in=cut, zoom x1.00, rot 0.9 deg, shake 0.3%
+12.950s-13.150s S7 cam=lib/xenoz_final/cam_7.json,all,1 flashcurve=lib/xenoz_final/cam_7.json   # ref shot 7: in=cut, zoom x1.00, rot 0.2 deg, shake 0.3%
+13.150s-13.350s S8 cam=lib/xenoz_final/cam_8.json,all,1 flashcurve=lib/xenoz_final/cam_8.json   # ref shot 8: in=cut, zoom x1.00, rot 0.1 deg, shake 0.6%
+13.350s-13.650s S9 cam=lib/xenoz_final/cam_9.json,all,1 flashcurve=lib/xenoz_final/cam_9.json   # ref shot 9: in=cut, zoom x1.00, rot 1.7 deg, shake 1.4%
+13.650s-16.650s S10 cam=lib/xenoz_final/cam_10.json,all,1 flashcurve=lib/xenoz_final/cam_10.json   # ref shot 10: in=cut, zoom x1.00, rot 2.0 deg, shake 5.6%
+16.650s-19.817s S11 cam=lib/xenoz_final/cam_11.json,all,1 flashcurve=lib/xenoz_final/cam_11.json   # ref shot 11: in=cut, zoom x1.14, rot 6.3 deg, shake 4.7%
+19.817s-21.350s S12 cam=lib/xenoz_final/cam_12.json,all,1 flashcurve=lib/xenoz_final/cam_12.json   # ref shot 12: in=cut, zoom x1.24, rot 4.4 deg, shake 1.0%
+21.350s-22.883s S13 cam=lib/xenoz_final/cam_13.json,all,1 flashcurve=lib/xenoz_final/cam_13.json   # ref shot 13: in=cut, zoom x1.03, rot 0.4 deg, shake 0.2%
+22.883s-24.583s S14 cam=lib/xenoz_final/cam_14.json,all,1 flashcurve=lib/xenoz_final/cam_14.json   # ref shot 14: in=cut, zoom x1.47, rot 4.4 deg, shake 5.8%
+24.583s-27.350s S15 cam=lib/xenoz_final/cam_15.json,all,1 flashcurve=lib/xenoz_final/cam_15.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 15: in=zoomblur, zoom x1.11, rot 0.8 deg, shake 0.5%
+27.350s-30.250s S16 cam=lib/xenoz_final/cam_16.json,all,1 flashcurve=lib/xenoz_final/cam_16.json   # ref shot 16: in=cut, zoom x1.01, rot 5.4 deg, shake 2.3%
+30.250s-32.483s S17 cam=lib/xenoz_final/cam_17.json,all,1 flashcurve=lib/xenoz_final/cam_17.json   # ref shot 17: in=cut, zoom x1.05, rot 1.3 deg, shake 1.3%
+32.483s-34.000s S18 cam=lib/xenoz_final/cam_18.json,all,1 flashcurve=lib/xenoz_final/cam_18.json blurin   # ref shot 18: in=black, zoom x1.00, rot 0.0 deg, shake 0.0%
+34.000s-52.017s S19 cam=lib/xenoz_final/cam_19.json,all,1 flashcurve=lib/xenoz_final/cam_19.json blurin   # ref shot 19: in=black, zoom x1.01, rot 5.3 deg, shake 0.9%

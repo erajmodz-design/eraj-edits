@@ -1,0 +1,29 @@
+# Mechanics of collab.mp4 taken by tools/steal.py: cut times, transition types, camera moves, shakes, flashes.
+# Replace each placeholder clip S1, S2, ... with our footage (clip S1 path ...), add track/look, then kadr.py check/render.
+edit 1280x720 60fps 55.033s
+0.000s-1.100s S1 cam=lib/collab_demo/cam_1.json,all,1 flashcurve=lib/collab_demo/cam_1.json   # ref shot 1: in=start, zoom x1.00, rot 0.0 deg, shake 0.0%
+1.100s-2.833s S2 cam=lib/collab_demo/cam_2.json,all,1 flashcurve=lib/collab_demo/cam_2.json blurin   # ref shot 2: in=black, zoom x1.00, rot 0.1 deg, shake 0.1%
+2.833s-4.967s S3 cam=lib/collab_demo/cam_3.json,all,1 flashcurve=lib/collab_demo/cam_3.json blurin   # ref shot 3: in=black, zoom x1.00, rot 0.2 deg, shake 0.0%
+4.967s-12.667s S4 cam=lib/collab_demo/cam_4.json,all,1 flashcurve=lib/collab_demo/cam_4.json blurin   # ref shot 4: in=black, zoom x1.00, rot 0.2 deg, shake 0.2%
+12.667s-12.800s S5 cam=lib/collab_demo/cam_5.json,all,1 flashcurve=lib/collab_demo/cam_5.json blurin   # ref shot 5: in=black, zoom x1.00, rot 0.0 deg, shake 0.0%
+12.800s-25.567s S6 cam=lib/collab_demo/cam_6.json,all,1 flashcurve=lib/collab_demo/cam_6.json smear=110>0/6:out,90   # ref shot 6: in=smear-v, zoom x1.00, rot 2.3 deg, shake 4.0%
+25.567s-26.000s S7 cam=lib/collab_demo/cam_7.json,all,1 flashcurve=lib/collab_demo/cam_7.json blurin   # ref shot 7: in=black, zoom x1.00, rot 0.0 deg, shake 0.0%
+26.000s-26.400s S8 cam=lib/collab_demo/cam_8.json,all,1 flashcurve=lib/collab_demo/cam_8.json blurin   # ref shot 8: in=black, zoom x1.05, rot 0.1 deg, shake 0.2%
+26.400s-29.667s S9 cam=lib/collab_demo/cam_9.json,all,1 flashcurve=lib/collab_demo/cam_9.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 9: in=zoomblur, zoom x1.00, rot 0.1 deg, shake 0.1%
+29.667s-29.800s S10 cam=lib/collab_demo/cam_10.json,all,1 flashcurve=lib/collab_demo/cam_10.json blurin   # ref shot 10: in=black, zoom x1.00, rot 0.0 deg, shake 0.0%
+29.800s-32.867s S11 cam=lib/collab_demo/cam_11.json,all,1 flashcurve=lib/collab_demo/cam_11.json smear=110>0/6:out,90   # ref shot 11: in=smear-v, zoom x1.00, rot 0.8 deg, shake 4.0%
+32.867s-41.167s S12 cam=lib/collab_demo/cam_12.json,all,1 flashcurve=lib/collab_demo/cam_12.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 12: in=zoomblur, zoom x1.00, rot 0.0 deg, shake 0.0%
+41.167s-41.633s S13 cam=lib/collab_demo/cam_13.json,all,1 flashcurve=lib/collab_demo/cam_13.json radial=.45>0/7:out zoom=1.15>1/7:out   # ref shot 13: in=zoomblur, zoom x1.00, rot 0.0 deg, shake 0.1%
+41.633s-42.067s S14 cam=lib/collab_demo/cam_14.json,all,1 flashcurve=lib/collab_demo/cam_14.json   # ref shot 14: in=cut, zoom x1.00, rot 0.0 deg, shake 0.1%
+42.067s-42.500s S15 cam=lib/collab_demo/cam_15.json,all,1 flashcurve=lib/collab_demo/cam_15.json   # ref shot 15: in=cut, zoom x1.00, rot 0.0 deg, shake 0.2%
+42.500s-42.933s S16 cam=lib/collab_demo/cam_16.json,all,1 flashcurve=lib/collab_demo/cam_16.json blurin   # ref shot 16: in=black, zoom x1.00, rot 0.0 deg, shake 0.3%
+42.933s-43.800s S17 cam=lib/collab_demo/cam_17.json,all,1 flashcurve=lib/collab_demo/cam_17.json blurin   # ref shot 17: in=black, zoom x1.00, rot 0.2 deg, shake 0.9%
+43.800s-45.700s S18 cam=lib/collab_demo/cam_18.json,all,1 flashcurve=lib/collab_demo/cam_18.json blurin   # ref shot 18: in=black, zoom x1.00, rot 0.1 deg, shake 0.0%
+45.700s-45.967s S19 cam=lib/collab_demo/cam_19.json,all,1 flashcurve=lib/collab_demo/cam_19.json blurin   # ref shot 19: in=black, zoom x1.00, rot 0.0 deg, shake 0.1%
+45.967s-46.133s S20 cam=lib/collab_demo/cam_20.json,all,1 flashcurve=lib/collab_demo/cam_20.json blurin   # ref shot 20: in=black, zoom x1.00, rot 0.0 deg, shake 0.0%
+46.133s-46.600s S21 cam=lib/collab_demo/cam_21.json,all,1 flashcurve=lib/collab_demo/cam_21.json blurin   # ref shot 21: in=black, zoom x1.02, rot 0.1 deg, shake 0.1%
+46.600s-47.400s S22 cam=lib/collab_demo/cam_22.json,all,1 flashcurve=lib/collab_demo/cam_22.json blurin   # ref shot 22: in=black, zoom x1.00, rot 0.0 deg, shake 4.8%
+47.400s-48.667s S23 cam=lib/collab_demo/cam_23.json,all,1 flashcurve=lib/collab_demo/cam_23.json blurin   # ref shot 23: in=black, zoom x1.00, rot 0.1 deg, shake 0.0%
+48.667s-49.067s S24 cam=lib/collab_demo/cam_24.json,all,1 flashcurve=lib/collab_demo/cam_24.json blurin   # ref shot 24: in=black, zoom x1.00, rot 0.0 deg, shake 0.0%
+49.067s-49.200s S25 cam=lib/collab_demo/cam_25.json,all,1 flashcurve=lib/collab_demo/cam_25.json blurin   # ref shot 25: in=black, zoom x1.00, rot 0.0 deg, shake 0.0%
+49.200s-55.033s S26 cam=lib/collab_demo/cam_26.json,all,1 flashcurve=lib/collab_demo/cam_26.json smear=110>0/6:out,90   # ref shot 26: in=smear-v, zoom x1.00, rot 1.0 deg, shake 4.1%
