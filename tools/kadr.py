@@ -12,7 +12,7 @@ import numpy as np, cv2
 
 # ======================================================================================== parsing
 class Edit:
-    def __init__(s): s.W, s.H, s.fps, s.N = 1080, 1080, 60, 0; s.track = None; s.beats = []; s.look = "none"; s.clips = {}; s.segs = []; s.lets = {}; s.src = ""
+    def __init__(s): s.W, s.H, s.fps, s.N = 1080, 1080, 60, 0; s.track = None; s.beats = []; s.look = "none"; s.clips = {}; s.segs = []; s.lets = {}; s.src = ""; s.voices = []; s.subs = []; s.font = None
 
 def num(x):
     try: return float(x)
@@ -45,6 +45,14 @@ def parse(path):
                 else:
                     a, p = float(t[1]), float(t[2]); E.beats = [a + i * p for i in range(int(E.N / E.fps / p) + 2)]
             elif w == "look": E.look = t[1]
+            elif w == "voice":                       # voice <file> <from>-<to> at <seconds> [gain]: a dialogue line over the music
+                a, b = map(float, t[2].split("-")); E.voices.append(dict(file=os.path.join(base, t[1]), a=a, b=b, at=float(t[4]), gain=float(t[5]) if len(t) > 5 else 1.0, line=ln))
+            elif w == "sub":                         # sub <from>-<to> word@sec word@sec ...: word-by-word subtitle (seconds)
+                a, b = t[1].split("-"); ws = []
+                for x in t[2:]:
+                    word, _, tt = x.rpartition("@"); ws.append((word.replace("_", " "), float(tt)))
+                E.subs.append(dict(a=to_frame(a, E), b=to_frame(b, E), words=ws, line=ln))
+            elif w == "font": E.font = (os.path.join(base, t[1]), float(t[2]) if len(t) > 2 else .045)
             elif w == "let": E.lets[t[1]] = " ".join(t[2:])
             elif w == "clip":
                 c = dict(name=t[1], file=os.path.join(base, t[2]), speed=1.0, tags={}, line=ln)
@@ -79,7 +87,9 @@ def val(v, i, n):
 class R:
     def __init__(s, E): s.E = E; s.W, s.H = E.W, E.H; s.cache = {}
     def frames(s, k):
+        if k in s.cache: s.cache[k] = s.cache.pop(k)                          # most recently used last
         if k not in s.cache:
+            while len(s.cache) >= 8: s.cache.pop(next(iter(s.cache)))       # keep memory bounded on long edits
             c = s.E.clips[k]; cap = cv2.VideoCapture(c["file"]); fps = cap.get(cv2.CAP_PROP_FPS); fr = []
             while True:
                 ok, f = cap.read()
@@ -119,6 +129,44 @@ def blurin(img, k):
     if dk: o = (o * (1 - dk)).astype(np.uint8)
     return o
 
+def rgbsplit(img, px):
+    px = int(px)
+    if px < 1: return img
+    b, g_, r_ = cv2.split(img); h, w = img.shape[:2]
+    M = lambda d: cv2.warpAffine(r_ if d > 0 else b, np.float32([[1, 0, d], [0, 1, 0]]), (w, h), borderMode=cv2.BORDER_REFLECT)
+    return cv2.merge([M(-px), g_, M(px)])
+def bloom(img, k):
+    if k < .01: return img
+    f = img.astype(np.float32); hi = cv2.GaussianBlur(np.clip(f - 150, 0, 255), (0, 0), img.shape[1] / 60)
+    return np.clip(255 - (255 - f) * (255 - hi * k) / 255, 0, 255).astype(np.uint8)
+def leak(img, k, f, col=(80, 160, 255)):
+    """warm light leak drifting across the frame (additive), k 0..1."""
+    if k < .01: return img
+    h, w = img.shape[:2]; yy, xx = np.mgrid[0:h:4, 0:w:4].astype(np.float32)
+    cx = w * (.15 + .7 * (.5 + .5 * math.sin(f / 37))); cy = h * (.3 + .3 * math.cos(f / 53))
+    g = np.exp(-(((xx - cx) / (w * .35)) ** 2 + ((yy - cy) / (h * .5)) ** 2))
+    g = cv2.resize(g, (w, h))[..., None] * k
+    return np.clip(img + g * np.array(col, np.float32), 0, 255).astype(np.uint8)
+def sparkle(img, k, f, n=90):
+    """glitter dust: small twinkling points drifting up (story overlay), k 0..1."""
+    if k < .01: return img
+    h, w = img.shape[:2]; rng = np.random.default_rng(7); P = rng.random((n, 4))
+    lay = np.zeros((h, w), np.float32)
+    for x, y, ph, sz in P:
+        yy = (y * h - f * (0.4 + sz) * 1.2) % h; tw = .5 + .5 * math.sin(f / 6 + ph * 20)
+        cv2.circle(lay, (int(x * w), int(yy)), max(1, int(1 + sz * w / 700)), float(tw), -1, cv2.LINE_AA)
+    lay = cv2.GaussianBlur(lay, (0, 0), 1.2) * 1.5 + cv2.GaussianBlur(lay, (0, 0), 6) * 2
+    return np.clip(img + lay[..., None] * k * np.array([200, 225, 255], np.float32), 0, 255).astype(np.uint8)
+def gridshot(r, ks, i, step, W_, H_):
+    """vertical strips, one clip each, revealed one per `step` frames, thin black seams."""
+    n = len(ks); sw = W_ // n; out = np.zeros((H_, W_, 3), np.uint8)
+    for j, k in enumerate(ks):
+        if i < j * step: continue
+        im = r.shot(k, i); x0 = (W_ - sw) // 2; z = 1 + .06 * min((i - j * step) / 20, 1)
+        im = xform(im, z)[:, x0:x0 + sw]; out[:, j * sw:(j + 1) * sw] = im
+        if j: out[:, j * sw - 2:j * sw + 2] = 0
+    return out
+
 def _eo(u): return 1 - (1 - u) ** 3
 def _sm(u): return u * u * u * (u * (u * 6 - 15) + 10)
 def rev(r, k, g, nf, nt, nr, S, zp, off=0):
@@ -145,6 +193,8 @@ def grade(img, look):
     elif look == "deep":                                     # deep blacks, clean whites, cold cyan
         x = np.clip((x - .5) * 1.16 + .5, 0, 1) ** 1.05; l = x.mean(2, keepdims=True)
         x = x + np.array([.06, .025, -.02]) * (1 - l) ** 2; vig = .35
+    elif look == "vivid":                                    # clean contrast, a little saturation, light vignette
+        x = np.clip((x - .5) * 1.1 + .5, 0, 1); l = x.mean(2, keepdims=True); x = np.clip(l + (x - l) * 1.12, 0, 1); vig = .3
     else: sys.exit(f"unknown look '{look}'")
     yy, xx = np.mgrid[0:H, 0:W]; x = x * (1 - vig * ((xx / W - .5) ** 2 + (yy / H - .5) ** 2))[..., None]
     return np.clip(x * 255, 0, 255).astype(np.uint8)
@@ -173,6 +223,12 @@ WORDS = {
     "split":   ("left of x shows B&W negative: split=x", "ERROR ref 7.25 s"),
     "rev":     ("reverse pendulum rev=fwd,turn,back,depth[,zoom]: ease-out into the peak, shake+zoom kick at the turn, "
                 "slow start / whip / ease-in back, counter-zoom, speed blur", "owner's director rules 2026-11-15"),
+    "rgb":     ("RGB split in px (ramp it on hits: rgb=14>0/6)", "Xenoz/collab: chromatic hits"),
+    "bloom":   ("soft glow on the bright parts, 0..1", "AE Deep Glow, ref Yuta edit story"),
+    "leak":    ("warm light leak drifting over the shot, 0..1", "ref Yuta edit transitions"),
+    "sparkle": ("glitter dust overlay, 0..1 (story moods)", "ref Yuta edit story"),
+    "gridstep":("frames between the strips of a GRID appearing", "ref Yuta edit 18.4 s"),
+    "grid":    ("source GRID: grid=c1,c2,c3[,c4] vertical strips, gridstep=frames between strips", "ref Yuta edit 18.4 s"),
     "t":       ("t=N: segment-local time starts at N (continue a shot after an insert)", "basic"),
     "black":   ("source 'black': black frame (hold)", "ERROR ref black holds"),
     "white!":  ("source 'white': one white frame", "ERROR ref white frames"),
@@ -184,6 +240,10 @@ def render_frame(r, E, s, f):
     src = s["src"]
     if src == "black": return np.zeros((E.H, E.W, 3), np.uint8), False
     if src == "white": return np.full((E.H, E.W, 3), 248, np.uint8), False
+    if src == "GRID":
+        img = gridshot(r, W["grid"], i, int(W.get("gridstep", ["9"])[0]), E.W, E.H)
+        if "rgb" in W: img = rgbsplit(img, val(W["rgb"][0], li, n))
+        return img, True
     m = re.fullmatch(r"(\w+)(?:@([\d.]+))?(?:\*([\d.]+))?", src); k = m.group(1); st = float(m.group(2) or 0); sp = float(m.group(3) or 1)
     g = lambda key, j=0, d=None: val(W[key][j], li, n) if key in W and len(W[key]) > j else d
     if "rev" in W:
@@ -213,6 +273,10 @@ def render_frame(r, E, s, f):
         x0, y0, x1, y1 = map(int, W["pop"]); inner = cv2.resize(img, (x1 - x0 - 16, y1 - y0 - 16))
         cv2.rectangle(img, (x0, y0), (x1, y1), (8, 8, 8), -1); img[y0 + 8:y1 - 8, x0 + 8:x1 - 8] = (inner * .45).astype(np.uint8)
     if "split" in W: x = int(W["split"][0]); img[:, :x] = bw(invert(img))[:, :x]
+    if "rgb" in W: img = rgbsplit(img, g("rgb"))
+    if "bloom" in W: img = bloom(img, g("bloom"))
+    if "leak" in W: img = leak(img, g("leak"), f)
+    if "sparkle" in W: img = sparkle(img, g("sparkle"), f)
     return img, True
 
 # ======================================================================================== rules
@@ -243,7 +307,7 @@ def check(E, measure=True):
     if len(over): warn.append(f"OVERLAP: frames covered twice (first wins): {over[:8].tolist()}")
     for s in E.segs:
         m = re.fullmatch(r"(\w+)", s["src"].split("@")[0].split("*")[0]); k = m.group(1)
-        if k not in ("black", "white") and k not in E.clips: err.append(f"{at(s)}: unknown clip '{k}'")
+        if k not in ("black", "white", "GRID") and k not in E.clips: err.append(f"{at(s)}: unknown clip '{k}'")
         for w, _ in s["words"]:
             if w not in WORDS: err.append(f"{at(s)}: unknown word '{w}' (kadr.py words)")
         W = dict(s["words"])
@@ -264,6 +328,11 @@ def check(E, measure=True):
         if "flip" in W:
             nb = [x["src"].split("@")[0] for x in E.segs if x["b"] == s["a"] or x["a"] == s["b"]]
             if s["src"].split("@")[0] in nb: err.append(f"{at(s)}: MIRROR: mirror the inserted different shot, not the shot itself")
+    # every voice line gets a subtitle (owner: subtitles like the reference)
+    for v in E.voices:
+        if not os.path.exists(v["file"]): err.append(f"line {v['line']}: voice file missing")
+        t0 = int(v["at"] * E.fps)
+        if not any(s["a"] - 30 <= t0 <= s["b"] for s in E.subs): warn.append(f"line {v['line']}: SUB: voice line at {v['at']} s has no subtitle")
     # opening must hook
     first = [s for s in E.segs if s["a"] == 0]
     if not first or first[0]["src"] in ("black", "white"): err.append("HOOK: the video must open on a strong shot, not black")
@@ -291,8 +360,41 @@ def check(E, measure=True):
             prev = (k, lum)
     return err, warn, note
 
+def draw_subs(img, E, f):
+    on = [s for s in E.subs if s["a"] <= f < s["b"]]
+    if not on: return img
+    from PIL import Image, ImageDraw, ImageFont, ImageFilter
+    path, rel = E.font or ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", .045)
+    fnt = ImageFont.truetype(path, int(E.H * rel)); t = f / E.fps
+    pil = Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB)).convert("RGBA")
+    for s in on:
+        txt = " ".join(w for w, wt in s["words"] if wt <= t + 1e-6)
+        if not txt: continue
+        lay = Image.new("RGBA", pil.size, (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+        tw = d.textlength(txt, font=fnt); x = (E.W - tw) / 2; y = E.H * .86
+        d.text((x, y), txt, font=fnt, fill=(0, 0, 0, 200), stroke_width=int(E.H * .006), stroke_fill=(0, 0, 0, 160))
+        glow = lay.filter(ImageFilter.GaussianBlur(E.H * .008)); pil = Image.alpha_composite(pil, glow)
+        d2 = ImageDraw.Draw(pil); d2.text((x, y), txt, font=fnt, fill=(255, 255, 255, 255))
+    return cv2.cvtColor(np.array(pil.convert("RGB")), cv2.COLOR_RGB2BGR)
+
+def mix_audio(E, out_wav):
+    """music + voice lines; the music ducks under the voices (sidechain), loudness -14 LUFS."""
+    if not E.voices:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", E.track, "-t", f"{E.N / E.fps:.3f}", "-af", "loudnorm=I=-14:TP=-1", out_wav], check=True); return
+    cmd = ["ffmpeg", "-v", "error", "-y", "-i", E.track]; fl = []; lab = []
+    for j, v in enumerate(E.voices):
+        cmd += ["-i", v["file"]]; d = int(v["at"] * 1000)
+        fl.append(f"[{j + 1}:a]atrim={v['a']}:{v['b']},asetpts=PTS-STARTPTS,afade=t=in:d=0.04,afade=t=out:st={v['b'] - v['a'] - 0.08:.3f}:d=0.08,"
+                  f"volume={v['gain']},adelay={d}|{d},apad[v{j}]"); lab.append(f"[v{j}]")
+    n = len(lab)
+    fl.append(f"{''.join(lab)}amix=inputs={n}:normalize=0,asplit=2[vo][sc]")
+    fl.append("[0:a][sc]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=300[mu]")
+    fl.append(f"[mu][vo]amix=inputs=2:normalize=0,atrim=0:{E.N / E.fps:.3f},loudnorm=I=-14:TP=-1[a]")
+    subprocess.run(cmd + ["-filter_complex", ";".join(fl), "-map", "[a]", out_wav], check=True)
+
 def render(E, out):
     r = R(E); segs = sorted(E.segs, key=lambda s: s["a"])
+    wav = out + ".mix.wav"; mix_audio(E, wav); E.track = wav
     p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{E.W}x{E.H}", "-r", str(E.fps), "-i", "-",
                           "-i", E.track, "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-crf", "16", "-preset", "medium",
                           "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", out], stdin=subprocess.PIPE)
@@ -300,8 +402,9 @@ def render(E, out):
         s = next((x for x in segs if x["a"] <= f < x["b"]), None)
         img, gr = render_frame(r, E, s, f) if s else (np.zeros((E.H, E.W, 3), np.uint8), False)
         if gr: img = grade(img, E.look)
+        img = draw_subs(img, E, f)
         p.stdin.write(img.tobytes())
-    p.stdin.close(); p.wait(); print("done", out)
+    p.stdin.close(); p.wait(); os.remove(wav); print("done", out)
 
 def main():
     if len(sys.argv) < 2 or sys.argv[1] not in ("check", "render", "words"): sys.exit(__doc__)
