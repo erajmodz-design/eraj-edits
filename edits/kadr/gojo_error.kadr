@@ -5,9 +5,9 @@ track ../../../montage/err/track.wav
 beats list 1.16 1.76 2.37 2.97 3.62 4.30 4.95 5.60 6.25 6.92 7.57 8.22 8.87 9.52 10.05
 look cold
 
-clip A  ../../../montage/err/clips/A.mp4  speed=.6  face=smirk            # from gojo 568.8-569.6 crop 635:810
-clip R1 ../../../montage/err/clips/R1.mp4 face=hidden motion=high         # toji 269.3-270.55, strike with debris
-clip R2 ../../../montage/err/clips/R2.mp4 face=still motion=high          # gojo 579.2-580.5, gesture + camera pull-back
+clip A  ../../../montage/err/clips/A.mp4  speed=.6  face=smirk hero=yes            # from gojo 568.8-569.6 crop 635:810
+clip R1 ../../../montage/err/clips/R1.mp4 face=hidden motion=high hero=yes         # toji 269.3-270.55, strike with debris
+clip R2 ../../../montage/err/clips/R2.mp4 face=still motion=high hero=yes          # gojo 579.2-580.5, gesture + camera pull-back
 clip X  ../../../montage/err/clips/X.mp4  speed=.6                         # gojo 165.85-166.8, glowing eyes
 clip D  ../../../montage/err/clips/D.mp4  speed=.8                         # toji 308.0-308.9, palm to camera
 clip E  ../../../montage/err/clips/E.mp4  speed=.8                         # gojo 370.9-372.0, Gojo and Geto

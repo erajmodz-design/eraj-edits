@@ -232,6 +232,9 @@ def check(E, measure=True):
             face = E.clips[k]["tags"].get("face")
             if face in ("talk", "laugh"): err.append(f"{at(s)}: REVERSE-FACE: clip {k} has face={face}: lips give a reverse away")
             if E.clips[k]["tags"].get("motion") == "low": warn.append(f"{at(s)}: REVERSE-MOTION: clip {k} barely moves, the reverse will not read")
+            hero = E.clips[k]["tags"].get("hero")
+            if hero is None: err.append(f"{at(s)}: HERO: tag clip {k} with hero=yes|no (is the main character visible?)")
+            elif hero != "yes": err.append(f"{at(s)}: HERO: the reverse shows no main character (clip {k}): the viewer must see the hero")
         # pros: shake decays, never constant
         if "shake" in W and ">" not in W["shake"][0]: err.append(f"{at(s)}: SHAKE-DECAY: shake must decay (e.g. shake=18>0/8:out)")
         # owner: mirror only on an inserted different shot
@@ -241,6 +244,8 @@ def check(E, measure=True):
     # opening must hook
     first = [s for s in E.segs if s["a"] == 0]
     if not first or first[0]["src"] in ("black", "white"): err.append("HOOK: the video must open on a strong shot, not black")
+    elif first[0]["src"].split("@")[0].split("*")[0] in E.clips and E.clips[first[0]["src"].split("@")[0].split("*")[0]]["tags"].get("hero") == "no":
+        err.append("HERO: the opening shot shows no main character")
     elif first[0]["b"] < .3 * E.fps: warn.append("HOOK: first shot shorter than 0.3 s: unclear flicker at the start")
     # cuts on the beat
     if E.beats:

@@ -45,6 +45,7 @@ let tease R1@75 invert         # a macro, used as $tease
 | MUSIC: a track must exist | error | owner 2026-11-14 |
 | HOOK: open on a strong shot, not black; first shot >= 0.3 s | error / warning | owner, Gojo v1 feedback |
 | REVERSE-FACE: no reverse on `face=talk`/`laugh` | error | owner's reverse rules |
+| HERO: every reverse and the opening shot must show the main character (`hero=yes`) | error | owner 2026-11-16 (debris-only reverse rejected) |
 | REVERSE-MOTION: `motion=low` clip in a reverse | warning | owner's reverse rules |
 | SHAKE-DECAY: a shake must ramp down | error | collab guide (shakes with decay) |
 | MIRROR: flip an inserted different shot only | error | owner 2026-11-15 |
