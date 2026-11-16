@@ -12,10 +12,12 @@ for (const j of jobs) (byDir[j.dir] ||= []).push(j);
 for (const [dir, list] of Object.entries(byDir)) {
   const serveUrl = await bundle({entryPoint: path.join(here, 'src/index.ts'), publicDir: dir});
   for (const j of list) {
+    try {
     const composition = await selectComposition({serveUrl, id: 'Fx', inputProps: j.props, browserExecutable, chromeMode: 'headless-shell',
       chromiumOptions: {gl: 'swangle'}});
     await renderMedia({serveUrl, composition, codec: 'h264', crf: 14, outputLocation: j.out, inputProps: j.props, muted: true,
       browserExecutable, chromeMode: 'headless-shell', chromiumOptions: {gl: 'swangle'}, concurrency: 4, logLevel: 'error'});
     console.log('fx done', j.id);
+    } catch (e) { console.log('fx FAILED', j.id, String(e.message || e).split('\n')[0].slice(0, 200)); }
   }
 }

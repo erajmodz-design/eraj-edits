@@ -438,8 +438,10 @@ def mix_audio(E, out_wav):
 # ovl=  Remotion overlay screen-blended over the segment:   ovl=lightLeak,seed:3,hueShift:200,progress:0>1
 # Param values: number, text, or a ramp a>b (optionally a>b~in|out|io) animated over the clip.
 FXDIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kadrfx")
-TRANS_NAMES = ["fade", "slide", "wipe", "cube", "flip", "clockWipe", "bookFlip", "zoomBlur", "dreamyZoom", "filmBurn", "linearBlur",
-               "zoomInOut", "iris", "dissolve", "ripple", "crosswarp", "crossZoom", "swap", "pushCut", "blurSlide"]
+# tested on this CPU server 2026-11-16 (demo sheet edits/kadr/transitions-demo.md); clockWipe and iris fail
+# ("Malformed path data"), dreamyZoom renders blank without a GPU
+TRANS_NAMES = ["fade", "slide", "wipe", "cube", "flip", "bookFlip", "zoomBlur", "filmBurn", "linearBlur",
+               "zoomInOut", "dissolve", "ripple", "crosswarp", "crossZoom", "swap", "pushCut", "blurSlide"]
 FX_NAMES = ["glow", "chromaticAberration", "shatter", "tear", "lightTrail", "starburst", "tvSignalOff", "shine", "lightLeak", "zoomBlur",
             "filmBurn", "barrelDistortion", "noiseDisplacement", "pixelDissolve", "scanlines", "halftone", "outline", "vignette", "wave",
             "fisheye", "mirror", "lensBlur", "evolve"]
