@@ -101,6 +101,19 @@ class R:
     def shot(s, k, i):
         fr, step = s.frames(k); j = int(round(i * step)); return fr[min(max(j, 0), len(fr) - 1)].copy()
 
+_LAY = {}
+def layer_frame(path, i, W_, H_, speed=1.0):
+    """frame i of an overlay video (looped), resized to the edit; cached per file at edit size."""
+    if path not in _LAY:
+        cap = cv2.VideoCapture(path); fps = cap.get(cv2.CAP_PROP_FPS) or 30; fr = []
+        while len(fr) < 900:
+            ok, f = cap.read()
+            if not ok: break
+            fr.append(cv2.resize(f, (W_, H_), interpolation=cv2.INTER_AREA))
+        if not fr: sys.exit(f"layer: cannot read {path}")
+        _LAY[path] = (fr, fps)
+    fr, fps = _LAY[path]; j = int(i * fps / 60 * speed) % len(fr); return fr[j]
+
 _CAM = {}
 def camcurve(path):
     if path not in _CAM:
@@ -243,6 +256,8 @@ WORDS = {
     "ovl":     ("Remotion overlay, screen blend: ovl=lightLeak,seed:3,hueShift:200,progress:0>1", "@remotion/effects"),
     "cam":     ("camera work extracted from a reference: cam=curve.json[,all|move|shake][,gain][,start frame] (tools/motion_extract.py)", "reference edits (measured)"),
     "flashcurve": ("white flashes on the reference's measured brightness hits: flashcurve=curve.json", "reference edits (measured)"),
+    "layer":   ("video overlay: layer=path[,screen|add|multiply][,opacity or ramp][,start frame][,speed]; layer2=, layer3= stack", "Mixkit free overlays (edits/kadr/overlays.md)"),
+    "layer2":  ("second overlay", "Mixkit"), "layer3": ("third overlay", "Mixkit"),
     "t":       ("t=N: segment-local time starts at N (continue a shot after an insert)", "basic"),
     "black":   ("source 'black': black frame (hold)", "ERROR ref black holds"),
     "white!":  ("source 'white': one white frame", "ERROR ref white frames"),
@@ -297,6 +312,13 @@ def render_frame(r, E, s, f):
         cv2.rectangle(img, (x0, y0), (x1, y1), (8, 8, 8), -1); img[y0 + 8:y1 - 8, x0 + 8:x1 - 8] = (inner * .45).astype(np.uint8)
     if "split" in W: x = int(W["split"][0]); img[:, :x] = bw(invert(img))[:, :x]
     if "rgb" in W: img = rgbsplit(img, g("rgb"))
+    for key in [k_ for k_ in W if k_.startswith("layer")]:              # video overlays (light leaks, particles, sparks...)
+        v = W[key]; path = os.path.join(E.base, v[0]); mode = v[1] if len(v) > 1 else "screen"
+        op = val(v[2], li, n) if len(v) > 2 else 1.0; off = int(v[3]) if len(v) > 3 else 0; sp = float(v[4]) if len(v) > 4 else 1.0
+        o = layer_frame(path, li + off, E.W, E.H, sp).astype(np.float32) * op; b_ = img.astype(np.float32)
+        if mode == "add": img = np.clip(b_ + o, 0, 255).astype(np.uint8)
+        elif mode == "multiply": img = np.clip(b_ * (o / 255 + (1 - op)), 0, 255).astype(np.uint8)
+        else: img = np.clip(255 - (255 - b_) * (255 - o) / 255, 0, 255).astype(np.uint8)
     if "bloom" in W: img = bloom(img, g("bloom"))
     if "leak" in W: img = leak(img, g("leak"), f)
     if "sparkle" in W: img = sparkle(img, g("sparkle"), f)
