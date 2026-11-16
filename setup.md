@@ -30,3 +30,9 @@ NODE_USE_ENV_PROXY=1 npx -y skills add gitethanwoo/video-editing@video-editing -
 NODE_USE_ENV_PROXY=1 npx -y skills add oxbshw/watch-skill@watching-videos -g -y
 git clone -q --depth 1 https://github.com/oxbshw/watch-skill /tmp/ws && pip install -q "/tmp/ws[perceive]"   # watch-skill CLI
 ```
+
+## KADR Remotion bridge (2026-11-16)
+```
+cd tools/kadrfx && NODE_USE_ENV_PROXY=1 npm install   # Remotion 4.0.541 transitions/effects; renders with the preinstalled headless shell, --gl=swangle
+```
+Demucs weights (vocal separation): Hugging Face `dokodesuka/htdemucs_ft` into `/home/user/montage/models/demucs`, run with `--repo`.
