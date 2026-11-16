@@ -1,0 +1,1555 @@
+<?xml version='1.0' encoding='UTF-8' ?><!--
+Created for Alight Motion by tools/am_xml.py (ERAJ EDITZ)
+-->
+<scene title="Годжо × Тоджи — боевой стиль (ERAJ EDITZ)" width="1920" height="1080" exportWidth="1920" exportHeight="1080" precompose="dynamicResolution" bgcolor="#ff000000" totalTime="52000" fps="30" modifiedTime="1794838525387" amver="1028425" ffver="106" am="com.alightcreative.motion/5.0.273.1028425" amplatform="android" retime="freeze" retimeAdaptFPS="false">
+  <bookmark t="3070" />
+  <bookmark t="3674" />
+  <bookmark t="4277" />
+  <bookmark t="4881" />
+  <bookmark t="5484" />
+  <bookmark t="6088" />
+  <bookmark t="6692" />
+  <bookmark t="7295" />
+  <bookmark t="7899" />
+  <bookmark t="8502" />
+  <bookmark t="9106" />
+  <bookmark t="9710" />
+  <bookmark t="10313" />
+  <bookmark t="10917" />
+  <bookmark t="11520" />
+  <bookmark t="12124" />
+  <bookmark t="12728" />
+  <bookmark t="13331" />
+  <bookmark t="13935" />
+  <bookmark t="14538" />
+  <bookmark t="15142" />
+  <bookmark t="15746" />
+  <bookmark t="16349" />
+  <bookmark t="16953" />
+  <bookmark t="17556" />
+  <bookmark t="18160" />
+  <bookmark t="18764" />
+  <bookmark t="19367" />
+  <bookmark t="19971" />
+  <bookmark t="20574" />
+  <bookmark t="21178" />
+  <bookmark t="21782" />
+  <bookmark t="22385" />
+  <bookmark t="22989" />
+  <bookmark t="23592" />
+  <bookmark t="24196" />
+  <bookmark t="24800" />
+  <bookmark t="25403" />
+  <bookmark t="26007" />
+  <bookmark t="26610" />
+  <bookmark t="27214" />
+  <bookmark t="27818" />
+  <bookmark t="28421" />
+  <bookmark t="29025" />
+  <bookmark t="29628" />
+  <bookmark t="30232" />
+  <bookmark t="30836" />
+  <bookmark t="31439" />
+  <bookmark t="32043" />
+  <bookmark t="32646" />
+  <bookmark t="33250" />
+  <bookmark t="33854" />
+  <bookmark t="34457" />
+  <bookmark t="35061" />
+  <bookmark t="35664" />
+  <bookmark t="36268" />
+  <bookmark t="36872" />
+  <bookmark t="37475" />
+  <bookmark t="38079" />
+  <bookmark t="38682" />
+  <bookmark t="39286" />
+  <bookmark t="39890" />
+  <bookmark t="40493" />
+  <bookmark t="41097" />
+  <bookmark t="41700" />
+  <bookmark t="42304" />
+  <bookmark t="42908" />
+  <bookmark t="43511" />
+  <bookmark t="44115" />
+  <bookmark t="44718" />
+  <bookmark t="45322" />
+  <bookmark t="45926" />
+  <bookmark t="46529" />
+  <bookmark t="47133" />
+  <bookmark t="47736" />
+  <bookmark t="48340" />
+  <bookmark t="48944" />
+  <bookmark t="49547" />
+  <bookmark t="50151" />
+  <bookmark t="50754" />
+  <bookmark t="51358" />
+  <bookmark t="51962" />
+  <shape id="3000000001" label="SOURCE_01 · тизер: Пурпурный (toji 688.5)" startTime="0" endTime="400" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.150000,1.150000" />
+        <kf t="0.550000" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff575767" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="26.000000" />
+        <kf t="0.650000" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.150000" />
+        <kf t="0.500000" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000002" label="SOURCE_02 · глаза Годжо открываются (toji 247.5)" startTime="400" endTime="4000" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.080000,1.080000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ff6e6e7e" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000003" label="SOURCE_03 · ухмылка Тоджи (toji 380.0)" startTime="4000" endTime="6000" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.080000,1.080000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ff858595" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000004" label="SOURCE_04 · Тоджи в прыжке с ножом (toji 178.5)" startTime="6000" endTime="8502" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.080000,1.080000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ff4c4c5c" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000005" label="SOURCE_05 · рывок Тоджи (toji 186.8)" startTime="8502" endTime="9106" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.298013" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.030000,1.030000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff636373" />
+    <effect id="com.alightcreative.effects.dblur" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.300000" />
+        <kf t="0.165563" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="0.834437" v="0.000000" />
+        <kf t="1.000000" v="0.300000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000006" label="SOURCE_06 · удар кулаком (toji 192.2)" startTime="9106" endTime="9710" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.298013" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.030000,1.030000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff7a7a8a" />
+    <effect id="com.alightcreative.effects.dblur" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.300000" />
+        <kf t="0.165563" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="0.834437" v="0.000000" />
+        <kf t="1.000000" v="0.300000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000007" label="SOURCE_07 · удар ногой с мечом (toji 195.3)" startTime="9710" endTime="10917" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.149130" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.030000,1.030000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff414151" />
+    <effect id="com.alightcreative.effects.dblur" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.300000" />
+        <kf t="0.082850" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="0.917150" v="0.000000" />
+        <kf t="1.000000" v="0.300000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000008" label="SOURCE_08 · Годжо оборачивается (toji 161.5)" startTime="10917" endTime="12124" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.149130" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.030000,1.030000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff585868" />
+    <effect id="com.alightcreative.effects.dblur" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.300000" />
+        <kf t="0.082850" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="0.917150" v="0.000000" />
+        <kf t="1.000000" v="0.300000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000009" label="SOURCE_09 · Годжо создаёт Синий (toji 252.3)" startTime="12124" endTime="12728" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.220000,1.220000" />
+        <kf t="0.364238" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff6f6f7f" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="38.000000" />
+        <kf t="0.430464" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.250000" />
+        <kf t="0.331126" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.zoomblur3" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.350000" />
+        <kf t="0.380795" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="radius" type="float" value="0.150000" />
+      <property name="cx" type="float" value="0.500000" />
+      <property name="cy" type="float" value="0.500000" />
+      <property name="adaptive" type="bool" value="true" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000010" label="SOURCE_10 · синий взрыв (toji 254.0)" startTime="12728" endTime="13935" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.150000,1.150000" />
+        <kf t="0.182270" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff868696" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="26.000000" />
+        <kf t="0.215410" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.150000" />
+        <kf t="0.165700" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000011" label="SOURCE_11 · оскал Тоджи (toji 205.0)" startTime="13935" endTime="15746" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.150000,1.150000" />
+        <kf t="0.121480" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff4d4d5d" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="26.000000" />
+        <kf t="0.143567" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.150000" />
+        <kf t="0.110436" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000012" label="SOURCE_12 · удар Тоджи (toji 199.7)" startTime="15746" endTime="16349" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.060000,1.060000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff646474" />
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000013" label="SOURCE_13 · ладонь Годжо блокирует (toji 162.7)" startTime="16349" endTime="18160" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.150000,1.150000" />
+        <kf t="0.121480" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff7b7b8b" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="26.000000" />
+        <kf t="0.143567" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.150000" />
+        <kf t="0.110436" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000014" label="SOURCE_14 · Тоджи замахивается (toji 201.5)" startTime="18160" endTime="18764" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.060000,1.060000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff424252" />
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000015" label="SOURCE_15 · Годжо бежит (toji 313.5)" startTime="18764" endTime="19971" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.060000,1.060000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff595969" />
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000016" label="SOURCE_16 · Тоджи за спиной Годжо (toji 321.8)" startTime="19971" endTime="21178" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.060000,1.060000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff707080" />
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000017" label="SOURCE_17 · клинок (toji 324.6)" startTime="21178" endTime="21782" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.060000,1.060000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff878797" />
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000018" label="SOURCE_18 · рукоять (toji 328.0)" startTime="21782" endTime="22385" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.060000,1.060000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff4e4e5e" />
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000019" label="SOURCE_19 · удар со вспышкой (toji 329.6)" startTime="22385" endTime="23592" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.150000,1.150000" />
+        <kf t="0.182270" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff656575" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="26.000000" />
+        <kf t="0.215410" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.150000" />
+        <kf t="0.165700" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000020" label="SOURCE_20 · укол (toji 331.7)" startTime="23592" endTime="24800" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.150000,1.150000" />
+        <kf t="0.182119" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff7c7c8c" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="26.000000" />
+        <kf t="0.215232" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.150000" />
+        <kf t="0.165563" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000021" label="SOURCE_21 · Годжо в крови (toji 345.0)" startTime="24800" endTime="26610" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.060000,1.060000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff434353" />
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000022" label="SOURCE_22 · кровь на лице (toji 340.7)" startTime="26610" endTime="27214" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.060000,1.060000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff5a5a6a" />
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000023" label="SOURCE_23 · брызги крови (toji 348.0)" startTime="27214" endTime="27818" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.150000,1.150000" />
+        <kf t="0.364238" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff717181" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="26.000000" />
+        <kf t="0.430464" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.150000" />
+        <kf t="0.331126" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000024" label="SOURCE_24 · СЕТКА: сделай 4 вертикальные полосы (Тоджи 320 / глаза 247.5 / оскал 205 / кровь 345)" startTime="27818" endTime="30232" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.060000,1.060000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff888898" />
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000025" label="SOURCE_25 · Тоджи: «всё кончено» (toji 412.0)" startTime="30232" endTime="30836" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.080000,1.080000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ff4f4f5f" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000026" label="SOURCE_26 · Годжо встаёт в крови (toji 429.0)" startTime="30836" endTime="32043" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.080000,1.080000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ff666676" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000027" label="SOURCE_27 · глаз пробуждения (toji 618.0)" startTime="32043" endTime="33250" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.080000,1.080000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ff7d7d8d" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000028" label="SOURCE_28 · безумный смех (toji 460.0)" startTime="33250" endTime="33854" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.080000,1.080000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ff444454" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000029" label="SOURCE_29 · «Красный» (toji 502.0)" startTime="33854" endTime="34457" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.220000,1.220000" />
+        <kf t="0.364842" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff5b5b6b" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="38.000000" />
+        <kf t="0.431177" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.250000" />
+        <kf t="0.331675" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.zoomblur3" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.350000" />
+        <kf t="0.381426" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="radius" type="float" value="0.150000" />
+      <property name="cx" type="float" value="0.500000" />
+      <property name="cy" type="float" value="0.500000" />
+      <property name="adaptive" type="bool" value="true" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000030" label="SOURCE_30 · удар Красным (toji 506.0)" startTime="34457" endTime="35664" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.150000,1.150000" />
+        <kf t="0.182270" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff727282" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="26.000000" />
+        <kf t="0.215410" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.150000" />
+        <kf t="0.165700" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000031" label="SOURCE_31 · повтор: Годжо в крови (toji 345.0)" startTime="35664" endTime="36268" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.150000,1.150000" />
+        <kf t="0.364238" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff898999" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="26.000000" />
+        <kf t="0.430464" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.150000" />
+        <kf t="0.331126" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000032" label="SOURCE_32 · повтор: безумный смех (toji 460.0)" startTime="36268" endTime="36872" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.150000,1.150000" />
+        <kf t="0.364238" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff505060" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="26.000000" />
+        <kf t="0.430464" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.150000" />
+        <kf t="0.331126" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000033" label="SOURCE_33 · повтор: Красный, другой момент (toji 502.0)" startTime="36872" endTime="37475" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.150000,1.150000" />
+        <kf t="0.364842" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff676777" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="26.000000" />
+        <kf t="0.431177" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.150000" />
+        <kf t="0.331675" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000034" label="SOURCE_34 · повтор: удар Красным (toji 506.0)" startTime="37475" endTime="38079" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.150000,1.150000" />
+        <kf t="0.364238" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff7e7e8e" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="26.000000" />
+        <kf t="0.430464" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.150000" />
+        <kf t="0.331126" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000035" label="SOURCE_35 · Тоджи с цепью — ЗАМЕДЛИ клип до 40-50% (toji 676.5)" startTime="38079" endTime="41700" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.080000,1.080000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ff454555" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000036" label="SOURCE_36 · «Пурпурный» (toji 688.5)" startTime="41700" endTime="42908" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.220000,1.220000" />
+        <kf t="0.182119" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff5c5c6c" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="38.000000" />
+        <kf t="0.215232" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.250000" />
+        <kf t="0.165563" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.zoomblur3" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.350000" />
+        <kf t="0.190397" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="radius" type="float" value="0.150000" />
+      <property name="cx" type="float" value="0.500000" />
+      <property name="cy" type="float" value="0.500000" />
+      <property name="adaptive" type="bool" value="true" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000037" label="SOURCE_37 · Тоджи в свете (toji 698.0)" startTime="42908" endTime="43511" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.150000,1.150000" />
+        <kf t="0.364842" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff737383" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="26.000000" />
+        <kf t="0.431177" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.150000" />
+        <kf t="0.331675" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000038" label="SOURCE_38 · фиолетовый город (toji 694.0)" startTime="43511" endTime="44115" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.060000,1.060000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff8a8a9a" />
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000039" label="SOURCE_39 · Пурпурный, другой ракурс (toji 688.5)" startTime="44115" endTime="45322" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.150000,1.150000" />
+        <kf t="0.182270" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+        <kf t="1.000000" v="1.040000,1.040000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff515161" />
+    <effect id="com.alightcreative.effects.shake2" locallyApplied="true">
+      <property name="mag" type="float">
+        <kf t="0.000000" v="26.000000" />
+        <kf t="0.215410" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="freq" type="float" value="9.000000" />
+      <property name="evolution" type="float" value="0.000000" />
+      <property name="seed" type="float" value="0.300000" />
+      <property name="angle" type="float" value="45.000000" />
+      <property name="slack" type="float" value="0.600000" />
+      <property name="zshake" type="float" value="0.000000" />
+    </effect>
+    <effect id="com.alightcreative.effects.rgbsep" locallyApplied="true">
+      <property name="strength" type="float">
+        <kf t="0.000000" v="0.150000" />
+        <kf t="0.165700" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </property>
+      <property name="angle" type="float" value="0.000000" />
+      <property name="centerChannel" type="int" value="1" />
+      <property name="mode" type="int" value="2" />
+    </effect>
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000040" label="SOURCE_40 · Тоджи в свете (toji 698.0)" startTime="45322" endTime="45926" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.060000,1.060000" />
+      </scale>
+    </transform>
+    <fillColor value="#ff686878" />
+    <effect id="com.alightcreative.effects.motionblur4" locallyApplied="true">
+      <property name="tune" type="float" value="1.000000" />
+      <property name="usePos" type="bool" value="true" />
+      <property name="useScale" type="bool" value="true" />
+      <property name="useAngle" type="bool" value="true" />
+    </effect>
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000041" label="SOURCE_41 · «Делай, что хочешь» (toji 789.5)" startTime="45926" endTime="48000" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.080000,1.080000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ff7f7f8f" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000042" label="SOURCE_42 · Годжо смотрит вниз (toji 783.0)" startTime="48000" endTime="49000" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.080000,1.080000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ff464656" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000043" label="SOURCE_43 · Годжо над Тоджи (toji 799.5)" startTime="49000" endTime="52000" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.000000,1.000000" />
+        <kf t="1.000000" v="1.150000,1.150000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ff5d5d6d" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000044" label="FLASH" startTime="12124" endTime="12324" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <opacity>
+        <kf t="0.000000" v="1.000000" />
+        <kf t="1.000000" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </opacity>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000045" label="FLASH" startTime="33854" endTime="34004" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <opacity>
+        <kf t="0.000000" v="1.000000" />
+        <kf t="1.000000" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </opacity>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000046" label="FLASH" startTime="41700" endTime="41950" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <opacity>
+        <kf t="0.000000" v="1.000000" />
+        <kf t="1.000000" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </opacity>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000047" label="FLASH" startTime="34457" endTime="34557" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <opacity>
+        <kf t="0.000000" v="1.000000" />
+        <kf t="1.000000" v="0.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </opacity>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <shape id="3000000048" label="FADE OUT" startTime="50500" endTime="52000" fillType="color" mediaFillMode="fill" s=".rect">
+    <transform>
+      <location value="960.000000,540.000000,0.000000" />
+      <opacity>
+        <kf t="0.000000" v="0.000000" />
+        <kf t="1.000000" v="1.000000" e="cubicBezier 0.42 0.0 0.58 1.0" />
+      </opacity>
+    </transform>
+    <fillColor value="#ff000000" />
+    <property name="size" type="vec2" value="960.000000,540.000000" />
+  </shape>
+  <text id="3000000049" label="SUB · Максимальный" startTime="1200" endTime="2000" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.150000" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>Максимальный</content>
+  </text>
+  <text id="3000000050" label="SUB · Максимальный выход." startTime="2000" endTime="3900" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.063158" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>Максимальный выход.</content>
+  </text>
+  <text id="3000000051" label="SUB · Синий!" startTime="12174" endTime="13028" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.140515" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>Синий!</content>
+  </text>
+  <text id="3000000052" label="SUB · В" startTime="30985" endTime="31285" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.400000" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>В</content>
+  </text>
+  <text id="3000000053" label="SUB · В небе" startTime="31285" endTime="31636" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.341880" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>В небе</content>
+  </text>
+  <text id="3000000054" label="SUB · В небе и" startTime="31636" endTime="31735" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="1.000000" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>В небе и</content>
+  </text>
+  <text id="3000000055" label="SUB · В небе и на" startTime="31735" endTime="31886" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.794702" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>В небе и на</content>
+  </text>
+  <text id="3000000056" label="SUB · В небе и на земле" startTime="31886" endTime="31993" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="1.000000" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>В небе и на земле</content>
+  </text>
+  <text id="3000000057" label="SUB · из" startTime="32092" endTime="32393" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.398671" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>из</content>
+  </text>
+  <text id="3000000058" label="SUB · из достойных" startTime="32393" endTime="32993" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.200000" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>из достойных</content>
+  </text>
+  <text id="3000000059" label="SUB · из достойных лишь" startTime="32993" endTime="33193" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.600000" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>из достойных лишь</content>
+  </text>
+  <text id="3000000060" label="SUB · из достойных лишь я." startTime="33193" endTime="33550" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.336134" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>из достойных лишь я.</content>
+  </text>
+  <text id="3000000061" label="SUB · Красный." startTime="33904" endTime="34857" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.125918" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>Красный.</content>
+  </text>
+  <text id="3000000062" label="SUB · Иллюзорная" startTime="39200" endTime="39900" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.171429" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>Иллюзорная</content>
+  </text>
+  <text id="3000000063" label="SUB · Иллюзорная техника." startTime="39900" endTime="41600" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.070588" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>Иллюзорная техника.</content>
+  </text>
+  <text id="3000000064" label="SUB · Пурпурный." startTime="41750" endTime="42908" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.103627" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>Пурпурный.</content>
+  </text>
+  <text id="3000000065" label="SUB · Делай," startTime="46300" endTime="47100" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.150000" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>Делай,</content>
+  </text>
+  <text id="3000000066" label="SUB · Делай, что" startTime="47100" endTime="47200" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="1.000000" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>Делай, что</content>
+  </text>
+  <text id="3000000067" label="SUB · Делай, что хочешь." startTime="47200" endTime="47900" fillType="color" mediaFillMode="fill" size="62.000000" font="googlefonts?name=Montserrat&amp;weight=800" wrapWidth="1651" align="center">
+    <transform>
+      <location value="960.000000,928.800000,0.000000" />
+      <scale>
+        <kf t="0.000000" v="1.080000,1.080000" />
+        <kf t="0.171429" v="1.000000,1.000000" e="cubicBezier 0.0 0.0 0.0 1.0" />
+      </scale>
+    </transform>
+    <fillColor value="#ffffffff" />
+    <effect id="com.alightcreative.effects.shadow" locallyApplied="true">
+      <property name="radius" type="float" value="6.000000" />
+      <property name="sdx" type="float" value="0.000000" />
+      <property name="sdy" type="float" value="4.000000" />
+    </effect>
+    <content>Делай, что хочешь.</content>
+  </text>
+</scene>

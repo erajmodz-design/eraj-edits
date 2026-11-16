@@ -15,3 +15,4 @@ The owner writes Russian from a phone and is not a programmer: answer in short R
 - If something is unclear or hard, ask Fable (a subagent on the `fable` model); for multi-part work, run agents in parallel. The owner allows it (2026-11-15, "запомни").
 - Edits are written in KADR, our editing language (`notes/kadr-language.md`, `tools/kadr.py`): write the edit as a `.kadr` file in `edits/kadr/`, run `kadr.py check`, then `render`. New techniques become words, new owner rules become checks (owner, 2026-11-16).
 - Before sending a storyboard or a finished video, run the `fable-critic` skill (Fable reviews the contact sheet); colour work follows `color-grading-finishing` (installed 2026-11-16).
+- MAIN RULE (owner, 2026-11-16): the deliverable is an Alight Motion XML project with SOURCE_NN placeholders, not a rendered video; one concept per edit, no merging of all styles, never invent XML syntax. Read `notes/alight-motion-xml.md` first; generator `tools/am_xml.py`.
