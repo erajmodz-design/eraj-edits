@@ -158,11 +158,13 @@ def sparkle(img, k, f, n=90):
     lay = cv2.GaussianBlur(lay, (0, 0), 1.2) * 1.5 + cv2.GaussianBlur(lay, (0, 0), 6) * 2
     return np.clip(img + lay[..., None] * k * np.array([200, 225, 255], np.float32), 0, 255).astype(np.uint8)
 def gridshot(r, ks, i, step, W_, H_):
-    """vertical strips, one clip each, revealed one per `step` frames, thin black seams."""
+    """vertical strips, one clip each (clip or clip:x, x = 0..1 centre of the strip in the frame), revealed one per
+    `step` frames, thin black seams. Before a strip appears its place stays black, like the reference."""
     n = len(ks); sw = W_ // n; out = np.zeros((H_, W_, 3), np.uint8)
-    for j, k in enumerate(ks):
+    for j, kx in enumerate(ks):
         if i < j * step: continue
-        im = r.shot(k, i); x0 = (W_ - sw) // 2; z = 1 + .06 * min((i - j * step) / 20, 1)
+        k, _, cx = kx.partition(":"); cx = float(cx) if cx else .5
+        im = r.shot(k, i); x0 = int(min(max(cx * W_ - sw / 2, 0), W_ - sw)); z = 1 + .06 * min((i - j * step) / 20, 1)
         im = xform(im, z)[:, x0:x0 + sw]; out[:, j * sw:(j + 1) * sw] = im
         if j: out[:, j * sw - 2:j * sw + 2] = 0
     return out
@@ -328,6 +330,18 @@ def check(E, measure=True):
         if "flip" in W:
             nb = [x["src"].split("@")[0] for x in E.segs if x["b"] == s["a"] or x["a"] == s["b"]]
             if s["src"].split("@")[0] in nb: err.append(f"{at(s)}: MIRROR: mirror the inserted different shot, not the shot itself")
+    # a clip must not contain a cut to another scene (measured; Fable: wrong-scene tails)
+    for k, c in E.clips.items():
+        if c["tags"].get("fx") == "flash": continue                  # effect shots (flashes, splashes) were checked by eye
+        cap = cv2.VideoCapture(c["file"]); prev = None; j = 0; hist = []
+        while True:
+            ok, fr = cap.read()
+            if not ok: break
+            g = cv2.resize(fr, (64, 36)).astype(np.float32)
+            if j >= 4: hist.append(g)
+            if prev is not None and (np.abs(g - prev).mean() > 30 or (len(hist) > 4 and np.abs(g - hist[-5]).mean() > 45)):
+                err.append(f"line {c['line']}: SCENE-CUT: clip {k} jumps to another scene at its frame {j}: trim the clip"); break
+            prev = g; j += 1
     # every voice line gets a subtitle (owner: subtitles like the reference)
     for v in E.voices:
         if not os.path.exists(v["file"]): err.append(f"line {v['line']}: voice file missing")

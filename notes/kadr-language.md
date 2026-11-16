@@ -51,6 +51,8 @@ let tease R1@75 invert         # a macro, used as $tease
 | SHAKE-DECAY: a shake must ramp down | error | collab guide (shakes with decay) |
 | MIRROR: flip an inserted different shot only | error | owner 2026-11-15 |
 | unknown word / clip, GAP, OVERLAP | error / warning | basic |
+| SCENE-CUT: a clip jumps to another scene (measured) | error | Fable critic, Gojo x Toji draft |
+| SUB: a voice line without a subtitle | warning | owner: subtitles like the reference |
 | DARK-PAIR: two dark shots in a row (measured) | warning | reference-edit skill |
 | BEAT: share of cuts within 2 frames of a beat | note | every tutorial: cuts on the beat |
 | LOOP: ends on the drop material | note | ERROR ref (loop ending) |
