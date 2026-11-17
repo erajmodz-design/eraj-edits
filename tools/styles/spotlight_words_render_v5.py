@@ -5,7 +5,7 @@ from render3 import BW,BH,W,H,Y0,FPS,xx,yy,comp,push,neg,grain,logo_frame,shift
 from tl3 import SH,TL
 rng=np.random.default_rng(9)
 FR,FB=R.FR,R.FB
-SCALE={'s1':0.62,'s2':0.58,'s3':0.6,'s4':0.62,'s5':0.62,'hero':0.48,'s9':1.0,'s10':1.0,'s11':1.0,'s12':1.0,'s13':1.0,'s14':1.0,'s15':1.0,'s16':1.0,'s17':1.0}
+SCALE={'s1':1.0,'s2':1.0,'s3':1.0,'s4':0.62,'s5':0.62,'hero':0.48,'s9':1.0,'s10':1.0,'s11':1.0,'s12':1.0,'s13':1.0,'s14':1.0,'s15':1.0,'s16':1.0,'s17':1.0}
 C={}
 def load(k):
     if k not in C:
@@ -57,6 +57,13 @@ def drawtext(x,T,k=1.0):
 CL=[('c1',-0.36,130,176,None),('c5',0.33,146,148,'neg'),('c2',-0.47,150,176,None),('c3',0.22,160,162,'neg'),
     ('c4',0.27,162,176,None),('c6',0.44,162,176,None),('c3',-0.2,166,176,None),('c4',0.27,168,170,'neg')]
 WORDS={130:'SEALED ?',147:'BROKEN ?',161:'DEFEATED ?'}
+KEEP={'s1','s2','s3'}
+BGV={}
+def bgvideo(n):
+    if 'f' not in BGV:
+        raw=subprocess.run(['ffmpeg','-v','error','-ss','2','-i','bg4.mp4','-vf',f'fps=30,scale={BW}:608,crop={BW}:{BH}','-frames:v','60','-f','rawvideo','-pix_fmt','rgb24','-'],capture_output=True).stdout
+        BGV['f']=np.frombuffer(raw,np.uint8).reshape(-1,BH,BW,3)
+    return BGV['f']
 def shot_frames(k,n,a,p,part2):
     F,M=load(k); s=SCALE.get(k,0.9)
     R0=min(n-1,8)
@@ -66,22 +73,37 @@ def shot_frames(k,n,a,p,part2):
     _,m0=place(F[R0],M[R0],s,dx); ys=np.nonzero(m0.max(1)>0.5)[0]; top=ys.min() if len(ys) else BH*0.2
     txt,bold=SH[k][3],SH[k][4] if k in SH else (None,None)
     T=None
-    if txt and not part2:
+    if txt and k in KEEP:
+        dd=ImageDraw.Draw(Image.new('L',(10,10))); hw=int(dd.textlength(txt,font=ImageFont.truetype(FB,80))/2)+10
+        best=None
+        for yc in np.arange(BH*0.15,BH*0.7,8):
+          for xc in np.arange(hw+20,BW-hw-20,BW*0.025):
+            v=m0[int(yc-30):int(yc+30),int(xc-hw):int(xc+hw)].mean()+0.1*abs(yc-BH*0.3)/BH
+            if best is None or v<best[0]: best=(v,yc,xc)
+        T=textlayer(txt,None,float(best[2]),float(best[1]),80,allbold=True)
+        p=dict(p); p['front']=best[0]>0.45
+    elif txt and not part2:
         T=textlayer(txt,None,BW/2,float(np.clip(top+BH*0.07,BH*0.16,BH*0.5)),86,allbold=True)
     elif txt:
         best=None
+        dd=ImageDraw.Draw(Image.new('L',(10,10))); fs2=int(min(34,34*470/dd.textlength(txt,font=ImageFont.truetype(FB,34))))
+        hw=int(dd.textlength(txt,font=ImageFont.truetype(FB,fs2))/2)+10
         for yc in np.arange(BH*0.25,BH*0.85,6):
-          for xc in np.arange(BW*0.2,BW*0.81,BW*0.05):
-            box=m0[int(yc-16):int(yc+16),int(xc-190):int(xc+190)]
+          for xc in np.arange(hw+30,BW-hw-30,BW*0.025):
+            box=m0[int(yc-16):int(yc+16),int(xc-hw):int(xc+hw)]
             v=box.mean()+0.08*abs(yc-BH*0.55)/BH+0.05*abs(xc-BW/2)/BW
             if best is None or v<best[0]: best=(v,yc,xc)
-        T=textlayer(txt,bold,float(best[2]),float(best[1]),34)
+        T=textlayer(txt,bold,float(best[2]),float(best[1]),fs2)
     for j in range(n):
         g=a+j; f,m=place(F[j],M[j],s,dx)
-        x=bgdark(F[j],M[j]*0,0.22) if part2 else np.zeros((BH,BW,3),np.float32)
+        if part2: x=bgdark(F[j],M[j]*0,0.22)
+        elif k in KEEP: x=bgdark(F[j],M[j]*0,0.5)
+        elif k=='s4': x=bgvideo(n)[j].astype(np.float32)
+        else: x=np.zeros((BH,BW,3),np.float32)
         if T is not None: x=drawtext(x,T)
         sub,bloom=light_subject(f,m)
         x=x*(1-m[...,None])+sub*m[...,None]+bloom
+        if p.get('front') and T is not None: x=drawtext(x,T,0.9)
         if p.get('whip') and j<p['whip']+2:
             q=1-j/(p['whip']+2); x=cv2.blur(x,(int(1+q*24)|1,int(1+q*220)|1))*(1+0.5*q)
             if T is not None: x=drawtext(x,T)     # the word stays sharp while the shot smears in
