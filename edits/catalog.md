@@ -13,3 +13,6 @@
 Source files (owner's Drive folder Cloud): `1.mp4` (Shadow 4K CC scenes, 152 s, sound removed), `a.mp4` (atomic scene, 38 s),
 `2_5287712552262847773.mp4` (Shadow 4K repaired), `4_5803232593423901779.mp4`, `2_5397577240168929399.mp4`,
 `2_5247224067362168872 (2).mp4` (Gojo twixtor, gine.zou).
+
+| 2026-11-17 | Gojo glitch-cutout, 9:16 letterboxed, 14.6 s | reference reel's sound | copy of the moto glitch reel: subject cut out with anime-seg (`tools/anime_seg.py`, model skytnt/anime-seg isnetis.onnx in /opt/animeseg), strips/rows/kaleido/cross window/negative silhouette behind or inside the subject, cuts on the reference's measured frames | `tools/styles/glitch_cutout_tl.py` + `glitch_cutout_render.py` |
+| 2026-11-17 | Gojo "spotlight words", 9:16 letterboxed 2:1, 16 s | reference reel's sound | copy of a gym motivation reel's mechanics with our own Russian words: dark spotlight grade via subject mask, glowing Inter text on the darkest part of the subject, white blur flashes, side clones + negative clone, vertical whip-ins, ERAJ EDITZ glitch card | `tools/styles/spotlight_words_tl.py` + `spotlight_words_render.py` |
