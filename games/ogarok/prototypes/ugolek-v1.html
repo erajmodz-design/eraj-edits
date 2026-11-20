@@ -1,0 +1,224 @@
+<title>Уголёк</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+SC:wght@700&family=PT+Sans+Narrow:wght@400;700&display=swap">
+<style>
+/* Layout: one-screen 3D stage of the fire fox; name top-left, action buttons along the bottom. Single dark world. */
+:root{
+  --void:#07060b; --ember:#ff6a1a; --gold:#ffc24a; --cream:#ffe7c2; --muted:#9a8f8a; --line:rgba(255,194,74,.25);
+  --display:"Cormorant SC",Georgia,serif; --body:"PT Sans Narrow","Arial Narrow",system-ui,sans-serif;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--void);color:var(--cream);font-family:var(--body);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+#title{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:max(16px,env(safe-area-inset-left,0px));pointer-events:none}
+#title h1{font-family:var(--display);font-size:34px;margin:0;color:var(--gold);text-shadow:0 0 22px rgba(255,106,26,.7);letter-spacing:.05em}
+#title p{margin:0;color:var(--muted);font-size:13px;letter-spacing:.14em;text-transform:uppercase}
+#bar{position:fixed;left:0;right:0;bottom:0;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 16px);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#bar button{flex:1 1 0;min-width:72px;max-width:140px;padding:13px 6px;border-radius:14px;border:1px solid var(--line);
+  background:rgba(255,106,26,.12);color:var(--cream);font-family:var(--body);font-size:15px;font-weight:700;letter-spacing:.04em}
+#bar button:active{background:rgba(255,106,26,.3)}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#say{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-family:var(--display);font-size:26px;color:var(--gold);
+  text-shadow:0 0 16px rgba(255,106,26,.8);opacity:0;transition:opacity .4s;pointer-events:none;text-align:center;width:90%}
+#err{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#ff9a8a;padding:0 16px;text-align:center}
+</style>
+
+<canvas id="gl"></canvas>
+<div id="title"><h1>Уголёк</h1><p>Огарок · питомец</p></div>
+<div id="say"></div>
+<div id="bar">
+  <button id="bSit">Сидеть</button>
+  <button id="bJump">Прыжок</button>
+  <button id="bCandy">Конфета</button>
+  <button id="bRoar">Рык</button>
+</div>
+<div id="err" hidden>Не загрузилась 3D-библиотека. Нужен интернет при первом запуске.</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+if(!window.THREE){$('err').hidden=false;return}
+const rand=(a,b)=>a+Math.random()*(b-a), clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+// ---------- renderer / scene ----------
+const R=new THREE.WebGLRenderer({canvas:$('gl'),antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio||1,2));R.outputEncoding=THREE.sRGBEncoding;
+R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+const S=new THREE.Scene();S.background=new THREE.Color(0x07060b);S.fog=new THREE.Fog(0x07060b,6,16);
+const cam=new THREE.PerspectiveCamera(40,1,.05,60);
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<h?52:38;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+S.add(new THREE.HemisphereLight(0x6a5a9a,0x120a08,.55));
+const moon=new THREE.DirectionalLight(0x8fa6ff,.55);moon.position.set(-3,6,4);moon.castShadow=true;moon.shadow.mapSize.set(1024,1024);
+Object.assign(moon.shadow.camera,{left:-3,right:3,top:3,bottom:-3});S.add(moon);
+const glowL=new THREE.PointLight(0xff7a2a,1.3,5,2);S.add(glowL);
+
+// toon ramp (anime shading: 3 hard steps)
+const ramp=new THREE.DataTexture(new Uint8Array([70,150,255]),3,1,THREE.LuminanceFormat);
+ramp.minFilter=ramp.magFilter=THREE.NearestFilter;ramp.generateMipmaps=false;ramp.needsUpdate=true;
+const toon=(c,e=0,ei=.0)=>new THREE.MeshToonMaterial({color:c,gradientMap:ramp,emissive:e,emissiveIntensity:ei});
+const OUT=new THREE.MeshBasicMaterial({color:0x1a0804,side:THREE.BackSide});
+function glowTex(r,g,b){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');const gr=x.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,`rgba(${r},${g},${b},1)`);gr.addColorStop(.35,`rgba(${r},${g},${b},.4)`);gr.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=gr;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)}
+const gFire=glowTex(255,140,50),gWhite=glowTex(255,255,255),gSun=glowTex(255,220,120);
+
+// ---------- ground: a scrap of the stone plaza ----------
+{const g=new THREE.CircleGeometry(5,48);g.rotateX(-Math.PI/2);
+  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x2a2630,roughness:1}));m.receiveShadow=true;S.add(m);
+  const tiles=new THREE.MeshStandardMaterial({color:0x34303a,roughness:1});
+  for(let i=0;i<70;i++){const a=rand(0,6.28),r=Math.sqrt(Math.random())*4.6;const t=new THREE.Mesh(new THREE.BoxGeometry(rand(.4,.8),.04,rand(.4,.8)),tiles);
+    t.position.set(Math.cos(a)*r,.01,Math.sin(a)*r);t.rotation.y=rand(0,3);t.receiveShadow=true;S.add(t)}}
+
+// ---------- the fox ----------
+const FUR=toon(0xff6a2a,0xff3a00,.35), CREAM=toon(0xffe2b8,0xffb070,.25), DARK=toon(0x3a1408), NOSE=toon(0x1a0a06);
+const fox=new THREE.Group();S.add(fox);
+const body=new THREE.Group();fox.add(body);
+function part(geo,mat,parent,x,y,z,sx=1,sy=1,sz=1,outline=1.06){
+  const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=true;parent.add(m);
+  if(outline){const o=new THREE.Mesh(geo,OUT);o.scale.setScalar(outline);m.add(o)}return m}
+const SPH=new THREE.SphereGeometry(1,24,18);
+// torso + chest
+part(SPH,FUR,body,0,.62,-.05,.36,.34,.58);
+part(SPH,CREAM,body,0,.6,.32,.27,.3,.24);
+// head
+const head=new THREE.Group();head.position.set(0,1.0,.42);body.add(head);
+part(SPH,FUR,head,0,0,0,.36,.33,.34);
+part(SPH,CREAM,head,0,-.08,.12,.27,.2,.27);                  // cheeks
+const snout=part(new THREE.ConeGeometry(1,1,20),CREAM,head,0,-.08,.42,.15,.32,.13,1.08);snout.rotation.x=Math.PI/2;
+part(SPH,NOSE,head,0,-.07,.58,.055,.045,.05,0);
+// cheek fluff
+for(const s of [-1,1]){const f=part(new THREE.ConeGeometry(1,1,10),CREAM,head,s*.3,-.13,.02,.1,.22,.08);f.rotation.z=s*1.9}
+// ears
+const ears=[];
+for(const s of [-1,1]){const e=new THREE.Group();e.position.set(s*.19,.24,-.02);e.rotation.z=-s*.28;head.add(e);
+  part(new THREE.ConeGeometry(1,1,4),FUR,e,0,.2,0,.13,.42,.06,1.1);
+  const inner=part(new THREE.ConeGeometry(1,1,4),DARK,e,0,.18,.03,.08,.3,.03,0);
+  const tip=new THREE.Mesh(new THREE.SphereGeometry(.05,8,6),new THREE.MeshBasicMaterial({color:0xffd27a}));tip.position.y=.42;e.add(tip);
+  ears.push(e)}
+// big anime eyes (gold → sun on roar)
+const IRIS=new THREE.MeshBasicMaterial({color:0xffb020});
+const eyes=[];
+for(const s of [-1,1]){const e=new THREE.Group();e.position.set(s*.16,.04,.27);e.rotation.y=s*.42;head.add(e);
+  const white=new THREE.Mesh(SPH,new THREE.MeshBasicMaterial({color:0xfff6e8}));white.scale.set(.085,.105,.04);e.add(white);
+  const iris=new THREE.Mesh(SPH,IRIS);iris.scale.set(.068,.09,.03);iris.position.z=.014;e.add(iris);
+  const pupil=new THREE.Mesh(SPH,new THREE.MeshBasicMaterial({color:0x2a0a00}));pupil.scale.set(.03,.062,.02);pupil.position.z=.03;e.add(pupil);
+  for(const [hx,hy,hs] of [[-.022,.035,.018],[.02,-.03,.009]]){const h=new THREE.Mesh(SPH,new THREE.MeshBasicMaterial({color:0xffffff}));h.scale.setScalar(hs);h.position.set(hx,hy,.045);e.add(h)}
+  const lid=new THREE.Mesh(SPH,FUR);lid.scale.set(.095,.012,.05);lid.position.set(0,.1,.01);e.add(lid);
+  eyes.push({g:e,iris,lid})}
+const eyeGlow=[];for(const e of eyes){const g=new THREE.Sprite(new THREE.SpriteMaterial({map:gSun,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,opacity:0}));g.scale.set(.5,.5,1);g.position.z=.05;e.g.add(g);eyeGlow.push(g)}
+// legs
+const legs=[];
+[[-.17,.36],[.17,.36],[-.18,-.38],[.18,-.38]].forEach(([x,z],i)=>{const l=new THREE.Group();l.position.set(x,.5,z);body.add(l);
+  const geo=new THREE.CylinderGeometry(.065,.05,.46,10);geo.translate(0,-.23,0);
+  const up=new THREE.Mesh(geo,i<2?FUR:FUR);up.castShadow=true;l.add(up);const o=new THREE.Mesh(geo,OUT);o.scale.set(1.18,1.02,1.18);up.add(o);
+  const paw=part(SPH,DARK,l,0,-.47,.03,.075,.055,.1);legs.push({l,front:i<2})});
+// fire tail: chain of glowing segments
+const tail=[];{let parent=new THREE.Group();parent.position.set(0,.7,-.6);parent.rotation.x=-.9;body.add(parent);const root=parent;
+  const cA=new THREE.Color(0xff5a1a),cB=new THREE.Color(0xffc24a);
+  for(let i=0;i<12;i++){const seg=new THREE.Group();seg.position.y=i?.105:0;seg.rotation.x=-.07;parent.add(seg);
+    const k=i/11;const col=cA.clone().lerp(cB,k*k);const mat=toon(col.getHex(),col.getHex(),.35+k*.5);
+    const r=.1+Math.sin((i+1.5)/13*Math.PI)*.17;const m=new THREE.Mesh(SPH,mat);m.scale.set(r,.2,r);m.position.y=.06;m.castShadow=i<6;seg.add(m);
+    tail.push(seg);parent=seg}
+  fox.userData.tailTip=parent}
+// soft fire halo
+const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:gFire,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,opacity:.35}));halo.scale.set(2.6,2.6,1);halo.position.set(0,.8,0);fox.add(halo);
+
+// ---------- particles (flames + embers) ----------
+function system(n,size,tex,blend){const geo=new THREE.BufferGeometry();const pos=new Float32Array(n*3).fill(-99),col=new Float32Array(n*3);
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+  const pts=new THREE.Points(geo,new THREE.PointsMaterial({size,map:tex,vertexColors:true,transparent:true,depthWrite:false,blending:blend}));pts.frustumCulled=false;S.add(pts);
+  const P=Array.from({length:n},()=>({l:0}));let k=0;
+  return{emit(x,y,z,vx,vy,vz,l,r,g,b){Object.assign(P[k],{x,y,z,vx,vy,vz,l,m:l,r,g,b});k=(k+1)%n},
+    step(dt,up){for(let i=0;i<n;i++){const p=P[i];if(p.l<=0){pos[i*3+1]=-99;continue}p.l-=dt;p.vy+=up*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
+      pos[i*3]=p.x;pos[i*3+1]=p.y;pos[i*3+2]=p.z;const t=p.l/p.m,f=Math.sin(Math.PI*Math.min(1,1-t+.15));col[i*3]=p.r*f;col[i*3+1]=p.g*f*(.4+.6*t);col[i*3+2]=p.b*f*t}
+      geo.attributes.position.needsUpdate=geo.attributes.color.needsUpdate=true}}}
+const flames=system(700,.4,gFire,THREE.AdditiveBlending);
+const embers=system(300,.06,gWhite,THREE.AdditiveBlending);
+
+// ---------- candy ----------
+const candy=new THREE.Group();candy.visible=false;S.add(candy);
+{const c=new THREE.Mesh(SPH,toon(0xff4fa0,0xff4fa0,.3));c.scale.set(.09,.07,.07);candy.add(c);
+  for(const s of [-1,1]){const w=new THREE.Mesh(new THREE.ConeGeometry(.06,.1,6),toon(0xffe0f0));w.rotation.z=s*Math.PI/2;w.position.x=s*.13;candy.add(w)}}
+
+// ---------- audio (after a tap) ----------
+let ac=null;function audio(){if(ac){ac.resume();return}try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}
+  const n=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=Math.random()<.004?Math.random()*2-1:(Math.random()*2-1)*.02;
+  n.buffer=b;n.loop=true;const hp=ac.createBiquadFilter();hp.type='highpass';hp.frequency.value=900;const g=ac.createGain();g.gain.value=.25;n.connect(hp).connect(g).connect(ac.destination);n.start()}
+function tone(f,d,v,type='sine',slide=1){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f*slide,ac.currentTime+d);
+  g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
+function growl(){if(!ac)return;const t=ac.currentTime;const n=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*1.4,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.setValueAtTime(380,t);bp.frequency.exponentialRampToValueAtTime(160,t+1.2);bp.Q.value=2;
+  const g=ac.createGain();g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.6,t+.15);g.gain.exponentialRampToValueAtTime(.001,t+1.3);n.buffer=b;n.connect(bp).connect(g).connect(ac.destination);n.start();
+  tone(110,1.2,.25,'sawtooth',.6)}
+
+// ---------- behaviour ----------
+const st={mode:'idle',t:0,sit:0,sitT:0,jumpT:-1,roarT:-1,candyT:-1,blink:2,ear:1.5,look:new THREE.Vector2(),lookT:new THREE.Vector2(),shake:0};
+function say(t,d=1.8){const e=$('say');e.textContent=t;e.style.opacity=1;clearTimeout(say.h);say.h=setTimeout(()=>e.style.opacity=0,d*1000)}
+$('bSit').onclick=()=>{audio();st.sitT=st.sitT?0:1;$('bSit').textContent=st.sitT?'Встать':'Сидеть';tone(660,.12,.08,'triangle',1.3)};
+$('bJump').onclick=()=>{audio();if(st.jumpT<0){st.jumpT=0;st.sitT=0;$('bSit').textContent='Сидеть';tone(420,.25,.1,'triangle',2)}};
+$('bCandy').onclick=()=>{audio();if(st.candyT<0){st.candyT=0;candy.visible=true;st.sitT=0;$('bSit').textContent='Сидеть'}};
+$('bRoar').onclick=()=>{audio();if(st.roarT<0){st.roarT=0;growl();say('…',1)}};
+
+// look at the finger / mouse + orbit drag
+const cv=$('gl');let drag=null,orbit=.35,orbitT=.35;
+cv.addEventListener('pointerdown',e=>{audio();drag={x:e.clientX,o:orbitT};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{st.lookT.set((e.clientX/innerWidth-.5)*2,(e.clientY/innerHeight-.5)*-2);if(drag)orbitT=drag.o-(e.clientX-drag.x)*.008});
+cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
+
+let last=performance.now(),T=0;
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;
+  // sit blend, jump arc
+  st.sit+=(st.sitT-st.sit)*Math.min(1,dt*6);
+  let y=0,hop=0;
+  if(st.jumpT>=0){st.jumpT+=dt;const k=st.jumpT/.7;if(k>=1){st.jumpT=-1;for(let i=0;i<30;i++)flames.emit(rand(-.4,.4),.05,rand(-.4,.4),rand(-1,1),rand(.5,1.5),rand(-1,1),rand(.3,.6),1,.6,.25)}else{y=Math.sin(k*Math.PI)*1.0;hop=Math.sin(k*Math.PI*2)}}
+  // candy: falls, fox hops and catches it
+  if(st.candyT>=0){st.candyT+=dt;const t=st.candyT;
+    if(t<.9){candy.position.set(0,2.6-t*t*2.4,.75);candy.rotation.z+=dt*8}
+    else if(t<1.5){const k=(t-.9)/.6;y=Math.sin(k*Math.PI)*.45;candy.position.set(0,2.6-.81*2.4+ -k*.2,.75);if(k>.45){candy.visible=false}}
+    else if(t<1.6){say('♥ ням',1.2);for(let i=0;i<40;i++)embers.emit(rand(-.3,.3),1.1,.6,rand(-1,1),rand(.5,2),rand(-.5,1),rand(.6,1.2),1,.5,.8);tone(880,.15,.1,'triangle',1.5);setTimeout(()=>tone(1320,.25,.08),120);st.candyT=1.61}
+    else if(t>2.6)st.candyT=-1}
+  fox.position.y=y;
+  // breathing, sit pose
+  const br=Math.sin(T*2.2);
+  body.position.y=br*.012-st.sit*.18;body.rotation.x=-st.sit*.45+hop*.15;
+  legs.forEach(({l,front},i)=>{if(front)l.rotation.x=st.sit*.42+(st.jumpT>=0?-.6*Math.sin(st.jumpT*4.5):0);else l.rotation.x=st.sit*1.25+(st.jumpT>=0?.7*Math.sin(st.jumpT*4.5):0)});
+  // head looks at the finger
+  st.look.lerp(st.lookT,Math.min(1,dt*4));
+  head.rotation.y=clamp(st.look.x*.7,-.7,.7);head.rotation.x=clamp(-st.look.y*.35,-.3,.35)+st.sit*.3+Math.sin(T*1.1)*.03;head.rotation.z=Math.sin(T*.8)*.05;
+  // ears twitch, blink
+  st.ear-=dt;if(st.ear<=0){st.ear=rand(1.2,4);ears[Math.random()<.5?0:1].userData.tw=.25}
+  ears.forEach((e,i)=>{const s=i?1:-1;const tw=(e.userData.tw||0);e.userData.tw=Math.max(0,tw-dt);e.rotation.z=-s*.28+(tw>0?s*.35*Math.sin(tw*40):0)});
+  st.blink-=dt;const blink=st.blink<.12;if(st.blink<=0)st.blink=rand(2,5);
+  eyes.forEach(e=>{e.lid.scale.y=blink?.11:.012;e.lid.position.y=blink?0:.1});
+  // tail sways like a flame
+  tail.forEach((s,i)=>{s.rotation.z=Math.sin(T*2.4-i*.45)*.12;s.rotation.x=-.07+Math.sin(T*1.7-i*.35)*.05});
+  // roar: sun flashes in the eyes (foreshadowing)
+  let roarK=0;if(st.roarT>=0){st.roarT+=dt;const t=st.roarT;roarK=t<.25?t/.25:t<1.4?1:Math.max(0,1-(t-1.4)/.6);
+    head.rotation.x-=roarK*.25;body.rotation.x-=roarK*.12;st.shake=Math.max(st.shake,roarK*.06);
+    if(t<1.4&&Math.random()<dt*60){const a=rand(0,6.28);flames.emit(Math.cos(a)*.2,.9,Math.sin(a)*.2+.2,Math.cos(a)*rand(1,2.5),rand(.5,2.5),Math.sin(a)*rand(1,2.5),rand(.4,.8),1,.7,.3)}
+    if(t>2)st.roarT=-1}
+  IRIS.color.setRGB(1,.69+roarK*.3,.13+roarK*.75);eyeGlow.forEach(g=>{g.material.opacity=roarK*.8;g.scale.setScalar(.2+roarK*.22)});
+  // fire everywhere: tail, back, ear tips
+  const tip=new THREE.Vector3();fox.userData.tailTip.getWorldPosition(tip);
+  for(let i=0;i<3;i++)if(Math.random()<.9)flames.emit(tip.x+rand(-.1,.1),tip.y+rand(-.05,.15),tip.z+rand(-.1,.1),rand(-.15,.15),rand(.6,1.4),rand(-.15,.15),rand(.35,.75),1,.62,.25);
+  tail.forEach((s,i)=>{if(i>2&&Math.random()<.35){const p=new THREE.Vector3();s.getWorldPosition(p);flames.emit(p.x+rand(-.08,.08),p.y,p.z+rand(-.08,.08),rand(-.1,.1),rand(.4,1),rand(-.1,.1),rand(.25,.5),1,.55,.2)}});
+  if(Math.random()<.6)flames.emit(rand(-.15,.15),fox.position.y+.95+body.position.y,rand(-.4,.2),rand(-.1,.1),rand(.3,.8),rand(-.1,.1),rand(.25,.5),1,.5,.18);
+  if(Math.random()<dt*14)embers.emit(rand(-.5,.5),fox.position.y+rand(.4,1.4),rand(-.8,.4),rand(-.2,.2),rand(.3,.9),rand(-.2,.2),rand(1.5,3),1,.6,.3);
+  flames.step(dt,1.2);embers.step(dt,.1);
+  halo.material.opacity=.28+Math.sin(T*9)*.04+roarK*.12;halo.position.y=.8+fox.position.y;
+  glowL.position.set(0,1+fox.position.y,.3);glowL.intensity=1.2+Math.sin(T*13)*.15+Math.random()*.12+roarK*1.1;
+  // camera
+  orbit+=(orbitT-orbit)*Math.min(1,dt*5);st.shake*=Math.exp(-dt*6);
+  const r=cam.aspect<1?4.4:3.6;cam.position.set(Math.sin(orbit)*r+rand(-1,1)*st.shake,1.55+rand(-1,1)*st.shake,Math.cos(orbit)*r);cam.lookAt(0,.75,0);
+  R.render(S,cam);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+setTimeout(()=>say('Тапни по экрану — он смотрит за пальцем',3),600);
+})();
+</script>
