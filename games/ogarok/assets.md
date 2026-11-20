@@ -13,6 +13,12 @@
 Скачивает владелец (сеть среды режет многие сайты), присылает файл в чат или в Google Диск.
 Rodin (hyper3d.ai) на бесплатном тарифе не даёт скачать. Hugging Face Spaces из среды недоступны.
 
+## Сжатие тяжёлых моделей Tripo
+Tripo после раскраски отдаёт HD-сетку (~2 млн треугольников, 61 МБ). `tools/bake_lowpoly.py in.glb out.glb 30000 1024`
+упрощает форму до 30 тыс., делает новую развёртку и запекает цвет: Скульптор 61 МБ → 2 МБ, цвета как в Tripo.
+Нужны `pip install fast-simplification xatlas trimesh scipy pillow`. Файл с Google Диска скачивается по
+`https://drive.usercontent.google.com/download?id=<id>&export=download&confirm=t`.
+
 ## Требования к файлам
 - Формат GLB (или FBX для Mixamo), анимации внутри файла, текстуры встроены.
 - До ~20–30 тыс. полигонов на персонажа: перед экспортом в Tripo искать Retopology / Low Poly / Face limit.
