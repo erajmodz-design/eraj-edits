@@ -9,3 +9,4 @@ The owner writes Russian from a phone and is not a programmer: answer in short R
 - Never commit videos, frames from anime, music or models (see `.gitignore`): the repo holds code, plans and notes only.
   Finished videos go to the owner (phone, Google Drive folder Cloud).
 - Credit twixtor packs in the post text (e.g. "twixtor: gine.zou"). Music for posting: the platform's own library.
+- Game project **Огарок: Наследник Солнца** lives in `games/ogarok/` (story, Chapter 1 plan, asset prompts, stores/money notes, HTML prototypes); start there when the owner talks about the game.
