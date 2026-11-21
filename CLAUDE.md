@@ -10,3 +10,4 @@ The owner writes Russian from a phone and is not a programmer: answer in short R
   Finished videos go to the owner (phone, Google Drive folder Cloud).
 - Credit twixtor packs in the post text (e.g. "twixtor: gine.zou"). Music for posting: the platform's own library.
 - Game project **Огарок: Наследник Солнца** lives in `games/ogarok/` (story, Chapter 1 plan, asset prompts, stores/money notes, HTML prototypes); start there when the owner talks about the game.
+- Game-dev skills (three.js animation/fundamentals/shaders/materials/gltf-loading, game-ui-ux, shader-programming, threejs-gameplay-systems, threejs-game-ui-designer) are installed in `.agents/skills` (symlinked into `.claude/skills`); use them when building "Огарок".
