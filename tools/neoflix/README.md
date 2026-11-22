@@ -27,3 +27,7 @@ SFX mixed by `mix.py` (earshot renders in `sfx/`). 15.5 s: words blur in → sea
 poster carousel (Восхождение в тени, Рагна Багровый, 7-й принц) with title and chips → fan of three → "Подписаться" tap
 → logo + "Ссылка в описании". Inputs: `img/*.png` posters cropped from channel screenshots, Oswald from @fontsource in `fonts/`.
 Style taken from three reels the owner likes: Apple-like blur-in words, glass pills, cursor taps, soft UI sounds.
+- v3.1 (`outro4.html` + `mix4.py`, `HTML=outro4.html DUR=19 node render.js video v.mp4`): owner asked for ALL channel titles
+  (Чёрный клевер, Магическая битва, Клинок, Повелитель тайн, Solo Leveling, Ванпанчмен...) plus the three favourites big;
+  effects wanted: posters falling from the top, letter-by-letter animation, display fonts (Unbounded, Russo One), motion, 3D,
+  colour of the scene matched to each poster.

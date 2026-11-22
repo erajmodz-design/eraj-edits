@@ -3,12 +3,12 @@
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
 const path = require('path');
-const DUR = 15.5, FPS = 60;
+const DUR = +(process.env.DUR||15.5), FPS = 60;
 (async () => {
   const [mode, ...rest] = process.argv.slice(2);
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
-  await p.goto('file://' + path.join(__dirname, 'outro.html'));
+  await p.goto('file://' + path.join(__dirname, (process.env.HTML||'outro.html')));
   await p.evaluate(() => document.fonts.ready);
   if (mode === 'test') {
     for (const t of rest) {
