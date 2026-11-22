@@ -9,3 +9,7 @@ The owner writes Russian from a phone and is not a programmer: answer in short R
 - Never commit videos, frames from anime, music or models (see `.gitignore`): the repo holds code, plans and notes only.
   Finished videos go to the owner (phone, Google Drive folder Cloud).
 - Credit twixtor packs in the post text (e.g. "twixtor: gine.zou"). Music for posting: the platform's own library.
+- Owner's second channel **NEOFLIX** (Telegram "NEOFLIX | ANIME", private, link always "в описании"; VK Video "NEOFLIX"; news channel @kumolist).
+  Ads and end screens for it: `tools/neoflix/README.md` (brand, scripts, owner's feedback). Call-intro avatar swap: `tools/call_swap/`.
+- Video skills installed by the environment: hyperframes (+cli, registry), motion-doctrine, reverse-any-video, captions-overlay,
+  kinetic-typography, remotion-captions, ad-creative-video, brand-promo-video-generator, blender-modeling, earshot.
