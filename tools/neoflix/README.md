@@ -21,3 +21,9 @@ Lessons from the owner:
 - Inside Ads: text <=1000 chars, teaser <=120 chars, image/video >=450x450, <=10 MB.
 - The owner was not happy with the VK outro v2 ("не то"): next time start from a reference picked in a gallery
   (Remotion / HyperFrames showcase) and rebuild it with the reverse-any-video skill.
+
+VK end screen v3 (`outro_v3/`): an HTML page with `seek(t)` rendered by Playwright (`node render.js video video.mp4`),
+SFX mixed by `mix.py` (earshot renders in `sfx/`). 15.5 s: words blur in → search bar typing → tap on the channel →
+poster carousel (Восхождение в тени, Рагна Багровый, 7-й принц) with title and chips → fan of three → "Подписаться" tap
+→ logo + "Ссылка в описании". Inputs: `img/*.png` posters cropped from channel screenshots, Oswald from @fontsource in `fonts/`.
+Style taken from three reels the owner likes: Apple-like blur-in words, glass pills, cursor taps, soft UI sounds.
