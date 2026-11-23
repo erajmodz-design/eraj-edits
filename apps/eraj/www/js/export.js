@@ -5,12 +5,14 @@ import {
   canEncodeVideo, canEncodeAudio,
 } from "mediabunny";
 import { getMedia } from "./media.js";
-import { clipLength, layout, drawFit } from "./timeline.js";
+import { clipLength, layout, locate, drawFit, projectDuration } from "./timeline.js";
+import { drawLayer, layerActive, filterOf } from "./layers.js";
 import { isNative, Filesystem, Media, Share } from "./native.js";
 
 const $ = (s) => document.querySelector(s);
-const QUALITIES = [480, 720, 1080];
-const FPS = [24, 30, 60];
+const QUALITIES = [480, 720, 1080, 1440, 2160];
+const FPS = [24, 25, 30, 50, 60];
+const qLabel = (q) => ({ 1440: "2K", 2160: "4K" }[q] || `${q}p`);
 const AUDIO_BITRATE = 192_000;
 let ui, project, opts;
 let cancelled = false;
@@ -35,10 +37,11 @@ function autoBitrate() {
 
 export function openExport(p) {
   project = p;
-  if (!project.clips?.length) return ui.toast("Добавь хотя бы один клип");
+  if (!project.clips?.length && !project.layers?.length) return ui.toast("Добавь хотя бы один клип");
   opts = { quality: project.quality, fps: project.fps, autoBitrate: true, bitrate: 0, audio: true, ...(project.export || {}) };
   if (opts.autoBitrate) opts.bitrate = autoBitrate();
-  ui.seg($("#ex-res"), QUALITIES, opts.quality, (q) => `${q}p`, (q) => { opts.quality = q; if (opts.autoBitrate) opts.bitrate = autoBitrate(); paint(); });
+  const qualities = [...new Set([...QUALITIES, project.quality])].sort((a, b) => a - b);
+  ui.seg($("#ex-res"), qualities, opts.quality, qLabel, (q) => { opts.quality = q; if (opts.autoBitrate) opts.bitrate = autoBitrate(); paint(); });
   ui.seg($("#ex-fps"), FPS, opts.fps, (f) => `${f}`, (f) => { opts.fps = f; if (opts.autoBitrate) opts.bitrate = autoBitrate(); paint(); });
   $("#ex-audio").checked = opts.audio;
   paint();
@@ -47,7 +50,7 @@ export function openExport(p) {
 
 function paint() {
   const { width, height } = ui.frameSize(project.aspect, opts.quality);
-  const { total } = layout(project.clips);
+  const total = projectDuration(project);
   const hasAudio = project.clips.some((c) => c.kind === "video" && c.hasAudio);
   const mb = ((opts.bitrate * 1e6 + (opts.audio && hasAudio ? AUDIO_BITRATE : 0)) * total) / 8 / 1e6;
   const r = $("#ex-bitrate");
@@ -173,13 +176,40 @@ async function mixAudio(p, total, onProgress) {
   return ctx.startRendering();
 }
 
+/** Decodes the frames of one media file at the given source times, one per call of next(). */
+async function frameStream(mediaId, times) {
+  const input = await inputFor(mediaId);
+  const track = await input.getPrimaryVideoTrack();
+  const offset = await track.getFirstTimestamp();
+  const sink = new CanvasSink(track, { poolSize: 3 });
+  const it = sink.canvasesAtTimestamps(times.map((x) => x + offset))[Symbol.asyncIterator]();
+  let prev = null;
+  return {
+    async next() {
+      const r = await it.next();
+      const c = r.done ? prev : r.value?.canvas || prev;
+      prev = c;
+      return c ? { img: c, w: c.width, h: c.height } : null;
+    },
+    close() { it.return?.(); },
+  };
+}
+
+async function loadFonts() {
+  const faces = ['600 40px "Oswald"', '800 40px "Unbounded"', '400 40px "Russo One"'];
+  await Promise.all(faces.map((f) => document.fonts.load(f, "Аa").catch(() => {})));
+}
+
 async function render(p, o, onProgress) {
   inputs.clear();
+  await loadFonts();
   const { width, height } = ui.frameSize(p.aspect, o.quality);
   const fps = o.fps;
   const bitrate = o.bitrate * 1e6;
-  const { starts, total } = layout(p.clips);
+  const { starts, total: mainTotal } = layout(p.clips);
+  const total = projectDuration(p);
   const frames = Math.max(1, Math.round(total * fps));
+  const layers = p.layers || [];
 
   const codec = await pickVideoCodec(width, height, bitrate);
   const canvas = new OffscreenCanvas(width, height);
@@ -217,44 +247,74 @@ async function render(p, o, onProgress) {
     }
   };
 
-  const started = performance.now();
-  let frame = 0;
-  for (let i = 0; i < p.clips.length; i++) {
-    const clip = p.clips[i];
-    const start = starts[i], end = start + clipLength(clip);
-    const first = Math.ceil(start * fps - 1e-6), last = Math.min(frames, Math.ceil(end * fps - 1e-6));
-    if (last <= first) continue;
+  const bitmaps = new Map();
+  const bitmap = async (mediaId) => {
+    if (!bitmaps.has(mediaId)) {
+      const bmp = await createImageBitmap(await getMedia(mediaId));
+      bitmaps.set(mediaId, { img: bmp, w: bmp.width, h: bmp.height });
+    }
+    return bitmaps.get(mediaId);
+  };
 
-    const paintFrame = async (src, sw, sh) => {
+  let mainStream = null, mainClipId = null;
+  const layerStreams = new Map();
+  const started = performance.now();
+  try {
+    for (let f = 0; f < frames; f++) {
+      const t = f / fps;
       ctx.fillStyle = p.background;
       ctx.fillRect(0, 0, width, height);
-      if (src) drawFit(ctx, src, sw, sh, width, height, clip.fit);
-      if (frame % fps === 0) await feedAudio(frame / fps);
-      await video.add(frame / fps, 1 / fps);
-      frame++;
-      onProgress("Кадры…", frame, frames, started);
+
+      // main track
+      if (t < mainTotal) {
+        const hit = locate(p.clips, t);
+        const clip = hit.clip;
+        if (clip.id !== mainClipId) {
+          mainStream?.close();
+          mainStream = null;
+          mainClipId = clip.id;
+          if (clip.kind === "video") {
+            const end = starts[hit.index] + clipLength(clip);
+            const times = [];
+            for (let g = f; g < frames && g / fps < end; g++) times.push(Math.min(clip.in + (g / fps - starts[hit.index]), clip.out - 0.001));
+            mainStream = await frameStream(clip.mediaId, times);
+          }
+        }
+        const src = clip.kind === "video" ? await mainStream.next() : await bitmap(clip.mediaId);
+        if (src) {
+          ctx.filter = filterOf(clip.adjust, width);
+          drawFit(ctx, src.img, src.w, src.h, width, height, clip.fit);
+          ctx.filter = "none";
+        }
+      }
+
+      // layers, bottom to top
+      for (const l of layers) {
+        if (!layerActive(l, t)) {
+          if (layerStreams.has(l.id)) { layerStreams.get(l.id).close(); layerStreams.delete(l.id); }
+          continue;
+        }
+        let src = null;
+        if (l.type === "media" && l.kind === "video") {
+          if (!layerStreams.has(l.id)) {
+            const times = [];
+            for (let g = f; g < frames && g / fps < l.start + l.duration; g++) times.push(Math.min(l.in + (g / fps - l.start), l.srcDuration - 0.001));
+            layerStreams.set(l.id, await frameStream(l.mediaId, times));
+          }
+          src = await layerStreams.get(l.id).next();
+        } else if (l.type === "media") src = await bitmap(l.mediaId);
+        drawLayer(ctx, l, width, height, t, src);
+      }
+
+      if (f % fps === 0) await feedAudio(t);
+      await video.add(t, 1 / fps);
+      onProgress("Кадры…", f + 1, frames, started);
       if (cancelled) { await output.cancel(); throw new Error("cancel"); }
-    };
-
-    if (clip.kind === "image") {
-      const bmp = await createImageBitmap(await getMedia(clip.mediaId));
-      for (let f = first; f < last; f++) await paintFrame(bmp, bmp.width, bmp.height);
-      bmp.close();
-      continue;
     }
-
-    const input = await inputFor(clip.mediaId);
-    const track = await input.getPrimaryVideoTrack();
-    const offset = await track.getFirstTimestamp();
-    const sink = new CanvasSink(track, { poolSize: 2 });
-    const times = [];
-    for (let f = first; f < last; f++) times.push(offset + Math.min(clip.in + (f / fps - start), clip.out - 0.001));
-    let prev = null;
-    for await (const wrapped of sink.canvasesAtTimestamps(times)) {
-      const c = wrapped?.canvas || prev;
-      prev = c;
-      await paintFrame(c, c?.width, c?.height);
-    }
+  } finally {
+    mainStream?.close();
+    for (const s of layerStreams.values()) s.close();
+    for (const b of bitmaps.values()) b.img.close();
   }
 
   await feedAudio(Infinity);

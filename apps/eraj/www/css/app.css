@@ -216,3 +216,55 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .render-box h3 { margin: 0 0 6px; font-family: "Russo One"; font-weight: 400; font-size: 20px; }
 .render-box p { white-space: pre-line; margin: 0 0 20px; font-size: 15px; min-height: 44px; }
 .render-actions { display: flex; gap: 10px; }
+
+/* ---------- stage 3: top chip, + button, layers, pickers ---------- */
+.editor-top { gap: 6px; padding-right: 10px; }
+.proj-chip { display: flex; align-items: center; gap: 2px; padding: 7px 8px 7px 11px; border-radius: 11px; background: var(--card-2); border: 1px solid var(--line); font-size: 14px; white-space: nowrap; }
+.proj-chip svg { width: 16px; height: 16px; }
+.proj-chip:active { border-color: var(--red); }
+.export-btn { padding: 9px 13px; }
+.timeline { height: 168px; }
+.tl-scroll { overflow-y: auto; touch-action: pan-x pan-y; }
+.tl-inner { min-height: 100%; }
+.layer-rows { position: absolute; top: 116px; left: 0; right: 0; }
+.lrow { position: relative; height: 30px; margin-bottom: 4px; }
+.lbar { position: absolute; top: 0; height: 30px; border-radius: 7px; padding: 0 8px; display: flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; overflow: hidden; border: 2px solid transparent; background-size: auto 100%; background-repeat: repeat-x; }
+.lbar.media { background-color: #2a2a44; }
+.lbar.text { background-color: #3b2a52; }
+.lbar.shape3d { background-color: #4a1420; }
+.lbar.sel { border-color: var(--red); box-shadow: 0 0 12px #ff1f3d77; }
+.lbar span { background: #000a; padding: 1px 5px; border-radius: 4px; }
+.tl-hint { position: absolute; left: 0; right: 70px; top: 62px; text-align: center; color: var(--muted); font-size: 14px; pointer-events: none; }
+.tl-hint b { color: var(--red); }
+.add-btn { position: absolute; right: 12px; top: 52px; z-index: 4; width: 48px; height: 48px; border-radius: 14px; background: var(--red); color: #fff; font-family: "Unbounded"; font-weight: 700; font-size: 28px; line-height: 1; box-shadow: 0 0 16px #ff1f3d88, 0 4px 14px #000a; }
+.add-btn:active { transform: scale(.94); }
+.add-btn.pulse { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 28px #ff1f3dcc, 0 4px 14px #000a; transform: scale(1.06); } }
+.toolbar.scrollbar { overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+.toolbar.scrollbar::-webkit-scrollbar { display: none; }
+.toolbar.scrollbar button { flex: 0 0 68px; }
+.toolbar button.danger { color: var(--red); }
+.toolbar button.on { color: var(--red); }
+
+/* picker grids */
+.pick-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 10px; }
+.pick-grid.cols3 { grid-template-columns: repeat(3, 1fr); }
+.tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px 10px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 13px; text-align: center; }
+.tile:active, .tile.on { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
+.tile .ico { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--card-2); color: var(--red); }
+.tile .ico svg { width: 26px; height: 26px; }
+.tile .sw { width: 34px; height: 34px; border-radius: 50%; border: 1px solid #ffffff30; }
+.tile canvas { width: 54px; height: 54px; }
+.pick-label { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 1px; margin: 4px 2px 8px; }
+.custom-size .wh { display: flex; align-items: center; gap: 8px; }
+.custom-size input { width: 90px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); text-align: center; font-size: 17px; }
+.custom-size .chip { margin: 0 0 0 auto; }
+.swatch.custom { position: relative; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); overflow: hidden; }
+.swatch.custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
+.stage { touch-action: none; }
+.tile .ico[class*="tstyle-"] { font-size: 20px; color: #fff; }
+.tstyle-classic { font-family: "Oswald"; font-weight: 600; -webkit-text-stroke: 1px #000; text-shadow: 0 0 2px #000; }
+.tstyle-neon { font-family: "Unbounded"; font-weight: 800; text-shadow: 0 0 8px #ff1f3d, 0 0 14px #ff1f3d; }
+.tstyle-chrome { font-family: "Unbounded"; font-weight: 800; color: #e4e4ec !important; -webkit-text-stroke: 1px #ff1f3d; }
+.tstyle-yellow { font-family: "Russo One"; color: #ffe600 !important; }
+.tstyle-block { font-family: "Russo One"; background: #ff1f3d !important; }

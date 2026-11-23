@@ -27,7 +27,14 @@ Local preview: `npm run vendor`, serve `www/` over HTTP (ES modules) and open it
    (pinch to zoom), clip tools (trim, split, fit/fill, volume, photo length, move, copy, delete),
    export sheet (480/720/1080p, 24/30/60 fps, bitrate 2-40 Mbit/s with auto, sound on/off) and an on-phone
    renderer (mediabunny + WebCodecs: H.264 + AAC MP4) that saves to the gallery album "Eraj" and can share.
-2b. Next: keyframes, speed-curve editor, reverse.
+3. **Done (0.3.0, after owner feedback with CapCut/Alight Motion screenshots):** no "Медиа" button or dashed drop box;
+   a red **+** at the right of the timeline opens a compact add menu (video/photo, overlay, 3D, text, subtitles);
+   Android gallery permission is asked before the picker; a resolution chip next to Export opens project settings
+   while editing (format incl. own W×H, 480p-4K, 24/25/30/50/60 fps, background incl. any colour); toolbar
+   Наложение / 3D / Субтитры / Настроить / Текст; layers (overlay media, text styles, three.js 3D objects) are
+   moved/pinched on the preview and rendered into the export; per-clip adjustments (brightness, contrast,
+   saturation, hue, blur, B&W). Overlay video is muted for now.
+4. Next: keyframes, speed-curve editor, reverse, effects (shake, glow, flashes), auto-subtitles.
 3. Effects: shakes, transitions, glow (eyes), flashes, B&W + colour strips, RGB split, presets.
 4. 3D effects, auto beat markers.
 

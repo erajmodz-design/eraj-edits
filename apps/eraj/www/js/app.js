@@ -1,10 +1,10 @@
 /* Eraj: launch intro, project list, new-project settings, editor, export, app settings. */
-import { initEditor, openEditor as showEditor, closeEditor, pickMedia, togglePlay, closeSliderSheet, currentProject } from "./editor.js";
+import { initEditor, openEditor as showEditor, closeEditor, togglePlay, closeSliderSheet, currentProject, mainAction } from "./editor.js";
 import { initExport, openExport, startRender } from "./export.js";
 import { deleteMedia, forgetMedia } from "./media.js";
 import { App, StatusBar } from "./native.js";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -35,7 +35,14 @@ const saveProjects = () => store.set("eraj.projects", projects);
 
 /* ---------- helpers ---------- */
 const $ = (sel) => document.querySelector(sel);
-const aspectOf = (id) => ASPECTS.find((a) => a.id === id) || ASPECTS[0];
+/** Preset aspect, or a custom one stored as "W:H" (own resolution). */
+function aspectOf(id) {
+  const preset = ASPECTS.find((a) => a.id === id);
+  if (preset) return preset;
+  const m = /^(\d+):(\d+)$/.exec(id || "");
+  return m ? { id, w: Number(m[1]), h: Number(m[2]), hint: "Своё" } : ASPECTS[0];
+}
+const isCustomAspect = (id) => !ASPECTS.some((a) => a.id === id);
 
 /** Pixel size: the quality number is the short side; sizes are rounded to even numbers for the video encoder. */
 function frameSize(aspectId, quality) {
@@ -305,7 +312,8 @@ document.addEventListener("click", async (e) => {
   else if (a === "open-settings") { renderSettings(); go("settings"); }
   else if (a === "back") back();
   else if (a === "soon") toast(el.dataset.soon || "Скоро");
-  else if (a === "import") pickMedia();
+  else if (["add-menu", "overlay", "add-3d", "subtitles", "add-text", "adjust", "project-settings"].includes(a)) mainAction(a);
+  else if (a === "close-project-settings") $("#sheet-project").classList.add("hidden");
   else if (a === "play") togglePlay();
   else if (a === "open-export") openExport(currentProject());
   else if (a === "close-export") $("#sheet-export").classList.add("hidden");
@@ -335,7 +343,7 @@ function start() {
   App?.addListener("backButton", back);
   StatusBar?.setBackgroundColor({ color: "#0b0b0f" }).catch(() => {});
   StatusBar?.setStyle({ style: "DARK" }).catch(() => {});
-  const api = { save: saveProject, toast, buzz, dialog, uid, frameSize, seg: renderSeg, settings: () => settings };
+  const api = { save: saveProject, toast, buzz, dialog, uid, frameSize, seg: renderSeg, settings: () => settings, aspects: ASPECTS, isCustomAspect };
   initEditor(api);
   initExport(api);
 

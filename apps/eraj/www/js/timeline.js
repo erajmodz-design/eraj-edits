@@ -39,3 +39,10 @@ export function fmtTime(t, fps) {
   const f = Math.floor((t - Math.floor(t)) * fps + 1e-6);
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(f).padStart(2, "0")}`;
 }
+
+/** Length of the whole edit: the main track or the last layer, whichever ends later. */
+export function projectDuration(p) {
+  let end = layout(p.clips || []).total;
+  for (const l of p.layers || []) end = Math.max(end, l.start + l.duration);
+  return end;
+}
