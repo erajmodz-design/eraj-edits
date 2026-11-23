@@ -4,9 +4,19 @@ Own editor for ERAJ EDITZ, made "по мотивам" a mobile motion app but wi
 Web app in `www/` (plain HTML/CSS/JS, no build step) wrapped into an Android APK with Capacitor.
 
 ## Build
-The cloud session cannot reach Google's Android SDK host, so GitHub builds the APK:
-every push touching `apps/eraj/**` runs `.github/workflows/eraj-apk.yml` and uploads `Eraj-<version>.apk` as a run artifact.
-Bump `version` in `package.json` and `VERSION` in `www/js/app.js` together.
+GitHub Actions (`.github/workflows/eraj-apk.yml`) is blocked by a billing problem on the owner's account, so build here
+(the environment allows `dl.google.com` since 2026-11-23; the SDK is lost when the container restarts):
+
+```bash
+export ANDROID_HOME=/opt/android-sdk
+# once per container: unzip commandlinetools-linux-*_latest.zip from dl.google.com/android/repository into
+# $ANDROID_HOME/cmdline-tools/latest, then: yes | sdkmanager --licenses; sdkmanager "platforms;android-36" "build-tools;36.0.0"
+npm ci && npm run sync
+cp signing/eraj-debug.keystore ~/.android/debug.keystore   # same key every build, so updates install over the old app
+cd android && echo "sdk.dir=$ANDROID_HOME" > local.properties && ./gradlew assembleDebug --no-daemon --max-workers=1
+```
+`--max-workers=1`: Maven Central answers 429 to parallel downloads through the proxy.
+On each release bump `version` (package.json), `VERSION` (www/js/app.js), `versionName` and `versionCode` (android/app/build.gradle).
 
 Local preview: open `www/index.html` in a browser (phone viewport). Icons/splash: `assets/` -> `npx @capacitor/assets generate --android`.
 
