@@ -154,18 +154,65 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .play-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--card-2); }
 .play-btn svg { fill: currentColor; stroke: none; }
 .fps-badge { min-width: 90px; text-align: right; color: var(--muted); font-size: 14px; }
-.timeline { position: relative; height: 150px; flex-shrink: 0; background: var(--bg); border-top: 1px solid var(--line); overflow: hidden; }
+.timeline { position: relative; height: 128px; flex-shrink: 0; background: var(--bg); border-top: 1px solid var(--line); overflow: hidden; }
 .ruler { height: 26px; border-bottom: 1px solid var(--line); background: var(--bg-2); position: relative; }
 .ruler i { position: absolute; bottom: 0; width: 1px; height: 7px; background: var(--muted); }
 .ruler i.major { height: 13px; background: var(--text); }
 .ruler em { position: absolute; top: 3px; font-style: normal; font-size: 10px; color: var(--muted); transform: translateX(3px); }
 .playhead { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: var(--red); box-shadow: var(--red-glow); }
 .playhead::before { content: ""; position: absolute; top: 0; left: -6px; border: 7px solid transparent; border-top: 9px solid var(--red); }
-.timeline-empty { position: absolute; left: 16px; right: 16px; top: 52px; padding: 22px 12px; text-align: center; border: 1.5px dashed var(--line); border-radius: 12px; color: var(--muted); font-size: 14px; }
+.timeline-empty { position: absolute; left: 16px; right: 16px; top: 40px; padding: 22px 12px; text-align: center; border: 1.5px dashed #ff1f3d88; border-radius: 12px; color: var(--text); font-size: 15px; background: #0b0b0fe6; z-index: 3; }
 .toolbar { display: flex; justify-content: space-around; padding: 6px 4px calc(6px + var(--safe-bottom)); border-top: 1px solid var(--line); background: var(--bg-2); flex-shrink: 0; }
 .toolbar button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; color: var(--muted); font-size: 12px; border-radius: 10px; }
 .toolbar button:active { color: var(--red); background: var(--card); }
 
 /* ---------- toast ---------- */
-.toast { position: fixed; left: 50%; bottom: calc(110px + var(--safe-bottom)); z-index: 90; transform: translate(-50%, 20px); max-width: calc(100% - 40px); padding: 11px 16px; border-radius: 12px; background: #24242ff2; border: 1px solid var(--line); font-size: 15px; text-align: center; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+.toast { position: fixed; left: 50%; top: calc(72px + var(--safe-top)); z-index: 90; transform: translate(-50%, -20px); max-width: calc(100% - 40px); padding: 11px 16px; border-radius: 12px; background: #24242ff2; border: 1px solid var(--line); font-size: 15px; text-align: center; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- stage 2: preview, timeline clips, clip bar ---------- */
+.stage canvas { display: block; width: 100%; height: 100%; }
+.stage-safe { pointer-events: none; }
+.play-btn .hidden { display: none; }
+.tl-scroll { position: absolute; inset: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; }
+.tl-scroll::-webkit-scrollbar { display: none; }
+.tl-inner { position: relative; height: 100%; }
+.tl-inner .ruler { position: absolute; left: 0; top: 0; height: 26px; }
+.track { position: absolute; top: 40px; height: 70px; display: flex; }
+.clip { position: relative; height: 100%; flex-shrink: 0; border-radius: 8px; overflow: hidden; border: 2px solid #ffffff10; background-color: #1c1c25; background-repeat: repeat-x; background-size: auto 100%; margin-right: 2px; }
+.clip.sel { border-color: var(--red); box-shadow: 0 0 14px #ff1f3d77; z-index: 1; }
+.clip .clip-len { position: absolute; left: 4px; bottom: 3px; padding: 0 5px; border-radius: 4px; background: #000b; font-size: 11px; }
+.clip .clip-kind { position: absolute; right: 4px; top: 3px; padding: 0 4px; border-radius: 4px; background: #000b; font-size: 10px; color: var(--muted); }
+.clip.sel::before, .clip.sel::after { content: ""; position: absolute; top: 0; bottom: 0; width: 6px; background: var(--red); }
+.clip.sel::before { left: 0; } .clip.sel::after { right: 0; }
+.playhead { z-index: 2; pointer-events: none; }
+.clipbar { overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+.clipbar::-webkit-scrollbar { display: none; }
+.clipbar button { flex: 0 0 64px; }
+.clipbar button.danger { color: var(--red); }
+.accent { color: var(--red); font-weight: 600; }
+
+/* sliders */
+.range { width: 100%; -webkit-appearance: none; appearance: none; height: 34px; background: transparent; }
+.range::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--red) var(--p, 50%), var(--line) var(--p, 50%)); }
+.range::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px #ff1f3d66; }
+.range-marks { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: -4px; }
+.chip { margin-top: 10px; padding: 7px 12px; border-radius: 20px; border: 1px solid var(--red); color: var(--red); font-size: 14px; }
+.slider-block { margin-bottom: 14px; }
+.slider-block .slider-head { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; }
+.slider-block .slider-head b { color: var(--text); font-weight: 600; }
+.toggle-row.plain { background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 14px; }
+.export-summary { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; font-size: 15px; line-height: 1.55; }
+.export-summary b { color: var(--text); }
+
+/* render overlay */
+.render { position: fixed; inset: 0; z-index: 80; background: #000e; display: grid; place-items: center; padding: 24px; animation: fade .2s; }
+.render-box { width: 100%; max-width: 360px; text-align: center; }
+.render-ring { position: relative; width: 170px; height: 170px; margin: 0 auto 18px; }
+.render-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring-bg { stroke: var(--line); stroke-width: 8; fill: none; }
+.ring-fg { stroke: var(--red); stroke-width: 8; fill: none; stroke-linecap: round; stroke-dasharray: 326.7; stroke-dashoffset: 326.7; filter: drop-shadow(0 0 6px #ff1f3d); transition: stroke-dashoffset .2s; }
+.render-ring b { position: absolute; inset: 0; display: grid; place-items: center; font-family: "Unbounded"; font-weight: 800; font-size: 30px; }
+.render-box h3 { margin: 0 0 6px; font-family: "Russo One"; font-weight: 400; font-size: 20px; }
+.render-box p { white-space: pre-line; margin: 0 0 20px; font-size: 15px; min-height: 44px; }
+.render-actions { display: flex; gap: 10px; }

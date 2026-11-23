@@ -1,7 +1,10 @@
-/* Eraj — stage 1: launch intro, project list, new-project settings, editor shell, app settings. */
-"use strict";
+/* Eraj: launch intro, project list, new-project settings, editor, export, app settings. */
+import { initEditor, openEditor as showEditor, closeEditor, pickMedia, togglePlay, closeSliderSheet, currentProject } from "./editor.js";
+import { initExport, openExport, startRender } from "./export.js";
+import { deleteMedia, forgetMedia } from "./media.js";
+import { App, StatusBar } from "./native.js";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -75,18 +78,19 @@ function show(screen) {
 }
 function go(screen) { navStack.push(screen); show(screen); }
 function back() {
+  if (!$("#render").classList.contains("hidden")) return; // a render is running or showing its result
   if (!$("#dialog").classList.contains("hidden")) return closeDialog(false);
+  if (!$("#sheet-slider").classList.contains("hidden")) return closeSliderSheet();
   const openSheet = document.querySelector(".sheet-backdrop:not(.hidden)");
   if (openSheet) return openSheet.classList.add("hidden");
   if (navStack.length > 1) {
-    navStack.pop();
+    if (navStack.pop() === "editor") closeEditor();
     const top = navStack[navStack.length - 1];
     if (top === "home") renderHome();
     show(top);
     return;
   }
-  const App = window.Capacitor?.Plugins?.App;
-  if (App) App.exitApp();
+  App?.exitApp();
 }
 
 /* ---------- home ---------- */
@@ -94,7 +98,8 @@ function thumbFrame(p) {
   const a = aspectOf(p.aspect);
   const max = 104;
   const scale = max / Math.max(a.w, a.h);
-  return `<div class="thumb-frame" style="width:${a.w * scale}px;height:${a.h * scale}px;background:${p.background}"></div>`;
+  const img = p.clips?.[0]?.thumb ? `background-image:url(${p.clips[0].thumb});background-size:cover;background-position:center;` : "";
+  return `<div class="thumb-frame" style="width:${a.w * scale}px;height:${a.h * scale}px;background-color:${p.background};${img}"></div>`;
 }
 
 function renderHome() {
@@ -106,7 +111,7 @@ function renderHome() {
       <span class="badge">${p.quality}p · ${p.fps}</span>
       <div class="project-info">
         <b>${escapeHtml(p.name)}</b>
-        <small>${p.aspect} · ${fmtDate(p.updatedAt)}</small>
+        <small>${p.clips?.length ? `${p.clips.length} кл. · ` : ""}${p.aspect} · ${fmtDate(p.updatedAt)}</small>
       </div>
       <button class="project-more" data-more="${p.id}" aria-label="Меню проекта">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
@@ -214,7 +219,7 @@ async function projectAction(kind) {
   }
   if (kind === "delete") {
     const yes = await dialog({ title: "Удалить проект?", text: `«${p.name}» удалится без возможности вернуть.`, ok: "Удалить" });
-    if (yes) { projects = projects.filter((x) => x.id !== p.id); saveProjects(); renderHome(); toast("Проект удалён"); }
+    if (yes) { projects = projects.filter((x) => x.id !== p.id); saveProjects(); renderHome(); gcMedia(); toast("Проект удалён"); }
   }
 }
 
@@ -240,46 +245,33 @@ function closeDialog(confirmed) {
   dialogResolve = null;
 }
 
-/* ---------- editor shell ---------- */
-let currentId = null;
+/* ---------- editor ---------- */
 function openEditor(id) {
   const p = projects.find((x) => x.id === id);
   if (!p) return;
-  currentId = id;
-  $("#editor-name").textContent = p.name;
-  $("#editor-meta").textContent = `${p.width}×${p.height} · ${p.aspect}`;
-  $("#fps-badge").textContent = `${p.fps} fps`;
-  $("#timecode").textContent = "00:00:00";
-  const stage = $("#stage");
-  stage.style.background = p.background;
-  stage.classList.toggle("no-grid", !settings.safeGrid);
   if (navStack[navStack.length - 1] !== "editor") go("editor");
-  requestAnimationFrame(() => { fitStage(); drawRuler(p.fps); });
+  showEditor(p);
 }
 
-function fitStage() {
-  const p = projects.find((x) => x.id === currentId);
-  if (!p) return;
-  const wrap = $(".stage-wrap");
-  const availW = wrap.clientWidth - 28, availH = wrap.clientHeight - 28;
-  const s = Math.min(availW / p.width, availH / p.height);
-  const stage = $("#stage");
-  stage.style.width = `${Math.floor(p.width * s)}px`;
-  stage.style.height = `${Math.floor(p.height * s)}px`;
+function saveProject(p) {
+  p.updatedAt = Date.now();
+  saveProjects();
+  gcMediaSoon();
 }
 
-function drawRuler(fps) {
-  // One second = 80px; the playhead sits at the centre, so time 0 starts there.
-  const ruler = $("#ruler");
-  const pxPerSec = 80, start = ruler.clientWidth / 2;
-  const step = fps >= 60 ? 6 : fps >= 30 ? 5 : 4; // minor ticks per second
-  let html = "";
-  for (let sec = 0; start + sec * pxPerSec < ruler.clientWidth + pxPerSec; sec++) {
-    const x = start + sec * pxPerSec;
-    html += `<i class="major" style="left:${x}px"></i><em style="left:${x}px">${sec}s</em>`;
-    for (let k = 1; k < step; k++) html += `<i style="left:${x + (k * pxPerSec) / step}px"></i>`;
+/** Removes stored media files no clip in any project uses any more. */
+let gcTimer;
+function gcMediaSoon() { clearTimeout(gcTimer); gcTimer = setTimeout(gcMedia, 4000); }
+async function gcMedia() {
+  const used = new Set(projects.flatMap((p) => (p.clips || []).map((c) => c.mediaId)));
+  const known = store.get("eraj.media", []);
+  const keep = [];
+  for (const id of known) {
+    if (used.has(id)) keep.push(id);
+    else { forgetMedia(id); await deleteMedia(id).catch(() => {}); }
   }
-  ruler.innerHTML = html;
+  for (const id of used) if (!keep.includes(id)) keep.push(id);
+  store.set("eraj.media", keep);
 }
 
 /* ---------- settings ---------- */
@@ -313,28 +305,39 @@ document.addEventListener("click", async (e) => {
   else if (a === "open-settings") { renderSettings(); go("settings"); }
   else if (a === "back") back();
   else if (a === "soon") toast(el.dataset.soon || "Скоро");
+  else if (a === "import") pickMedia();
+  else if (a === "play") togglePlay();
+  else if (a === "open-export") openExport(currentProject());
+  else if (a === "close-export") $("#sheet-export").classList.add("hidden");
+  else if (a === "render") startRender();
+  else if (a === "close-slider") closeSliderSheet();
   else if (a.startsWith("pa-")) projectAction(a.slice(3));
   else if (a === "wipe") {
     if (!projects.length) return toast("Проектов нет");
     const yes = await dialog({ title: "Удалить все проекты?", text: `Будет удалено проектов: ${projects.length}. Вернуть нельзя.`, ok: "Удалить" });
-    if (yes) { projects = []; saveProjects(); renderSettings(); renderHome(); toast("Все проекты удалены"); }
+    if (yes) { projects = []; saveProjects(); renderSettings(); renderHome(); gcMedia(); toast("Все проекты удалены"); }
   }
 });
 
 // Tap on the dark area around a sheet closes it.
-document.querySelectorAll(".sheet-backdrop").forEach((b) => b.addEventListener("click", (e) => { if (e.target === b) b.classList.add("hidden"); }));
+document.querySelectorAll(".sheet-backdrop").forEach((b) => b.addEventListener("click", (e) => {
+  if (e.target !== b) return;
+  if (b.id === "sheet-slider") closeSliderSheet();
+  else b.classList.add("hidden");
+}));
 $("#dlg-ok").onclick = () => closeDialog(true);
 $("#dlg-cancel").onclick = () => closeDialog(false);
 $("#dlg-input").addEventListener("keydown", (e) => { if (e.key === "Enter") closeDialog(true); });
 $("#np-name").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
-window.addEventListener("resize", () => { if (!$("#screen-editor").classList.contains("hidden")) { fitStage(); const p = projects.find((x) => x.id === currentId); if (p) drawRuler(p.fps); } });
 
 /* ---------- start ---------- */
 function start() {
-  const cap = window.Capacitor?.Plugins;
-  cap?.App?.addListener("backButton", back);
-  cap?.StatusBar?.setBackgroundColor?.({ color: "#0b0b0f" }).catch(() => {});
-  cap?.StatusBar?.setStyle?.({ style: "DARK" }).catch(() => {});
+  App?.addListener("backButton", back);
+  StatusBar?.setBackgroundColor({ color: "#0b0b0f" }).catch(() => {});
+  StatusBar?.setStyle({ style: "DARK" }).catch(() => {});
+  const api = { save: saveProject, toast, buzz, dialog, uid, frameSize, seg: renderSeg, settings: () => settings };
+  initEditor(api);
+  initExport(api);
 
   renderHome();
   show("home");
