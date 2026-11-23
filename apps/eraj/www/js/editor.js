@@ -1,8 +1,11 @@
 /* Editor: gallery import (with permission), preview player, timeline (main track + layer rows),
    clip and layer tools, + menu, 3D objects, text/subtitles, adjustments, project settings. */
-import { importFile, mediaUrl } from "./media.js";
+import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration } from "./timeline.js";
-import { drawLayer, hitLayer, layerActive, layerBox, filterOf, ADJUST, TEXT_STYLES } from "./layers.js";
+import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES } from "./layers.js";
+import { SHAPES_2D, shapeSvg } from "./shapes.js";
+import { ANIMS, FILTERS } from "./anim.js";
+import { mountProjectForm } from "./projectform.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
 import { isNative, Media } from "./native.js";
 
@@ -47,6 +50,10 @@ const ICON = {
   media: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/>',
   overlay: '<rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2"/>',
   subs: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 14h5M13 14h5M6 10h8"/>',
+  filter: '<circle cx="9" cy="9" r="6"/><circle cx="15" cy="9" r="6"/><circle cx="12" cy="15" r="6"/>',
+  anim: '<path d="M4 12h3M17 12h3M12 4v3M12 17v3"/><circle cx="12" cy="12" r="3"/><path d="M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/>',
+  drop: '<path d="M12 2s-7 8-7 13a7 7 0 0 0 14 0c0-5-7-13-7-13z"/>',
+  spark: '<path d="M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10z"/>',
 };
 const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 
@@ -60,7 +67,9 @@ export function initEditor(api) {
   $("#pick-body").addEventListener("click", onPick);
   setupPinch();
   setupStageGestures();
-  setupProjectSheet();
+  $("#audio-input").addEventListener("change", onAudioPicked);
+  $("#add-panel").addEventListener("click", onAddPanel);
+  setupDrawing();
   window.addEventListener("resize", () => { if (project) { fitStage(); renderTimeline(); } });
 }
 
@@ -71,6 +80,9 @@ export function openEditor(p) {
   sel = null;
   t = 0;
   pause();
+  history = { undo: [], redo: [], last: snapshot() };
+  updateUndoButtons();
+  closeAddPanel();
   refreshHeader();
   requestAnimationFrame(() => { fitStage(); renderTimeline(); seek(0); });
 }
@@ -89,7 +101,6 @@ function refreshHeader() {
   const p = project;
   $("#editor-name").textContent = p.name;
   $("#editor-meta").textContent = `${p.width}×${p.height} · ${p.fps} fps`;
-  $("#fps-badge").textContent = `${p.fps} fps`;
   const q = { 1440: "2K", 2160: "4K" }[p.quality] || `${p.quality}p`;
   $("#proj-chip-text").textContent = ui.isCustomAspect(p.aspect) ? `${p.width}×${p.height}` : q;
 }
@@ -152,7 +163,7 @@ async function onFilesPicked(e) {
     const c = getClip();
     const insertAt = c ? project.clips.indexOf(c) + 1 : project.clips.length;
     const clips = added.map(({ mediaId, info }) => {
-      const clip = { id: ui.uid(), mediaId, ...info, fit: "cover", volume: 1 };
+      const clip = { id: ui.uid(), mediaId, ...info, fit: "contain", volume: 1 };
       if (info.kind === "video") { clip.in = 0; clip.out = info.srcDuration; } else clip.duration = 3;
       return clip;
     });
@@ -228,7 +239,8 @@ async function layerElement(l) {
   if (el) return el;
   const url = await mediaUrl(l.mediaId);
   if (!url) return null;
-  if (l.kind === "image") { el = new Image(); el.src = url; el.onload = () => draw(); }
+  if (l.type === "audio") { el = new Audio(url); el.preload = "auto"; }
+  else if (l.kind === "image") { el = new Image(); el.src = url; el.onload = () => draw(); }
   else { el = makeVideo(url); el.muted = true; }
   layerEls.set(l.id, el);
   return el;
@@ -250,20 +262,16 @@ function draw() {
   if (t < main || (t === main && main > 0 && !playing)) {
     const hit = locate(project.clips, Math.min(t, main - 1e-4));
     const src = hit && mediaSource(elements.get(hit.clip.mediaId));
-    if (src) {
-      ctx.filter = filterOf(hit.clip.adjust, W);
-      drawFit(ctx, src.img, src.w, src.h, W, H, hit.clip.fit);
-      ctx.filter = "none";
-    }
+    if (src) drawMain(ctx, hit.clip, src, hit.local, W, H);
   }
   const selLayer = getLayer();
   for (const l of project.layers) {
-    if (!layerActive(l, t)) continue;
+    if (l.type === "audio" || !layerActive(l, t)) continue;
     const src = l.type === "media" ? mediaSource(layerEls.get(l.id)) : null;
     if (l.type === "media" && !src) { layerElement(l); continue; }
     drawLayer(ctx, l, W, H, t, src);
   }
-  if (selLayer && layerActive(selLayer, t)) {
+  if (selLayer && selLayer.type !== "audio" && layerActive(selLayer, t)) {
     const box = layerBox(ctx, selLayer, W);
     ctx.save();
     ctx.translate(selLayer.x * W, selLayer.y * H);
@@ -296,10 +304,12 @@ export async function seek(to, { scroll = true } = {}) {
 /** Keeps overlay videos at the right frame: seeks when paused, plays muted while the timeline plays. */
 function syncLayerVideos(isPlaying) {
   for (const l of project.layers) {
-    if (l.type !== "media" || l.kind !== "video") continue;
+    const isAudio = l.type === "audio";
+    if (!isAudio && (l.type !== "media" || l.kind !== "video")) continue;
     const el = layerEls.get(l.id);
     if (!el) { if (layerActive(l, t)) layerElement(l); continue; }
     if (!layerActive(l, t)) { if (!el.paused) el.pause(); continue; }
+    if (isAudio) el.volume = Math.min(1, l.volume ?? 1);
     const target = Math.min(l.in + (t - l.start), l.srcDuration - 0.001);
     if (isPlaying) {
       if (el.paused) { el.currentTime = target; el.play().catch(() => {}); }
@@ -399,15 +409,19 @@ function renderTimeline() {
   const rows = [...project.layers].reverse();
   $("#layer-rows").innerHTML = rows.map((l) => {
     const on = sel?.type === "layer" && sel.id === l.id;
-    const label = l.type === "text" ? `T ${escapeHtml(l.text.split("\n")[0]).slice(0, 24)}` : l.type === "shape3d" ? `3D ${SHAPES.find((s) => s.id === l.obj.shape)?.name || ""}` : "Наложение";
+    const label = l.type === "text" ? `T ${escapeHtml(l.text.split("\n")[0]).slice(0, 24)}`
+      : l.type === "shape3d" ? `3D ${SHAPES.find((s) => s.id === l.obj.shape)?.name || ""}`
+      : l.type === "shape" ? `◆ ${SHAPES_2D.find((s) => s.id === l.shape)?.name || ""}`
+      : l.type === "audio" ? `♪ ${escapeHtml(l.name || "Звук").slice(0, 26)}`
+      : l.drawing ? "✎ Рисунок" : "Наложение";
     const bg = l.type === "media" ? `background-image:url(${l.thumb})` : "";
     return `<div class="lrow"><div class="lbar ${l.type} ${on ? "sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span></div></div>`;
   }).join("");
-  $("#tl-inner").style.height = `${116 + rows.length * 34 + 8}px`;
+  $("#tl-inner").style.height = `${110 + rows.length * 34 + 8}px`;
   drawRuler(half, end);
   const empty = !project.clips.length && !project.layers.length;
   $("#tl-hint").classList.toggle("hidden", !empty);
-  $("#add-btn").classList.toggle("pulse", empty);
+  document.querySelector(".tbtn.plus").classList.toggle("pulse", empty);
   updateSelBar();
   updateClock(true);
 }
@@ -471,17 +485,22 @@ function updateSelBar() {
   bar.classList.toggle("hidden", !(clip || layer));
   let tools = [];
   if (clip) {
-    tools = [["close", "done", "Готово"], ["adjust", "adjust", "Настроить"],
+    tools = [["close", "done", "Готово"], ["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"], ["anim", "anim", "Анимация"],
       clip.kind === "video" ? ["trim", "trim", "Обрезка"] : ["length", "clock", "Длина"],
       ["split", "split", "Разрезать"], ["fit", "fit", clip.fit === "cover" ? "Вписать" : "Заполнить"],
       ...(clip.kind === "video" ? [["volume", "volume", "Громкость"]] : []),
       ["left", "left", "Влево"], ["right", "right", "Вправо"], ["copy", "copy", "Копия"], ["delete", "del", "Удалить"]];
   } else if (layer) {
-    const specific = layer.type === "text" ? [["edit-text", "text", "Текст"], ["text-style", "style", "Стиль"]]
-      : layer.type === "shape3d" ? [["obj3d", "cube", "Объект"], ["spin", "spin", "Вращение"]]
-      : [["adjust", "adjust", "Настроить"]];
-    tools = [["close", "done", "Готово"], ...specific, ["time", "clock", "Время"], ["transform", "size", "Размер"],
-      ["up", "up", "Выше"], ["down", "down", "Ниже"], ["copy", "copy", "Копия"], ["delete", "del", "Удалить"]];
+    if (layer.type === "audio") {
+      tools = [["close", "done", "Готово"], ["time", "clock", "Время"], ["volume", "volume", "Громкость"], ["copy", "copy", "Копия"], ["delete", "del", "Удалить"]];
+    } else {
+      const specific = layer.type === "text" ? [["edit-text", "text", "Текст"], ["text-style", "style", "Стиль"], ["color", "drop", "Цвет"]]
+        : layer.type === "shape3d" ? [["obj3d", "cube", "Объект"], ["spin", "spin", "Вращение"]]
+        : layer.type === "shape" ? [["color", "drop", "Цвет"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"]]
+        : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
+      tools = [["close", "done", "Готово"], ...specific, ["anim", "anim", "Анимация"], ["time", "clock", "Время"], ["transform", "size", "Размер"],
+        ["up", "up", "Выше"], ["down", "down", "Ниже"], ["copy", "copy", "Копия"], ["delete", "del", "Удалить"]];
+    }
   }
   bar.innerHTML = tools.map(([id, ic, name]) => `<button data-tool="${id}" class="${id === "delete" ? "danger" : ""}">${svg(ic)}<span>${name}</span></button>`).join("");
 }
@@ -510,15 +529,15 @@ function setupStageGestures() {
     return { x: ((e.clientX - r.left) / r.width) * canvas().width, y: ((e.clientY - r.top) / r.height) * canvas().height };
   };
   stage.addEventListener("pointerdown", (e) => {
-    if (!project) return;
+    if (!project || drawing) return;
     stage.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 1) {
       const p = toFrame(e), ctx = canvas().getContext("2d");
       const W = canvas().width, H = canvas().height;
-      const active = project.layers.filter((l) => layerActive(l, t));
+      const active = project.layers.filter((l) => l.type !== "audio" && layerActive(l, t));
       let target = getLayer();
-      if (!(target && layerActive(target, t) && hitLayer(ctx, target, W, H, p.x, p.y)))
+      if (!(target && target.type !== "audio" && layerActive(target, t) && hitLayer(ctx, target, W, H, p.x, p.y)))
         target = [...active].reverse().find((l) => hitLayer(ctx, l, W, H, p.x, p.y)) || null;
       if (target) {
         if (!(sel?.type === "layer" && sel.id === target.id)) { pause(); select({ type: "layer", id: target.id }); }
@@ -557,7 +576,7 @@ function setupStageGestures() {
   });
   const up = (e) => {
     pts.delete(e.pointerId);
-    if (pts.size === 0 && drag) { if (drag.moved) ui.save(project); drag = null; }
+    if (pts.size === 0 && drag) { if (drag.moved) commit(); drag = null; }
     else if (drag && pts.size === 1) {
       const [p] = [...pts.values()];
       Object.assign(drag, { sx: p.x, sy: p.y, x0: drag.layer.x, y0: drag.layer.y, pinch: null });
@@ -568,32 +587,252 @@ function setupStageGestures() {
 }
 
 /* ---------- toolbar actions ---------- */
-export function mainAction(a) {
-  if (!project) return;
-  if (a === "add-menu") return openAddMenu();
-  if (a === "overlay") return pickMedia("overlay");
-  if (a === "add-3d") return open3DPicker(null);
-  if (a === "subtitles") return addText("subs");
-  if (a === "add-text") return addText("text");
-  if (a === "adjust") {
-    const main = layout(project.clips).total;
-    const hit = t < main ? locate(project.clips, t) : project.clips.length ? locate(project.clips, main - 1e-4) : null;
-    if (!hit) return ui.toast("Добавь видео, чтобы настроить цвет");
-    select({ type: "clip", id: hit.clip.id });
-    return openAdjust(hit.clip);
-  }
-  if (a === "project-settings") return openProjectSheet();
+/** The clip under the playhead, or the selected item if there is one. */
+function targetItem() {
+  const sel_ = getLayer() || getClip();
+  if (sel_) return sel_;
+  const main = layout(project.clips).total;
+  if (!project.clips.length) return null;
+  const hit = locate(project.clips, Math.min(t, main - 1e-4));
+  select({ type: "clip", id: hit.clip.id });
+  return hit.clip;
 }
 
-function openAddMenu() {
+export function mainAction(a) {
+  if (!project) return;
+  if (a === "add-menu") return openAddPanel();
+  if (a === "overlay") return pickMedia("overlay");
+  if (a === "add-3d") return openAddPanel("3d");
+  if (a === "subtitles") return addText("subs");
+  if (a === "add-text") return addText("text");
+  if (a === "music") return pickAudio();
+  if (a === "undo") return undo();
+  if (a === "redo") return redo();
+  if (a === "to-start") { pause(); return seek(0); }
+  if (a === "to-end") { pause(); return seek(total()); }
+  if (a === "project-settings") return openProjectSheet();
+  if (["adjust", "filters", "anim"].includes(a)) {
+    const item = targetItem();
+    if (!item) return ui.toast("Сначала добавь видео: кнопка +");
+    if (a === "adjust") return openAdjust(item);
+    if (a === "filters") return openFilters(item);
+    return openAnims(item);
+  }
+}
+
+/* ---------- undo / redo ---------- */
+let history = { undo: [], redo: [], last: "" };
+const snapshot = () => JSON.stringify({ clips: project.clips, layers: project.layers, aspect: project.aspect, quality: project.quality,
+  fps: project.fps, width: project.width, height: project.height, background: project.background });
+
+function recordHistory() {
+  const now = snapshot();
+  if (now === history.last) return;
+  history.undo.push(history.last);
+  if (history.undo.length > 60) history.undo.shift();
+  history.redo = [];
+  history.last = now;
+  updateUndoButtons();
+}
+
+function restore(state) {
+  Object.assign(project, JSON.parse(state));
+  history.last = state;
+  sel = null;
+  ui.save(project);
+  refreshHeader();
+  fitStage();
+  renderTimeline();
+  seek(Math.min(t, total()));
+  updateUndoButtons();
+}
+
+function undo() {
   pause();
-  openPick("Добавить", `<div class="pick-grid">
-    <button class="tile" data-pick="add:main"><span class="ico">${svg("media")}</span>Видео / фото</button>
-    <button class="tile" data-pick="add:overlay"><span class="ico">${svg("overlay")}</span>Наложение</button>
-    <button class="tile" data-pick="add:3d"><span class="ico">${svg("cube")}</span>3D-объект</button>
-    <button class="tile" data-pick="add:text"><span class="ico">${svg("text")}</span>Текст</button>
-    <button class="tile" data-pick="add:subs"><span class="ico">${svg("subs")}</span>Субтитры</button>
-  </div>`);
+  if (!history.undo.length) return ui.toast("Нечего отменять");
+  history.redo.push(history.last);
+  restore(history.undo.pop());
+}
+
+function redo() {
+  pause();
+  if (!history.redo.length) return ui.toast("Нечего повторять");
+  history.undo.push(history.last);
+  restore(history.redo.pop());
+}
+
+function updateUndoButtons() {
+  $("#undo-btn").disabled = !history.undo.length;
+  $("#redo-btn").disabled = !history.redo.length;
+}
+
+/* ---------- + panel ---------- */
+let apTab = "shape", ap3DMat = "redchrome";
+function openAddPanel(tab) {
+  pause();
+  if (tab) apTab = tab;
+  $("#add-panel").classList.remove("hidden");
+  renderAddTab();
+}
+function closeAddPanel() { $("#add-panel").classList.add("hidden"); }
+
+function renderAddTab() {
+  document.querySelectorAll("#add-panel [data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === apTab));
+  const body = $("#ap-body");
+  if (apTab === "shape") body.innerHTML = `<div class="shape-grid">${SHAPES_2D.map((x) => `<button data-shape="${x.id}" aria-label="${x.name}">${shapeSvg(x)}</button>`).join("")}</div>`;
+  if (apTab === "media") body.innerHTML = `<div class="ap-tiles">
+      <button class="ap-tile" data-ap="main">${svg("media")}<b>Видео / фото</b><small>На основную дорожку</small></button>
+      <button class="ap-tile" data-ap="overlay">${svg("overlay")}<b>Наложение</b><small>Поверх видео, двигается пальцем</small></button></div>`;
+  if (apTab === "sound") body.innerHTML = `<div class="ap-tiles"><button class="ap-tile" data-ap="music">${svg("volume")}<b>Музыка / звук</b><small>MP3, M4A, WAV из телефона</small></button></div>
+      <p class="ap-hint">Для публикации в TikTok лучше брать музыку из библиотеки самого TikTok, чтобы не было блокировок.</p>`;
+  if (apTab === "3d") {
+    const mats = MATERIALS.map((m) => `<button data-mat="${m.id}" class="${m.id === ap3DMat ? "on" : ""}"><i class="sw" style="background:${m.swatch}"></i>${m.name}</button>`).join("");
+    const objs = SHAPES.map((x) => `<button data-obj="${x.id}"><img src="${thumb3D(x.id, ap3DMat)}" alt="">${x.name}</button>`).join("");
+    body.innerHTML = `<div class="mat-row">${mats}</div><div class="obj-grid">${objs}</div>`;
+  }
+  if (apTab === "tpl") {
+    body.innerHTML = `<p class="ap-hint" style="margin-top:0">Анимация появления для выбранного клипа или слоя (или клипа под красной линией):</p>
+      <div class="tpl-grid">${ANIMS.filter((x) => x.id !== "none").map((x) => `<button data-tpl="${x.id}"><i class="tpl-${x.id}"></i>${x.name}</button>`).join("")}</div>`;
+  }
+}
+
+async function onAddPanel(e) {
+  const tab = e.target.closest("[data-tab]");
+  if (tab) { ui.buzz(); apTab = tab.dataset.tab; return renderAddTab(); }
+  const side = e.target.closest("[data-side]");
+  if (side) {
+    ui.buzz();
+    const v = side.dataset.side;
+    closeAddPanel();
+    if (v === "draw") return startDrawing();
+    if (v === "text") return addText("text");
+    if (v === "subs") return addText("subs");
+    return;
+  }
+  const shape = e.target.closest("[data-shape]");
+  if (shape) {
+    ui.buzz();
+    closeAddPanel();
+    return addLayer({ type: "shape", shape: shape.dataset.shape, color: "#ff1f3d", outline: false, glow: false, duration: 3, x: 0.5, y: 0.5, scale: 0.35, rotation: 0, opacity: 1 });
+  }
+  const ap = e.target.closest("[data-ap]");
+  if (ap) {
+    ui.buzz();
+    closeAddPanel();
+    if (ap.dataset.ap === "music") return pickAudio();
+    return pickMedia(ap.dataset.ap);
+  }
+  const mat = e.target.closest("[data-mat]");
+  if (mat) { ui.buzz(); ap3DMat = mat.dataset.mat; return renderAddTab(); }
+  const obj = e.target.closest("[data-obj]");
+  if (obj) {
+    ui.buzz();
+    closeAddPanel();
+    return addLayer({ type: "shape3d", obj: { shape: obj.dataset.obj, material: ap3DMat, spin: 0.35, wobble: 0.25 }, duration: 3, x: 0.5, y: 0.5, scale: 0.6, rotation: 0, opacity: 1 });
+  }
+  const tpl = e.target.closest("[data-tpl]");
+  if (tpl) {
+    ui.buzz();
+    const item = targetItem();
+    if (!item) return ui.toast("Сначала добавь видео или слой");
+    item.anim = { id: tpl.dataset.tpl, dur: item.anim?.dur || 0.4 };
+    commit();
+    closeAddPanel();
+    previewAnim(item);
+    return ui.toast(`Анимация: ${ANIMS.find((x) => x.id === tpl.dataset.tpl).name}`);
+  }
+}
+
+/** Plays the first second of an item so the new animation is visible right away. */
+function previewAnim(item) {
+  const start = item.start ?? layout(project.clips).starts[project.clips.indexOf(item)] ?? 0;
+  seek(start).then(() => play());
+  setTimeout(() => { if (playing) pause(); }, 1200);
+}
+
+/* ---------- music ---------- */
+function pickAudio() {
+  pause();
+  const input = $("#audio-input");
+  input.value = "";
+  input.click();
+}
+
+async function onAudioPicked(e) {
+  const file = e.target.files[0];
+  if (!file || !project) return;
+  ui.toast("Добавляю звук…");
+  try {
+    const mediaId = ui.uid();
+    const info = await importAudio(file, mediaId);
+    addLayer({ type: "audio", mediaId, name: info.name, srcDuration: info.srcDuration, in: 0,
+      duration: Math.min(info.srcDuration, Math.max(total() - t, 5)), volume: 1 });
+    ui.toast("Звук добавлен");
+  } catch (err) {
+    ui.dialog({ title: "Звук не добавился", text: err.message || String(err), ok: "Понятно" });
+  }
+}
+
+/* ---------- filters, animations, colours ---------- */
+function openFilters(item) {
+  pause();
+  const thumb = filterThumbSource();
+  const cur = item.filter || "none";
+  openPick("Фильтры", `<div class="filter-grid">${FILTERS.map((f) => `<button data-pick="filter:${f.id}" class="${f.id === cur ? "on" : ""}"><img src="${filterThumb(thumb, f)}" alt="">${f.name}</button>`).join("")}</div>`);
+  $("#sheet-pick")._target = item;
+}
+
+function filterThumbSource() {
+  const c = document.createElement("canvas");
+  const src = canvas();
+  c.width = 90; c.height = Math.round((90 * src.height) / src.width);
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+
+function filterThumb(srcCanvas, f) {
+  const c = document.createElement("canvas");
+  c.width = srcCanvas.width; c.height = srcCanvas.height;
+  const ctx = c.getContext("2d");
+  ctx.filter = filterCss(f.a);
+  ctx.drawImage(srcCanvas, 0, 0);
+  return c.toDataURL("image/jpeg", 0.7);
+}
+
+const filterCss = (a) => {
+  const f = [];
+  if (a.brightness) f.push(`brightness(${1 + a.brightness / 100})`);
+  if (a.contrast) f.push(`contrast(${1 + a.contrast / 100})`);
+  if (a.saturation) f.push(`saturate(${1 + a.saturation / 100})`);
+  if (a.hue) f.push(`hue-rotate(${a.hue}deg)`);
+  if (a.bw) f.push(`grayscale(${a.bw / 100})`);
+  if (a.sepia) f.push(`sepia(${a.sepia / 100})`);
+  return f.join(" ") || "none";
+};
+
+function openAnims(item) {
+  pause();
+  const cur = item.anim?.id || "none";
+  openPick("Анимация появления", `<div class="tpl-grid">${ANIMS.map((x) => `<button data-pick="anim:${x.id}" class="${x.id === cur ? "on" : ""}"><i class="tpl-${x.id}"></i>${x.name}</button>`).join("")}</div>
+    <div class="slider-block" style="margin-top:14px"><div class="slider-head"><span>Длительность</span><b id="anim-dur-v">${(item.anim?.dur || 0.4).toFixed(1)} с</b></div>
+    <input type="range" class="range" id="anim-dur" min="0.1" max="2" step="0.1" value="${item.anim?.dur || 0.4}"></div>`);
+  $("#sheet-pick")._target = item;
+  $("#anim-dur").oninput = (e) => {
+    item.anim = { id: item.anim?.id || "none", dur: Number(e.target.value) };
+    $("#anim-dur-v").textContent = `${item.anim.dur.toFixed(1)} с`;
+  };
+  $("#anim-dur").onchange = () => commit();
+}
+
+const PALETTE = ["#ff1f3d", "#ffffff", "#000000", "#ffe600", "#ff7a00", "#00e5ff", "#2f6bff", "#b026ff", "#ff2bd6", "#00ff66", "#9a9aa8", "#ffd1d8"];
+function openColors(item) {
+  pause();
+  const cur = item.color || "#ffffff";
+  openPick("Цвет", `<div class="color-grid">${PALETTE.map((c) => `<button data-pick="color:${c}" class="${c === cur ? "on" : ""}" style="background:${c}" aria-label="${c}"></button>`).join("")}
+    <label title="Свой цвет"><input type="color" id="own-color" value="${cur}"></label></div>`);
+  $("#sheet-pick")._target = item;
+  $("#own-color").oninput = (e) => { item.color = e.target.value; draw(); };
+  $("#own-color").onchange = () => commit();
 }
 
 function openPick(title, html) {
@@ -634,7 +873,27 @@ function onPick(e) {
   const b = e.target.closest("[data-pick]");
   if (!b) return;
   ui.buzz();
-  const [kind, v] = b.dataset.pick.split(":");
+  const [kind, v] = b.dataset.pick.split(/:(.*)/s);
+  const target = $("#sheet-pick")._target;
+  if (kind === "filter" && target) {
+    const f = FILTERS.find((x) => x.id === v);
+    target.filter = v;
+    target.adjust = { ...f.a };
+    commit(); draw();
+    return openFilters(target);
+  }
+  if (kind === "anim" && target) {
+    target.anim = { id: v, dur: target.anim?.dur || 0.4 };
+    commit();
+    document.querySelectorAll("#pick-body .tpl-grid button").forEach((x) => x.classList.toggle("on", x === b));
+    previewAnim(target);
+    return;
+  }
+  if (kind === "color" && target) {
+    target.color = v;
+    commit(); draw();
+    return openColors(target);
+  }
   if (kind === "add") {
     closePick();
     if (v === "main") return pickMedia("main");
@@ -677,6 +936,8 @@ function clipTool(tool, clip) {
   const i = project.clips.indexOf(clip);
   const { starts } = layout(project.clips);
   if (tool === "adjust") return openAdjust(clip);
+  if (tool === "filters") return openFilters(clip);
+  if (tool === "anim") return openAnims(clip);
   if (tool === "fit") { clip.fit = clip.fit === "cover" ? "contain" : "cover"; commit(); draw(); return ui.toast(clip.fit === "cover" ? "Заполняет кадр" : "Видно целиком"); }
   if (tool === "left" && i > 0) { [project.clips[i - 1], project.clips[i]] = [clip, project.clips[i - 1]]; commit(); return seek(layout(project.clips).starts[i - 1]); }
   if (tool === "right" && i < project.clips.length - 1) { [project.clips[i + 1], project.clips[i]] = [clip, project.clips[i + 1]]; commit(); return seek(layout(project.clips).starts[i + 1]); }
@@ -704,6 +965,12 @@ function clipTool(tool, clip) {
 async function layerTool(tool, l) {
   const i = project.layers.indexOf(l);
   if (tool === "adjust") return openAdjust(l);
+  if (tool === "filters") return openFilters(l);
+  if (tool === "anim") return openAnims(l);
+  if (tool === "color") return openColors(l);
+  if (tool === "outline") { l.outline = !l.outline; commit(); return draw(); }
+  if (tool === "glow") { l.glow = !l.glow; commit(); return draw(); }
+  if (tool === "volume") return openSlider("Громкость", [{ label: "Громкость", min: 0, max: 100, step: 1, value: Math.round((l.volume ?? 1) * 100), fmt: (v) => `${v}%`, set: (v) => { l.volume = v / 100; } }]);
   if (tool === "edit-text") {
     const text = await ui.dialog({ title: "Текст", input: l.text.replace(/\n/g, " | "), ok: "Сохранить", text: "Новая строка — символ |" });
     if (text && String(text).trim()) { l.text = String(text).replace(/\s*\|\s*/g, "\n").trim(); commit(); draw(); }
@@ -722,8 +989,8 @@ async function layerTool(tool, l) {
       { label: "Длина", min: 0.2, max: Math.max(30, l.duration), step: 0.1, value: l.duration, fmt: (v) => `${v.toFixed(1)} с`,
         set: (v) => { l.duration = v; }, preview: () => seek(l.start + l.duration - 0.05) },
     ];
-    if (l.type === "media" && l.kind === "video")
-      sliders.push({ label: "С какого места видео", min: 0, max: Math.max(0, l.srcDuration - 0.1), step: 1 / project.fps, value: l.in, fmt: (v) => fmtTime(v, project.fps),
+    if ((l.type === "media" && l.kind === "video") || l.type === "audio")
+      sliders.push({ label: l.type === "audio" ? "С какого места трека" : "С какого места видео", min: 0, max: Math.max(0, l.srcDuration - 0.1), step: 1 / project.fps, value: l.in, fmt: (v) => fmtTime(v, project.fps),
         set: (v) => { l.in = v; }, preview: () => seek(l.start + 0.01) });
     return openSlider("Время", sliders);
   }
@@ -762,7 +1029,7 @@ function openAdjust(target) {
     fmt: (v) => (v > 0 && d.min < 0 ? `+${v}` : `${v}`), set: (v) => { a[d.key] = v; }, preview: draw })));
 }
 
-function commit() { ui.save(project); renderTimeline(); }
+function commit() { recordHistory(); ui.save(project); renderTimeline(); }
 
 function openTrim(clip, start) {
   const step = 1 / project.fps;
@@ -811,80 +1078,144 @@ export function closeSliderSheet() {
 }
 
 /* ---------- project settings while editing ---------- */
-const PS_QUALITIES = [480, 720, 1080, 1440, 2160];
-const PS_FPS = [24, 25, 30, 50, 60];
-const PS_BG = ["#000000", "#ffffff", "#7a7a86", "#0b0b0f", "#ff1f3d", "#00ff00"];
-
-function setupProjectSheet() {
-  $("#ps-apply").addEventListener("click", () => {
-    const even = (n) => Math.round(n / 2) * 2;
-    const w = even(Math.max(128, Math.min(3840, Number($("#ps-w").value) || 0)));
-    const h = even(Math.max(128, Math.min(3840, Number($("#ps-h").value) || 0)));
-    project.aspect = `${w}:${h}`;
-    project.quality = Math.min(w, h);
-    applyProjectChange();
-    ui.toast(`Разрешение ${w}×${h}`);
-  });
-}
-
-function applyProjectChange() {
-  const { width, height } = ui.frameSize(project.aspect, project.quality);
-  project.width = width;
-  project.height = height;
-  ui.save(project);
-  refreshHeader();
-  fitStage();
-  renderTimeline();
-  paintProjectSheet();
-}
-
 function openProjectSheet() {
   pause();
-  paintProjectSheet();
+  mountProjectForm($("#ps-form"), {
+    get: () => project,
+    set: (patch, live) => {
+      Object.assign(project, patch);
+      const { width, height } = ui.frameSize(project.aspect, project.quality);
+      project.width = width;
+      project.height = height;
+      if (live) { ui.save(project); return draw(); }
+      commit();
+      refreshHeader();
+      fitStage();
+    },
+    frameSize: ui.frameSize,
+    buzz: ui.buzz,
+  });
   $("#sheet-project").classList.remove("hidden");
 }
 
-function paintProjectSheet() {
-  const custom = ui.isCustomAspect(project.aspect);
-  const row = $("#ps-aspect");
-  row.innerHTML = ui.aspects.map((a) => {
-    const s = 30 / Math.max(a.w, a.h);
-    return `<button class="aspect ${a.id === project.aspect ? "on" : ""}" data-v="${a.id}"><span class="aspect-box"><i style="width:${a.w * s}px;height:${a.h * s}px"></i></span><b>${a.id}</b><small>${a.hint}</small></button>`;
-  }).join("") + `<button class="aspect ${custom ? "on" : ""}" data-v="custom"><span class="aspect-box">${svg("style").replace("<svg", '<svg style="width:26px;height:26px"')}</span><b>Своё</b><small>${custom ? `${project.width}×${project.height}` : "W × H"}</small></button>`;
-  row.onclick = (e) => {
-    const b = e.target.closest(".aspect");
-    if (!b) return;
-    ui.buzz();
-    if (b.dataset.v === "custom") {
-      $("#ps-custom").classList.remove("hidden");
-      $("#ps-w").value = project.width; $("#ps-h").value = project.height;
-      return;
-    }
-    project.aspect = b.dataset.v;
-    if (!PS_QUALITIES.includes(project.quality)) project.quality = 1080;
-    $("#ps-custom").classList.add("hidden");
-    applyProjectChange();
-  };
-  $("#ps-custom").classList.toggle("hidden", !custom);
-  if (custom) { $("#ps-w").value = project.width; $("#ps-h").value = project.height; }
-  ui.seg($("#ps-quality"), PS_QUALITIES, PS_QUALITIES.includes(project.quality) ? project.quality : "", (q) => ({ 1440: "2K", 2160: "4K" }[q] || `${q}p`), (q) => {
-    if (custom) { const k = q / project.quality; project.quality = q; project.aspect = `${Math.round((project.width * k) / 2) * 2}:${Math.round((project.height * k) / 2) * 2}`; }
-    else project.quality = q;
-    applyProjectChange();
+/* ---------- free drawing ---------- */
+let drawing = false;
+const drawState = { strokes: [], color: "#ff1f3d", size: 8, tool: "brush" };
+const DRAW_COLORS = ["#ff1f3d", "#ffffff", "#000000", "#ffe600", "#ff7a00", "#00ff66", "#00e5ff", "#2f6bff", "#b026ff", "#ff2bd6", "#9a9aa8", "#7a0014", "#ffd1d8"];
+
+function setupDrawing() {
+  const dc = $("#draw-canvas");
+  let cur = null;
+  const norm = (e) => { const r = dc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  dc.addEventListener("pointerdown", (e) => {
+    if (!drawing) return;
+    dc.setPointerCapture(e.pointerId);
+    cur = { tool: drawState.tool, color: drawState.color, size: drawState.size, pts: [norm(e)] };
+    drawState.strokes.push(cur);
+    paintStrokes(dc, dc.width, dc.height);
   });
-  $("#ps-size").textContent = `${project.width} × ${project.height}${project.quality >= 1440 ? " — 4K/2K экспорт тянет не каждый телефон" : ""}`;
-  ui.seg($("#ps-fps"), PS_FPS, project.fps, (f) => `${f}`, (f) => { project.fps = f; applyProjectChange(); });
-  const bg = $("#ps-bg");
-  const isPreset = PS_BG.includes(project.background);
-  bg.innerHTML = PS_BG.map((c) => `<button class="swatch ${c === project.background ? "on" : ""}" data-v="${c}" style="background:${c}"></button>`).join("")
-    + `<label class="swatch custom ${isPreset ? "" : "on"}" title="Свой цвет"><input type="color" id="ps-color" value="${project.background}"></label>`;
-  bg.onclick = (e) => {
-    const b = e.target.closest(".swatch[data-v]");
+  dc.addEventListener("pointermove", (e) => {
+    if (!cur) return;
+    for (const ev of e.getCoalescedEvents?.() || [e]) cur.pts.push(norm(ev));
+    paintStrokes(dc, dc.width, dc.height);
+  });
+  const end = () => { cur = null; };
+  dc.addEventListener("pointerup", end);
+  dc.addEventListener("pointercancel", end);
+
+  $("#draw-size").addEventListener("input", (e) => { drawState.size = Number(e.target.value); paintDrawUi(); });
+  $("#draw-ui").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-draw]");
+    const col = e.target.closest("[data-dcolor]");
+    if (col) { ui.buzz(); drawState.color = col.dataset.dcolor; if (drawState.tool === "eraser") drawState.tool = "brush"; return paintDrawUi(); }
     if (!b) return;
     ui.buzz();
-    project.background = b.dataset.v;
-    applyProjectChange();
-  };
-  $("#ps-color").oninput = (e) => { project.background = e.target.value; ui.save(project); draw(); };
-  $("#ps-color").onchange = () => paintProjectSheet();
+    const v = b.dataset.draw;
+    if (v === "cancel") return stopDrawing(false);
+    if (v === "done") return stopDrawing(true);
+    if (v === "undo") { drawState.strokes.pop(); return paintStrokes(dc, dc.width, dc.height); }
+    drawState.tool = v;
+    paintDrawUi();
+  });
+}
+
+function paintDrawUi() {
+  $("#draw-colors").innerHTML = DRAW_COLORS.map((c) => `<button data-dcolor="${c}" class="${c === drawState.color && drawState.tool !== "eraser" ? "on" : ""}" style="background:${c}" aria-label="${c}"></button>`).join("")
+    + `<label title="Свой цвет"><input type="color" id="draw-own" value="${drawState.color}"></label>`;
+  $("#draw-own").oninput = (e) => { drawState.color = e.target.value; if (drawState.tool === "eraser") drawState.tool = "brush"; };
+  document.querySelectorAll(".draw-tools [data-draw]").forEach((b) => b.classList.toggle("on", b.dataset.draw === drawState.tool));
+  $("#draw-size").value = drawState.size;
+  $("#draw-size").style.setProperty("--p", `${((drawState.size - 1) / 59) * 100}%`);
+  $("#draw-size-v").textContent = drawState.size;
+  $("#draw-dot").style.setProperty("--d", `${Math.max(3, drawState.size / 2)}px`);
+  $("#draw-dot").style.setProperty("--c", drawState.tool === "eraser" ? "#666" : drawState.color);
+}
+
+/** Draws all strokes into canvas `c` of size W×H (points are stored as fractions, so any size works). */
+function paintStrokes(c, W, H) {
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, W, H);
+  for (const s of drawState.strokes) {
+    const lw = (s.size * W) / 540;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.globalCompositeOperation = s.tool === "eraser" ? "destination-out" : "source-over";
+    const path = new Path2D();
+    s.pts.forEach(([x, y], i) => (i ? path.lineTo(x * W, y * H) : path.moveTo(x * W, y * H)));
+    if (s.pts.length === 1) path.lineTo(s.pts[0][0] * W + 0.1, s.pts[0][1] * H);
+    if (s.tool === "neon") {
+      ctx.shadowColor = s.color; ctx.shadowBlur = lw * 2.5;
+      ctx.strokeStyle = s.color; ctx.lineWidth = lw; ctx.stroke(path);
+      ctx.shadowBlur = 0; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = lw * 0.35; ctx.stroke(path);
+    } else {
+      ctx.strokeStyle = s.tool === "eraser" ? "#000" : s.color; ctx.lineWidth = lw; ctx.stroke(path);
+    }
+    ctx.restore();
+  }
+}
+
+function startDrawing() {
+  pause();
+  select(null);
+  drawing = true;
+  drawState.strokes = [];
+  const dc = $("#draw-canvas");
+  dc.width = canvas().width;
+  dc.height = canvas().height;
+  dc.classList.remove("hidden");
+  $("#draw-ui").classList.remove("hidden");
+  $("#screen-editor").classList.add("screen-editor-drawing");
+  paintDrawUi();
+  paintStrokes(dc, dc.width, dc.height);
+}
+
+async function stopDrawing(keep) {
+  drawing = false;
+  $("#draw-canvas").classList.add("hidden");
+  $("#draw-ui").classList.add("hidden");
+  $("#screen-editor").classList.remove("screen-editor-drawing");
+  if (!keep || !drawState.strokes.length) return;
+  const W = project.width, H = project.height;
+  const out = document.createElement("canvas");
+  out.width = W; out.height = H;
+  paintStrokes(out, W, H);
+  const blob = await new Promise((r) => out.toBlob(r, "image/png"));
+  const mediaId = ui.uid();
+  await putDrawing(mediaId, blob);
+  const th = document.createElement("canvas");
+  th.width = 60; th.height = Math.round((60 * H) / W);
+  const tctx = th.getContext("2d");
+  tctx.fillStyle = "#1c1c25"; tctx.fillRect(0, 0, th.width, th.height);
+  tctx.drawImage(out, 0, 0, th.width, th.height);
+  addLayer({ type: "media", kind: "image", drawing: true, mediaId, name: "Рисунок", w: W, h: H, thumb: th.toDataURL("image/jpeg", 0.7),
+    srcDuration: 0, in: 0, duration: 3, x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1 });
+  ui.toast("Рисунок добавлен");
+}
+
+/** Android back inside the editor: closes the drawing or the + panel first. Returns true when handled. */
+export function editorBack() {
+  if (drawing) { stopDrawing(false); return true; }
+  if (!$("#add-panel").classList.contains("hidden")) { closeAddPanel(); return true; }
+  return false;
 }

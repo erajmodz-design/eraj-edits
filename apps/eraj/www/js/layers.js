@@ -1,5 +1,8 @@
 /* Layers drawn over the main track: overlay media, text/subtitles and 3D objects. Shared by preview and export. */
 import { render3D } from "./three3d.js";
+import { drawShape } from "./shapes.js";
+import { animState } from "./anim.js";
+import { drawFit } from "./timeline.js";
 
 export const TEXT_STYLES = [
   { id: "classic", name: "Классика" },
@@ -18,6 +21,7 @@ export const ADJUST = [
   { key: "hue", name: "Оттенок", min: -180, max: 180 },
   { key: "blur", name: "Размытие", min: 0, max: 100 },
   { key: "bw", name: "Ч/Б", min: 0, max: 100 },
+  { key: "sepia", name: "Тепло (сепия)", min: 0, max: 100 },
 ];
 
 /** CSS/canvas filter string for a clip's adjustments; blur is scaled to the frame width. */
@@ -29,6 +33,7 @@ export function filterOf(a, frameW) {
   if (a.saturation) f.push(`saturate(${1 + a.saturation / 100})`);
   if (a.hue) f.push(`hue-rotate(${a.hue}deg)`);
   if (a.bw) f.push(`grayscale(${a.bw / 100})`);
+  if (a.sepia) f.push(`sepia(${a.sepia / 100})`);
   if (a.blur) f.push(`blur(${((a.blur / 100) * 24 * frameW) / 1080}px)`);
   return f.length ? f.join(" ") : "none";
 }
@@ -44,7 +49,7 @@ export function layerBox(ctx, l, W) {
     const w = Math.max(...lines.map((s) => ctx.measureText(s).width)) + l.size * W * 0.6;
     return { w, h: lines.length * lh + l.size * W * 0.3 };
   }
-  if (l.type === "shape3d") return { w: l.scale * W, h: l.scale * W };
+  if (l.type === "shape3d" || l.type === "shape") return { w: l.scale * W, h: l.scale * W };
   const w = l.scale * W;
   return { w, h: w * (l.h / l.w) };
 }
@@ -88,23 +93,53 @@ function drawText(ctx, l, W, box) {
   });
 }
 
+function flashOver(ctx, st, W, H) {
+  if (!st.flash) return;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = st.flash * 0.9;
+  ctx.fillStyle = st.flashColor;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+/** Draws a main-track clip (with its adjustments and appear animation) at `local` seconds into the clip. */
+export function drawMain(ctx, clip, src, local, W, H) {
+  const st = animState(clip.anim, local);
+  ctx.save();
+  ctx.globalAlpha = st.alpha;
+  ctx.translate(W / 2 + st.dx * W, H / 2 + st.dy * H);
+  ctx.rotate((st.rot * Math.PI) / 180);
+  ctx.scale(st.scale, st.scale);
+  ctx.translate(-W / 2, -H / 2);
+  ctx.filter = filterOf(clip.adjust, W);
+  drawFit(ctx, src.img, src.w, src.h, W, H, clip.fit);
+  ctx.restore();
+  flashOver(ctx, st, W, H);
+}
+
 /**
  * Draws one layer at timeline time t. `source` is the decoded picture for media layers
- * ({ img, w, h }), ignored for text and 3D.
+ * ({ img, w, h }), ignored for text, shapes and 3D.
  */
 export function drawLayer(ctx, l, W, H, t, source) {
+  if (l.type === "audio") return null;
   const box = layerBox(ctx, l, W);
+  const st = animState(l.anim, t - l.start);
   ctx.save();
-  ctx.globalAlpha = l.opacity ?? 1;
-  ctx.translate(l.x * W, l.y * H);
-  ctx.rotate(((l.rotation || 0) * Math.PI) / 180);
+  ctx.globalAlpha = (l.opacity ?? 1) * st.alpha;
+  ctx.translate(l.x * W + st.dx * W, l.y * H + st.dy * H);
+  ctx.rotate((((l.rotation || 0) + st.rot) * Math.PI) / 180);
+  ctx.scale(st.scale, st.scale);
   if (l.type === "text") drawText(ctx, l, W, box);
-  else if (l.type === "shape3d") ctx.drawImage(render3D(l, t - l.start, box.w), -box.w / 2, -box.h / 2, box.w, box.h);
+  else if (l.type === "shape") drawShape(ctx, l, box.w, box.h);
+  else if (l.type === "shape3d") ctx.drawImage(render3D(l, t - l.start, box.w * st.scale), -box.w / 2, -box.h / 2, box.w, box.h);
   else if (source?.img) {
     ctx.filter = filterOf(l.adjust, W);
     ctx.drawImage(source.img, -box.w / 2, -box.h / 2, box.w, box.h);
   }
   ctx.restore();
+  flashOver(ctx, st, W, H);
   return box;
 }
 

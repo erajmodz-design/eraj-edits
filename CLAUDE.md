@@ -2,6 +2,8 @@
 
 Workshop of the channel **ERAJ EDITZ** (TikTok `@eraj_editz`): anime edits, memes, covers.
 The owner writes Russian from a phone and is not a programmer: answer in short Russian, deliver files with SendUserFile.
+- **Ask before building:** when a request is unclear (especially UI for the Eraj app), ask short tap-to-answer questions
+  (AskUserQuestion with options) first, then build. The owner asked for this explicitly.
 
 - To copy a reference edit, follow `.claude/skills/reference-edit/SKILL.md`.
 - Tools are in `tools/`, image overlays and HTML templates in `templates/`, finished edits are listed in `edits/catalog.md`
@@ -11,6 +13,6 @@ The owner writes Russian from a phone and is not a programmer: answer in short R
 - Credit twixtor packs in the post text (e.g. "twixtor: gine.zou"). Music for posting: the platform's own library.
 - Owner's second channel **NEOFLIX** (Telegram "NEOFLIX | ANIME", private, link always "в описании"; VK Video "NEOFLIX"; news channel @kumolist).
   Ads and end screens for it: `tools/neoflix/README.md` (brand, scripts, owner's feedback). Call-intro avatar swap: `tools/call_swap/`.
-- Own Android editor app **Eraj** (0.3.0: layers, 3D, subtitles, project settings): `apps/eraj/README.md`; APK built by GitHub Actions.
+- Own Android editor app **Eraj** (0.4.0: AM-style panels, shapes, drawing, music, filters, animations): `apps/eraj/README.md`; APK built by GitHub Actions.
 - Video skills installed by the environment: hyperframes (+cli, registry), motion-doctrine, reverse-any-video, captions-overlay,
   kinetic-typography, remotion-captions, ad-creative-video, brand-promo-video-generator, blender-modeling, earshot.

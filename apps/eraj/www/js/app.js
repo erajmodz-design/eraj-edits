@@ -1,16 +1,18 @@
 /* Eraj: launch intro, project list, new-project settings, editor, export, app settings. */
-import { initEditor, openEditor as showEditor, closeEditor, togglePlay, closeSliderSheet, currentProject, mainAction } from "./editor.js";
+import { initEditor, openEditor as showEditor, closeEditor, togglePlay, closeSliderSheet, currentProject, mainAction, editorBack } from "./editor.js";
 import { initExport, openExport, startRender } from "./export.js";
 import { deleteMedia, forgetMedia } from "./media.js";
 import { App, StatusBar } from "./native.js";
+import { mountProjectForm } from "./projectform.js";
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
   { id: "16:9", w: 16, h: 9, hint: "YouTube" },
   { id: "1:1", w: 1, h: 1, hint: "Квадрат" },
   { id: "4:5", w: 4, h: 5, hint: "Instagram" },
+  { id: "4:3", w: 4, h: 3, hint: "ТВ" },
   { id: "3:4", w: 3, h: 4, hint: "Пост" },
 ];
 const QUALITIES = [480, 720, 1080];
@@ -87,6 +89,7 @@ function go(screen) { navStack.push(screen); show(screen); }
 function back() {
   if (!$("#render").classList.contains("hidden")) return; // a render is running or showing its result
   if (!$("#dialog").classList.contains("hidden")) return closeDialog(false);
+  if (navStack[navStack.length - 1] === "editor" && !document.querySelector(".sheet-backdrop:not(.hidden)") && editorBack()) return;
   if (!$("#sheet-slider").classList.contains("hidden")) return closeSliderSheet();
   const openSheet = document.querySelector(".sheet-backdrop:not(.hidden)");
   if (openSheet) return openSheet.classList.add("hidden");
@@ -148,46 +151,10 @@ function renderSeg(el, values, current, label, onPick) {
 /* ---------- new project sheet ---------- */
 let draft;
 function openNewProject() {
-  draft = { name: nextName(), aspect: settings.aspect, quality: settings.quality, fps: settings.fps, background: BACKGROUNDS[0] };
+  draft = { name: nextName(), aspect: settings.aspect, quality: settings.quality, fps: settings.fps, background: "#000000" };
   $("#np-name").value = draft.name;
-
-  const aspectRow = $("#np-aspect");
-  aspectRow.innerHTML = ASPECTS.map((a) => {
-    const s = 30 / Math.max(a.w, a.h);
-    return `<button class="aspect ${a.id === draft.aspect ? "on" : ""}" data-v="${a.id}">
-      <span class="aspect-box"><i style="width:${a.w * s}px;height:${a.h * s}px"></i></span>
-      <b>${a.id}</b><small>${a.hint}</small></button>`;
-  }).join("");
-  aspectRow.onclick = (e) => {
-    const b = e.target.closest(".aspect");
-    if (!b) return;
-    buzz();
-    draft.aspect = b.dataset.v;
-    aspectRow.querySelectorAll(".aspect").forEach((x) => x.classList.toggle("on", x === b));
-    updateSizeHint();
-  };
-
-  renderSeg($("#np-quality"), QUALITIES, draft.quality, (q) => `${q}p`, (q) => { draft.quality = q; updateSizeHint(); });
-  renderSeg($("#np-fps"), FPS, draft.fps, (f) => `${f}`, (f) => { draft.fps = f; });
-
-  const bg = $("#np-bg");
-  bg.innerHTML = BACKGROUNDS.map((c) => `<button class="swatch ${c === draft.background ? "on" : ""}" data-v="${c}" style="background:${c}" aria-label="Фон ${c}"></button>`).join("");
-  bg.onclick = (e) => {
-    const b = e.target.closest(".swatch");
-    if (!b) return;
-    buzz();
-    draft.background = b.dataset.v;
-    bg.querySelectorAll(".swatch").forEach((x) => x.classList.toggle("on", x === b));
-  };
-
-  updateSizeHint();
+  mountProjectForm($("#np-form"), { get: () => draft, set: (patch) => Object.assign(draft, patch), frameSize, buzz });
   $("#sheet-new").classList.remove("hidden");
-}
-
-function updateSizeHint() {
-  const { width, height } = frameSize(draft.aspect, draft.quality);
-  const note = { 480: "быстро, для черновика", 720: "баланс скорости и качества", 1080: "максимум, экспорт дольше" }[draft.quality];
-  $("#np-size").textContent = `${width} × ${height} — ${note}`;
 }
 
 function createProject() {
@@ -312,7 +279,8 @@ document.addEventListener("click", async (e) => {
   else if (a === "open-settings") { renderSettings(); go("settings"); }
   else if (a === "back") back();
   else if (a === "soon") toast(el.dataset.soon || "Скоро");
-  else if (["add-menu", "overlay", "add-3d", "subtitles", "add-text", "adjust", "project-settings"].includes(a)) mainAction(a);
+  else if (["add-menu", "overlay", "add-3d", "subtitles", "add-text", "adjust", "project-settings", "music", "filters", "anim", "undo", "redo", "to-start", "to-end"].includes(a)) mainAction(a);
+  else if (a === "clear-name") { $("#np-name").value = ""; $("#np-name").focus(); }
   else if (a === "close-project-settings") $("#sheet-project").classList.add("hidden");
   else if (a === "play") togglePlay();
   else if (a === "open-export") openExport(currentProject());

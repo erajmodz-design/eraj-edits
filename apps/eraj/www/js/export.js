@@ -6,7 +6,7 @@ import {
 } from "mediabunny";
 import { getMedia } from "./media.js";
 import { clipLength, layout, locate, drawFit, projectDuration } from "./timeline.js";
-import { drawLayer, layerActive, filterOf } from "./layers.js";
+import { drawLayer, drawMain, layerActive } from "./layers.js";
 import { isNative, Filesystem, Media, Share } from "./native.js";
 
 const $ = (s) => document.querySelector(s);
@@ -51,7 +51,7 @@ export function openExport(p) {
 function paint() {
   const { width, height } = ui.frameSize(project.aspect, opts.quality);
   const total = projectDuration(project);
-  const hasAudio = project.clips.some((c) => c.kind === "video" && c.hasAudio);
+  const hasAudio = project.clips.some((c) => c.kind === "video" && c.hasAudio) || (project.layers || []).some((l) => l.type === "audio");
   const mb = ((opts.bitrate * 1e6 + (opts.audio && hasAudio ? AUDIO_BITRATE : 0)) * total) / 8 / 1e6;
   const r = $("#ex-bitrate");
   r.value = opts.bitrate;
@@ -149,7 +149,29 @@ async function mixAudio(p, total, onProgress) {
   const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(total * rate)), rate);
   const { starts } = layout(p.clips);
   const withSound = p.clips.map((c, i) => [c, starts[i]]).filter(([c]) => c.kind === "video" && c.hasAudio && (c.volume ?? 1) > 0);
-  if (!withSound.length) return null;
+  const music = (p.layers || []).filter((l) => l.type === "audio" && (l.volume ?? 1) > 0);
+  if (!withSound.length && !music.length) return null;
+  for (const l of music) {
+    if (cancelled) throw new Error("cancel");
+    const input = await inputFor(l.mediaId);
+    const track = await input.getPrimaryAudioTrack();
+    if (!track) continue;
+    const first = await track.getFirstTimestamp();
+    const gain = ctx.createGain();
+    gain.gain.value = l.volume ?? 1;
+    gain.connect(ctx.destination);
+    const end = Math.min(total, l.start + l.duration);
+    for await (const { buffer, timestamp } of new AudioBufferSink(track).buffers(first + l.in, first + l.in + l.duration)) {
+      const when = l.start + (timestamp - first - l.in);
+      const offset = Math.max(0, l.start - when);
+      if (offset >= buffer.duration || when >= end) continue;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(gain);
+      src.start(Math.max(when, l.start), offset);
+      src.stop(end);
+    }
+  }
   let n = 0;
   for (const [clip, start] of withSound) {
     if (cancelled) throw new Error("cancel");
@@ -281,15 +303,12 @@ async function render(p, o, onProgress) {
           }
         }
         const src = clip.kind === "video" ? await mainStream.next() : await bitmap(clip.mediaId);
-        if (src) {
-          ctx.filter = filterOf(clip.adjust, width);
-          drawFit(ctx, src.img, src.w, src.h, width, height, clip.fit);
-          ctx.filter = "none";
-        }
+        if (src) drawMain(ctx, clip, src, t - starts[hit.index], width, height);
       }
 
       // layers, bottom to top
       for (const l of layers) {
+        if (l.type === "audio") continue;
         if (!layerActive(l, t)) {
           if (layerStreams.has(l.id)) { layerStreams.get(l.id).close(); layerStreams.delete(l.id); }
           continue;

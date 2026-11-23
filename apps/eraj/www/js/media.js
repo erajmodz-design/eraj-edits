@@ -93,3 +93,18 @@ export async function importFile(file, id) {
   return { kind: "video", name: file.name, width: track.displayWidth, height: track.displayHeight,
     srcDuration: duration, hasAudio, thumb };
 }
+
+/** Reads a picked music/sound file, stores it and returns its description. */
+export async function importAudio(file, id) {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  let track;
+  try { track = await input.getPrimaryAudioTrack(); } catch { track = null; }
+  if (!track) throw new Error(`«${file.name}»: это не звуковой файл`);
+  if (!(await track.canDecode())) throw new Error(`«${file.name}»: телефон не может прочитать этот звук (${track.codec || "?"})`);
+  const duration = await input.computeDuration();
+  await putMedia(id, file);
+  return { name: file.name.replace(/\.[^.]+$/, ""), srcDuration: duration };
+}
+
+/** Saves a drawing (PNG blob) as a picture in the media store. */
+export const putDrawing = (id, blob) => putMedia(id, blob);

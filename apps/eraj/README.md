@@ -34,7 +34,14 @@ Local preview: `npm run vendor`, serve `www/` over HTTP (ES modules) and open it
    Наложение / 3D / Субтитры / Настроить / Текст; layers (overlay media, text styles, three.js 3D objects) are
    moved/pinched on the preview and rendered into the export; per-clip adjustments (brightness, contrast,
    saturation, hue, blur, B&W). Overlay video is muted for now.
-4. Next: keyframes, speed-curve editor, reverse, effects (shake, glow, flashes), auto-subtitles.
+4. **Done (0.4.0, owner answered clarifying questions first):** Alight-Motion-style project form (frame row + ✏ own
+   W×H, dropdowns for resolution/fps/background) in "New project" and the editor chip; clips default to "contain";
+   transport bar (undo, redo, to start, play, to end, +); + opens a docked panel with tabs Фигура (48 2D shapes),
+   Медиа, Звук (music layers, mixed into export), 3D, Шаблон (13 appear animations) and a side column Рисунок
+   (finger drawing, neon brush, eraser), Текст, Субтитры; CapCut-style bottom bar: Текст, Субтитры, Наложение,
+   Звук, Фильтры (11 presets), Настроить, Анимация. Owner's choices: mix layout, + in the control bar,
+   templates = appear animations.
+5. Next: keyframes, speed-curve editor, reverse, effects (shake, glow, flashes), auto-subtitles.
 3. Effects: shakes, transitions, glow (eyes), flashes, B&W + colour strips, RGB split, presets.
 4. 3D effects, auto beat markers.
 
