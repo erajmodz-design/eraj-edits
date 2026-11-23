@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b0f">
+  <title>Eraj</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <!-- Launch intro -->
+  <div id="intro" class="intro" aria-hidden="true">
+    <div class="intro-logo">
+      <span>E</span><span>R</span><span>A</span><span>J</span>
+    </div>
+    <div class="intro-line"></div>
+  </div>
+
+  <!-- Home: project list -->
+  <section id="screen-home" class="screen">
+    <header class="topbar">
+      <div class="brand">ERAJ</div>
+      <button class="icon-btn" data-action="open-settings" aria-label="Настройки">
+        <svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+      </button>
+    </header>
+
+    <div class="home-body">
+      <button class="new-card" data-action="new-project">
+        <span class="new-plus">+</span>
+        <span class="new-text">
+          <b>Новый проект</b>
+          <small>Формат, качество, кадры</small>
+        </span>
+      </button>
+
+      <div class="section-head">
+        <h2>Проекты</h2>
+        <span id="project-count" class="muted"></span>
+      </div>
+      <div id="project-grid" class="project-grid"></div>
+      <div id="empty-home" class="empty">
+        <div class="empty-mark">◆</div>
+        <p>Пока пусто. Нажми «Новый проект», чтобы начать эдит.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Editor (stage 1: canvas + empty timeline) -->
+  <section id="screen-editor" class="screen hidden">
+    <header class="topbar editor-top">
+      <button class="icon-btn" data-action="back" aria-label="Назад">
+        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="editor-title">
+        <b id="editor-name"></b>
+        <small id="editor-meta" class="muted"></small>
+      </div>
+      <button class="export-btn" data-action="soon" data-soon="Экспорт появится, когда будет таймлайн с клипами">Экспорт</button>
+    </header>
+
+    <div class="stage-wrap">
+      <div id="stage" class="stage"><div class="stage-safe"></div></div>
+    </div>
+
+    <div class="transport">
+      <span id="timecode" class="timecode">00:00:00</span>
+      <button class="play-btn" data-action="soon" data-soon="Воспроизведение появится вместе с клипами" aria-label="Играть">
+        <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <span id="fps-badge" class="fps-badge"></span>
+    </div>
+
+    <div class="timeline">
+      <div class="ruler" id="ruler"></div>
+      <div class="playhead"></div>
+      <div class="timeline-empty">Добавь видео или картинку: кнопка «Медиа» внизу</div>
+    </div>
+
+    <nav class="toolbar">
+      <button data-action="soon" data-soon="Импорт медиа — следующий этап"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg><span>Медиа</span></button>
+      <button data-action="soon" data-soon="Текст — следующий этап"><svg viewBox="0 0 24 24"><path d="M5 6h14M12 6v13"/></svg><span>Текст</span></button>
+      <button data-action="soon" data-soon="Эффекты: шейки, свечение, вспышки — этап 2"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 9.3l-4.4 3.8L17 19l-5-3-5 3 1.4-5.9L4 9.3l5.8-.7z"/></svg><span>Эффекты</span></button>
+      <button data-action="soon" data-soon="Кривые скорости — следующий этап"><svg viewBox="0 0 24 24"><path d="M3 20C9 20 9 4 21 4"/><circle cx="3" cy="20" r="1.5"/><circle cx="21" cy="4" r="1.5"/></svg><span>Кривые</span></button>
+      <button data-action="soon" data-soon="3D-эффекты — этап 3"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg><span>3D</span></button>
+      <button data-action="soon" data-soon="Звук и автобиты — этап 3"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Звук</span></button>
+    </nav>
+  </section>
+
+  <!-- Settings -->
+  <section id="screen-settings" class="screen hidden">
+    <header class="topbar">
+      <button class="icon-btn" data-action="back" aria-label="Назад">
+        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="screen-title">Настройки</div>
+      <span class="icon-btn-spacer"></span>
+    </header>
+    <div class="settings-body">
+      <h3>Новый проект по умолчанию</h3>
+      <div class="card">
+        <div class="row"><span>Формат</span><div class="seg" data-setting="aspect"></div></div>
+        <div class="row"><span>Качество</span><div class="seg" data-setting="quality"></div></div>
+        <div class="row"><span>Кадры в секунду</span><div class="seg" data-setting="fps"></div></div>
+      </div>
+
+      <h3>Приложение</h3>
+      <div class="card">
+        <label class="row toggle-row"><span>Заставка при запуске</span><input type="checkbox" data-setting="intro"><i class="switch"></i></label>
+        <label class="row toggle-row"><span>Вибрация при нажатии</span><input type="checkbox" data-setting="haptics"><i class="switch"></i></label>
+        <label class="row toggle-row"><span>Сетка безопасной зоны</span><input type="checkbox" data-setting="safeGrid"><i class="switch"></i></label>
+      </div>
+
+      <h3>Хранилище</h3>
+      <div class="card">
+        <div class="row"><span>Проектов</span><b id="settings-count">0</b></div>
+        <button class="row danger" data-action="wipe">Удалить все проекты</button>
+      </div>
+
+      <p class="about">Eraj <span id="app-version"></span> · сделано для ERAJ EDITZ</p>
+    </div>
+  </section>
+
+  <!-- New project sheet -->
+  <div id="sheet-new" class="sheet-backdrop hidden">
+    <div class="sheet">
+      <div class="sheet-grip"></div>
+      <h2>Новый проект</h2>
+
+      <label class="field">
+        <span>Название</span>
+        <input id="np-name" type="text" maxlength="40" autocomplete="off">
+      </label>
+
+      <div class="field">
+        <span>Формат</span>
+        <div id="np-aspect" class="aspect-row"></div>
+      </div>
+
+      <div class="field">
+        <span>Качество</span>
+        <div id="np-quality" class="seg big"></div>
+        <small id="np-size" class="muted size-hint"></small>
+      </div>
+
+      <div class="field">
+        <span>Кадры в секунду</span>
+        <div id="np-fps" class="seg big"></div>
+      </div>
+
+      <div class="field">
+        <span>Фон</span>
+        <div id="np-bg" class="swatches"></div>
+      </div>
+
+      <div class="sheet-actions">
+        <button class="ghost-btn" data-action="close-sheet">Отмена</button>
+        <button class="primary-btn" data-action="create-project">Создать</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Project actions sheet -->
+  <div id="sheet-actions" class="sheet-backdrop hidden">
+    <div class="sheet small">
+      <div class="sheet-grip"></div>
+      <h2 id="pa-title"></h2>
+      <button class="list-btn" data-action="pa-open">Открыть</button>
+      <button class="list-btn" data-action="pa-rename">Переименовать</button>
+      <button class="list-btn" data-action="pa-duplicate">Дублировать</button>
+      <button class="list-btn danger" data-action="pa-delete">Удалить</button>
+    </div>
+  </div>
+
+  <!-- Simple dialog (rename / confirm) -->
+  <div id="dialog" class="dialog-backdrop hidden">
+    <div class="dialog">
+      <h3 id="dlg-title"></h3>
+      <p id="dlg-text" class="muted"></p>
+      <input id="dlg-input" type="text" maxlength="40" class="hidden">
+      <div class="dialog-actions">
+        <button class="ghost-btn" id="dlg-cancel">Отмена</button>
+        <button class="primary-btn" id="dlg-ok">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
