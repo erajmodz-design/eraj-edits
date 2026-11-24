@@ -6,6 +6,7 @@ import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYL
 import { SHAPES_2D, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
+import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, hasKeyAt, keyTimes, resetTransform } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
 import { isNative, Media } from "./native.js";
 
@@ -70,6 +71,7 @@ export function initEditor(api) {
   $("#audio-input").addEventListener("change", onAudioPicked);
   $("#add-panel").addEventListener("click", onAddPanel);
   setupDrawing();
+  setupTransformPanel();
   window.addEventListener("resize", () => { if (project) { fitStage(); renderTimeline(); } });
 }
 
@@ -272,10 +274,11 @@ function draw() {
     drawLayer(ctx, l, W, H, t, src);
   }
   if (selLayer && selLayer.type !== "audio" && layerActive(selLayer, t)) {
-    const box = layerBox(ctx, selLayer, W);
+    const cur = layerAt(selLayer, t - selLayer.start);
+    const box = layerBox(ctx, cur, W);
     ctx.save();
-    ctx.translate(selLayer.x * W, selLayer.y * H);
-    ctx.rotate(((selLayer.rotation || 0) * Math.PI) / 180);
+    ctx.translate(cur.x * W, cur.y * H);
+    ctx.rotate(((cur.rotation || 0) * Math.PI) / 180);
     ctx.strokeStyle = "#ff1f3d"; ctx.lineWidth = Math.max(2, W / 300); ctx.setLineDash([W / 60, W / 90]);
     ctx.strokeRect(-box.w / 2, -box.h / 2, box.w, box.h);
     ctx.restore();
@@ -322,6 +325,8 @@ function syncLayerVideos(isPlaying) {
 }
 
 function updateClock(scroll) {
+  updateKfButton();
+  if (tfItem?.kf) paintTransform(true);
   $("#timecode").textContent = `${fmtTime(t, project.fps)} / ${fmtTime(total(), project.fps)}`;
   if (scroll) {
     const sc = $("#tl-scroll");
@@ -419,6 +424,7 @@ function renderTimeline() {
   }).join("");
   $("#tl-inner").style.height = `${110 + rows.length * 34 + 8}px`;
   drawRuler(half, end);
+  renderKeyMarks();
   const empty = !project.clips.length && !project.layers.length;
   $("#tl-hint").classList.toggle("hidden", !empty);
   document.querySelector(".tbtn.plus").classList.toggle("pulse", empty);
@@ -471,10 +477,13 @@ function onLayerRowClick(e) {
 }
 
 function select(s) {
+  if (tfItem && !(s && s.id === tfItem.id)) closeTransform();
   sel = s;
   document.querySelectorAll("#track .clip").forEach((c) => c.classList.toggle("sel", s?.type === "clip" && c.dataset.id === s.id));
   document.querySelectorAll("#layer-rows .lbar").forEach((c) => c.classList.toggle("sel", s?.type === "layer" && c.dataset.lid === s.id));
   updateSelBar();
+  updateKfButton();
+  renderKeyMarks();
   draw();
 }
 
@@ -485,7 +494,7 @@ function updateSelBar() {
   bar.classList.toggle("hidden", !(clip || layer));
   let tools = [];
   if (clip) {
-    tools = [["close", "done", "Готово"], ["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"], ["anim", "anim", "Анимация"],
+    tools = [["close", "done", "Готово"], ["transform", "size", "Положение"], ["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"], ["anim", "anim", "Анимация"],
       clip.kind === "video" ? ["trim", "trim", "Обрезка"] : ["length", "clock", "Длина"],
       ["split", "split", "Разрезать"], ["fit", "fit", clip.fit === "cover" ? "Вписать" : "Заполнить"],
       ...(clip.kind === "video" ? [["volume", "volume", "Громкость"]] : []),
@@ -498,11 +507,13 @@ function updateSelBar() {
         : layer.type === "shape3d" ? [["obj3d", "cube", "Объект"], ["spin", "spin", "Вращение"]]
         : layer.type === "shape" ? [["color", "drop", "Цвет"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"]]
         : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
-      tools = [["close", "done", "Готово"], ...specific, ["anim", "anim", "Анимация"], ["time", "clock", "Время"], ["transform", "size", "Размер"],
+      tools = [["close", "done", "Готово"], ...specific, ["anim", "anim", "Анимация"], ["transform", "size", "Положение"], ["time", "clock", "Время"],
         ["up", "up", "Выше"], ["down", "down", "Ниже"], ["copy", "copy", "Копия"], ["delete", "del", "Удалить"]];
     }
   }
+  const sig = tools.map((x) => x[0]).join();
   bar.innerHTML = tools.map(([id, ic, name]) => `<button data-tool="${id}" class="${id === "delete" ? "danger" : ""}">${svg(ic)}<span>${name}</span></button>`).join("");
+  if (bar._sig !== sig) { bar._sig = sig; stagger(bar); } else bar.classList.remove("stagger");
 }
 
 function setupPinch() {
@@ -519,7 +530,14 @@ function setupPinch() {
   sc.addEventListener("touchend", () => { startDist = 0; });
 }
 
-/* ---------- moving layers with fingers on the preview ---------- */
+/* ---------- moving layers (and the selected clip) with fingers on the preview ---------- */
+/** Seconds since the item started, at the playhead. */
+function localOf(item) {
+  if (!item) return 0;
+  if (isClipItem(item)) return t - (layout(project.clips).starts[project.clips.indexOf(item)] ?? 0);
+  return t - item.start;
+}
+
 function setupStageGestures() {
   const stage = $("#stage");
   const pts = new Map();
@@ -528,6 +546,10 @@ function setupStageGestures() {
     const r = canvas().getBoundingClientRect();
     return { x: ((e.clientX - r.left) / r.width) * canvas().width, y: ((e.clientY - r.top) / r.height) * canvas().height };
   };
+  const startDrag = (item, e) => {
+    const local = localOf(item);
+    drag = { item, local, sx: e.clientX, sy: e.clientY, x0: getProp(item, "x", local), y0: getProp(item, "y", local), moved: false };
+  };
   stage.addEventListener("pointerdown", (e) => {
     if (!project || drawing) return;
     stage.setPointerCapture(e.pointerId);
@@ -535,55 +557,194 @@ function setupStageGestures() {
     if (pts.size === 1) {
       const p = toFrame(e), ctx = canvas().getContext("2d");
       const W = canvas().width, H = canvas().height;
-      const active = project.layers.filter((l) => l.type !== "audio" && layerActive(l, t));
+      const hit = (l) => l.type !== "audio" && layerActive(l, t) && hitLayer(ctx, layerAt(l, t - l.start), W, H, p.x, p.y);
       let target = getLayer();
-      if (!(target && target.type !== "audio" && layerActive(target, t) && hitLayer(ctx, target, W, H, p.x, p.y)))
-        target = [...active].reverse().find((l) => hitLayer(ctx, l, W, H, p.x, p.y)) || null;
+      if (!(target && hit(target))) target = [...project.layers].reverse().find(hit) || null;
       if (target) {
         if (!(sel?.type === "layer" && sel.id === target.id)) { pause(); select({ type: "layer", id: target.id }); }
-        drag = { layer: target, sx: e.clientX, sy: e.clientY, x0: target.x, y0: target.y, moved: false };
+        startDrag(target, e);
+      } else if (getClip() && t < layout(project.clips).total) {
+        pause();
+        startDrag(getClip(), e); // the selected clip moves like a layer (CapCut-style)
       } else {
         drag = null;
         if (sel?.type === "layer") select(null);
       }
     } else if (pts.size === 2 && drag) {
       const [a, b] = [...pts.values()];
+      const sk = scaleKey(drag.item);
       drag.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y), a0: Math.atan2(b.y - a.y, b.x - a.x),
-        scale0: drag.layer.type === "text" ? drag.layer.size : drag.layer.scale, rot0: drag.layer.rotation || 0 };
+        scale0: getProp(drag.item, sk, drag.local), rot0: getProp(drag.item, "rotation", drag.local) };
     }
   });
   stage.addEventListener("pointermove", (e) => {
     if (!pts.has(e.pointerId) || !drag) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const r = canvas().getBoundingClientRect();
-    const l = drag.layer;
+    const { item, local } = drag;
     if (pts.size === 1) {
-      l.x = drag.x0 + (e.clientX - drag.sx) / r.width;
-      l.y = drag.y0 + (e.clientY - drag.sy) / r.height;
-      // gentle snap to the centre lines
-      if (Math.abs(l.x - 0.5) < 0.015) l.x = 0.5;
-      if (Math.abs(l.y - 0.5) < 0.015) l.y = 0.5;
+      let x = drag.x0 + (e.clientX - drag.sx) / r.width;
+      let y = drag.y0 + (e.clientY - drag.sy) / r.height;
+      if (Math.abs(x - 0.5) < 0.015) x = 0.5; // gentle snap to the centre lines
+      if (Math.abs(y - 0.5) < 0.015) y = 0.5;
+      setProp(item, "x", x, local, project.fps);
+      setProp(item, "y", y, local, project.fps);
     } else if (pts.size === 2 && drag.pinch) {
       const [a, b] = [...pts.values()];
       const k = Math.hypot(a.x - b.x, a.y - b.y) / drag.pinch.d0;
       const ang = ((Math.atan2(b.y - a.y, b.x - a.x) - drag.pinch.a0) * 180) / Math.PI;
-      if (l.type === "text") l.size = Math.max(0.015, Math.min(0.4, drag.pinch.scale0 * k));
-      else l.scale = Math.max(0.03, Math.min(3, drag.pinch.scale0 * k));
-      l.rotation = Math.round(drag.pinch.rot0 + ang);
+      const sk = scaleKey(item);
+      const v = sk === "size" ? Math.max(0.015, Math.min(0.4, drag.pinch.scale0 * k)) : Math.max(0.03, Math.min(5, drag.pinch.scale0 * k));
+      setProp(item, sk, v, local, project.fps);
+      setProp(item, "rotation", Math.round(drag.pinch.rot0 + ang), local, project.fps);
     }
     drag.moved = true;
     draw();
+    if (!$("#tf-panel").classList.contains("hidden")) paintTransform();
   });
   const up = (e) => {
     pts.delete(e.pointerId);
     if (pts.size === 0 && drag) { if (drag.moved) commit(); drag = null; }
     else if (drag && pts.size === 1) {
       const [p] = [...pts.values()];
-      Object.assign(drag, { sx: p.x, sy: p.y, x0: drag.layer.x, y0: drag.layer.y, pinch: null });
+      Object.assign(drag, { sx: p.x, sy: p.y, x0: getProp(drag.item, "x", drag.local), y0: getProp(drag.item, "y", drag.local), pinch: null });
     }
   };
   stage.addEventListener("pointerup", up);
   stage.addEventListener("pointercancel", up);
+}
+
+/* ---------- transform panel (position / scale / rotation / opacity) + keyframes ---------- */
+let tfItem = null, tfTab = "pos";
+
+function dialsFor(item) {
+  const W = project.width, H = project.height, sk = scaleKey(item);
+  const isText = sk === "size";
+  return {
+    pos: [
+      { prop: "x", label: "Ось X", unit: "", min: -W, max: W, per: 1, toUi: (v) => Math.round((v - 0.5) * W), fromUi: (u) => 0.5 + u / W },
+      { prop: "y", label: "Ось Y", unit: "", min: -H, max: H, per: 1, toUi: (v) => Math.round((0.5 - v) * H), fromUi: (u) => 0.5 - u / H },
+    ],
+    scale: [isText
+      ? { prop: sk, label: "Размер", unit: "", min: 5, max: 400, per: 4, toUi: (v) => Math.round(v * 1000), fromUi: (u) => u / 1000 }
+      : { prop: sk, label: "Масштаб", unit: "%", min: 3, max: 500, per: 4, toUi: (v) => Math.round(v * 100), fromUi: (u) => u / 100 }],
+    rot: [{ prop: "rotation", label: "Угол", unit: "°", min: -360, max: 360, per: 4, toUi: (v) => Math.round(v), fromUi: (u) => u }],
+    op: [{ prop: "opacity", label: "Видимость", unit: "%", min: 0, max: 100, per: 6, toUi: (v) => Math.round(v * 100), fromUi: (u) => u / 100 }],
+  }[tfTab];
+}
+
+function openTransform(item) {
+  pause();
+  tfItem = item;
+  closeAddPanel();
+  $("#tf-panel").classList.remove("hidden");
+  renderTransform();
+}
+
+function closeTransform() {
+  if ($("#tf-panel").classList.contains("hidden")) return false;
+  $("#tf-panel").classList.add("hidden");
+  tfItem = null;
+  commit();
+  return true;
+}
+
+function renderTransform() {
+  document.querySelectorAll("#tf-panel [data-tf-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tfTab === tfTab));
+  const body = $("#tf-body");
+  body.innerHTML = dialsFor(tfItem).map((d, i) => {
+    const span = (d.max - d.min) * d.per;
+    return `<div class="dial-row" style="--i:${i}"><span>${d.label}</span>
+      <div class="dial"><div class="dial-scroll" data-dial="${i}"><div class="dial-strip" style="width:calc(100% + ${span}px);--minor:${d.per * (d.per >= 4 ? 1 : 10)}px;--major:${d.per * (d.per >= 4 ? 10 : 100)}px;background-position-x:calc(50% - ${span / 2}px)"></div></div><i class="dial-needle"></i></div>
+      <button class="dial-val" data-dial-val="${i}"></button></div>`;
+  }).join("");
+  stagger(body);
+  const dials = dialsFor(tfItem);
+  body.querySelectorAll("[data-dial]").forEach((sc) => {
+    const d = dials[Number(sc.dataset.dial)];
+    let lastTick = null;
+    sc.addEventListener("scroll", () => {
+      if (sc._programmatic) { sc._programmatic = false; return; }
+      const u = Math.round(d.min + sc.scrollLeft / d.per);
+      const local = localOf(tfItem);
+      setProp(tfItem, d.prop, d.fromUi(Math.max(d.min, Math.min(d.max, u))), local, project.fps);
+      const tick = Math.round(u / 10);
+      if (tick !== lastTick) { lastTick = tick; if (ui.settings().haptics && navigator.vibrate) navigator.vibrate(2); }
+      paintTransform(false);
+      draw();
+    }, { passive: true });
+  });
+  paintTransform(true);
+}
+
+/** Updates the numbers (and, when `scroll`, the dial positions) from the item's current values. */
+function paintTransform(scroll = true) {
+  if (!tfItem) return;
+  const local = localOf(tfItem);
+  dialsFor(tfItem).forEach((d, i) => {
+    const u = d.toUi(getProp(tfItem, d.prop, local));
+    const btn = document.querySelector(`[data-dial-val="${i}"]`);
+    if (btn) btn.innerHTML = `${u}<small>${d.unit}</small>`;
+    const sc = document.querySelector(`[data-dial="${i}"]`);
+    if (sc && scroll) { sc._programmatic = true; sc.scrollLeft = (u - d.min) * d.per; }
+  });
+  const keyed = !!tfItem.kf;
+  $("#tf-hint").textContent = keyed ? "◆ ключевые кадры" : "Основ.";
+}
+
+function setupTransformPanel() {
+  $("#tf-panel").addEventListener("click", async (e) => {
+    const tab = e.target.closest("[data-tf-tab]");
+    if (tab) { ui.buzz(); tfTab = tab.dataset.tfTab; return renderTransform(); }
+    const val = e.target.closest("[data-dial-val]");
+    if (val) {
+      const d = dialsFor(tfItem)[Number(val.dataset.dialVal)];
+      const cur = d.toUi(getProp(tfItem, d.prop, localOf(tfItem)));
+      const v = await ui.dialog({ title: d.label, input: String(cur), ok: "OK", text: `От ${d.min} до ${d.max}` });
+      const n = Number(String(v).replace(",", "."));
+      if (v !== null && Number.isFinite(n)) {
+        setProp(tfItem, d.prop, d.fromUi(Math.max(d.min, Math.min(d.max, n))), localOf(tfItem), project.fps);
+        commit(); draw(); paintTransform(true);
+      }
+      return;
+    }
+    const b = e.target.closest("[data-tf]");
+    if (!b) return;
+    ui.buzz();
+    if (b.dataset.tf === "done") return closeTransform();
+    if (b.dataset.tf === "reset") { resetTransform(tfItem); commit(); draw(); paintTransform(true); updateKfButton(); ui.toast("Сброшено"); }
+  });
+}
+
+/** ◆: add or remove a keyframe for the selected item at the playhead. */
+function keyframeAction() {
+  pause();
+  const item = getLayer() || getClip();
+  if (!item || item.type === "audio") return ui.toast("Выбери клип или слой, потом нажми ◆");
+  const local = localOf(item);
+  const len = isClipItem(item) ? clipLength(item) : item.duration;
+  if (local < 0 || local > len) return ui.toast("Поставь красную линию на выбранный клип");
+  const added = toggleKey(item, local, project.fps);
+  commit();
+  draw();
+  if (tfItem === item) paintTransform(true);
+  ui.toast(added ? "◆ Ключевой кадр добавлен. Теперь меняй положение — оно анимируется" : "Ключевой кадр удалён");
+}
+
+function updateKfButton() {
+  const btn = $("#kf-btn");
+  if (!btn || !project) return;
+  const item = getLayer() || getClip();
+  const usable = item && item.type !== "audio";
+  btn.classList.toggle("off", !usable);
+  btn.classList.toggle("on", !!(usable && hasKeyAt(item, localOf(item), project.fps)));
+}
+
+/** Gives children of `el` an index so they fade in one after another (0.04 s apart). */
+function stagger(el) {
+  if (!el) return;
+  el.classList.add("stagger");
+  [...el.children].forEach((c, i) => c.style.setProperty("--i", Math.min(i, 14)));
 }
 
 /* ---------- toolbar actions ---------- */
@@ -606,6 +767,7 @@ export function mainAction(a) {
   if (a === "subtitles") return addText("subs");
   if (a === "add-text") return addText("text");
   if (a === "music") return pickAudio();
+  if (a === "keyframe") return keyframeAction();
   if (a === "undo") return undo();
   if (a === "redo") return redo();
   if (a === "to-start") { pause(); return seek(0); }
@@ -679,6 +841,7 @@ function closeAddPanel() { $("#add-panel").classList.add("hidden"); }
 function renderAddTab() {
   document.querySelectorAll("#add-panel [data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === apTab));
   const body = $("#ap-body");
+  requestAnimationFrame(() => body.querySelectorAll(".shape-grid, .ap-tiles, .obj-grid, .tpl-grid, .mat-row").forEach(stagger));
   if (apTab === "shape") body.innerHTML = `<div class="shape-grid">${SHAPES_2D.map((x) => `<button data-shape="${x.id}" aria-label="${x.name}">${shapeSvg(x)}</button>`).join("")}</div>`;
   if (apTab === "media") body.innerHTML = `<div class="ap-tiles">
       <button class="ap-tile" data-ap="main">${svg("media")}<b>Видео / фото</b><small>На основную дорожку</small></button>
@@ -837,7 +1000,9 @@ function openColors(item) {
 
 function openPick(title, html) {
   $("#pick-title").textContent = title;
+  const wasOpen = !$("#sheet-pick").classList.contains("hidden");
   $("#pick-body").innerHTML = html;
+  if (!wasOpen) $("#pick-body").querySelectorAll(".pick-grid, .filter-grid, .tpl-grid, .color-grid").forEach(stagger);
   $("#sheet-pick").classList.remove("hidden");
 }
 const closePick = () => $("#sheet-pick").classList.add("hidden");
@@ -938,6 +1103,7 @@ function clipTool(tool, clip) {
   if (tool === "adjust") return openAdjust(clip);
   if (tool === "filters") return openFilters(clip);
   if (tool === "anim") return openAnims(clip);
+  if (tool === "transform") return openTransform(clip);
   if (tool === "fit") { clip.fit = clip.fit === "cover" ? "contain" : "cover"; commit(); draw(); return ui.toast(clip.fit === "cover" ? "Заполняет кадр" : "Видно целиком"); }
   if (tool === "left" && i > 0) { [project.clips[i - 1], project.clips[i]] = [clip, project.clips[i - 1]]; commit(); return seek(layout(project.clips).starts[i - 1]); }
   if (tool === "right" && i < project.clips.length - 1) { [project.clips[i + 1], project.clips[i]] = [clip, project.clips[i + 1]]; commit(); return seek(layout(project.clips).starts[i + 1]); }
@@ -994,15 +1160,7 @@ async function layerTool(tool, l) {
         set: (v) => { l.in = v; }, preview: () => seek(l.start + 0.01) });
     return openSlider("Время", sliders);
   }
-  if (tool === "transform") {
-    const isText = l.type === "text";
-    return openSlider("Размер и поворот", [
-      isText ? { label: "Размер", min: 0.015, max: 0.4, step: 0.005, value: l.size, fmt: (v) => `${Math.round(v * 1000)}`, set: (v) => { l.size = v; }, preview: draw }
-        : { label: "Размер", min: 0.03, max: 3, step: 0.01, value: l.scale, fmt: (v) => `${Math.round(v * 100)}%`, set: (v) => { l.scale = v; }, preview: draw },
-      { label: "Поворот", min: -180, max: 180, step: 1, value: l.rotation || 0, fmt: (v) => `${v}°`, set: (v) => { l.rotation = v; }, preview: draw },
-      { label: "Прозрачность", min: 0, max: 100, step: 1, value: Math.round((l.opacity ?? 1) * 100), fmt: (v) => `${v}%`, set: (v) => { l.opacity = v / 100; }, preview: draw },
-    ]);
-  }
+  if (tool === "transform") return openTransform(l);
   if (tool === "up" && i < project.layers.length - 1) { [project.layers[i], project.layers[i + 1]] = [project.layers[i + 1], l]; commit(); return draw(); }
   if (tool === "down" && i > 0) { [project.layers[i], project.layers[i - 1]] = [project.layers[i - 1], l]; commit(); return draw(); }
   if (tool === "copy") {
@@ -1216,6 +1374,22 @@ async function stopDrawing(keep) {
 /** Android back inside the editor: closes the drawing or the + panel first. Returns true when handled. */
 export function editorBack() {
   if (drawing) { stopDrawing(false); return true; }
+  if (closeTransform()) return true;
   if (!$("#add-panel").classList.contains("hidden")) { closeAddPanel(); return true; }
   return false;
+}
+
+/** Small white diamonds on the selected item's bar, one per keyframe. */
+function renderKeyMarks() {
+  document.querySelectorAll(".kf-mark").forEach((m) => m.remove());
+  const item = getLayer() || getClip();
+  if (!item?.kf) return;
+  const bar = isClipItem(item) ? document.querySelector(`#track .clip[data-id="${item.id}"]`) : document.querySelector(`.lbar[data-lid="${item.id}"]`);
+  if (!bar) return;
+  for (const k of keyTimes(item, project.fps)) {
+    const m = document.createElement("i");
+    m.className = "kf-mark";
+    m.style.left = `${k * pxPerSec}px`;
+    bar.appendChild(m);
+  }
 }

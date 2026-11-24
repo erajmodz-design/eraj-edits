@@ -5,7 +5,7 @@ import { deleteMedia, forgetMedia } from "./media.js";
 import { App, StatusBar } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -279,7 +279,7 @@ document.addEventListener("click", async (e) => {
   else if (a === "open-settings") { renderSettings(); go("settings"); }
   else if (a === "back") back();
   else if (a === "soon") toast(el.dataset.soon || "Скоро");
-  else if (["add-menu", "overlay", "add-3d", "subtitles", "add-text", "adjust", "project-settings", "music", "filters", "anim", "undo", "redo", "to-start", "to-end"].includes(a)) mainAction(a);
+  else if (["add-menu", "overlay", "add-3d", "subtitles", "add-text", "adjust", "project-settings", "music", "filters", "anim", "undo", "redo", "to-start", "to-end", "keyframe"].includes(a)) mainAction(a);
   else if (a === "clear-name") { $("#np-name").value = ""; $("#np-name").focus(); }
   else if (a === "close-project-settings") $("#sheet-project").classList.add("hidden");
   else if (a === "play") togglePlay();

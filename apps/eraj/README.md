@@ -41,7 +41,14 @@ Local preview: `npm run vendor`, serve `www/` over HTTP (ES modules) and open it
    (finger drawing, neon brush, eraser), Текст, Субтитры; CapCut-style bottom bar: Текст, Субтитры, Наложение,
    Звук, Фильтры (11 presets), Настроить, Анимация. Owner's choices: mix layout, + in the control bar,
    templates = appear animations.
-5. Next: keyframes, speed-curve editor, reverse, effects (shake, glow, flashes), auto-subtitles.
+5. **Done (0.5.0):** CapCut-inspired transform panel for clips and layers (Положение X/Y, Масштаб, Поворот,
+   Прозрачность) with ruler dials, tap-to-type values, Сброс/✓; ◆ keyframe button in the control bar (keys for all
+   transform props, eased in-out, diamonds on the selected bar; once keyed, edits and finger drags create keys);
+   the selected clip can be dragged/pinched on the preview; scrolling dropdowns and staggered appear motion
+   (0.28 s, 0.04 s between items, owner's choice "средняя").
+6. Next (owner's wish list): masks + blur by mask, auto beat markers, copy effects between clips, layer groups,
+   object tracking + Locked-On stabilisation, "Позади объекта" (text behind an anime character via an on-device
+   segmentation model), glossy white text style; later perspective tracking and depth.
 3. Effects: shakes, transitions, glow (eyes), flashes, B&W + colour strips, RGB split, presets.
 4. 3D effects, auto beat markers.
 

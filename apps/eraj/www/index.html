@@ -67,6 +67,7 @@
     <div class="transport">
       <button class="tbtn" data-action="undo" id="undo-btn" aria-label="Отменить"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
       <button class="tbtn" data-action="redo" id="redo-btn" aria-label="Повторить"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+      <button class="tbtn kf-btn" data-action="keyframe" id="kf-btn" aria-label="Ключевой кадр"><svg viewBox="0 0 24 24"><path d="M12 3l8 9-8 9-8-9z"/><path class="kf-plus" d="M19 2v5M16.5 4.5h5"/></svg></button>
       <button class="tbtn" data-action="to-start" aria-label="В начало"><svg viewBox="0 0 24 24"><path d="M5 4v16M19 12H9M13 8l-4 4 4 4"/></svg></button>
       <button id="play-btn" class="play-btn" data-action="play" aria-label="Играть">
         <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
@@ -118,6 +119,22 @@
         <button data-side="text"><svg viewBox="0 0 24 24"><path d="M4 18L9 6l5 12M6 14h6M15 10h5M17.5 10v8"/></svg><span>Текст</span></button>
         <button data-side="subs"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 14h5M13 14h5M6 10h8"/></svg><span>Субтитры</span></button>
         <button data-side="close" class="ap-close" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+    </div>
+
+    <!-- Transform panel: position / scale / rotation / opacity with ruler dials -->
+    <div id="tf-panel" class="tf-panel hidden">
+      <div class="tf-tabs">
+        <button data-tf-tab="pos" class="on">Положение</button>
+        <button data-tf-tab="scale">Масштаб</button>
+        <button data-tf-tab="rot">Поворот</button>
+        <button data-tf-tab="op">Прозрачность</button>
+      </div>
+      <div id="tf-body" class="tf-body"></div>
+      <div class="tf-bottom">
+        <button data-tf="reset" class="tf-reset"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Сброс</button>
+        <span id="tf-hint" class="muted">Основ.</span>
+        <button data-tf="done" class="tf-done" aria-label="Готово"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></button>
       </div>
     </div>
 

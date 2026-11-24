@@ -3,6 +3,7 @@ import { render3D } from "./three3d.js";
 import { drawShape } from "./shapes.js";
 import { animState } from "./anim.js";
 import { drawFit } from "./timeline.js";
+import { transformAt, layerAt } from "./keyframes.js";
 
 export const TEXT_STYLES = [
   { id: "classic", name: "Классика" },
@@ -106,11 +107,12 @@ function flashOver(ctx, st, W, H) {
 /** Draws a main-track clip (with its adjustments and appear animation) at `local` seconds into the clip. */
 export function drawMain(ctx, clip, src, local, W, H) {
   const st = animState(clip.anim, local);
+  const tf = transformAt(clip, local);
   ctx.save();
-  ctx.globalAlpha = st.alpha;
-  ctx.translate(W / 2 + st.dx * W, H / 2 + st.dy * H);
-  ctx.rotate((st.rot * Math.PI) / 180);
-  ctx.scale(st.scale, st.scale);
+  ctx.globalAlpha = st.alpha * tf.opacity;
+  ctx.translate(tf.x * W + st.dx * W, tf.y * H + st.dy * H);
+  ctx.rotate(((st.rot + tf.rotation) * Math.PI) / 180);
+  ctx.scale(st.scale * tf.scale, st.scale * tf.scale);
   ctx.translate(-W / 2, -H / 2);
   ctx.filter = filterOf(clip.adjust, W);
   drawFit(ctx, src.img, src.w, src.h, W, H, clip.fit);
@@ -124,6 +126,7 @@ export function drawMain(ctx, clip, src, local, W, H) {
  */
 export function drawLayer(ctx, l, W, H, t, source) {
   if (l.type === "audio") return null;
+  l = layerAt(l, t - l.start);
   const box = layerBox(ctx, l, W);
   const st = animState(l.anim, t - l.start);
   ctx.save();

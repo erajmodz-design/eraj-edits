@@ -70,10 +70,12 @@ export function mountProjectForm(root, { get, set, frameSize, buzz }) {
     if (kind === "bg") items = BACKGROUNDS.map((b) => `<button data-pick-bg="${b.c}" class="${b.c === s.background ? "on" : ""}"><i class="pf-sw" style="background:${b.c}"></i>${b.name}</button>`).join("")
       + `<label class="pf-own"><i class="pf-sw rainbow"></i>Свой цвет…<input type="color" value="${s.background}"></label>`;
     menu.innerHTML = items;
+    [...menu.children].forEach((c, i) => c.style.setProperty("--i", Math.min(i, 10)));
     const r = anchor.getBoundingClientRect(), rr = root.getBoundingClientRect();
     menu.style.top = `${r.bottom - rr.top + 4}px`;
     menu.style.right = `${rr.right - r.right}px`;
     menu.classList.remove("hidden");
+    menu.querySelector(".on")?.scrollIntoView({ block: "center" });
     const own = menu.querySelector('input[type="color"]');
     if (own) {
       own.oninput = (e) => set({ background: e.target.value }, true);
@@ -119,5 +121,9 @@ export function mountProjectForm(root, { get, set, frameSize, buzz }) {
   };
 
   paint();
+  // first appearance: rows fade in one after another
+  root.classList.add("stagger");
+  [...root.children].forEach((c, i) => c.style.setProperty("--i", i));
+  setTimeout(() => root.classList.remove("stagger"), 700);
   return { paint };
 }
