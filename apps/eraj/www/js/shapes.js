@@ -119,3 +119,11 @@ export function drawShape(ctx, l, w, h) {
 
 export const shapeSvg = (s, color = "currentColor") =>
   `<svg viewBox="0 0 100 100" class="shape-ico"><path d="${s.d}" fill="${color}" fill-rule="${s.evenodd ? "evenodd" : "nonzero"}" stroke="none"/></svg>`;
+
+/** Sections of the shape library in the + panel. */
+export const SHAPE_CATS = [
+  { id: "basic", name: "Базовые", ids: ["circle", "rsquare", "square", "triangle", "pentagon", "hexagon", "octagon", "diamond", "parallelogram", "trapezoid", "capsule", "frame", "ring", "pie", "moon", "plus", "cross"] },
+  { id: "stars", name: "Звёзды и взрывы", ids: ["star5", "star8", "sparkle", "burst", "badge", "sun", "flower", "cross4", "lightning", "flame"] },
+  { id: "arrows", name: "Стрелки", ids: ["arrow", "chevron", "double", "play", "check", "speed"] },
+  { id: "symbols", name: "Символы", ids: ["heart", "drop", "cloud", "shield", "flag", "bookmark", "bubble", "crown", "pin", "note", "eye", "banner", "key", "home", "rocket"] },
+];

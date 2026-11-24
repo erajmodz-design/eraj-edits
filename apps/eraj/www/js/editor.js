@@ -3,7 +3,7 @@
 import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration } from "./timeline.js";
 import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES } from "./layers.js";
-import { SHAPES_2D, shapeSvg } from "./shapes.js";
+import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
 import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, hasKeyAt, keyTimes, resetTransform } from "./keyframes.js";
@@ -64,7 +64,7 @@ export function initEditor(api) {
   $("#tl-scroll").addEventListener("scroll", onScroll, { passive: true });
   $("#track").addEventListener("click", onTrackClick);
   $("#layer-rows").addEventListener("click", onLayerRowClick);
-  $("#toolbar-sel").addEventListener("click", onSelTool);
+  $("#obj-panel").addEventListener("click", onSelTool);
   $("#pick-body").addEventListener("click", onPick);
   setupPinch();
   setupStageGestures();
@@ -426,8 +426,8 @@ function renderTimeline() {
   drawRuler(half, end);
   renderKeyMarks();
   const empty = !project.clips.length && !project.layers.length;
-  $("#tl-hint").classList.toggle("hidden", !empty);
-  document.querySelector(".tbtn.plus").classList.toggle("pulse", empty);
+
+
   updateSelBar();
   updateClock(true);
 }
@@ -490,30 +490,34 @@ function select(s) {
 function updateSelBar() {
   const bar = $("#toolbar-sel");
   const clip = getClip(), layer = getLayer();
-  $("#toolbar-main").classList.toggle("hidden", !!(clip || layer));
-  bar.classList.toggle("hidden", !(clip || layer));
+  const item = clip || layer;
+  const scr = $("#screen-editor");
+  const was = scr.classList.contains("has-sel");
+  scr.classList.toggle("has-sel", !!item);
+  $("#obj-panel").classList.toggle("hidden", !item);
+  if (was !== !!item) requestAnimationFrame(() => { fitStage(); renderTimeline(); });
+  if (!item) return;
   let tools = [];
   if (clip) {
-    tools = [["close", "done", "Готово"], ["transform", "size", "Положение"], ["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"], ["anim", "anim", "Анимация"],
-      clip.kind === "video" ? ["trim", "trim", "Обрезка"] : ["length", "clock", "Длина"],
-      ["split", "split", "Разрезать"], ["fit", "fit", clip.fit === "cover" ? "Вписать" : "Заполнить"],
-      ...(clip.kind === "video" ? [["volume", "volume", "Громкость"]] : []),
-      ["left", "left", "Влево"], ["right", "right", "Вправо"], ["copy", "copy", "Копия"], ["delete", "del", "Удалить"]];
-  } else if (layer) {
-    if (layer.type === "audio") {
-      tools = [["close", "done", "Готово"], ["time", "clock", "Время"], ["volume", "volume", "Громкость"], ["copy", "copy", "Копия"], ["delete", "del", "Удалить"]];
-    } else {
-      const specific = layer.type === "text" ? [["edit-text", "text", "Текст"], ["text-style", "style", "Стиль"], ["color", "drop", "Цвет"]]
-        : layer.type === "shape3d" ? [["obj3d", "cube", "Объект"], ["spin", "spin", "Вращение"]]
-        : layer.type === "shape" ? [["color", "drop", "Цвет"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"]]
-        : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
-      tools = [["close", "done", "Готово"], ...specific, ["anim", "anim", "Анимация"], ["transform", "size", "Положение"], ["time", "clock", "Время"],
-        ["up", "up", "Выше"], ["down", "down", "Ниже"], ["copy", "copy", "Копия"], ["delete", "del", "Удалить"]];
-    }
+    $("#obj-name").textContent = clip.name || (clip.kind === "video" ? "Видео" : "Фото");
+    tools = [["split", "split", "Разрезать"], clip.kind === "video" ? ["trim", "trim", "Обрезка"] : ["length", "clock", "Длина"],
+      ["transform", "size", "Перемещение"], ["anim", "anim", "Анимация"], ["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"],
+      ["fit", "fit", clip.fit === "cover" ? "Вписать" : "Заполнить"], ...(clip.kind === "video" ? [["volume", "volume", "Громкость"]] : []),
+      ["left", "left", "Влево"], ["right", "right", "Вправо"]];
+  } else if (layer.type === "audio") {
+    $("#obj-name").textContent = layer.name || "Звук";
+    tools = [["time", "clock", "Время"], ["volume", "volume", "Громкость"]];
+  } else {
+    const names = { text: "Текст", shape: "Фигура", shape3d: "3D-объект", media: layer.drawing ? "Рисунок" : "Наложение" };
+    $("#obj-name").textContent = layer.type === "text" ? layer.text.split("\n")[0] : names[layer.type];
+    const specific = layer.type === "text" ? [["edit-text", "text", "Текст"], ["text-style", "style", "Стиль"], ["color", "drop", "Цвет"]]
+      : layer.type === "shape3d" ? [["obj3d", "cube", "Объект"], ["spin", "spin", "Вращение"]]
+      : layer.type === "shape" ? [["color", "drop", "Цвет и заливка"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"]]
+      : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
+    tools = [...specific, ["transform", "size", "Перемещение"], ["anim", "anim", "Анимация"], ["time", "clock", "Время"],
+      ["up", "up", "Выше"], ["down", "down", "Ниже"]];
   }
-  const sig = tools.map((x) => x[0]).join();
-  bar.innerHTML = tools.map(([id, ic, name]) => `<button data-tool="${id}" class="${id === "delete" ? "danger" : ""}">${svg(ic)}<span>${name}</span></button>`).join("");
-  if (bar._sig !== sig) { bar._sig = sig; stagger(bar); } else bar.classList.remove("stagger");
+  bar.innerHTML = tools.map(([id, ic, name]) => `<button data-tool="${id}">${svg(ic)}<span>${name}</span></button>`).join("");
 }
 
 function setupPinch() {
@@ -720,15 +724,15 @@ function setupTransformPanel() {
 function keyframeAction() {
   pause();
   const item = getLayer() || getClip();
-  if (!item || item.type === "audio") return ui.toast("Выбери клип или слой, потом нажми ◆");
+  if (!item || item.type === "audio") return ui.toast("Выбери клип или слой");
   const local = localOf(item);
   const len = isClipItem(item) ? clipLength(item) : item.duration;
-  if (local < 0 || local > len) return ui.toast("Поставь красную линию на выбранный клип");
+  if (local < 0 || local > len) return ui.toast("Линия вне выбранного клипа");
   const added = toggleKey(item, local, project.fps);
   commit();
   draw();
   if (tfItem === item) paintTransform(true);
-  ui.toast(added ? "◆ Ключевой кадр добавлен. Теперь меняй положение — оно анимируется" : "Ключевой кадр удалён");
+  ui.toast(added ? "◆ Ключевой кадр" : "Ключевой кадр удалён");
 }
 
 function updateKfButton() {
@@ -768,6 +772,11 @@ export function mainAction(a) {
   if (a === "add-text") return addText("text");
   if (a === "music") return pickAudio();
   if (a === "keyframe") return keyframeAction();
+  if (a === "fullscreen") {
+    const on = $("#screen-editor").classList.toggle("big-preview");
+    $("#fs-btn").classList.toggle("on", on);
+    return requestAnimationFrame(() => { fitStage(); renderTimeline(); });
+  }
   if (a === "undo") return undo();
   if (a === "redo") return redo();
   if (a === "to-start") { pause(); return seek(0); }
@@ -833,35 +842,55 @@ let apTab = "shape", ap3DMat = "redchrome";
 function openAddPanel(tab) {
   pause();
   if (tab) apTab = tab;
+  select(null);
   $("#add-panel").classList.remove("hidden");
+  $("#screen-editor").classList.add("panel-open");
   renderAddTab();
 }
-function closeAddPanel() { $("#add-panel").classList.add("hidden"); }
+function closeAddPanel() { $("#add-panel").classList.add("hidden"); $("#screen-editor").classList.remove("panel-open"); }
+
+let shapeCat = "basic";
+const chunk = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
+
+function pagesHtml(pages, cls = "") {
+  return `<div class="pages" id="ap-pages">${pages.map((p) => `<div class="page ${cls}">${p}</div>`).join("")}</div>
+    <div class="dots" id="ap-dots">${pages.length > 1 ? pages.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("") : ""}</div>`;
+}
 
 function renderAddTab() {
   document.querySelectorAll("#add-panel [data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === apTab));
   const body = $("#ap-body");
-  requestAnimationFrame(() => body.querySelectorAll(".shape-grid, .ap-tiles, .obj-grid, .tpl-grid, .mat-row").forEach(stagger));
-  if (apTab === "shape") body.innerHTML = `<div class="shape-grid">${SHAPES_2D.map((x) => `<button data-shape="${x.id}" aria-label="${x.name}">${shapeSvg(x)}</button>`).join("")}</div>`;
+  if (apTab === "shape") {
+    const cat = SHAPE_CATS.find((c) => c.id === shapeCat);
+    const shapes = cat.ids.map((id) => SHAPES_2D.find((x) => x.id === id)).filter(Boolean);
+    body.innerHTML = `<div class="cat-row">${SHAPE_CATS.map((c) => `<button data-cat="${c.id}" class="${c.id === shapeCat ? "on" : ""}">${c.name}</button>`).join("")}</div>`
+      + pagesHtml(chunk(shapes, 18).map((p) => p.map((x) => `<button data-shape="${x.id}" aria-label="${x.name}">${shapeSvg(x)}</button>`).join("")));
+  }
   if (apTab === "media") body.innerHTML = `<div class="ap-tiles">
-      <button class="ap-tile" data-ap="main">${svg("media")}<b>Видео / фото</b><small>На основную дорожку</small></button>
-      <button class="ap-tile" data-ap="overlay">${svg("overlay")}<b>Наложение</b><small>Поверх видео, двигается пальцем</small></button></div>`;
-  if (apTab === "sound") body.innerHTML = `<div class="ap-tiles"><button class="ap-tile" data-ap="music">${svg("volume")}<b>Музыка / звук</b><small>MP3, M4A, WAV из телефона</small></button></div>
-      <p class="ap-hint">Для публикации в TikTok лучше брать музыку из библиотеки самого TikTok, чтобы не было блокировок.</p>`;
+      <button class="ap-tile" data-ap="main">${svg("media")}<b>Видео / фото</b><small>Основная дорожка</small></button>
+      <button class="ap-tile" data-ap="overlay">${svg("overlay")}<b>Наложение</b><small>Поверх видео</small></button></div>`;
+  if (apTab === "sound") body.innerHTML = `<div class="ap-tiles"><button class="ap-tile" data-ap="music">${svg("volume")}<b>Музыка / звук</b><small>MP3, M4A, WAV</small></button></div>`;
   if (apTab === "3d") {
     const mats = MATERIALS.map((m) => `<button data-mat="${m.id}" class="${m.id === ap3DMat ? "on" : ""}"><i class="sw" style="background:${m.swatch}"></i>${m.name}</button>`).join("");
-    const objs = SHAPES.map((x) => `<button data-obj="${x.id}"><img src="${thumb3D(x.id, ap3DMat)}" alt="">${x.name}</button>`).join("");
-    body.innerHTML = `<div class="mat-row">${mats}</div><div class="obj-grid">${objs}</div>`;
+    const objs = SHAPES.map((x) => `<button class="obj3" data-obj="${x.id}"><img src="${thumb3D(x.id, ap3DMat)}" alt="">${x.name}</button>`);
+    body.innerHTML = `<div class="mat-row">${mats}</div>` + pagesHtml(chunk(objs, 10).map((p) => p.join("")), "cols5");
   }
   if (apTab === "tpl") {
-    body.innerHTML = `<p class="ap-hint" style="margin-top:0">Анимация появления для выбранного клипа или слоя (или клипа под красной линией):</p>
-      <div class="tpl-grid">${ANIMS.filter((x) => x.id !== "none").map((x) => `<button data-tpl="${x.id}"><i class="tpl-${x.id}"></i>${x.name}</button>`).join("")}</div>`;
+    const anims = ANIMS.filter((x) => x.id !== "none").map((x) => `<button data-tpl="${x.id}"><i class="tpl-${x.id}"></i>${x.name}</button>`);
+    body.innerHTML = pagesHtml(chunk(anims, 8).map((p) => `<div class="tpl-row">${p.join("")}</div>`), "block");
   }
+  const pages = $("#ap-pages");
+  if (pages) pages.onscroll = () => {
+    const i = Math.round(pages.scrollLeft / pages.clientWidth);
+    document.querySelectorAll("#ap-dots i").forEach((d, k) => d.classList.toggle("on", k === i));
+  };
 }
 
 async function onAddPanel(e) {
   const tab = e.target.closest("[data-tab]");
   if (tab) { ui.buzz(); apTab = tab.dataset.tab; return renderAddTab(); }
+  const cat = e.target.closest("[data-cat]");
+  if (cat) { ui.buzz(); shapeCat = cat.dataset.cat; return renderAddTab(); }
   const side = e.target.closest("[data-side]");
   if (side) {
     ui.buzz();

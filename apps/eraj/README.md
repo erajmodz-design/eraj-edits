@@ -46,7 +46,17 @@ Local preview: `npm run vendor`, serve `www/` over HTTP (ES modules) and open it
    transform props, eased in-out, diamonds on the selected bar; once keyed, edits and finger drags create keys);
    the selected clip can be dragged/pinched on the preview; scrolling dropdowns and staggered appear motion
    (0.28 s, 0.04 s between items, owner's choice "средняя").
-6. Next (owner's wish list): masks + blur by mask, auto beat markers, copy effects between clips, layer groups,
+6. **Done (0.6.0, after a round of questions):** graphite design (red only for active/important), no tutorial hints,
+   no staggered delay inside the editor, ▶ exactly centred (7-slot control bar incl. ◆ and big-preview toggle),
+   floating round + bottom-right, no bottom button bar: tapping a clip/layer opens a tile grid of its functions
+   (Alight-Motion-style) with copy/delete/done in its header, + panel ~1/3 screen with sideways pages + dots and
+   shape sections (Базовые, Звёзды и взрывы, Стрелки, Символы); import/export fall back to the phone's own player
+   when the fast decoder fails ("Decoding error"), HEIC photos get a clear message.
+7. Next (owner's wish list, plus ChatGPT's list the owner forwarded): velocity/speed ramp + Twixtor-like frames,
+   graph editor (Bézier), effects (glow, bloom, motion blur, RGB split, shake, distortion, particles, lens flare),
+   blend modes, chroma key, masks/roto, beat sync, 3D camera, adjustment layer, presets, parenting, multi-track
+   timeline (collapse/lock/hide), proxies, H.265 export; neural features last.
+8. Earlier wish list: masks + blur by mask, auto beat markers, copy effects between clips, layer groups,
    object tracking + Locked-On stabilisation, "Позади объекта" (text behind an anime character via an on-device
    segmentation model), glossy white text style; later perspective tracking and depth.
 3. Effects: shakes, transitions, glow (eyes), flashes, B&W + colour strips, RGB split, presets.

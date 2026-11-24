@@ -63,35 +63,78 @@ function thumbFrom(source, sw, sh, size = 120) {
   return c.toDataURL("image/jpeg", 0.7);
 }
 
+/** Waits for a media element event, or fails after `ms`. */
+const once = (el, ev, ms = 10000) => new Promise((res, rej) => {
+  const t = setTimeout(() => rej(new Error("timeout")), ms);
+  el.addEventListener(ev, () => { clearTimeout(t); res(); }, { once: true });
+  el.addEventListener("error", () => { clearTimeout(t); rej(new Error("decode")); }, { once: true });
+});
+
+/** Second way to read a video: the phone's own player. Used when the fast decoder can't open the file. */
+async function probeWithElement(file) {
+  const url = URL.createObjectURL(file);
+  const v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+  try {
+    await once(v, "loadedmetadata");
+    if (!v.videoWidth || !Number.isFinite(v.duration)) throw new Error("decode");
+    v.currentTime = Math.min(0.2, v.duration / 2);
+    await once(v, "seeked");
+    return { kind: "video", name: file.name, width: v.videoWidth, height: v.videoHeight, srcDuration: v.duration,
+      hasAudio: true, thumb: thumbFrom(v, v.videoWidth, v.videoHeight), fallback: true };
+  } finally {
+    v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url);
+  }
+}
+
+async function readImage(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const out = { width: bmp.width, height: bmp.height, thumb: thumbFrom(bmp, bmp.width, bmp.height) };
+    bmp.close();
+    return out;
+  } catch {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.src = url;
+    try {
+      await img.decode();
+      return { width: img.naturalWidth, height: img.naturalHeight, thumb: thumbFrom(img, img.naturalWidth, img.naturalHeight) };
+    } catch {
+      throw new Error(`«${file.name}»: телефон не может открыть это фото. Если это HEIC — сохрани его как JPG.`);
+    } finally { URL.revokeObjectURL(url); }
+  }
+}
+
 /** Reads a picked file, stores it and returns the clip description (or throws a readable Russian error). */
 export async function importFile(file, id) {
-  if (file.type.startsWith("image/")) {
-    const bmp = await createImageBitmap(file);
-    const info = { kind: "image", name: file.name, width: bmp.width, height: bmp.height,
-      srcDuration: 0, hasAudio: false, thumb: thumbFrom(bmp, bmp.width, bmp.height) };
-    bmp.close();
+  if (file.type.startsWith("image/") || /\.(heic|heif|webp|png|jpe?g|gif)$/i.test(file.name)) {
+    const img = await readImage(file);
     await putMedia(id, file);
-    return info;
+    return { kind: "image", name: file.name, ...img, srcDuration: 0, hasAudio: false };
   }
-
-  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
-  let track;
+  let info = null;
   try {
-    track = await input.getPrimaryVideoTrack();
-  } catch {
-    throw new Error(`«${file.name}»: формат не поддерживается`);
+    const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+    const track = await input.getPrimaryVideoTrack();
+    if (track && (await track.canDecode())) {
+      const duration = await input.computeDuration();
+      const audio = await input.getPrimaryAudioTrack().catch(() => null);
+      const hasAudio = !!audio && (await audio.canDecode().catch(() => false));
+      const sink = new CanvasSink(track, { width: 160, height: Math.round((160 * track.displayHeight) / track.displayWidth), fit: "fill" });
+      const first = await sink.getCanvas(Math.min(0.2, duration / 2));
+      const thumb = first ? thumbFrom(first.canvas, first.canvas.width, first.canvas.height) : "";
+      info = { kind: "video", name: file.name, width: track.displayWidth, height: track.displayHeight, srcDuration: duration, hasAudio, thumb };
+    }
+  } catch (err) {
+    console.warn("fast decoder failed, trying the phone player", err);
   }
-  if (!track) throw new Error(`«${file.name}»: в файле нет видео`);
-  if (!(await track.canDecode())) throw new Error(`«${file.name}»: телефон не может прочитать этот кодек (${track.codec || "?"})`);
-  const duration = await input.computeDuration();
-  const audio = await input.getPrimaryAudioTrack().catch(() => null);
-  const hasAudio = !!audio && (await audio.canDecode().catch(() => false));
-  const sink = new CanvasSink(track, { width: 160, height: Math.round((160 * track.displayHeight) / track.displayWidth), fit: "fill" });
-  const first = await sink.getCanvas(Math.min(0.2, duration / 2));
-  const thumb = first ? thumbFrom(first.canvas, first.canvas.width, first.canvas.height) : "";
+  if (!info) {
+    try { info = await probeWithElement(file); }
+    catch { throw new Error(`«${file.name}»: телефон не может прочитать это видео. Попробуй другой файл или пересохрани его в галерее (например, обрезкой).`); }
+  }
   await putMedia(id, file);
-  return { kind: "video", name: file.name, width: track.displayWidth, height: track.displayHeight,
-    srcDuration: duration, hasAudio, thumb };
+  return info;
 }
 
 /** Reads a picked music/sound file, stores it and returns its description. */

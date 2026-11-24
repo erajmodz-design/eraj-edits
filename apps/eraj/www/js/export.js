@@ -175,45 +175,85 @@ async function mixAudio(p, total, onProgress) {
   let n = 0;
   for (const [clip, start] of withSound) {
     if (cancelled) throw new Error("cancel");
-    const input = await inputFor(clip.mediaId);
-    const track = await input.getPrimaryAudioTrack();
-    if (!track) continue;
+    let track = null;
+    try { track = await (await inputFor(clip.mediaId)).getPrimaryAudioTrack(); } catch { track = null; }
+    if (!track || !(await track.canDecode().catch(() => false))) { onProgress(++n, withSound.length); continue; }
     const first = await track.getFirstTimestamp();
     const gain = ctx.createGain();
     gain.gain.value = clip.volume ?? 1;
     gain.connect(ctx.destination);
     const end = start + clipLength(clip);
-    for await (const { buffer, timestamp } of new AudioBufferSink(track).buffers(first + clip.in, first + clip.out)) {
-      const when = start + (timestamp - first - clip.in);
-      const src = ctx.createBufferSource();
-      src.buffer = buffer;
-      src.connect(gain);
-      const offset = Math.max(0, start - when);
-      if (offset >= buffer.duration) continue;
-      src.start(Math.max(when, start), offset);
-      src.stop(end);
-    }
+    try {
+      for await (const { buffer, timestamp } of new AudioBufferSink(track).buffers(first + clip.in, first + clip.out)) {
+        const when = start + (timestamp - first - clip.in);
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(gain);
+        const offset = Math.max(0, start - when);
+        if (offset >= buffer.duration) continue;
+        src.start(Math.max(when, start), offset);
+        src.stop(end);
+      }
+    } catch (err) { console.warn("sound of a clip could not be decoded, it stays silent", err); }
     onProgress(++n, withSound.length);
   }
   return ctx.startRendering();
 }
 
-/** Decodes the frames of one media file at the given source times, one per call of next(). */
-async function frameStream(mediaId, times) {
-  const input = await inputFor(mediaId);
-  const track = await input.getPrimaryVideoTrack();
-  const offset = await track.getFirstTimestamp();
-  const sink = new CanvasSink(track, { poolSize: 3 });
-  const it = sink.canvasesAtTimestamps(times.map((x) => x + offset))[Symbol.asyncIterator]();
-  let prev = null;
+/** Frames by seeking the phone's own video player: slower, but opens files the fast decoder can't. */
+async function elementStream(mediaId, times) {
+  const blob = await getMedia(mediaId);
+  const url = URL.createObjectURL(blob);
+  const v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+  await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("Видео не читается даже плеером телефона")); });
+  let i = 0;
   return {
     async next() {
-      const r = await it.next();
-      const c = r.done ? prev : r.value?.canvas || prev;
-      prev = c;
-      return c ? { img: c, w: c.width, h: c.height } : null;
+      const t = times[Math.min(i++, times.length - 1)];
+      if (Math.abs(v.currentTime - t) > 0.001) {
+        v.currentTime = t;
+        await new Promise((res) => { const to = setTimeout(res, 3000); v.onseeked = () => { clearTimeout(to); res(); }; });
+      }
+      return { img: v, w: v.videoWidth, h: v.videoHeight };
     },
-    close() { it.return?.(); },
+    close() { v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); },
+  };
+}
+
+/** Decodes the frames of one media file at the given source times, one per call of next(). Falls back to the player. */
+async function frameStream(mediaId, times) {
+  let fast = null;
+  try {
+    const input = await inputFor(mediaId);
+    const track = await input.getPrimaryVideoTrack();
+    if (track && (await track.canDecode())) {
+      const offset = await track.getFirstTimestamp();
+      const sink = new CanvasSink(track, { poolSize: 3 });
+      const it = sink.canvasesAtTimestamps(times.map((x) => x + offset))[Symbol.asyncIterator]();
+      fast = { it };
+    }
+  } catch (err) { console.warn("fast decoder failed", err); }
+  let slow = fast ? null : await elementStream(mediaId, times);
+  let prev = null, used = 0;
+  return {
+    async next() {
+      if (!slow) {
+        try {
+          const r = await fast.it.next();
+          used++;
+          const c = r.done ? prev?.img : r.value?.canvas || prev?.img;
+          if (c) prev = { img: c, w: c.width, h: c.height };
+          return prev;
+        } catch (err) {
+          console.warn("decoding error, switching to the phone player", err);
+          slow = await elementStream(mediaId, times.slice(used));
+        }
+      }
+      prev = await slow.next();
+      return prev;
+    },
+    close() { fast?.it.return?.(); slow?.close(); },
   };
 }
 
