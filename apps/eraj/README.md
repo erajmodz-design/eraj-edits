@@ -63,3 +63,19 @@ Local preview: `npm run vendor`, serve `www/` over HTTP (ES modules) and open it
 4. 3D effects, auto beat markers.
 
 Owner's wishes: full curve control, reverse, effects, ready-made 3D effects, smooth pictures, shakes, transitions, glowing eyes.
+
+## Performance plan (owner asked to keep it, from a Google AI answer, checked against our stack)
+Goal: smooth 60 fps editing on the owner's Redmi Note 13 while effects keep growing.
+1. **GPU rendering:** move compositing and all effects from canvas 2D filters to WebGL2 fragment shaders
+   (one shader per effect: glow, blur, colour, RGB split, shake...), WebGPU where the WebView has it.
+   Minus: a renderer rewrite; test on the real phone because WebView GPU drivers differ.
+2. **Proxies:** on import of heavy video (1080p+/4K) make a light 540–720p copy in the background with
+   WebCodecs (hardware encode); preview and scrubbing use the proxy, export uses the original.
+   Minus: extra storage (~20–30 % of the original) and a short wait after import; shown as a progress badge.
+3. **Hardware decoding:** already in use (WebCodecs and the WebView video player sit on Android MediaCodec).
+   Add a small frame cache around the playhead for instant scrubbing back and forth.
+4. **UI apart from video:** draw the preview in an OffscreenCanvas inside a Web Worker so the timeline and
+   panels stay smooth even when a frame is heavy (120 Hz only if the phone's screen runs at 120 Hz).
+5. **Curves in real time:** keyframes/Bézier are already computed per frame with cheap formulas, nothing baked.
+Not planned: native Vulkan/Metal or a Flutter/C++ rewrite — it would restart the project; WebGL2 covers the effects.
+Do steps 1–2 before adding many heavy effects.
