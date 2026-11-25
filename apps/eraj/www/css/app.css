@@ -35,7 +35,8 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .muted { color: var(--muted); }
 
 /* ---------- intro ---------- */
-.intro { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; transition: opacity .35s ease; }
+.intro { position: fixed; inset: 0; z-index: 100; background: #0A0B0D; display: flex; align-items: center; justify-content: center; }
+.splash-canvas { width: 96vw; max-width: 520px; height: auto; aspect-ratio: 1376 / 768; margin-top: -4vh; }
 .intro.done { opacity: 0; pointer-events: none; }
 .intro-logo { display: flex; gap: 4px; font-family: "Unbounded"; font-weight: 800; font-size: 40px; color: var(--text); }
 .intro-logo span { display: inline-block; opacity: 0; transform: translateY(40px) scale(.6); animation: letterIn .5s cubic-bezier(.2,1.4,.4,1) forwards; text-shadow: 0 0 18px #00E5FF88, 0 0 2px #fff; }
