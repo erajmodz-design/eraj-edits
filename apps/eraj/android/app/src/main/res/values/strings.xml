@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Eraj</string>
-    <string name="title_activity_main">Eraj</string>
+    <string name="app_name">Eframe</string>
+    <string name="title_activity_main">Eframe</string>
     <string name="package_name">com.erajeditz.eraj</string>
     <string name="custom_url_scheme">com.erajeditz.eraj</string>
 </resources>

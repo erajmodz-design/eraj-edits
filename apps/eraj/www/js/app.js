@@ -1,11 +1,11 @@
-/* Eraj: launch intro, project list, new-project settings, editor, export, app settings. */
+/* Eframe: launch intro, project list, new-project settings, editor, export, app settings. */
 import { initEditor, openEditor as showEditor, closeEditor, togglePlay, closeSliderSheet, currentProject, mainAction, editorBack } from "./editor.js";
 import { initExport, openExport, startRender } from "./export.js";
 import { deleteMedia, forgetMedia } from "./media.js";
 import { App, StatusBar } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 
-const VERSION = "0.7.1";
+const VERSION = "0.7.2";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },

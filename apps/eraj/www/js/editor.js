@@ -123,7 +123,7 @@ async function ensureGalleryPermission() {
     const st = await Media.checkPermissions();
     if (st[alias] === "granted" || st[alias] === "limited") return true;
     const ok = await ui.dialog({ title: "Доступ к галерее", ok: "Разрешить",
-      text: "Eraj нужен доступ к фото и видео, чтобы добавлять их в проект. Файлы остаются на телефоне и никуда не отправляются." });
+      text: "Eframe нужен доступ к фото и видео, чтобы добавлять их в проект. Файлы остаются на телефоне и никуда не отправляются." });
     if (!ok) return false;
     const res = await Media.requestPermissions({ permissions: [alias] });
     if (res[alias] === "granted" || res[alias] === "limited") return true;
@@ -131,7 +131,7 @@ async function ensureGalleryPermission() {
     console.error(err);
   }
   await ui.dialog({ title: "Нет доступа к галерее", ok: "Понятно",
-    text: "Открой Настройки → Приложения → Eraj → Разрешения → «Фото и видео» → Разрешить. Потом нажми + ещё раз." });
+    text: "Открой Настройки → Приложения → Eframe → Разрешения → «Фото и видео» → Разрешить. Потом нажми + ещё раз." });
   return false;
 }
 

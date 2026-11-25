@@ -74,7 +74,7 @@ export async function startRender() {
     const { buffer, codec } = await render(project, opts, progress);
     if (cancelled) throw new Error("cancel");
     setStage("Сохраняю в галерею…", 1);
-    const name = `Eraj_${project.name.replace(/[^\p{L}\p{N}_-]+/gu, "_")}_${stamp()}`;
+    const name = `Eframe_${project.name.replace(/[^\p{L}\p{N}_-]+/gu, "_")}_${stamp()}`;
     const where = await saveVideo(buffer, name);
     const secs = ((performance.now() - t0) / 1000).toFixed(0);
     setStage("Готово!", 1);
@@ -393,13 +393,13 @@ function toBase64(bytes) {
 }
 
 async function albumId() {
-  const find = async () => (await Media.getAlbums()).albums.find((a) => a.name === "Eraj");
+  const find = async () => (await Media.getAlbums()).albums.find((a) => a.name === "Eframe");
   let album = await find();
-  if (!album) { await Media.createAlbum({ name: "Eraj" }); album = await find(); }
+  if (!album) { await Media.createAlbum({ name: "Eframe" }); album = await find(); }
   return album?.identifier;
 }
 
-/** Writes the MP4 to the app cache in chunks (the bridge only carries text), then copies it into the gallery album "Eraj". */
+/** Writes the MP4 to the app cache in chunks (the bridge only carries text), then copies it into the gallery album "Eframe". */
 async function saveVideo(buffer, name) {
   const bytes = new Uint8Array(buffer);
   if (!isNative) {
@@ -423,7 +423,7 @@ async function saveVideo(buffer, name) {
   lastFile = { uri, name };
   try {
     await Media.saveVideo({ path: uri, albumIdentifier: await albumId(), fileName: name });
-    return "Сохранено в галерею, альбом «Eraj»";
+    return "Сохранено в галерею, альбом «Eframe»";
   } catch (err) {
     console.error(err);
     return "В галерею сохранить не вышло: нажми «Поделиться» и сохрани оттуда";
