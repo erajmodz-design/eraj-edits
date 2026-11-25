@@ -5,7 +5,7 @@ import { deleteMedia, forgetMedia } from "./media.js";
 import { App, StatusBar } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 
-const VERSION = "0.7.0";
+const VERSION = "0.7.1";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
