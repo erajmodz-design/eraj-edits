@@ -6,7 +6,7 @@ import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYL
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
-import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, hasKeyAt, keyTimes, resetTransform } from "./keyframes.js";
+import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, SMOOTH } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
 import { isNative, Media } from "./native.js";
 
@@ -55,6 +55,7 @@ const ICON = {
   anim: '<path d="M4 12h3M17 12h3M12 4v3M12 17v3"/><circle cx="12" cy="12" r="3"/><path d="M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/>',
   drop: '<path d="M12 2s-7 8-7 13a7 7 0 0 0 14 0c0-5-7-13-7-13z"/>',
   spark: '<path d="M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10z"/>',
+  curve: '<path d="M4 20C11 20 13 4 20 4"/><circle cx="4" cy="20" r="1.6"/><circle cx="20" cy="4" r="1.6"/>',
 };
 const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 
@@ -72,6 +73,7 @@ export function initEditor(api) {
   $("#add-panel").addEventListener("click", onAddPanel);
   setupDrawing();
   setupTransformPanel();
+  setupCurves();
   window.addEventListener("resize", () => { if (project) { fitStage(); renderTimeline(); } });
 }
 
@@ -254,6 +256,7 @@ function mediaSource(el) {
   return el.readyState >= 2 ? { img: el, w: el.videoWidth, h: el.videoHeight } : null;
 }
 
+let snapGuides = null;
 function draw() {
   if (!project) return;
   const c = canvas(), ctx = c.getContext("2d");
@@ -272,6 +275,13 @@ function draw() {
     const src = l.type === "media" ? mediaSource(layerEls.get(l.id)) : null;
     if (l.type === "media" && !src) { layerElement(l); continue; }
     drawLayer(ctx, l, W, H, t, src);
+  }
+  if (snapGuides && (snapGuides.v || snapGuides.h)) {
+    ctx.save(); ctx.strokeStyle = "#ff1f3d"; ctx.lineWidth = Math.max(1.5, W / 400);
+    ctx.beginPath();
+    if (snapGuides.v) { ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); }
+    if (snapGuides.h) { ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); }
+    ctx.stroke(); ctx.restore();
   }
   if (selLayer && selLayer.type !== "audio" && layerActive(selLayer, t)) {
     const cur = layerAt(selLayer, t - selLayer.start);
@@ -327,6 +337,7 @@ function syncLayerVideos(isPlaying) {
 function updateClock(scroll) {
   updateKfButton();
   if (tfItem?.kf) paintTransform(true);
+  if (cvItem) { const from = currentSeg()?.from || null; if (from !== updateClock._seg) { updateClock._seg = from; renderCurves(); } }
   $("#timecode").textContent = `${fmtTime(t, project.fps)} / ${fmtTime(total(), project.fps)}`;
   if (scroll) {
     const sc = $("#tl-scroll");
@@ -478,6 +489,7 @@ function onLayerRowClick(e) {
 
 function select(s) {
   if (tfItem && !(s && s.id === tfItem.id)) closeTransform();
+  if (cvItem && !(s && s.id === cvItem.id)) closeCurves();
   sel = s;
   document.querySelectorAll("#track .clip").forEach((c) => c.classList.toggle("sel", s?.type === "clip" && c.dataset.id === s.id));
   document.querySelectorAll("#layer-rows .lbar").forEach((c) => c.classList.toggle("sel", s?.type === "layer" && c.dataset.lid === s.id));
@@ -501,7 +513,7 @@ function updateSelBar() {
   if (clip) {
     $("#obj-name").textContent = clip.name || (clip.kind === "video" ? "Видео" : "Фото");
     tools = [["split", "split", "Разрезать"], clip.kind === "video" ? ["trim", "trim", "Обрезка"] : ["length", "clock", "Длина"],
-      ["transform", "size", "Перемещение"], ["anim", "anim", "Анимация"], ["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"],
+      ["transform", "size", "Перемещение"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"],
       ["fit", "fit", clip.fit === "cover" ? "Вписать" : "Заполнить"], ...(clip.kind === "video" ? [["volume", "volume", "Громкость"]] : []),
       ["left", "left", "Влево"], ["right", "right", "Вправо"]];
   } else if (layer.type === "audio") {
@@ -514,7 +526,7 @@ function updateSelBar() {
       : layer.type === "shape3d" ? [["obj3d", "cube", "Объект"], ["spin", "spin", "Вращение"]]
       : layer.type === "shape" ? [["color", "drop", "Цвет и заливка"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"]]
       : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
-    tools = [...specific, ["transform", "size", "Перемещение"], ["anim", "anim", "Анимация"], ["time", "clock", "Время"],
+    tools = [...specific, ["transform", "size", "Перемещение"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["time", "clock", "Время"],
       ["up", "up", "Выше"], ["down", "down", "Ниже"]];
   }
   bar.innerHTML = tools.map(([id, ic, name]) => `<button data-tool="${id}">${svg(ic)}<span>${name}</span></button>`).join("");
@@ -589,8 +601,12 @@ function setupStageGestures() {
     if (pts.size === 1) {
       let x = drag.x0 + (e.clientX - drag.sx) / r.width;
       let y = drag.y0 + (e.clientY - drag.sy) / r.height;
-      if (Math.abs(x - 0.5) < 0.015) x = 0.5; // gentle snap to the centre lines
-      if (Math.abs(y - 0.5) < 0.015) y = 0.5;
+      // snap to the centre lines and show red guides while snapped
+      snapGuides = { v: Math.abs(x - 0.5) < 0.015, h: Math.abs(y - 0.5) < 0.015 };
+      if (snapGuides.v) x = 0.5;
+      if (snapGuides.h) y = 0.5;
+      if (snapGuides.v && navigator.vibrate && !drag.snapV) navigator.vibrate(4);
+      drag.snapV = snapGuides.v;
       setProp(item, "x", x, local, project.fps);
       setProp(item, "y", y, local, project.fps);
     } else if (pts.size === 2 && drag.pinch) {
@@ -608,7 +624,7 @@ function setupStageGestures() {
   });
   const up = (e) => {
     pts.delete(e.pointerId);
-    if (pts.size === 0 && drag) { if (drag.moved) commit(); drag = null; }
+    if (pts.size === 0 && drag) { snapGuides = null; if (drag.moved) commit(); drag = null; draw(); }
     else if (drag && pts.size === 1) {
       const [p] = [...pts.values()];
       Object.assign(drag, { sx: p.x, sy: p.y, x0: getProp(drag.item, "x", drag.local), y0: getProp(drag.item, "y", drag.local), pinch: null });
@@ -618,29 +634,41 @@ function setupStageGestures() {
   stage.addEventListener("pointercancel", up);
 }
 
-/* ---------- transform panel (position / scale / rotation / opacity) + keyframes ---------- */
-let tfItem = null, tfTab = "pos";
+/* ---------- transform panel: tools column, values with ♦, touchpad (or rulers) ---------- */
+let tfItem = null, tfTool = "move", tfDials = false;
 
-function dialsFor(item) {
+/** Parameter definitions: how a stored value shows in the panel and how the touchpad moves it. */
+function propDefs(item) {
   const W = project.width, H = project.height, sk = scaleKey(item);
   const isText = sk === "size";
   return {
-    pos: [
-      { prop: "x", label: "Ось X", unit: "", min: -W, max: W, per: 1, toUi: (v) => Math.round((v - 0.5) * W), fromUi: (u) => 0.5 + u / W },
-      { prop: "y", label: "Ось Y", unit: "", min: -H, max: H, per: 1, toUi: (v) => Math.round((0.5 - v) * H), fromUi: (u) => 0.5 - u / H },
-    ],
-    scale: [isText
-      ? { prop: sk, label: "Размер", unit: "", min: 5, max: 400, per: 4, toUi: (v) => Math.round(v * 1000), fromUi: (u) => u / 1000 }
-      : { prop: sk, label: "Масштаб", unit: "%", min: 3, max: 500, per: 4, toUi: (v) => Math.round(v * 100), fromUi: (u) => u / 100 }],
-    rot: [{ prop: "rotation", label: "Угол", unit: "°", min: -360, max: 360, per: 4, toUi: (v) => Math.round(v), fromUi: (u) => u }],
-    op: [{ prop: "opacity", label: "Видимость", unit: "%", min: 0, max: 100, per: 6, toUi: (v) => Math.round(v * 100), fromUi: (u) => u / 100 }],
-  }[tfTab];
+    x: { label: "X", unit: "", min: -W, max: W, per: 1, pad: 1, toUi: (v) => Math.round((v - 0.5) * W), fromUi: (u) => 0.5 + u / W },
+    y: { label: "Y", unit: "", min: -H, max: H, per: 1, pad: 1, toUi: (v) => Math.round((0.5 - v) * H), fromUi: (u) => 0.5 - u / H },
+    z: { label: "Z", unit: "", min: -2000, max: 2000, per: 1, pad: 2, toUi: (v) => Math.round(v), fromUi: (u) => u },
+    rotation: { label: "Угол", unit: "°", min: -720, max: 720, per: 4, pad: 0.5, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
+    [sk]: isText
+      ? { label: "Размер", unit: "", min: 5, max: 400, per: 4, pad: 0.5, toUi: (v) => Math.round(v * 1000), fromUi: (u) => u / 1000 }
+      : { label: "Масштаб", unit: "%", min: 3, max: 800, per: 4, pad: 0.5, toUi: (v) => Math.round(v * 100), fromUi: (u) => u / 100 },
+    skewX: { label: "Наклон X", unit: "°", min: -70, max: 70, per: 6, pad: 0.25, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
+    skewY: { label: "Наклон Y", unit: "°", min: -70, max: 70, per: 6, pad: 0.25, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
+    rotX: { label: "3D X", unit: "°", min: -85, max: 85, per: 6, pad: 0.35, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
+    rotY: { label: "3D Y", unit: "°", min: -85, max: 85, per: 6, pad: 0.35, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
+    opacity: { label: "Видимость", unit: "%", min: 0, max: 100, per: 6, pad: 0.3, toUi: (v) => Math.round(v * 100), fromUi: (u) => u / 100 },
+  };
 }
+
+/** Which props each tool edits; the first two follow the finger's X and Y on the touchpad. */
+const TOOL_PROPS = (item) => ({
+  move: ["x", "y", "z"], rotate: ["rotation"], scale: [scaleKey(item)], skew: ["skewX", "skewY"], tilt: ["rotY", "rotX"], opacity: ["opacity"],
+});
+const PAD_LABEL = { move: "Проведи здесь, чтобы двигать", rotate: "Влево-вправо — поворот", scale: "Влево-вправо — размер",
+  skew: "Веди пальцем — наклон", tilt: "Веди пальцем — 3D-поворот", opacity: "Влево-вправо — прозрачность" };
 
 function openTransform(item) {
   pause();
   tfItem = item;
   closeAddPanel();
+  closeCurves();
   $("#tf-panel").classList.remove("hidden");
   renderTransform();
 }
@@ -654,70 +682,232 @@ function closeTransform() {
 }
 
 function renderTransform() {
-  document.querySelectorAll("#tf-panel [data-tf-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tfTab === tfTab));
-  const body = $("#tf-body");
-  body.innerHTML = dialsFor(tfItem).map((d, i) => {
-    const span = (d.max - d.min) * d.per;
-    return `<div class="dial-row" style="--i:${i}"><span>${d.label}</span>
-      <div class="dial"><div class="dial-scroll" data-dial="${i}"><div class="dial-strip" style="width:calc(100% + ${span}px);--minor:${d.per * (d.per >= 4 ? 1 : 10)}px;--major:${d.per * (d.per >= 4 ? 10 : 100)}px;background-position-x:calc(50% - ${span / 2}px)"></div></div><i class="dial-needle"></i></div>
-      <button class="dial-val" data-dial-val="${i}"></button></div>`;
-  }).join("");
-  stagger(body);
-  const dials = dialsFor(tfItem);
-  body.querySelectorAll("[data-dial]").forEach((sc) => {
-    const d = dials[Number(sc.dataset.dial)];
-    let lastTick = null;
-    sc.addEventListener("scroll", () => {
-      if (sc._programmatic) { sc._programmatic = false; return; }
-      const u = Math.round(d.min + sc.scrollLeft / d.per);
-      const local = localOf(tfItem);
-      setProp(tfItem, d.prop, d.fromUi(Math.max(d.min, Math.min(d.max, u))), local, project.fps);
-      const tick = Math.round(u / 10);
-      if (tick !== lastTick) { lastTick = tick; if (ui.settings().haptics && navigator.vibrate) navigator.vibrate(2); }
-      paintTransform(false);
-      draw();
-    }, { passive: true });
-  });
+  document.querySelectorAll("#tf-panel [data-tool2]").forEach((b) => b.classList.toggle("on", b.dataset.tool2 === tfTool));
+  const props = TOOL_PROPS(tfItem)[tfTool], defs = propDefs(tfItem);
+  $("#tf-values").innerHTML = props.map((p) => `<div class="tf-val"><button class="num" data-num="${p}"><b data-v="${p}"></b><small>${defs[p].label}</small></button>
+    <button class="pk" data-pk="${p}" aria-label="Ключ"><svg viewBox="0 0 24 24"><path d="M12 4l7 8-7 8-7-8z"/></svg></button></div>`).join("");
+  $("#tf-pad-label").textContent = PAD_LABEL[tfTool];
+  $("#tf-pad").classList.toggle("hidden", tfDials);
+  $("#tf-dials").classList.toggle("hidden", !tfDials);
+  $("#tf-mode").classList.toggle("on", tfDials);
+  if (tfDials) renderDials(props, defs);
   paintTransform(true);
 }
 
-/** Updates the numbers (and, when `scroll`, the dial positions) from the item's current values. */
+function renderDials(props, defs) {
+  const box = $("#tf-dials");
+  box.innerHTML = props.map((p) => {
+    const d = defs[p], span = (d.max - d.min) * d.per;
+    return `<div class="dial-row"><span>${d.label}</span><div class="dial"><div class="dial-scroll" data-dial="${p}"><div class="dial-strip" style="width:calc(100% + ${span}px);--minor:${d.per * (d.per >= 4 ? 1 : 10)}px;--major:${d.per * (d.per >= 4 ? 10 : 100)}px;background-position-x:calc(50% - ${span / 2}px)"></div></div><i class="dial-needle"></i></div></div>`;
+  }).join("");
+  box.querySelectorAll("[data-dial]").forEach((sc) => {
+    const p = sc.dataset.dial, d = defs[p];
+    let lastTick = null;
+    sc.addEventListener("scroll", () => {
+      if (sc._programmatic) { sc._programmatic = false; return; }
+      const u = Math.max(d.min, Math.min(d.max, Math.round(d.min + sc.scrollLeft / d.per)));
+      setProp(tfItem, p, d.fromUi(u), localOf(tfItem), project.fps);
+      const tick = Math.round(u / 10);
+      if (tick !== lastTick) { lastTick = tick; if (ui.settings().haptics && navigator.vibrate) navigator.vibrate(2); }
+      paintTransform(false); draw();
+    }, { passive: true });
+  });
+}
+
+/** Updates numbers, ♦ states and (when `scroll`) the ruler positions from the item's current values. */
 function paintTransform(scroll = true) {
   if (!tfItem) return;
-  const local = localOf(tfItem);
-  dialsFor(tfItem).forEach((d, i) => {
-    const u = d.toUi(getProp(tfItem, d.prop, local));
-    const btn = document.querySelector(`[data-dial-val="${i}"]`);
-    if (btn) btn.innerHTML = `${u}<small>${d.unit}</small>`;
-    const sc = document.querySelector(`[data-dial="${i}"]`);
+  const local = localOf(tfItem), defs = propDefs(tfItem);
+  for (const p of TOOL_PROPS(tfItem)[tfTool]) {
+    const d = defs[p], u = d.toUi(getProp(tfItem, p, local));
+    const el = document.querySelector(`#tf-values [data-v="${p}"]`);
+    if (el) el.textContent = `${u}${d.unit}`;
+    document.querySelector(`#tf-values [data-pk="${p}"]`)?.classList.toggle("on", hasKeyAt(tfItem, local, project.fps, p));
+    const sc = document.querySelector(`#tf-dials [data-dial="${p}"]`);
     if (sc && scroll) { sc._programmatic = true; sc.scrollLeft = (u - d.min) * d.per; }
-  });
-  const keyed = !!tfItem.kf;
-  $("#tf-hint").textContent = keyed ? "◆ ключевые кадры" : "Основ.";
+  }
+  const props = TOOL_PROPS(tfItem)[tfTool];
+  $("#tf-key").classList.toggle("on", props.every((p) => hasKeyAt(tfItem, local, project.fps, p)));
 }
 
 function setupTransformPanel() {
-  $("#tf-panel").addEventListener("click", async (e) => {
-    const tab = e.target.closest("[data-tf-tab]");
-    if (tab) { ui.buzz(); tfTab = tab.dataset.tfTab; return renderTransform(); }
-    const val = e.target.closest("[data-dial-val]");
-    if (val) {
-      const d = dialsFor(tfItem)[Number(val.dataset.dialVal)];
-      const cur = d.toUi(getProp(tfItem, d.prop, localOf(tfItem)));
-      const v = await ui.dialog({ title: d.label, input: String(cur), ok: "OK", text: `От ${d.min} до ${d.max}` });
+  const panel = $("#tf-panel");
+  panel.addEventListener("click", async (e) => {
+    const tool = e.target.closest("[data-tool2]");
+    if (tool) { ui.buzz(); tfTool = tool.dataset.tool2; return renderTransform(); }
+    const pk = e.target.closest("[data-pk]");
+    if (pk) {
+      ui.buzz();
+      const added = toggleKeyProp(tfItem, pk.dataset.pk, localOf(tfItem), project.fps);
+      commit(); draw(); paintTransform(true);
+      return ui.toast(added ? "♦ Ключ" : "Ключ удалён");
+    }
+    const num = e.target.closest("[data-num]");
+    if (num) {
+      const p = num.dataset.num, d = propDefs(tfItem)[p];
+      const cur = d.toUi(getProp(tfItem, p, localOf(tfItem)));
+      const v = await ui.dialog({ title: d.label, input: String(cur), ok: "OK", text: `${d.min} … ${d.max}` });
       const n = Number(String(v).replace(",", "."));
-      if (v !== null && Number.isFinite(n)) {
-        setProp(tfItem, d.prop, d.fromUi(Math.max(d.min, Math.min(d.max, n))), localOf(tfItem), project.fps);
-        commit(); draw(); paintTransform(true);
-      }
+      if (v !== null && Number.isFinite(n)) { setProp(tfItem, p, d.fromUi(Math.max(d.min, Math.min(d.max, n))), localOf(tfItem), project.fps); commit(); draw(); paintTransform(true); }
       return;
     }
     const b = e.target.closest("[data-tf]");
     if (!b) return;
     ui.buzz();
-    if (b.dataset.tf === "done") return closeTransform();
-    if (b.dataset.tf === "reset") { resetTransform(tfItem); commit(); draw(); paintTransform(true); updateKfButton(); ui.toast("Сброшено"); }
+    const v = b.dataset.tf;
+    if (v === "done") return closeTransform();
+    if (v === "mode") { tfDials = !tfDials; return renderTransform(); }
+    if (v === "curves") return openCurves(tfItem);
+    if (v === "key") {
+      const local = localOf(tfItem), props = TOOL_PROPS(tfItem)[tfTool];
+      const all = props.every((p) => hasKeyAt(tfItem, local, project.fps, p));
+      for (const p of props) if (all === hasKeyAt(tfItem, local, project.fps, p)) toggleKeyProp(tfItem, p, local, project.fps);
+      commit(); draw(); paintTransform(true);
+      return ui.toast(all ? "Ключи удалены" : "♦ Ключ");
+    }
   });
+  // touchpad: one finger moves values, two fingers = precise mode (10× slower)
+  const pad = $("#tf-pad");
+  const pts = new Map();
+  let last = null;
+  pad.addEventListener("pointerdown", (e) => {
+    if (!tfItem) return;
+    pad.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    last = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    pad.classList.add("active");
+    pad.classList.toggle("fine", pts.size >= 2);
+  });
+  pad.addEventListener("pointermove", (e) => {
+    if (!tfItem || !pts.has(e.pointerId) || !last || e.pointerId !== last.id) return;
+    const fine = pts.size >= 2 ? 0.1 : 1;
+    const dx = (e.clientX - last.x) * fine, dy = (e.clientY - last.y) * fine;
+    last = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    const props = TOOL_PROPS(tfItem)[tfTool], defs = propDefs(tfItem), local = localOf(tfItem);
+    const k = project.width / (canvas().getBoundingClientRect().width || 1);
+    const apply = (p, delta) => {
+      const d = defs[p];
+      const u = d.toUi(getProp(tfItem, p, local)) + delta;
+      setProp(tfItem, p, d.fromUi(Math.max(d.min, Math.min(d.max, u))), local, project.fps);
+    };
+    if (tfTool === "move") { apply("x", dx * k * 0.6); apply("y", -dy * k * 0.6); }
+    else if (props.length === 1) apply(props[0], dx * defs[props[0]].pad);
+    else { apply(props[0], dx * defs[props[0]].pad); apply(props[1], (tfTool === "tilt" ? -dy : dy) * defs[props[1]].pad); }
+    paintTransform(true);
+    draw();
+  });
+  const up = (e) => {
+    pts.delete(e.pointerId);
+    pad.classList.toggle("fine", pts.size >= 2);
+    if (!pts.size) { pad.classList.remove("active"); last = null; commit(); }
+    else { const [id, p] = [...pts.entries()][0]; last = { x: p.x, y: p.y, id }; }
+  };
+  pad.addEventListener("pointerup", up);
+  pad.addEventListener("pointercancel", up);
+}
+
+/* ---------- curves: parameters on the left, a small Bézier graph on the right ---------- */
+let cvItem = null, cvProp = null, cvClipboard = null;
+const PROP_NAMES = { x: "Положение X", y: "Положение Y", z: "Глубина Z", scale: "Масштаб", size: "Размер", rotation: "Поворот",
+  opacity: "Прозрачность", skewX: "Наклон X", skewY: "Наклон Y", rotX: "3D X", rotY: "3D Y" };
+const presetIcon = (e) => `<svg viewBox="-2 -6 28 36"><path d="M0 24C${e[0] * 24} ${24 - e[1] * 24} ${e[2] * 24} ${24 - e[3] * 24} 24 0" fill="none" stroke="currentColor"/></svg>`;
+
+function openCurves(item) {
+  cvItem = item;
+  const props = curvedProps(item);
+  if (!props.includes(cvProp)) cvProp = props[0] || null;
+  $("#curve-panel").classList.remove("hidden");
+  renderCurves();
+}
+function closeCurves() {
+  if ($("#curve-panel").classList.contains("hidden")) return false;
+  $("#curve-panel").classList.add("hidden");
+  $("#curve-panel").classList.remove("big");
+  cvItem = null;
+  commit();
+  return true;
+}
+
+function currentSeg() { return cvItem && cvProp ? segmentAt(cvItem, cvProp, localOf(cvItem)) : null; }
+
+function renderCurves() {
+  const props = curvedProps(cvItem);
+  $("#cv-params").innerHTML = props.length
+    ? props.map((p) => `<button class="cv-param ${p === cvProp ? "on" : ""}" data-cvp="${p}">${PROP_NAMES[p] || p}<i>♦ ${cvItem.kf[p].length}</i></button>`).join("")
+    : `<p class="cv-empty">Нужно 2 ключа ♦ у параметра</p>`;
+  const seg = currentSeg();
+  const e = seg?.from.e || SMOOTH;
+  $("#cv-presets").innerHTML = CURVE_PRESETS.map((c) => `<button data-cvpre="${c.id}" class="${seg && JSON.stringify(c.e) === JSON.stringify(e) ? "on" : ""}">${presetIcon(c.e)}${c.name}</button>`).join("");
+  drawCurve();
+}
+
+function drawCurve() {
+  const svgEl = $("#cv-svg");
+  const seg = currentSeg();
+  if (!seg) { svgEl.innerHTML = `<text x="50" y="55" text-anchor="middle" fill="#8e8f99" font-size="9">—</text>`; return; }
+  const e = seg.from.e || SMOOTH;
+  const X = (v) => v * 100, Y = (v) => 100 - v * 100;
+  const grid = [0, 25, 50, 75, 100].map((g) => `<path d="M${g} -40V140M-10 ${g}H110" stroke="#ffffff10" stroke-width=".6"/>`).join("");
+  svgEl.innerHTML = `${grid}<rect x="0" y="0" width="100" height="100" fill="none" stroke="#ffffff22" stroke-width=".8"/>
+    <path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#ff1f3d99" stroke-width="1"/>
+    <path d="M${X(0)} ${Y(0)}C${X(e[0])} ${Y(e[1])} ${X(e[2])} ${Y(e[3])} ${X(1)} ${Y(1)}" fill="none" stroke="#ff1f3d" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+    <circle cx="0" cy="100" r="3" fill="#fff"/><circle cx="100" cy="0" r="3" fill="#fff"/>
+    <circle data-h="1" cx="${X(e[0])}" cy="${Y(e[1])}" r="6" fill="#ff1f3d" stroke="#fff" stroke-width="1.5"/>
+    <circle data-h="2" cx="${X(e[2])}" cy="${Y(e[3])}" r="6" fill="#ff1f3d" stroke="#fff" stroke-width="1.5"/>`;
+}
+
+function setupCurves() {
+  const panel = $("#curve-panel");
+  panel.addEventListener("click", (ev) => {
+    const p = ev.target.closest("[data-cvp]");
+    if (p) { ui.buzz(); cvProp = p.dataset.cvp; return renderCurves(); }
+    const pre = ev.target.closest("[data-cvpre]");
+    if (pre) {
+      const seg = currentSeg();
+      if (!seg) return ui.toast("Нужно 2 ключа ♦");
+      ui.buzz();
+      seg.from.e = [...CURVE_PRESETS.find((c) => c.id === pre.dataset.cvpre).e];
+      commit(); draw(); return renderCurves();
+    }
+    const b = ev.target.closest("[data-cv]");
+    if (!b) return;
+    ui.buzz();
+    if (b.dataset.cv === "close") return closeCurves();
+    const seg = currentSeg();
+    if (b.dataset.cv === "copy") { if (!seg) return ui.toast("Нет кривой"); cvClipboard = [...(seg.from.e || SMOOTH)]; return ui.toast("Кривая скопирована"); }
+    if (b.dataset.cv === "paste") {
+      if (!cvClipboard || !seg) return ui.toast(cvClipboard ? "Нет кривой" : "Сначала скопируй кривую");
+      seg.from.e = [...cvClipboard]; commit(); draw(); renderCurves(); return ui.toast("Кривая вставлена");
+    }
+  });
+  const graph = $("#cv-graph");
+  let drag = null, lastTap = 0;
+  graph.addEventListener("pointerdown", (ev) => {
+    const now = Date.now();
+    if (now - lastTap < 300) { panel.classList.toggle("big"); lastTap = 0; setTimeout(drawCurve, 220); return; }
+    lastTap = now;
+    const seg = currentSeg();
+    if (!seg) return;
+    const r = graph.getBoundingClientRect();
+    const toBox = (cx, cy) => [(((cx - r.left) / r.width) * 120 - 10) / 100, 1 - (((cy - r.top) / r.height) * 180 - 40) / 100];
+    const [px, py] = toBox(ev.clientX, ev.clientY);
+    const e = seg.from.e || SMOOTH;
+    const d1 = Math.hypot(px - e[0], py - e[1]), d2 = Math.hypot(px - e[2], py - e[3]);
+    drag = { h: d1 <= d2 ? 1 : 2, seg, toBox };
+    graph.setPointerCapture(ev.pointerId);
+  });
+  graph.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const [x, y] = drag.toBox(ev.clientX, ev.clientY);
+    const e = [...(drag.seg.from.e || SMOOTH)];
+    const cx = Math.max(0, Math.min(1, x)), cy = Math.max(-0.6, Math.min(1.6, y));
+    if (drag.h === 1) { e[0] = cx; e[1] = cy; } else { e[2] = cx; e[3] = cy; }
+    drag.seg.from.e = e.map((v) => Math.round(v * 1000) / 1000);
+    drawCurve(); draw();
+  });
+  const end = () => { if (drag) { drag = null; commit(); renderCurves(); } };
+  graph.addEventListener("pointerup", end);
+  graph.addEventListener("pointercancel", end);
 }
 
 /** ◆: add or remove a keyframe for the selected item at the playhead. */
@@ -1133,6 +1323,7 @@ function clipTool(tool, clip) {
   if (tool === "filters") return openFilters(clip);
   if (tool === "anim") return openAnims(clip);
   if (tool === "transform") return openTransform(clip);
+  if (tool === "curves") return openCurves(clip);
   if (tool === "fit") { clip.fit = clip.fit === "cover" ? "contain" : "cover"; commit(); draw(); return ui.toast(clip.fit === "cover" ? "Заполняет кадр" : "Видно целиком"); }
   if (tool === "left" && i > 0) { [project.clips[i - 1], project.clips[i]] = [clip, project.clips[i - 1]]; commit(); return seek(layout(project.clips).starts[i - 1]); }
   if (tool === "right" && i < project.clips.length - 1) { [project.clips[i + 1], project.clips[i]] = [clip, project.clips[i + 1]]; commit(); return seek(layout(project.clips).starts[i + 1]); }
@@ -1190,6 +1381,7 @@ async function layerTool(tool, l) {
     return openSlider("Время", sliders);
   }
   if (tool === "transform") return openTransform(l);
+  if (tool === "curves") return openCurves(l);
   if (tool === "up" && i < project.layers.length - 1) { [project.layers[i], project.layers[i + 1]] = [project.layers[i + 1], l]; commit(); return draw(); }
   if (tool === "down" && i > 0) { [project.layers[i], project.layers[i - 1]] = [project.layers[i - 1], l]; commit(); return draw(); }
   if (tool === "copy") {
@@ -1403,6 +1595,7 @@ async function stopDrawing(keep) {
 /** Android back inside the editor: closes the drawing or the + panel first. Returns true when handled. */
 export function editorBack() {
   if (drawing) { stopDrawing(false); return true; }
+  if (closeCurves()) return true;
   if (closeTransform()) return true;
   if (!$("#add-panel").classList.contains("hidden")) { closeAddPanel(); return true; }
   return false;

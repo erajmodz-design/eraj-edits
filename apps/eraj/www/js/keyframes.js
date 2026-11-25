@@ -1,12 +1,16 @@
 /* Transform properties and keyframes for clips and layers.
-   Clips keep their transform in clip.tf; layers keep x/y/scale|size/rotation/opacity on themselves.
-   item.kf = { prop: [{ t, v }] } with t in seconds from the item's start; values ease in-out between keys. */
+   Clips keep their transform in clip.tf; layers keep x/y/scale|size/rotation/opacity/skew/3D on themselves.
+   item.kf = { prop: [{ t, v, e? }] } — t in seconds from the item's start, e = cubic Bézier [x1, y1, x2, y2]
+   for the way from this key to the next (default: smooth in-out). */
 
 export const isClipItem = (item) => !!item && item.mediaId && !("start" in item) && item.type === undefined;
 
 /** Which field holds the size: text layers use `size`, everything else `scale`. */
 export const scaleKey = (item) => (item.type === "text" ? "size" : "scale");
+/** Props the transport ◆ keys at once. */
 export const PROPS = (item) => ["x", "y", scaleKey(item), "rotation", "opacity"];
+export const EXTRA = ["z", "skewX", "skewY", "rotX", "rotY"];
+export const ALL_PROPS = (item) => [...PROPS(item), ...EXTRA];
 
 const holder = (item) => {
   if (isClipItem(item)) {
@@ -16,8 +20,35 @@ const holder = (item) => {
   return item;
 };
 
-const DEFAULTS = { x: 0.5, y: 0.5, scale: 1, size: 0.1, rotation: 0, opacity: 1 };
-const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+const DEFAULTS = { x: 0.5, y: 0.5, scale: 1, size: 0.1, rotation: 0, opacity: 1, z: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0 };
+export const SMOOTH = [0.65, 0, 0.35, 1];
+
+export const CURVE_PRESETS = [
+  { id: "linear", name: "Линейно", e: [0, 0, 1, 1] },
+  { id: "smooth", name: "Плавно", e: SMOOTH },
+  { id: "out", name: "Резкий старт", e: [0.1, 0.9, 0.2, 1] },
+  { id: "in", name: "Резкий стоп", e: [0.8, 0, 0.9, 0.1] },
+  { id: "spring", name: "Пружина", e: [0.3, 1.6, 0.55, 1] },
+  { id: "velocity", name: "Velocity", e: [0.95, 0, 0.05, 1] },
+];
+
+/** y of a cubic Bézier easing at progress x (Newton's method with a bisection fallback). */
+export function bezier(e, x) {
+  const [x1, y1, x2, y2] = e;
+  const bx = (t) => 3 * (1 - t) * (1 - t) * t * x1 + 3 * (1 - t) * t * t * x2 + t * t * t;
+  const by = (t) => 3 * (1 - t) * (1 - t) * t * y1 + 3 * (1 - t) * t * t * y2 + t * t * t;
+  const dx = (t) => 3 * (1 - t) * (1 - t) * x1 + 6 * (1 - t) * t * (x2 - x1) + 3 * t * t * (1 - x2);
+  let t = x;
+  for (let i = 0; i < 8; i++) {
+    const err = bx(t) - x, d = dx(t);
+    if (Math.abs(err) < 1e-5) return by(t);
+    if (Math.abs(d) < 1e-6) break;
+    t = Math.min(1, Math.max(0, t - err / d));
+  }
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 30; i++) { t = (lo + hi) / 2; if (bx(t) < x) lo = t; else hi = t; }
+  return by(t);
+}
 
 function interp(keys, t) {
   if (t <= keys[0].t) return keys[0].v;
@@ -25,7 +56,7 @@ function interp(keys, t) {
   if (t >= last.t) return last.v;
   for (let i = 0; i < keys.length - 1; i++) {
     const a = keys[i], b = keys[i + 1];
-    if (t >= a.t && t <= b.t) return a.v + (b.v - a.v) * ease((t - a.t) / (b.t - a.t || 1));
+    if (t >= a.t && t <= b.t) return a.v + (b.v - a.v) * bezier(a.e || SMOOTH, (t - a.t) / (b.t - a.t || 1));
   }
   return last.v;
 }
@@ -41,7 +72,7 @@ export function getProp(item, prop, local) {
 /** All transform values at `local` seconds. */
 export function transformAt(item, local) {
   const out = {};
-  for (const p of PROPS(item)) out[p] = getProp(item, p, local);
+  for (const p of ALL_PROPS(item)) out[p] = getProp(item, p, local);
   return out;
 }
 
@@ -68,35 +99,55 @@ export function setProp(item, prop, value, local, fps, forceKey = false) {
   } else holder(item)[prop] = value;
 }
 
-/** Times (local) of all keyframes of an item, merged. */
-export function keyTimes(item, fps) {
+/** Times (local) of all keyframes of an item (or of one prop), merged. */
+export function keyTimes(item, fps, prop) {
   const out = [];
-  for (const list of Object.values(item.kf || {}))
-    for (const k of list) if (!out.some((t) => near(t, k.t, fps))) out.push(k.t);
+  const lists = prop ? [item.kf?.[prop] || []] : Object.values(item.kf || {});
+  for (const list of lists) for (const k of list) if (!out.some((t) => near(t, k.t, fps))) out.push(k.t);
   return out.sort((a, b) => a - b);
 }
 
-export const hasKeyAt = (item, local, fps) => keyTimes(item, fps).some((t) => near(t, local, fps));
+export const hasKeyAt = (item, local, fps, prop) => keyTimes(item, fps, prop).some((t) => near(t, local, fps));
 
-/** ◆ button: adds a key for every transform property at `local`, or removes them if there is one. */
-export function toggleKey(item, local, fps) {
-  if (hasKeyAt(item, local, fps)) {
-    for (const p of Object.keys(item.kf)) {
-      item.kf[p] = item.kf[p].filter((k) => !near(k.t, local, fps));
-      if (!item.kf[p].length) {
-        delete item.kf[p];
-      }
-    }
-    if (!Object.keys(item.kf).length) delete item.kf;
-    return false;
+function removeKeysAt(item, local, fps, props) {
+  for (const p of props) {
+    if (!item.kf?.[p]) continue;
+    const v = getProp(item, p, local);
+    item.kf[p] = item.kf[p].filter((k) => !near(k.t, local, fps));
+    if (!item.kf[p].length) { delete item.kf[p]; holder(item)[p] = v; }
   }
+  if (item.kf && !Object.keys(item.kf).length) delete item.kf;
+}
+
+/** ◆ in the control bar: keys for the main props at `local`, or removes all keys there. */
+export function toggleKey(item, local, fps) {
+  if (hasKeyAt(item, local, fps)) { removeKeysAt(item, local, fps, Object.keys(item.kf)); return false; }
   for (const p of PROPS(item)) setProp(item, p, getProp(item, p, local), local, fps, true);
   return true;
 }
+
+/** ♦ next to one parameter: key or un-key just that parameter. */
+export function toggleKeyProp(item, prop, local, fps) {
+  if (hasKeyAt(item, local, fps, prop)) { removeKeysAt(item, local, fps, [prop]); return false; }
+  setProp(item, prop, getProp(item, prop, local), local, fps, true);
+  return true;
+}
+
+/** The key that starts the segment around `local` for `prop` (the one whose curve is edited), or null. */
+export function segmentAt(item, prop, local) {
+  const keys = item.kf?.[prop];
+  if (!keys || keys.length < 2) return null;
+  let i = keys.findIndex((k, j) => j < keys.length - 1 && local >= k.t && local < keys[j + 1].t);
+  if (i < 0) i = local < keys[0].t ? 0 : keys.length - 2;
+  return { from: keys[i], to: keys[i + 1], index: i };
+}
+
+/** Props of an item that have at least two keys (so a curve exists). */
+export const curvedProps = (item) => Object.keys(item.kf || {}).filter((p) => item.kf[p].length >= 2);
 
 /** Resets transform (and removes keyframes) to defaults. */
 export function resetTransform(item) {
   delete item.kf;
   if (isClipItem(item)) item.tf = { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1 };
-  else { item.x = 0.5; item.y = 0.5; item.rotation = 0; item.opacity = 1; }
+  else { item.x = 0.5; item.y = 0.5; item.rotation = 0; item.opacity = 1; for (const p of EXTRA) delete item[p]; }
 }

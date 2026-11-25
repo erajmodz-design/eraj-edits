@@ -104,19 +104,84 @@ function flashOver(ctx, st, W, H) {
   ctx.restore();
 }
 
+/* ---------- transforms: position, rotation, scale, skew, 3D tilt with perspective ---------- */
+const DEG = Math.PI / 180;
+let tmp3d = null;
+
+/** Draws a triangle of `img` (source points s) onto ctx at destination points d with an affine map. */
+function drawTri(ctx, img, s0, s1, s2, d0, d1, d2) {
+  const den = (s1[0] - s0[0]) * (s2[1] - s0[1]) - (s2[0] - s0[0]) * (s1[1] - s0[1]);
+  if (!den) return;
+  const a = ((d1[0] - d0[0]) * (s2[1] - s0[1]) - (d2[0] - d0[0]) * (s1[1] - s0[1])) / den;
+  const b = ((d1[1] - d0[1]) * (s2[1] - s0[1]) - (d2[1] - d0[1]) * (s1[1] - s0[1])) / den;
+  const c = ((d2[0] - d0[0]) * (s1[0] - s0[0]) - (d1[0] - d0[0]) * (s2[0] - s0[0])) / den;
+  const d = ((d2[1] - d0[1]) * (s1[0] - s0[0]) - (d1[1] - d0[1]) * (s2[0] - s0[0])) / den;
+  const e = d0[0] - a * s0[0] - c * s0[1], f = d0[1] - b * s0[0] - d * s0[1];
+  // grow the clip triangle a little so neighbouring triangles leave no hairline gaps
+  const cx = (d0[0] + d1[0] + d2[0]) / 3, cy = (d0[1] + d1[1] + d2[1]) / 3;
+  const g = (p) => [p[0] + Math.sign(p[0] - cx) * 0.6, p[1] + Math.sign(p[1] - cy) * 0.6];
+  const [p0, p1, p2] = [g(d0), g(d1), g(d2)];
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.closePath(); ctx.clip();
+  ctx.transform(a, b, c, d, e, f);
+  ctx.drawImage(img, 0, 0);
+  ctx.restore();
+}
+
+/**
+ * Draws content of size w×h (painted by `paint(c)` around its centre) with transform `t` at frame width W.
+ * t: { x, y (pixels), rotation, scale, skewX, skewY, rotX, rotY, z, alpha }.
+ */
+export function drawTransformed(ctx, w, h, t, W, paint) {
+  const persp = W * 1.4;
+  const zk = persp / Math.max(persp * 0.1, persp + (t.z || 0));
+  const has3d = Math.abs(t.rotX || 0) > 0.05 || Math.abs(t.rotY || 0) > 0.05;
+  ctx.save();
+  ctx.globalAlpha *= t.alpha ?? 1;
+  ctx.translate(t.x, t.y);
+  ctx.rotate((t.rotation || 0) * DEG);
+  ctx.scale(t.scale * zk, t.scale * zk);
+  if (t.skewX || t.skewY) ctx.transform(1, Math.tan((t.skewY || 0) * DEG), Math.tan((t.skewX || 0) * DEG), 1, 0, 0);
+  if (!has3d) { paint(ctx); ctx.restore(); return; }
+  // 3D tilt: render flat, then map a mesh with perspective
+  const cw = Math.max(2, Math.min(2048, Math.ceil(w))), ch = Math.max(2, Math.min(2048, Math.ceil(h)));
+  tmp3d ??= document.createElement("canvas");
+  if (tmp3d.width !== cw || tmp3d.height !== ch) { tmp3d.width = cw; tmp3d.height = ch; }
+  const tc = tmp3d.getContext("2d");
+  tc.setTransform(1, 0, 0, 1, 0, 0);
+  tc.clearRect(0, 0, cw, ch);
+  tc.translate(cw / 2, ch / 2);
+  tc.scale(cw / w, ch / h);
+  paint(tc);
+  const rx = (t.rotX || 0) * DEG, ry = (t.rotY || 0) * DEG;
+  const map = (u, v) => {
+    let X = u - w / 2, Y = v - h / 2, Z = 0;
+    let x1 = X * Math.cos(ry) + Z * Math.sin(ry), z1 = -X * Math.sin(ry) + Z * Math.cos(ry);
+    let y2 = Y * Math.cos(rx) - z1 * Math.sin(rx), z2 = Y * Math.sin(rx) + z1 * Math.cos(rx);
+    const k = persp / Math.max(persp * 0.1, persp + z2);
+    return [x1 * k, y2 * k];
+  };
+  const N = 8, sx = cw / N, sy = ch / N, ux = w / N, uy = h / N;
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const s00 = [i * sx, j * sy], s10 = [(i + 1) * sx, j * sy], s01 = [i * sx, (j + 1) * sy], s11 = [(i + 1) * sx, (j + 1) * sy];
+    const d00 = map(i * ux, j * uy), d10 = map((i + 1) * ux, j * uy), d01 = map(i * ux, (j + 1) * uy), d11 = map((i + 1) * ux, (j + 1) * uy);
+    drawTri(ctx, tmp3d, s00, s10, s11, d00, d10, d11);
+    drawTri(ctx, tmp3d, s00, s11, s01, d00, d11, d01);
+  }
+  ctx.restore();
+}
+
 /** Draws a main-track clip (with its adjustments and appear animation) at `local` seconds into the clip. */
 export function drawMain(ctx, clip, src, local, W, H) {
   const st = animState(clip.anim, local);
   const tf = transformAt(clip, local);
-  ctx.save();
-  ctx.globalAlpha = st.alpha * tf.opacity;
-  ctx.translate(tf.x * W + st.dx * W, tf.y * H + st.dy * H);
-  ctx.rotate(((st.rot + tf.rotation) * Math.PI) / 180);
-  ctx.scale(st.scale * tf.scale, st.scale * tf.scale);
-  ctx.translate(-W / 2, -H / 2);
-  ctx.filter = filterOf(clip.adjust, W);
-  drawFit(ctx, src.img, src.w, src.h, W, H, clip.fit);
-  ctx.restore();
+  const k = clip.fit === "contain" ? Math.min(W / src.w, H / src.h) : Math.max(W / src.w, H / src.h);
+  const dw = src.w * k, dh = src.h * k;
+  const filter = filterOf(clip.adjust, W);
+  drawTransformed(ctx, dw, dh, {
+    x: tf.x * W + st.dx * W, y: tf.y * H + st.dy * H, rotation: tf.rotation + st.rot, scale: tf.scale * st.scale,
+    skewX: tf.skewX, skewY: tf.skewY, rotX: tf.rotX, rotY: tf.rotY, z: tf.z, alpha: st.alpha * tf.opacity,
+  }, W, (c) => { c.filter = filter; c.drawImage(src.img, -dw / 2, -dh / 2, dw, dh); c.filter = "none"; });
   flashOver(ctx, st, W, H);
 }
 
@@ -129,19 +194,16 @@ export function drawLayer(ctx, l, W, H, t, source) {
   l = layerAt(l, t - l.start);
   const box = layerBox(ctx, l, W);
   const st = animState(l.anim, t - l.start);
-  ctx.save();
-  ctx.globalAlpha = (l.opacity ?? 1) * st.alpha;
-  ctx.translate(l.x * W + st.dx * W, l.y * H + st.dy * H);
-  ctx.rotate((((l.rotation || 0) + st.rot) * Math.PI) / 180);
-  ctx.scale(st.scale, st.scale);
-  if (l.type === "text") drawText(ctx, l, W, box);
-  else if (l.type === "shape") drawShape(ctx, l, box.w, box.h);
-  else if (l.type === "shape3d") ctx.drawImage(render3D(l, t - l.start, box.w * st.scale), -box.w / 2, -box.h / 2, box.w, box.h);
-  else if (source?.img) {
-    ctx.filter = filterOf(l.adjust, W);
-    ctx.drawImage(source.img, -box.w / 2, -box.h / 2, box.w, box.h);
-  }
-  ctx.restore();
+  if (l.type === "media" && !source?.img) return box;
+  drawTransformed(ctx, box.w, box.h, {
+    x: l.x * W + st.dx * W, y: l.y * H + st.dy * H, rotation: (l.rotation || 0) + st.rot, scale: st.scale,
+    skewX: l.skewX, skewY: l.skewY, rotX: l.rotX, rotY: l.rotY, z: l.z, alpha: (l.opacity ?? 1) * st.alpha,
+  }, W, (c) => {
+    if (l.type === "text") drawText(c, l, W, box);
+    else if (l.type === "shape") drawShape(c, l, box.w, box.h);
+    else if (l.type === "shape3d") c.drawImage(render3D(l, t - l.start, box.w * st.scale), -box.w / 2, -box.h / 2, box.w, box.h);
+    else { c.filter = filterOf(l.adjust, W); c.drawImage(source.img, -box.w / 2, -box.h / 2, box.w, box.h); c.filter = "none"; }
+  });
   flashOver(ctx, st, W, H);
   return box;
 }

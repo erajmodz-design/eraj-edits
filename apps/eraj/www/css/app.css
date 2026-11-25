@@ -568,3 +568,67 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .obj-head button { width: 38px; height: 38px; }
 #screen-editor.has-sel .timeline { flex-basis: 112px; min-height: 112px; }
 .page.block { display: block; }
+
+/* ---------- stage 7: single-row object dock ---------- */
+.obj-grid-tiles { display: flex; gap: 2px; overflow-x: auto; max-height: none; padding: 0 6px 8px; scrollbar-width: none; }
+.obj-grid-tiles::-webkit-scrollbar { display: none; }
+.obj-grid-tiles button { flex: 0 0 72px; min-height: 60px; background: transparent; border-radius: 12px; }
+.obj-grid-tiles button:active { background: var(--card); }
+#screen-editor.has-sel .timeline { flex-basis: 150px; min-height: 150px; }
+
+/* ---------- transform panel: tools column + touchpad ---------- */
+.tf-panel { display: flex; height: 34vh; min-height: 250px; }
+.tf-left, .tf-right { width: 58px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; flex-shrink: 0; }
+.tf-left { border-right: 1px solid var(--line); }
+.tf-right { border-left: 1px solid var(--line); overflow-y: auto; scrollbar-width: none; }
+.tf-left button, .tf-right button { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 12px; color: var(--text); flex-shrink: 0; }
+.tf-left button:first-child { background: var(--red); color: #fff; }
+.tf-right button.on { background: var(--card-2); color: var(--red); }
+#tf-key.on { color: var(--red); }
+#tf-key.on svg path:first-child { fill: #ff1f3d33; }
+#tf-mode.on { color: var(--red); }
+.tf-center { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 8px; gap: 8px; }
+.tf-values { display: flex; gap: 6px; }
+.tf-val { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 8px; border-radius: 10px; background: var(--card); }
+.tf-val .num { flex: 1; min-width: 0; text-align: left; }
+.tf-val .num b { display: block; font-family: "Russo One"; font-weight: 400; font-size: 15px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tf-val .num small { color: var(--muted); font-size: 11px; }
+.tf-val .pk { width: 30px; height: 30px; display: grid; place-items: center; color: var(--muted); flex-shrink: 0; }
+.tf-val .pk svg { width: 16px; height: 16px; }
+.tf-val .pk.on { color: var(--red); }
+.tf-val .pk.on svg path { fill: var(--red); }
+.tf-pad { position: relative; flex: 1; border-radius: 12px; background: repeating-linear-gradient(0deg, transparent 0 23px, #ffffff07 23px 24px), repeating-linear-gradient(90deg, transparent 0 23px, #ffffff07 23px 24px);
+  display: grid; place-items: center; touch-action: none; color: var(--muted); font-size: 14px; text-align: center; padding: 0 20px; }
+.tf-pad .c { position: absolute; width: 16px; height: 16px; border: 2px solid var(--muted); }
+.tf-pad .tl { left: 6px; top: 6px; border-right: 0; border-bottom: 0; }
+.tf-pad .tr { right: 6px; top: 6px; border-left: 0; border-bottom: 0; }
+.tf-pad .bl { left: 6px; bottom: 6px; border-right: 0; border-top: 0; }
+.tf-pad .br { right: 6px; bottom: 6px; border-left: 0; border-top: 0; }
+.tf-pad.active { background-color: #ffffff06; }
+.tf-pad.fine .c { border-color: var(--red); }
+.tf-dials { flex: 1; overflow-y: auto; }
+.tf-dials .dial-row { height: 54px; }
+.tf-dials .dial-row > span { width: 46px; font-size: 13px; }
+.tf-dials .dial-val { width: 58px; font-size: 16px; }
+
+/* ---------- curve panel ---------- */
+.curve-panel { position: absolute; left: 0; right: 0; bottom: 0; z-index: 22; height: 30vh; min-height: 236px; display: flex; flex-direction: column;
+  background: var(--bg-2); border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; padding-bottom: var(--safe-bottom); animation: up .2s var(--ease-out); transition: height .2s var(--ease-out); }
+.curve-panel.big { height: 52vh; }
+.cv-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 4px 14px; }
+.cv-head b { flex: 1; font-family: "Russo One"; font-weight: 400; font-size: 16px; }
+.cv-head button { padding: 7px 10px; border-radius: 10px; background: var(--card); font-size: 13px; }
+.cv-head .cv-close { width: 40px; height: 36px; padding: 0; display: grid; place-items: center; background: var(--red); color: #fff; }
+.cv-presets { display: flex; gap: 6px; overflow-x: auto; padding: 2px 10px 6px; scrollbar-width: none; flex-shrink: 0; }
+.cv-presets::-webkit-scrollbar { display: none; }
+.cv-presets button { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 6px; border-radius: 16px; background: var(--card); font-size: 12.5px; color: var(--muted); }
+.cv-presets button.on { color: var(--text); box-shadow: inset 0 0 0 1.5px var(--red); }
+.cv-presets svg { width: 22px; height: 22px; stroke-width: 2.2; }
+.cv-body { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 10px 8px; }
+.cv-params { width: 44%; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.cv-param { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 10px; border-radius: 10px; background: var(--card); font-size: 13.5px; text-align: left; }
+.cv-param.on { box-shadow: inset 0 0 0 1.5px var(--red); }
+.cv-param i { color: var(--red); font-style: normal; font-size: 12px; }
+.cv-empty { color: var(--muted); font-size: 13px; padding: 8px 2px; }
+.cv-graph { flex: 1; min-width: 0; border-radius: 12px; background: var(--card); overflow: hidden; touch-action: none; }
+.cv-graph svg { width: 100%; height: 100%; display: block; }

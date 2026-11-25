@@ -52,11 +52,17 @@ Local preview: `npm run vendor`, serve `www/` over HTTP (ES modules) and open it
    (Alight-Motion-style) with copy/delete/done in its header, + panel ~1/3 screen with sideways pages + dots and
    shape sections (Базовые, Звёзды и взрывы, Стрелки, Символы); import/export fall back to the phone's own player
    when the fast decoder fails ("Decoding error"), HEIC photos get a clear message.
-7. Next (owner's wish list, plus ChatGPT's list the owner forwarded): velocity/speed ramp + Twixtor-like frames,
+7. **Done (0.7.0, owner picked from options):** single-row object dock; Alight-Motion-inspired transform panel
+   (tools column Перемещение/Поворот/Масштаб/Наклон/3D/Прозрачность, X/Y/Z values with their own ♦, touchpad with
+   two-finger precise mode ×0.1, ruler mode toggle); per-parameter keyframes; Bézier easing per key segment with a
+   curve panel like the owner's reference picture (params left, small graph right, double tap = bigger), presets
+   (Линейно, Плавно, Резкий старт/стоп, Пружина, Velocity), copy/paste curve; skew and 3D tilt with perspective
+   (mesh of triangles in canvas 2D); centre snap with red guides.
+8. Next (owner's wish list, plus ChatGPT's list the owner forwarded): velocity/speed ramp + Twixtor-like frames,
    graph editor (Bézier), effects (glow, bloom, motion blur, RGB split, shake, distortion, particles, lens flare),
    blend modes, chroma key, masks/roto, beat sync, 3D camera, adjustment layer, presets, parenting, multi-track
    timeline (collapse/lock/hide), proxies, H.265 export; neural features last.
-8. Earlier wish list: masks + blur by mask, auto beat markers, copy effects between clips, layer groups,
+9. Earlier wish list: masks + blur by mask, auto beat markers, copy effects between clips, layer groups,
    object tracking + Locked-On stabilisation, "Позади объекта" (text behind an anime character via an on-device
    segmentation model), glossy white text style; later perspective tracking and depth.
 3. Effects: shakes, transitions, glow (eyes), flashes, B&W + colour strips, RGB split, presets.

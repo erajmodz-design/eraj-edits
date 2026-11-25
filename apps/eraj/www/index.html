@@ -120,19 +120,36 @@
       </div>
     </div>
 
-    <!-- Transform panel: position / scale / rotation / opacity with ruler dials -->
+    <!-- Transform panel (inspired by Alight Motion): tools column, X/Y/Z values with ♦, touchpad or rulers -->
     <div id="tf-panel" class="tf-panel hidden">
-      <div class="tf-tabs">
-        <button data-tf-tab="pos" class="on">Положение</button>
-        <button data-tf-tab="scale">Масштаб</button>
-        <button data-tf-tab="rot">Поворот</button>
-        <button data-tf-tab="op">Прозрачность</button>
+      <div class="tf-left">
+        <button data-tf="done" aria-label="Готово"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></button>
+        <button data-tf="key" id="tf-key" aria-label="Ключ для инструмента"><svg viewBox="0 0 24 24"><path d="M12 3l8 9-8 9-8-9z"/><path d="M12 9v6M9 12h6"/></svg></button>
+        <button data-tf="curves" aria-label="Кривые"><svg viewBox="0 0 24 24"><path d="M4 20C11 20 13 4 20 4"/><circle cx="4" cy="20" r="1.6"/><circle cx="20" cy="4" r="1.6"/></svg></button>
+        <button data-tf="mode" id="tf-mode" aria-label="Тачпад или линейки"><svg viewBox="0 0 24 24"><path d="M3 12h18M6 9v6M10 10v4M14 10v4M18 9v6"/></svg></button>
       </div>
-      <div id="tf-body" class="tf-body"></div>
-      <div class="tf-bottom">
-        <button data-tf="reset" class="tf-reset"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Сброс</button>
-        <span id="tf-hint" class="muted">Основ.</span>
-        <button data-tf="done" class="tf-done" aria-label="Готово"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></button>
+      <div class="tf-center">
+        <div id="tf-values" class="tf-values"></div>
+        <div id="tf-pad" class="tf-pad"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span id="tf-pad-label"></span></div>
+        <div id="tf-dials" class="tf-dials hidden"></div>
+      </div>
+      <div class="tf-right">
+        <button data-tool2="move" class="on" aria-label="Перемещение"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg></button>
+        <button data-tool2="rotate" aria-label="Поворот"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="8" rx="1"/><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8M20 3v5h-5"/></svg></button>
+        <button data-tool2="scale" aria-label="Масштаб"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="10" height="10" rx="1"/><path d="M13 3h8v8M21 3l-9 9"/></svg></button>
+        <button data-tool2="skew" aria-label="Наклон"><svg viewBox="0 0 24 24"><path d="M8 5h13l-5 14H3z"/></svg></button>
+        <button data-tool2="tilt" aria-label="3D-поворот"><svg viewBox="0 0 24 24"><path d="M6 6l12-2v16L6 18z"/><path d="M12 5v14" stroke-dasharray="2 2"/></svg></button>
+        <button data-tool2="opacity" aria-label="Прозрачность"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
+      </div>
+    </div>
+
+    <!-- Curve panel (like the reference picture): parameters with ♦ on the left, a small Bézier graph on the right -->
+    <div id="curve-panel" class="curve-panel hidden">
+      <div class="cv-head"><b>Кривые</b><button data-cv="copy">Копировать</button><button data-cv="paste">Вставить</button><button data-cv="close" class="cv-close" aria-label="Готово"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></button></div>
+      <div class="cv-presets" id="cv-presets"></div>
+      <div class="cv-body">
+        <div id="cv-params" class="cv-params"></div>
+        <div class="cv-graph" id="cv-graph"><svg viewBox="-10 -40 120 180" preserveAspectRatio="none" id="cv-svg"></svg></div>
       </div>
     </div>
 
