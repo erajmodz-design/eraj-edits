@@ -1,0 +1,61 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#0A0B0D;overflow:hidden}
+.splash{position:fixed;inset:0;background:#0A0B0D;display:flex;align-items:center;justify-content:center}
+#wrap{width:96vw;max-width:520px;aspect-ratio:1376/768;position:relative;margin-top:-4vh}#cv{position:absolute;left:-29.07%;top:-65.1%;width:158.14%;height:230.2%}
+</style></head><body>
+<div class="splash" id="splash"><div id="wrap"><canvas id="cv" width="2176" height="1768"></canvas></div></div>
+<script type="module">
+/* Eframe splash "Assemble + bang": pixels appear out of nothing, fly into the logo, land together, then a hit
+   (flash, punch-in, shockwave ring, short shake). Uses the owner's lockup image as is. */
+const img=new Image(); img.src='full.webp'; await img.decode();
+const W=1376,H=768,CELL=12, cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const hash=(a,b,c)=>{let h=(a*374761393+b*668265263+c*2147483647)|0;h=(h^(h>>>13))*1274126177|0;return((h^(h>>>16))>>>0)/4294967296};
+function bez(x1,y1,x2,y2){const A=(a,b)=>1-3*b+3*a,B=(a,b)=>3*b-6*a,C=a=>3*a,f=(t,a,b)=>((A(a,b)*t+B(a,b))*t+C(a))*t,d=(t,a,b)=>3*A(a,b)*t*t+2*B(a,b)*t+C(a);
+ return x=>{if(x<=0)return 0;if(x>=1)return 1;let t=x;for(let i=0;i<8;i++){const e=f(t,x1,x2)-x;if(Math.abs(e)<1e-5)return f(t,y1,y2);const s=d(t,x1,x2);if(Math.abs(s)<1e-6)break;t-=e/s}
+ let lo=0,hi=1;t=x;for(let i=0;i<30;i++){const v=f(t,x1,x2);if(Math.abs(v-x)<1e-5)break;v<x?lo=t:hi=t;t=(lo+hi)/2}return f(t,y1,y2)}}
+const fly=bez(.25,.6,.2,1), soft=bez(.4,0,.2,1), out=bez(.16,1,.3,1);
+const seg=(t,a,b)=>Math.min(1,Math.max(0,(t-a)/(b-a)));
+// target blocks: colour of each 12px block of the logo (only visible ones)
+const sm=document.createElement('canvas'); sm.width=Math.ceil(W/CELL); sm.height=Math.ceil(H/CELL);
+const sc=sm.getContext('2d',{willReadFrequently:true}); sc.drawImage(img,0,0,sm.width,sm.height); const D=sc.getImageData(0,0,sm.width,sm.height).data;
+const P=[]; const TINT=[[0,229,255],[255,159,10],[243,244,246]];
+for(let j=0;j<sm.height;j++)for(let i=0;i<sm.width;i++){const k=(j*sm.width+i)*4; if(D[k+3]<90)continue;
+  const tx=i*CELL,ty=j*CELL, r1=hash(i,j,1),r2=hash(i,j,2),r3=hash(i,j,3), ang=r1*Math.PI*2, dist=180+r2*520;
+  P.push({tx,ty,sx:tx+Math.cos(ang)*dist,sy:ty+Math.sin(ang)*dist*.7, delay:r3*.5, arrive:.95+hash(i,j,4)*.12,
+   c:[D[k],D[k+1],D[k+2]], a:D[k+3]/255, tint:TINT[(i*7+j*3)%3], spin:(hash(i,j,5)-.5)*1.2});}
+const BANG=1.1;
+function render(t){
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height); ctx.setTransform(1,0,0,1,400,500); const sp=document.getElementById('splash');
+  if(t<BANG+.06){ // 1) pixels gather (all land right at the bang)
+    for(const p of P){ const s0=p.delay*BANG*.55; const u=seg(t,s0,p.arrive); if(u<=0)continue; const e=fly(u);
+      const x=p.sx+(p.tx-p.sx)*e, y=p.sy+(p.ty-p.sy)*e, size=CELL*(1+(1-e)*.9);
+      const m=Math.min(1,u*3)*p.a, cl=e*e; // colour: brand tint far away -> real colour on landing
+      const r=p.tint[0]+(p.c[0]-p.tint[0])*cl, g=p.tint[1]+(p.c[1]-p.tint[1])*cl, b=p.tint[2]+(p.c[2]-p.tint[2])*cl;
+      ctx.globalAlpha=m; ctx.fillStyle=`rgb(${r|0},${g|0},${b|0})`;
+      if(e<.98){ctx.save();ctx.translate(x+size/2,y+size/2);ctx.rotate(p.spin*(1-e));ctx.fillRect(-size/2,-size/2,size,size);ctx.restore();}
+      else ctx.fillRect(x,y,CELL,CELL); }
+    ctx.globalAlpha=1;
+  }
+  if(t>=BANG-.02){ // 2) bang: real logo snaps in with a punch, flash, ring and shake
+    const b=t-BANG, k=Math.max(0,b);
+    const punch=1+.085*Math.exp(-k*9)*Math.cos(k*22), shake=Math.exp(-k*14)*7;
+    const dx=(hash(Math.floor(t*60),1,9)-.5)*2*shake, dy=(hash(Math.floor(t*60),2,9)-.5)*2*shake;
+    ctx.save(); ctx.translate(W/2+dx,H/2+dy); ctx.scale(punch,punch); ctx.translate(-W/2,-H/2);
+    ctx.globalAlpha=Math.min(1,(b+.02)/.05); ctx.drawImage(img,0,0);
+    const glow=Math.exp(-k*5); if(glow>.02){ ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=glow*.85; ctx.filter='blur(14px)'; ctx.drawImage(img,0,0); ctx.filter='none';
+      ctx.globalAlpha=glow*.5; ctx.drawImage(img,0,0); ctx.globalCompositeOperation='source-over'; }
+    ctx.restore(); ctx.globalAlpha=1;
+    const fl=Math.exp(-k*10); if(fl>.02){ const g=ctx.createRadialGradient(330,380,0,330,380,700);
+      g.addColorStop(0,`rgba(255,255,255,${.6*fl})`); g.addColorStop(.3,`rgba(0,229,255,${.22*fl})`); g.addColorStop(1,'rgba(0,229,255,0)');
+      ctx.globalCompositeOperation='screen'; ctx.fillStyle=g; ctx.fillRect(-400,-500,cv.width,cv.height); ctx.globalCompositeOperation='source-over'; }
+    const rr=out(seg(b,0,.55)); if(rr>0&&rr<1){ ctx.globalAlpha=(1-rr)*.8; ctx.lineWidth=16*(1-rr)+2;
+      const g=ctx.createLinearGradient(0,0,W,0); g.addColorStop(0,'#00E5FF'); g.addColorStop(1,'#FF9F0A'); ctx.strokeStyle=g;
+      ctx.beginPath(); ctx.ellipse(W/2,H/2,80+rr*760,40+rr*380,0,0,Math.PI*2); ctx.stroke(); ctx.globalAlpha=1; }
+  }
+  const o=soft(seg(t,2.1,2.45)); sp.style.opacity=1-o; sp.style.transform=`scale(${1+o*.05})`;
+}
+window.render=render;
+if(location.search.includes('manual')) render(0);
+else {const t0=performance.now();(function f(){const t=(performance.now()-t0)/1000;render(t);if(t<2.5)requestAnimationFrame(f)})()}
+</script></body></html>
