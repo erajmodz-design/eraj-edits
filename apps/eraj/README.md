@@ -85,3 +85,11 @@ Goal: smooth 60 fps editing on the owner's Redmi Note 13 while effects keep grow
 5. **Curves in real time:** keyframes/Bézier are already computed per frame with cheap formulas, nothing baked.
 Not planned: native Vulkan/Metal or a Flutter/C++ rewrite — it would restart the project; WebGL2 covers the effects.
 Do steps 1–2 before adding many heavy effects.
+
+## Animation engine (owner's spec "AE / Alight Motion level", 2026-11-25)
+`www/js/animengine.js` — per-property tracks (positionX/Y, scale, rotation, opacity, timeRemap, glowRadius, glowIntensity…),
+each segment stores a cubic Bézier {p1, p2}; x clamped to [0,1], y free (overshoot); Newton–Raphson to 1e-5 with bisection
+fallback; value and speed (units/s) evaluation; Smooth/Broken handles (smooth mirrors the opposite handle's slope through
+the key); speed-graph handle drag; auto-scaled graph bounds; presets Linear/Ease In/Out/In-Out/Overshoot/Bounce + library.
+Tests: `node --test apps/eraj/tests/animengine.test.mjs` (8 passing). Interactive prototype using it:
+`prototypes/editor-oled.html` (OLED design from the owner's reference; not yet moved into the app — waiting for "да").
