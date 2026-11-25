@@ -154,6 +154,30 @@
   .lib .dot { offset-rotate: 0deg; animation: run 1.6s infinite; }
   @keyframes run { 0% { offset-distance: 0%; } 70%, 100% { offset-distance: 100%; } }
   #cvView { height: 58%; min-height: 430px; }
+  .hidden { display: none !important; }
+  .dialw { flex: 1; display: grid; place-items: center; }
+  .dial { position: relative; width: 150px; height: 150px; border-radius: 50%; border: 2px solid #2E323B; display: grid; place-items: center; touch-action: none; }
+  .dial b { font-size: 26px; font-weight: 600; padding: 6px 14px; border-radius: 12px; background: var(--card); }
+  .dial i { position: absolute; width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: var(--text); left: 50%; top: 50%; }
+  .ruler2 { position: relative; flex: 1; border-radius: 12px; overflow: hidden; touch-action: none;
+    background: linear-gradient(90deg, var(--panel), transparent 30%, transparent 70%, var(--panel)); }
+  .ticks { position: absolute; inset: 0; background-image: linear-gradient(90deg, rgba(255,255,255,.35) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(255,255,255,.12) 1px, transparent 1px);
+    background-size: 60px 60%, 12px 36%; background-repeat: repeat-x; background-position-y: center; }
+  .ruler2 .needle { z-index: 1; }
+  .ruler2 .needle { position: absolute; left: 50%; top: 10%; bottom: 10%; width: 2px; margin-left: -1px; background: var(--acc); }
+  .tval.link { flex: 0 0 34px; justify-content: center; color: var(--muted); }
+  .tval.link.on { color: var(--acc); }
+  .tval.sel { box-shadow: inset 0 0 0 1.5px var(--acc); }
+  .pcurve { flex: 1; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+  .pgraph { position: relative; flex: 1; border-radius: 10px; background: var(--card); touch-action: none; overflow: hidden;
+    background-image: linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px); background-size: 12.5% 12.5%; }
+  .pgraph svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pnav { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .pnav button { width: 28px; height: 24px; border-radius: 6px; background: var(--card); color: var(--text); }
+  .tcol.pre { overflow-y: auto; justify-content: flex-start; gap: 4px; scrollbar-width: none; }
+  .tcol.pre button { flex-shrink: 0; width: 44px; height: 34px; }
+  .tcol.pre button.on { background: var(--card); color: var(--acc); }
+  .tcol.pre svg { width: 26px; height: 22px; }
   .cvtools { display: flex; gap: 6px; padding: 8px 10px 0; flex-shrink: 0; }
   .cvtools button { flex: 1; padding: 8px 2px; border-radius: 8px; background: var(--card); font-size: 11.5px; white-space: nowrap; }
   .cvtools button.acc { background: var(--acc); color: var(--bg); font-weight: 700; }
@@ -225,7 +249,14 @@
     <div class="tmid">
       <div class="tvals" id="tvals"></div>
       <div class="tpad" id="tpad"><i></i><i></i><i></i><i></i><span id="tpadLbl">Проведите здесь, чтобы переместить слой</span></div>
+      <div class="dialw hidden" id="dialw"><div class="dial" id="dial"><b class="num" id="dialVal">0°</b><i id="dialKnob"></i></div></div>
+      <div class="ruler2 hidden" id="ruler2"><div class="ticks" id="ticks"></div><i class="needle"></i></div>
+      <div class="pcurve hidden" id="pcurve">
+        <div class="pgraph" id="pgraph"><svg id="psvg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg></div>
+        <div class="pnav"><button id="pPrev">‹</button><span id="pLbl">Кривая Безье третьего порядка</span><button id="pNext">›</button></div>
+      </div>
     </div>
+    <div class="tcol r pre hidden" id="ppresets"></div>
     <div class="tcol r" id="ttools">
       <button data-t="move" class="on" aria-label="Перемещение"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg></button>
       <button data-t="rotate" aria-label="Поворот"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="8" rx="1"/><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8M20 3v5h-5"/></svg></button>
@@ -263,7 +294,7 @@
 
 <!-- Preview renderer: runs in a worker so dragging handles and sliders never stutters -->
 <script id="worker-src" type="text/js-worker">
-let ctx, W = 0, H = 0, dpr = 1, state = { glow: 5, intensity: 100, threshold: 100, t: 0, x: 0, y: 0, z: 0, rotation: 0, scale: 100, skewX: 0, skewY: 0, opacity: 100, phase: null };
+let ctx, W = 0, H = 0, dpr = 1, state = { glow: 5, intensity: 100, threshold: 100, t: 0, x: 0, y: 0, z: 0, rotation: 0, scaleW: 100, scaleH: 100, skewX: 0, skewY: 0, opacity: 100, phase: null };
 const TAU = Math.PI * 2;
 function rnd(n) { const s = Math.sin(n * 91.7) * 43758.5; return s - Math.floor(s); }
 function frame() {
@@ -277,7 +308,7 @@ function frame() {
   const u = w0 / 1080, persp = 1500 / Math.max(150, 1500 + state.z);
   ctx.translate(w0 / 2 + state.x * u, h0 / 2 - state.y * u);
   ctx.rotate(state.rotation * Math.PI / 180);
-  ctx.scale(state.scale / 100 * persp, state.scale / 100 * persp);
+  ctx.scale(state.scaleW / 100 * persp, state.scaleH / 100 * persp);
   ctx.transform(1, Math.tan(state.skewY * Math.PI / 180), Math.tan(state.skewX * Math.PI / 180), 1, 0, 0);
   ctx.translate(-w0 / 2, -h0 / 2);
   const w = w0, h = h0, cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.2;
@@ -323,16 +354,18 @@ let running = false, last = 0;
 function loop(now) {
   if (running) { state.t += (now - last) / 1000; last = now; }
   frame();
+  if (ctx && !sentReady) { sentReady = true; postMessage({ ready: true }); }
   requestAnimationFrame(loop);
 }
-onmessage = (e) => {
-  const m = e.data;
+let sentReady = false;
+function handle(m) {
   if (m.canvas) { ctx = m.canvas.getContext("2d"); }
   if (m.size) { W = m.size.w; H = m.size.h; dpr = m.size.dpr; ctx.canvas.width = W; ctx.canvas.height = H; }
   if (m.state) Object.assign(state, m.state);
   if ("playing" in m) { running = m.playing; last = performance.now(); }
   if (m.seek !== undefined) state.t = m.seek;
-};
+}
+onmessage = (e) => handle(e.data);
 requestAnimationFrame(loop);
 </script>
 
@@ -610,7 +643,8 @@ const P = {
   positionX: { name: "X", min: -2000, max: 2000, dec: 0, def: 0 },
   positionY: { name: "Y", min: -2000, max: 2000, dec: 0, def: 0 },
   positionZ: { name: "Z", min: -1200, max: 3000, dec: 0, def: 0 },
-  scale: { name: "Масштаб", min: 5, max: 800, dec: 0, def: 100, unit: "%" },
+  scaleW: { name: "Ширина", min: 5, max: 800, dec: 1, def: 100, unit: "%" },
+  scaleH: { name: "Высота", min: 5, max: 800, dec: 1, def: 100, unit: "%" },
   rotation: { name: "Поворот", min: -720, max: 720, dec: 1, def: 0, unit: "°" },
   opacity: { name: "Прозрачность", min: 0, max: 100, dec: 0, def: 100, unit: "%" },
   skewX: { name: "Наклон X", min: -70, max: 70, dec: 1, def: 0, unit: "°" },
@@ -647,25 +681,42 @@ $("undo").onclick = () => { if (!hist.length) return; future.push(snap()); resto
 $("redo").onclick = () => { if (!future.length) return; hist.push(snap()); restore(future.pop()); syncUR(); };
 
 /* ---------- preview worker (UI never waits for it) ---------- */
-const canvas = $("preview");
-let worker = null;
+let canvas = $("preview");
+let worker = null, workerOk = false;
+const lastMsgs = {};
+function startMainThreadRenderer() {
+  // same drawing code as the worker, run on the page itself
+  if (worker) { try { worker.terminate(); } catch {} }
+  const fresh = canvas.cloneNode();
+  canvas.replaceWith(fresh); canvas = fresh;
+  const src = $("worker-src").textContent.replace("onmessage = (e) => handle(e.data);", "").replace("postMessage({ ready: true });", "");
+  const handle = new Function(src + "; return handle;")();
+  worker = { postMessage: (m) => handle(m), terminate() {} };
+  worker.postMessage({ canvas });
+  for (const m of Object.values(lastMsgs)) worker.postMessage(m);
+  sizePreview(); pushState();
+}
 try {
   const off = canvas.transferControlToOffscreen();
-  worker = new Worker(URL.createObjectURL(new Blob([$("worker-src").textContent], { type: "text/javascript" })));
-  worker.postMessage({ canvas: off }, [off]);
-} catch {}
+  const w = new Worker(URL.createObjectURL(new Blob([$("worker-src").textContent], { type: "text/javascript" })));
+  w.onmessage = (e) => { if (e.data?.ready) workerOk = true; };
+  w.onerror = () => startMainThreadRenderer();
+  w.postMessage({ canvas: off }, [off]);
+  worker = { postMessage: (m) => { for (const k in m) lastMsgs[k] = { [k]: m[k] }; w.postMessage(m); }, terminate: () => w.terminate() };
+  setTimeout(() => { if (!workerOk) startMainThreadRenderer(); }, 900);
+} catch { startMainThreadRenderer(); }
 function sizePreview() {
   const r = canvas.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
   worker?.postMessage({ size: { w: Math.round(r.width * dpr), h: Math.round(r.height * dpr), dpr } });
 }
 function pushState() {
   const st = { glow: val("glowRadius"), intensity: val("glowIntensity"), threshold: val("glowThreshold"), x: val("positionX"), y: val("positionY"),
-    z: val("positionZ"), rotation: val("rotation"), scale: val("scale"), skewX: val("skewX"), skewY: val("skewY"), opacity: val("opacity"),
+    z: val("positionZ"), rotation: val("rotation"), scaleW: val("scaleW"), scaleH: val("scaleH"), skewX: val("skewX"), skewY: val("skewY"), opacity: val("opacity"),
     phase: tracks.timeRemap.keys.length ? val("timeRemap") : null };
   worker?.postMessage({ state: st });
-  const r = canvas.getBoundingClientRect(), u = r.width / 1080, k = st.scale / 100 * 1500 / Math.max(150, 1500 + st.z);
-  const R = Math.min(r.width, r.height) * 0.25 * k;
-  Object.assign($("track").style, { left: `${r.width / 2 + st.x * u - R}px`, top: `${r.height / 2 - st.y * u - R}px`, width: `${R * 2}px`, height: `${R * 2}px`, transform: `rotate(${st.rotation}deg)` });
+  const r = canvas.getBoundingClientRect(), u = r.width / 1080, p = 1500 / Math.max(150, 1500 + st.z);
+  const RW = Math.min(r.width, r.height) * 0.25 * st.scaleW / 100 * p, RH = Math.min(r.width, r.height) * 0.25 * st.scaleH / 100 * p;
+  Object.assign($("track").style, { left: `${r.width / 2 + st.x * u - RW}px`, top: `${r.height / 2 - st.y * u - RH}px`, width: `${RW * 2}px`, height: `${RH * 2}px`, transform: `rotate(${st.rotation}deg)` });
 }
 
 /* ---------- control panel: effect parameters + small graph ---------- */
@@ -804,27 +855,54 @@ $("dock").onclick = (e) => {
   if (b.textContent.includes("Speed")) openCurve(active);
 };
 
-/* ---------- Move & Transform ---------- */
-let tfTool = "move";
-const TOOL = { move: ["positionX", "positionY", "positionZ"], rotate: ["rotation"], scale: ["scale"], skew: ["skewX", "skewY"], opacity: ["opacity"], time: ["timeRemap"] };
-const PADLBL = { move: "Проведите здесь, чтобы переместить слой", rotate: "Влево-вправо — поворот", scale: "Влево-вправо — масштаб", skew: "Ведите пальцем — наклон",
-  opacity: "Влево-вправо — прозрачность", time: "Влево-вправо — Time Remap (какой кадр видео показывать)" };
+/* ---------- Move & Transform (as in the owner's screen recording) ---------- */
+let tfTool = "move", tfSel = 0, linked = true, pcurve = false;
+const TOOL = { move: ["positionX", "positionY", "positionZ"], rotate: ["rotation"], scale: ["scaleW", "scaleH"], skew: ["skewX", "skewY"], opacity: ["opacity"], time: ["timeRemap"] };
+const RULER_K = { scaleW: 0.25, scaleH: 0.25, skewX: 0.1, skewY: 0.1, opacity: 0.2, timeRemap: 0.005, positionZ: 2 };
 function renderTf() {
   document.querySelectorAll("#ttools [data-t]").forEach((b) => b.classList.toggle("on", b.dataset.t === tfTool));
-  $("tvals").innerHTML = TOOL[tfTool].map((id) => `<div class="tval"><b class="num">${fmtV(id, val(id))}</b><small>${P[id].name}${hasKey(id) ? " ◆" : ""}</small></div>`).join("");
-  $("tpadLbl").textContent = PADLBL[tfTool];
-  $("tfKey").classList.toggle("keyon", TOOL[tfTool].every(hasKey));
+  const ids = TOOL[tfTool];
+  tfSel = Math.min(tfSel, ids.length - 1);
+  let html = ids.map((id, i) => `<div class="tval ${ids.length > 1 && tfTool !== "move" && i === tfSel ? "sel" : ""}" data-sel="${i}"><b class="num">${fmtV(id, val(id))}</b><small>${P[id].name}${hasKey(id) ? " ◆" : ""}</small></div>`);
+  if (tfTool === "scale") html.splice(1, 0, `<button class="tval link ${linked ? "on" : ""}" id="linkBtn" aria-label="Связать">${linked ? "🔗" : "⛓"}</button>`);
+  $("tvals").innerHTML = html.join("");
+  const mode = pcurve ? "curve" : tfTool === "move" ? "pad" : tfTool === "rotate" ? "dial" : "ruler";
+  $("tpad").classList.toggle("hidden", mode !== "pad");
+  $("dialw").classList.toggle("hidden", mode !== "dial");
+  $("ruler2").classList.toggle("hidden", mode !== "ruler");
+  $("pcurve").classList.toggle("hidden", mode !== "curve");
+  $("ttools").classList.toggle("hidden", pcurve);
+  $("ppresets").classList.toggle("hidden", !pcurve);
+  $("tvals").classList.toggle("hidden", pcurve);
+  $("tfKey").classList.toggle("keyon", ids.every(hasKey));
+  if (mode === "dial") {
+    const a = val("rotation");
+    $("dialVal").textContent = `${a.toFixed(1)}°`;
+    const rad = (a - 90) * Math.PI / 180;
+    Object.assign($("dialKnob").style, { left: `${50 + 50 * Math.cos(rad)}%`, top: `${50 + 50 * Math.sin(rad)}%` });
+  }
+  if (mode === "ruler") $("ticks").style.backgroundPositionX = `${-val(ids[tfSel]) / (RULER_K[ids[tfSel]] || 1)}px`;
+  if (mode === "curve") renderPCurve();
 }
-$("ttools").onclick = (e) => { const b = e.target.closest("[data-t]"); if (b) { tfTool = b.dataset.t; renderTf(); } };
-$("tfBack").onclick = () => setView("main");
-$("tfMore").onclick = () => { record(); for (const id of TOOL[tfTool]) { tracks[id].keys = []; tracks[id].value = P[id].def; } renderAll(); };
+$("ttools").onclick = (e) => { const b = e.target.closest("[data-t]"); if (b) { tfTool = b.dataset.t; tfSel = 0; renderTf(); } };
+$("tvals").onclick = (e) => {
+  if (e.target.closest("#linkBtn")) { linked = !linked; return renderTf(); }
+  const v = e.target.closest("[data-sel]"); if (v) { tfSel = Number(v.dataset.sel); renderTf(); }
+};
+$("tfBack").onclick = () => { if (pcurve) { pcurve = false; return renderTf(); } setView("main"); };
+$("tfMore").onclick = () => { if (pcurve) return openCurve(TOOL[tfTool][0]); record(); for (const id of TOOL[tfTool]) { tracks[id].keys = []; tracks[id].value = P[id].def; } renderAll(); };
 $("tfKey").onclick = () => {
   record();
   const ids = TOOL[tfTool], all = ids.every(hasKey);
   for (const id of ids) { if (all) removeKey(tracks[id], t, TOL); else if (!hasKey(id)) setKey(tracks[id], t, val(id), TOL); }
   renderAll();
 };
-$("tfCurve").onclick = () => openCurve(TOOL[tfTool][0]);
+$("tfCurve").onclick = () => { pcurve = !pcurve; renderTf(); };
+function setScale(id, v) {
+  if (!linked) return setVal(id, v);
+  const other = id === "scaleW" ? "scaleH" : "scaleW", k = v / (val(id) || 1);
+  setVal(id, v); setVal(other, val(other) * k);
+}
 (function pad() {
   const pad = $("tpad"), pts = new Map(); let last = null;
   pad.addEventListener("pointerdown", (e) => { record(); pad.setPointerCapture(e.pointerId); pts.set(e.pointerId, 1); last = { x: e.clientX, y: e.clientY, id: e.pointerId }; pad.classList.toggle("fine", pts.size > 1); });
@@ -832,13 +910,80 @@ $("tfCurve").onclick = () => openCurve(TOOL[tfTool][0]);
     if (!last || e.pointerId !== last.id) return;
     const f = pts.size > 1 ? 0.1 : 1, dx = (e.clientX - last.x) * f, dy = (e.clientY - last.y) * f;
     last = { x: e.clientX, y: e.clientY, id: e.pointerId };
-    if (tfTool === "move") { setVal("positionX", val("positionX") + dx * 1.6); setVal("positionY", val("positionY") - dy * 1.6); }
-    else if (tfTool === "skew") { setVal("skewX", val("skewX") + dx * 0.25); setVal("skewY", val("skewY") + dy * 0.25); }
-    else { const id = TOOL[tfTool][0], k = { rotation: 0.5, scale: 0.5, opacity: 0.3, timeRemap: 0.01 }[id]; setVal(id, val(id) + dx * k); }
+    setVal("positionX", val("positionX") + dx * 1.6); setVal("positionY", val("positionY") - dy * 1.6);
     renderAll();
   });
   const up = (e) => { pts.delete(e.pointerId); pad.classList.toggle("fine", pts.size > 1); if (!pts.size) last = null; };
   pad.addEventListener("pointerup", up); pad.addEventListener("pointercancel", up);
+})();
+(function dial() {
+  const d = $("dial"); let last = null;
+  const ang = (e) => { const r = d.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI; };
+  d.addEventListener("pointerdown", (e) => { record(); d.setPointerCapture(e.pointerId); last = ang(e); });
+  d.addEventListener("pointermove", (e) => {
+    if (last === null) return;
+    const a = ang(e); let da = a - last; if (da > 180) da -= 360; if (da < -180) da += 360; last = a;
+    setVal("rotation", val("rotation") + da); renderAll();
+  });
+  d.addEventListener("pointerup", () => { last = null; });
+})();
+(function ruler() {
+  const r = $("ruler2"), pts = new Map(); let last = null;
+  r.addEventListener("pointerdown", (e) => { record(); r.setPointerCapture(e.pointerId); pts.set(e.pointerId, 1); last = { x: e.clientX, id: e.pointerId }; });
+  r.addEventListener("pointermove", (e) => {
+    if (!last || e.pointerId !== last.id) return;
+    const f = pts.size > 1 ? 0.1 : 1, dx = (last.x - e.clientX) * f; last = { x: e.clientX, id: e.pointerId };
+    const id = TOOL[tfTool][tfSel], nv = val(id) + dx * (RULER_K[id] || 1);
+    if (tfTool === "scale") setScale(id, nv); else setVal(id, nv);
+    if (navigator.vibrate && Math.floor(val(id) / 5) !== Math.floor((val(id) - dx * (RULER_K[id] || 1)) / 5)) navigator.vibrate(2);
+    renderAll();
+  });
+  const up = (e) => { pts.delete(e.pointerId); if (!pts.size) last = null; };
+  r.addEventListener("pointerup", up); r.addEventListener("pointercancel", up);
+})();
+
+/* in-panel curve (Alight Motion style): small square graph, presets column, ‹ › segments, ⇄ reverse */
+let pseg = 0;
+const PPRE = [PRESETS[0], PRESETS[1], PRESETS[2], PRESETS[3], PRESETS[4], PRESETS[5], ...LIBRARY.filter((x) => ["velocity", "spring", "hold"].includes(x.id))];
+function pTrack() { const ids = TOOL[tfTool]; return tracks[ids[tfSel]] .keys.length >= 2 ? ids[tfSel] : ids.find((id) => tracks[id].keys.length >= 2) || ids[0]; }
+function renderPCurve() {
+  const id = pTrack(), k = tracks[id].keys, svg = $("psvg");
+  $("pgraph").querySelectorAll(".gh").forEach((n) => n.remove());
+  if (k.length < 2) { svg.innerHTML = ""; $("pLbl").textContent = "Нужно 2 ключа ◆"; $("ppresets").innerHTML = ""; return; }
+  const segI = segmentIndex(tracks[id], t);
+  pseg = segI >= 0 ? segI : Math.min(pseg, k.length - 2);
+  const c = k[pseg].curve;
+  $("pLbl").textContent = `${P[id].name} · отрезок ${pseg + 1}/${k.length - 1}`;
+  const px = (v) => 8 + v * 84, py = (v) => 82 - v * 64;
+  let d = ""; for (let n = 0; n <= 60; n++) { const x = n / 60; d += `${n ? "L" : "M"}${px(x).toFixed(2)} ${py(ease(c, x)).toFixed(2)}`; }
+  svg.innerHTML = (c.fn ? "" : `<path d="M${px(0)} ${py(0)}L${px(c.p1.x)} ${py(c.p1.y)}M${px(1)} ${py(1)}L${px(c.p2.x)} ${py(c.p2.y)}" stroke="#FF9F0A" stroke-opacity=".6" stroke-width=".8" vector-effect="non-scaling-stroke"/>`)
+    + `<path d="${d}" fill="none" stroke="#FF9F0A" stroke-width="2.4" vector-effect="non-scaling-stroke"/>`;
+  if (!c.fn) [[c.p1.x, c.p1.y], [c.p2.x, c.p2.y]].forEach(([x, y]) => dot($("pgraph"), px(x), py(y), "gh", 16, true));
+  $("ppresets").innerHTML = PPRE.map((p) => `<button data-c='${JSON.stringify(p.curve)}' class="${same(c, p.curve) ? "on" : ""}" aria-label="${p.name}">${miniIcon(p.curve)}</button>`).join("");
+}
+function miniIcon(c) { let d = ""; for (let n = 0; n <= 24; n++) { const x = n / 24; d += `${n ? "L" : "M"}${(3 + x * 20).toFixed(1)} ${(19 - ease(c, x) * 15).toFixed(1)}`; } return `<svg viewBox="0 0 26 22"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`; }
+$("ppresets").onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; record(); tracks[pTrack()].keys[pseg].curve = cloneCurve(JSON.parse(b.dataset.c)); renderAll(); };
+$("pPrev").onclick = () => { const k = tracks[pTrack()].keys; if (pseg > 0) { pseg--; seek((k[pseg].t + k[pseg + 1].t) / 2); } };
+$("pNext").onclick = () => { const k = tracks[pTrack()].keys; if (pseg < k.length - 2) { pseg++; seek((k[pseg].t + k[pseg + 1].t) / 2); } };
+(function pdrag() {
+  const g = $("pgraph"); let drag = null;
+  const unit = (ev) => { const r = g.getBoundingClientRect(); return [(((ev.clientX - r.left) / r.width) * 100 - 8) / 84, (82 - ((ev.clientY - r.top) / r.height) * 100) / 64]; };
+  g.addEventListener("pointerdown", (ev) => {
+    const id = pTrack(), k = tracks[id].keys; if (k.length < 2) return;
+    const c = k[pseg].curve; if (c.fn) return;
+    const [x, y] = unit(ev);
+    drag = { id, side: Math.hypot(x - c.p1.x, y - c.p1.y) <= Math.hypot(x - c.p2.x, y - c.p2.y) ? "out" : "in" };
+    record(); g.setPointerCapture(ev.pointerId);
+  });
+  g.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const [x, y] = unit(ev), tr = tracks[drag.id], a = tr.keys[pseg], b = tr.keys[pseg + 1];
+    const point = { t: a.t + Math.min(1, Math.max(0, x)) * (b.t - a.t), v: a.v + y * (b.v - a.v) };
+    if (drag.side === "out") moveHandle(tr, pseg, "out", point); else moveHandle(tr, pseg + 1, "in", point);
+    renderAll();
+  });
+  const end = () => { drag = null; };
+  g.addEventListener("pointerup", end); g.addEventListener("pointercancel", end);
 })();
 
 /* ---------- full curve editor: all keys of a property, auto-scaled ---------- */
