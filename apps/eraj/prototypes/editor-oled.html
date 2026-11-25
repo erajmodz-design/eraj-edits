@@ -95,6 +95,60 @@
   .dock button svg { color: var(--text); }
   .dock button.on { color: var(--acc); }
   .dock button.on svg { color: var(--acc); }
+
+  /* views: main panel / Move & Transform / full curve editor */
+  .view { display: none; }
+  body.v-transform .control, body.v-transform .dock, body.v-curve .control, body.v-curve .timeline, body.v-curve .dock { display: none; }
+  body.v-transform #tfView, body.v-curve #cvView { display: flex; }
+
+  /* Move & Transform (inspired by Alight Motion) */
+  #tfView { height: 250px; background: var(--panel); border-top: 1px solid var(--line); flex-shrink: 0; padding-bottom: env(safe-area-inset-bottom); }
+  .tcol { width: 60px; display: flex; flex-direction: column; align-items: center; justify-content: space-around; padding: 6px 0; flex-shrink: 0; }
+  .tcol.l { border-right: 1px solid var(--line); } .tcol.r { border-left: 1px solid var(--line); }
+  .tcol button { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 12px; color: var(--text); }
+  .tcol button.on { background: var(--card); color: var(--acc); }
+  .tcol button.keyon { color: var(--acc); }
+  .tmid { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 10px; gap: 8px; }
+  .tvals { display: flex; gap: 6px; }
+  .tval { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 7px 0 5px; border-radius: 10px; background: var(--card); }
+  .tval b { font-size: 15px; font-weight: 600; color: var(--acc); }
+  .tval small { font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .tpad { position: relative; flex: 1; border-radius: 12px; display: grid; place-items: center; text-align: center; color: var(--muted); font-size: 13px; padding: 0 24px; touch-action: none;
+    background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 22px 22px; }
+  .tpad i { position: absolute; width: 14px; height: 14px; border: 2px solid var(--muted); }
+  .tpad i:nth-child(1) { left: 6px; top: 6px; border-right: 0; border-bottom: 0; } .tpad i:nth-child(2) { right: 6px; top: 6px; border-left: 0; border-bottom: 0; }
+  .tpad i:nth-child(3) { left: 6px; bottom: 6px; border-right: 0; border-top: 0; } .tpad i:nth-child(4) { right: 6px; bottom: 6px; border-left: 0; border-top: 0; }
+  .tpad.fine i { border-color: var(--acc); }
+
+  /* full curve editor */
+  #cvView { flex-direction: column; height: 52%; min-height: 380px; background: var(--panel); border-top: 1px solid var(--line); flex-shrink: 0; padding-bottom: env(safe-area-inset-bottom); }
+  .cvtop { display: flex; align-items: center; gap: 6px; padding: 8px 10px 6px; }
+  .cvtop .ttl { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seg { display: flex; background: var(--card); border-radius: 9px; padding: 2px; }
+  .seg button { padding: 5px 9px; border-radius: 7px; font-size: 12px; color: var(--muted); }
+  .seg button.on { background: #2E323B; color: var(--text); }
+  .nav { display: flex; align-items: center; gap: 2px; font-size: 12px; color: var(--muted); }
+  .nav button { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--card); color: var(--text); }
+  .cvprops { display: flex; gap: 6px; overflow-x: auto; padding: 0 10px 6px; scrollbar-width: none; flex-shrink: 0; }
+  .cvprops::-webkit-scrollbar, .lib::-webkit-scrollbar { display: none; }
+  .cvprops button { flex: 0 0 auto; padding: 5px 10px; border-radius: 14px; background: var(--card); font-size: 12px; color: var(--muted); }
+  .cvprops button.on { color: var(--bg); background: var(--acc); }
+  .cvmain { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 10px; }
+  .big { position: relative; flex: 1; border-radius: 12px; background: var(--card); touch-action: none; overflow: hidden; }
+  .big svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .big .hint { position: absolute; left: 8px; top: 6px; font-size: 10.5px; color: var(--muted); }
+  .nums { width: 96px; display: flex; flex-direction: column; gap: 6px; }
+  .nums label { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 4px 6px; border-radius: 8px; background: var(--card); font-size: 11px; color: var(--muted); }
+  .nums input { width: 52px; border: 0; outline: none; background: transparent; color: var(--text); text-align: right; font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .nums button { padding: 6px 0; border-radius: 8px; background: var(--card); font-size: 11.5px; }
+  .nums button.acc { background: var(--acc); color: var(--bg); font-weight: 700; }
+  .lib { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; scrollbar-width: none; flex-shrink: 0; }
+  .lib .grp { flex: 0 0 auto; align-self: center; font-size: 10px; color: var(--muted); writing-mode: vertical-rl; transform: rotate(180deg); }
+  .lib button { flex: 0 0 64px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border-radius: 10px; background: var(--card); font-size: 10px; color: var(--muted); }
+  .lib button.on { box-shadow: inset 0 0 0 1.5px var(--acc); color: var(--text); }
+  .lib svg { width: 40px; height: 30px; overflow: visible; }
+  .lib .dot { offset-rotate: 0deg; animation: run 1.6s infinite; }
+  @keyframes run { 0% { offset-distance: 0%; } 70%, 100% { offset-distance: 100%; } }
 </style>
 </head>
 <body>
@@ -150,18 +204,71 @@
     <button><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>Blending</button>
     <button><svg class="i" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/></svg>Stabilize</button>
   </nav>
+
+  <!-- Move & Transform (like the owner's Alight Motion screenshot) -->
+  <section class="view" id="tfView">
+    <div class="tcol l">
+      <button id="tfBack" aria-label="Назад"><svg class="i" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+      <button id="tfKey" aria-label="Ключ"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 9-8 9-8-9z"/><path d="M12 9v6M9 12h6"/></svg></button>
+      <button id="tfCurve" aria-label="Кривая"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="2 2"/><path d="M4 20C11 20 13 4 20 4"/></svg></button>
+      <button id="tfMore" aria-label="Ещё"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/></svg></button>
+    </div>
+    <div class="tmid">
+      <div class="tvals" id="tvals"></div>
+      <div class="tpad" id="tpad"><i></i><i></i><i></i><i></i><span id="tpadLbl">Проведите здесь, чтобы переместить слой</span></div>
+    </div>
+    <div class="tcol r" id="ttools">
+      <button data-t="move" class="on" aria-label="Перемещение"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg></button>
+      <button data-t="rotate" aria-label="Поворот"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="8" rx="1"/><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8M20 3v5h-5"/></svg></button>
+      <button data-t="scale" aria-label="Масштаб"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="11" width="10" height="10" rx="1"/><path d="M13 3h8v8M21 3l-9 9"/></svg></button>
+      <button data-t="skew" aria-label="Наклон"><svg class="i" viewBox="0 0 24 24"><path d="M8 5h13l-5 14H3z"/></svg></button>
+    </div>
+  </section>
+
+  <!-- Full curve editor (in place of the bottom panel; the video stays visible) -->
+  <section class="view" id="cvView">
+    <div class="cvtop">
+      <button class="iconbtn" id="cvBack" aria-label="Назад"><svg class="i" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+      <span class="ttl" id="cvTitle">Кривая</span>
+      <div class="nav"><button id="cvPrev" aria-label="Пред. ключ">‹</button><span class="num" id="cvSeg">1/2</span><button id="cvNext" aria-label="След. ключ">›</button></div>
+      <div class="seg" id="cvMode"><button data-m="value" class="on">Значение</button><button data-m="speed">Скорость</button></div>
+    </div>
+    <div class="cvprops" id="cvProps"></div>
+    <div class="cvmain">
+      <div class="big" id="cvBig"><svg id="cvSvg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg><span class="hint" id="cvHint"></span></div>
+      <div class="nums">
+        <label>X1<input id="n0" type="number" step="0.01"></label>
+        <label>Y1<input id="n1" type="number" step="0.01"></label>
+        <label>X2<input id="n2" type="number" step="0.01"></label>
+        <label>Y2<input id="n3" type="number" step="0.01"></label>
+        <button id="cvCopy">Копировать</button>
+        <button id="cvPaste">Вставить</button>
+        <button id="cvSave">Сохранить</button>
+        <button id="cvAll" class="acc">Ко всем ключам</button>
+      </div>
+    </div>
+    <div class="lib" id="cvLib"></div>
+  </section>
 </div>
 
 <!-- Preview renderer: runs in a worker so dragging handles and sliders never stutters -->
 <script id="worker-src" type="text/js-worker">
-let ctx, W = 0, H = 0, dpr = 1, state = { glow: 5, intensity: 100, threshold: 100, t: 0 };
+let ctx, W = 0, H = 0, dpr = 1, state = { glow: 5, intensity: 100, threshold: 100, t: 0, x: 0, y: 0, z: 0, rotation: 0, scale: 100, skewX: 0, skewY: 0 };
 const TAU = Math.PI * 2;
 function rnd(n) { const s = Math.sin(n * 91.7) * 43758.5; return s - Math.floor(s); }
 function frame() {
   if (!ctx) return;
   const { glow, intensity, threshold, t } = state;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const w = W / dpr, h = H / dpr, cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.2;
+  const w0 = W / dpr, h0 = H / dpr;
+  ctx.fillStyle = "#0A0B0D"; ctx.fillRect(0, 0, w0, h0);
+  const u = w0 / 1080, persp = 1500 / Math.max(150, 1500 + state.z);
+  ctx.translate(w0 / 2 + state.x * u, h0 / 2 - state.y * u);
+  ctx.rotate(state.rotation * Math.PI / 180);
+  ctx.scale(state.scale / 100 * persp, state.scale / 100 * persp);
+  ctx.transform(1, Math.tan(state.skewY * Math.PI / 180), Math.tan(state.skewX * Math.PI / 180), 1, 0, 0);
+  ctx.translate(-w0 / 2, -h0 / 2);
+  const w = w0, h = h0, cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.2;
   // skin-like dark background with vignette
   const bg = ctx.createRadialGradient(cx, cy, R * 0.5, cx, cy, Math.max(w, h) * 0.75);
   bg.addColorStop(0, "#2a1c18"); bg.addColorStop(0.6, "#120c0b"); bg.addColorStop(1, "#0A0B0D");
@@ -231,9 +338,40 @@ const keys = {
   intensity: [{ t: 2, v: 40, e: [0.25, 0.1, 0.25, 1] }, { t: 6, v: 100 }],
   threshold: [],
 };
-const plain = { glow: 5, intensity: 100, threshold: 100 };
+const plain = { glow: 5, intensity: 100, threshold: 100, x: 0, y: 0, z: 0, rotation: 0, scale: 100, skewX: 0, skewY: 0 };
+const TPARAMS = { x: "X", y: "Y", z: "Z", rotation: "Поворот", scale: "Масштаб", skewX: "Наклон X", skewY: "Наклон Y" };
+for (const k in TPARAMS) keys[k] ??= [];
 let active = "glow", t = 4.3, playing = false;
 const hist = [], future = [];
+
+/* ---------- easing library (cubic Bézier presets + a few that need a formula) ---------- */
+const EASES = [
+  { g: "Базовые", id: "linear", n: "Линейно", e: [0, 0, 1, 1] },
+  { g: "Базовые", id: "smooth", n: "Плавно", e: [0.65, 0, 0.35, 1] },
+  { g: "Базовые", id: "hold", n: "Ступенька", fn: "hold" },
+  { g: "Ease In", id: "inSine", n: "In Sine", e: [0.12, 0, 0.39, 0] },
+  { g: "Ease In", id: "inCubic", n: "In Cubic", e: [0.32, 0, 0.67, 0] },
+  { g: "Ease In", id: "inExpo", n: "In Expo", e: [0.7, 0, 0.84, 0] },
+  { g: "Ease Out", id: "outSine", n: "Out Sine", e: [0.61, 1, 0.88, 1] },
+  { g: "Ease Out", id: "outCubic", n: "Out Cubic", e: [0.33, 1, 0.68, 1] },
+  { g: "Ease Out", id: "outExpo", n: "Out Expo", e: [0.16, 1, 0.3, 1] },
+  { g: "In-Out", id: "ioSine", n: "In-Out Sine", e: [0.37, 0, 0.63, 1] },
+  { g: "In-Out", id: "ioExpo", n: "In-Out Expo", e: [0.87, 0, 0.13, 1] },
+  { g: "Эдит", id: "velocity", n: "Velocity", e: [0.95, 0, 0.05, 1] },
+  { g: "Эдит", id: "spring", n: "Пружина", e: [0.3, 1.6, 0.55, 1] },
+  { g: "Эдит", id: "backIn", n: "Back In", e: [0.36, 0, 0.66, -0.56] },
+  { g: "Эдит", id: "backOut", n: "Back Out", e: [0.34, 1.56, 0.64, 1] },
+  { g: "Эдит", id: "bounce", n: "Bounce", fn: "bounce" },
+  { g: "Эдит", id: "elastic", n: "Elastic", fn: "elastic" },
+];
+const FN = {
+  hold: (x) => (x < 1 ? 0 : 1),
+  bounce: (x) => { const n = 7.5625, d = 2.75; if (x < 1 / d) return n * x * x; if (x < 2 / d) return n * (x -= 1.5 / d) * x + 0.75; if (x < 2.5 / d) return n * (x -= 2.25 / d) * x + 0.9375; return n * (x -= 2.625 / d) * x + 0.984375; },
+  elastic: (x) => (x === 0 || x === 1 ? x : Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * (2 * Math.PI) / 3) + 1),
+};
+const SMOOTH = [0.65, 0, 0.35, 1];
+function ease(e, x) { if (e && e.fn) return FN[e.fn](x); return bezier(e || SMOOTH, x); }
+let myCurves = []; try { myCurves = JSON.parse(localStorage.getItem("eraj.curves") || "[]"); } catch {}
 
 /* ---------- maths ---------- */
 function bezier(e, x) {
@@ -250,7 +388,7 @@ function valueAt(id, time) {
   if (time <= k[0].t) return k[0].v;
   if (time >= k[k.length - 1].t) return k[k.length - 1].v;
   for (let i = 0; i < k.length - 1; i++) if (time >= k[i].t && time <= k[i + 1].t)
-    return k[i].v + (k[i + 1].v - k[i].v) * bezier(k[i].e || [0.65, 0, 0.35, 1], (time - k[i].t) / (k[i + 1].t - k[i].t));
+    return k[i].v + (k[i + 1].v - k[i].v) * ease(k[i].e, (time - k[i].t) / (k[i + 1].t - k[i].t));
 }
 const near = (a, b) => Math.abs(a - b) < 0.5 / FPS * 6;
 function segment(id) {
@@ -285,7 +423,16 @@ function sizePreview() {
   const R = Math.min(r.width, r.height) * 0.2 * 1.25;
   Object.assign($("track").style, { left: `${r.width / 2 - R}px`, top: `${r.height / 2 - R}px`, width: `${R * 2}px`, height: `${R * 2}px` });
 }
-function pushState() { worker?.postMessage({ state: { glow: valueAt("glow", t), intensity: valueAt("intensity", t), threshold: valueAt("threshold", t) } }); }
+function pushState() {
+  const st = {};
+  for (const k of ["glow", "intensity", "threshold", ...Object.keys(TPARAMS)]) st[k] = valueAt(k, t);
+  worker?.postMessage({ state: st });
+  // the tracking box follows the clip's position and scale
+  const r = canvas.getBoundingClientRect(), u = r.width / 1080, k = st.scale / 100 * 1500 / Math.max(150, 1500 + st.z);
+  const R = Math.min(r.width, r.height) * 0.2 * 1.25 * k;
+  Object.assign($("track").style, { left: `${r.width / 2 + st.x * u - R}px`, top: `${r.height / 2 - st.y * u - R}px`, width: `${R * 2}px`, height: `${R * 2}px`,
+    transform: `rotate(${st.rotation}deg)` });
+}
 
 /* ---------- parameters ---------- */
 function buildParams() {
@@ -345,10 +492,11 @@ const PAD = 14;
 const gx = (v) => PAD + v * (100 - 2 * PAD), gy = (v) => 100 - PAD - v * (100 - 2 * PAD);
 function renderGraph() {
   const seg = segment(active);
-  $("glbl").textContent = params.find((p) => p.id === active).name;
+  $("glbl").textContent = params.find((p) => p.id === active)?.name || TPARAMS[active];
   let grid = "";
   for (let i = 0; i <= 8; i++) { const c = (i / 8) * 100; grid += `<path d="M${c} 0V100M0 ${c}H100" stroke="rgba(255,255,255,0.06)" stroke-width="0.4"/>`; }
   if (!seg) { gsvg.innerHTML = grid + `<text x="50" y="52" fill="#8E95A2" font-size="5" text-anchor="middle">2 keyframes ◆</text>`; $("gval").textContent = ""; return; }
+  if (seg.e?.fn) { gsvg.innerHTML = grid + curvePath(seg.e, gx, gy); $("gval").textContent = EASES.find((x) => x.fn === seg.e.fn).n; document.querySelectorAll(".gh").forEach((n) => n.remove()); return; }
   const e = seg.e || [0.65, 0, 0.35, 1];
   $("gval").textContent = e.map((v) => v.toFixed(2)).join(", ");
   gsvg.innerHTML = grid + `
@@ -463,9 +611,186 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 $("play").onclick = () => setPlaying(!playing);
-$("dock").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; document.querySelectorAll(".dock button").forEach((x) => x.classList.toggle("on", x === b)); };
+$("dock").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll(".dock button").forEach((x) => x.classList.toggle("on", x === b));
+  if (b === document.querySelector(".dock button")) setView("transform");
+  if (b.textContent.includes("Speed")) openCurve(active);
+};
 
-function renderAll() { $("tc").textContent = fmt(t); renderParams(); renderGraph(); renderTimeline(); pushState(); }
+function renderAll() { $("tc").textContent = fmt(t); renderParams(); renderGraph(); renderTimeline(); pushState(); if (view === "transform") renderTf(); if (view === "curve") renderCv(); }
+
+
+/* ---------- views ---------- */
+let view = "main";
+function setView(v) {
+  view = v;
+  document.body.classList.toggle("v-transform", v === "transform");
+  document.body.classList.toggle("v-curve", v === "curve");
+  requestAnimationFrame(() => { sizePreview(); renderAll(); });
+}
+
+/* path of any easing (Bézier or formula) in graph coordinates */
+function curvePath(e, X, Y, n = 64) {
+  let d = "";
+  for (let i = 0; i <= n; i++) { const x = i / n; d += `${i ? "L" : "M"}${X(x).toFixed(2)} ${Y(ease(e, x)).toFixed(2)}`; }
+  return `<path d="${d}" fill="none" stroke="#FF9F0A" stroke-width="2.2" vector-effect="non-scaling-stroke"/>`;
+}
+
+/* ---------- Move & Transform ---------- */
+let tfTool = "move";
+const TOOL = { move: ["x", "y", "z"], rotate: ["rotation"], scale: ["scale"], skew: ["skewX", "skewY"] };
+const UNIT = { x: "", y: "", z: "", rotation: "°", scale: "%", skewX: "°", skewY: "°" };
+const PADLBL = { move: "Проведите здесь, чтобы переместить слой", rotate: "Влево-вправо — поворот", scale: "Влево-вправо — масштаб", skew: "Ведите пальцем — наклон" };
+function setT(id, v) {
+  const k = keys[id];
+  if (k.length) { const hit = k.find((x) => near(x.t, t)); if (hit) hit.v = v; else { k.push({ t, v, e: [...SMOOTH] }); k.sort((a, b) => a.t - b.t); } }
+  else plain[id] = v;
+}
+function renderTf() {
+  document.querySelectorAll("#ttools [data-t]").forEach((b) => b.classList.toggle("on", b.dataset.t === tfTool));
+  $("tvals").innerHTML = TOOL[tfTool].map((id) => `<div class="tval"><b class="num">${valueAt(id, t).toFixed(id === "scale" || id === "x" || id === "y" || id === "z" ? 0 : 1)}${UNIT[id]}</b><small>${TPARAMS[id]}</small></div>`).join("");
+  $("tpadLbl").textContent = PADLBL[tfTool];
+  $("tfKey").classList.toggle("keyon", TOOL[tfTool].every((id) => keys[id].some((x) => near(x.t, t))));
+}
+$("ttools").onclick = (e) => { const b = e.target.closest("[data-t]"); if (!b) return; tfTool = b.dataset.t; renderTf(); };
+$("tfBack").onclick = () => { setView("main"); document.querySelectorAll(".dock button").forEach((x, i) => x.classList.toggle("on", i === 0)); };
+$("tfMore").onclick = () => { record(); for (const id of TOOL[tfTool]) { keys[id] = []; plain[id] = id === "scale" ? 100 : 0; } renderAll(); };
+$("tfKey").onclick = () => {
+  record();
+  const ids = TOOL[tfTool], all = ids.every((id) => keys[id].some((x) => near(x.t, t)));
+  for (const id of ids) {
+    const k = keys[id], i = k.findIndex((x) => near(x.t, t));
+    if (all) { plain[id] = valueAt(id, t); k.splice(i, 1); }
+    else if (i < 0) { k.push({ t, v: valueAt(id, t), e: [...SMOOTH] }); k.sort((a, b) => a.t - b.t); }
+  }
+  renderAll();
+};
+$("tfCurve").onclick = () => openCurve(TOOL[tfTool][0]);
+(function setupPad() {
+  const pad = $("tpad"), pts = new Map();
+  let last = null;
+  pad.addEventListener("pointerdown", (e) => { record(); pad.setPointerCapture(e.pointerId); pts.set(e.pointerId, 1); last = { x: e.clientX, y: e.clientY, id: e.pointerId }; pad.classList.toggle("fine", pts.size > 1); });
+  pad.addEventListener("pointermove", (e) => {
+    if (!last || e.pointerId !== last.id) return;
+    const f = pts.size > 1 ? 0.1 : 1, dx = (e.clientX - last.x) * f, dy = (e.clientY - last.y) * f;
+    last = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    const ids = TOOL[tfTool];
+    if (tfTool === "move") { setT("x", valueAt("x", t) + dx * 1.6); setT("y", valueAt("y", t) - dy * 1.6); }
+    else if (tfTool === "rotate") setT("rotation", valueAt("rotation", t) + dx * 0.5);
+    else if (tfTool === "scale") setT("scale", Math.max(5, valueAt("scale", t) + dx * 0.5));
+    else { setT("skewX", Math.max(-70, Math.min(70, valueAt("skewX", t) + dx * 0.25))); setT("skewY", Math.max(-70, Math.min(70, valueAt("skewY", t) + dy * 0.25))); }
+    renderAll();
+  });
+  const up = (e) => { pts.delete(e.pointerId); pad.classList.toggle("fine", pts.size > 1); if (!pts.size) last = null; };
+  pad.addEventListener("pointerup", up); pad.addEventListener("pointercancel", up);
+})();
+
+/* ---------- full curve editor ---------- */
+let cvParam = "glow", cvMode = "value", cvClip = null;
+const NAMES = () => Object.fromEntries([...params.map((p) => [p.id, p.name]), ...Object.entries(TPARAMS)]);
+function openCurve(id) { cvParam = keys[id]?.length >= 2 ? id : Object.keys(keys).find((k) => keys[k].length >= 2) || id; setView("curve"); }
+function cvSegIndex() {
+  const k = keys[cvParam]; if (k.length < 2) return -1;
+  let i = k.findIndex((x, j) => j < k.length - 1 && t >= x.t && t < k[j + 1].t);
+  return i < 0 ? (t < k[0].t ? 0 : k.length - 2) : i;
+}
+const CX = (v) => 6 + v * 88, CY = (v) => 82 - v * 64;           // value graph area (room for overshoot)
+function renderCv() {
+  const names = NAMES(), k = keys[cvParam], i = cvSegIndex();
+  $("cvTitle").textContent = `Кривая · ${names[cvParam]}`;
+  $("cvSeg").textContent = i < 0 ? "—" : `${i + 1}/${k.length - 1}`;
+  $("cvProps").innerHTML = Object.keys(keys).filter((id) => keys[id].length >= 2).map((id) => `<button data-p="${id}" class="${id === cvParam ? "on" : ""}">${names[id]} ♦${keys[id].length}</button>`).join("") || `<button>Поставь 2 ключа ♦</button>`;
+  document.querySelectorAll("#cvMode button").forEach((b) => b.classList.toggle("on", b.dataset.m === cvMode));
+  const svg = $("cvSvg");
+  let grid = ""; for (let g = 0; g <= 10; g++) grid += `<path d="M${g * 10} 0V100M0 ${g * 10}H100" stroke="rgba(255,255,255,0.05)" stroke-width=".4"/>`;
+  document.querySelectorAll(".bh").forEach((n) => n.remove());
+  if (i < 0) { svg.innerHTML = grid; $("cvHint").textContent = ""; for (let n = 0; n < 4; n++) $("n" + n).value = ""; renderLib(null); return; }
+  const seg = k[i], e = seg.e || SMOOTH, isFn = !!e.fn;
+  for (let n = 0; n < 4; n++) { $("n" + n).value = isFn ? "" : (+e[n]).toFixed(2); $("n" + n).disabled = isFn; }
+  if (cvMode === "value") {
+    $("cvHint").textContent = isFn ? "Формула — ручки недоступны" : "Тяни оранжевые ручки";
+    svg.innerHTML = grid + `<path d="M${CX(0)} ${CY(0)}H${CX(1)}M${CX(0)} ${CY(1)}H${CX(1)}" stroke="rgba(255,255,255,.12)" stroke-width=".5" stroke-dasharray="1.5 1.5"/>`
+      + (isFn ? "" : `<path d="M${CX(0)} ${CY(0)}L${CX(e[0])} ${CY(e[1])}M${CX(1)} ${CY(1)}L${CX(e[2])} ${CY(e[3])}" stroke="#FF9F0A" stroke-opacity=".5" stroke-width=".8" vector-effect="non-scaling-stroke"/>`)
+      + curvePath(e, CX, CY, 96)
+      + `<rect x="${CX(0) - 1}" y="${CY(0) - 1.5}" width="2" height="3" fill="#F3F4F6"/><rect x="${CX(1) - 1}" y="${CY(1) - 1.5}" width="2" height="3" fill="#F3F4F6"/>`;
+    if (!isFn) [[e[0], e[1]], [e[2], e[3]]].forEach(([x, y]) => addHandle(CX(x), CY(y)));
+  } else {
+    // speed graph: how fast the value changes over the segment
+    const N = 96, sp = [];
+    for (let n = 0; n <= N; n++) { const x = n / N, h = 1 / N; sp.push(Math.abs(ease(e, Math.min(1, x + h)) - ease(e, Math.max(0, x - h))) / (Math.min(1, x + h) - Math.max(0, x - h))); }
+    const mx = Math.max(1.5, ...sp);
+    const SY = (v) => 90 - (v / mx) * 78;
+    let d = ""; sp.forEach((v, n) => { d += `${n ? "L" : "M"}${CX(n / N).toFixed(2)} ${SY(v).toFixed(2)}`; });
+    $("cvHint").textContent = isFn ? "Скорость (формула)" : `Пик скорости ${mx.toFixed(1)}× · тяни ручки: влево-вправо — где, вверх-вниз — разгон`;
+    svg.innerHTML = grid + `<path d="${d}V90H${CX(0)}Z" fill="#FF9F0A" fill-opacity=".12"/><path d="${d}" fill="none" stroke="#FF9F0A" stroke-width="2.2" vector-effect="non-scaling-stroke"/>`
+      + `<path d="M0 ${SY(1)}H100" stroke="rgba(255,255,255,.15)" stroke-dasharray="1.5 1.5" stroke-width=".5"/>`;
+    if (!isFn) { addHandle(CX(e[0]), 90 - e[1] * 40); addHandle(CX(e[2]), 90 - (1 - e[3]) * 40); }
+  }
+  renderLib(e);
+}
+function addHandle(xp, yp) {
+  const h = document.createElement("i");
+  h.className = "bh";
+  Object.assign(h.style, { position: "absolute", left: `${xp}%`, top: `${yp}%`, width: "18px", height: "18px", margin: "-9px", borderRadius: "50%", border: "2.5px solid #FF9F0A", background: "#20232A", pointerEvents: "none" });
+  $("cvBig").appendChild(h);
+}
+function libIcon(e) {
+  const X = (v) => 4 + v * 32, Y = (v) => 26 - v * 22;
+  let d = ""; for (let n = 0; n <= 40; n++) { const x = n / 40; d += `${n ? "L" : "M"}${X(x).toFixed(1)} ${Y(ease(e, x)).toFixed(1)}`; }
+  return `<svg viewBox="0 0 40 30"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6"/><circle r="2.4" fill="#FF9F0A" class="dot" style="offset-path:path('${d}')"/></svg>`;
+}
+function renderLib(cur) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  let html = "", g = "";
+  for (const x of EASES) {
+    if (x.g !== g) { g = x.g; html += `<span class="grp">${g}</span>`; }
+    const e = x.fn ? { fn: x.fn } : x.e;
+    html += `<button data-ease='${JSON.stringify(e)}' class="${cur && same(cur, e) ? "on" : ""}">${libIcon(e)}${x.n}</button>`;
+  }
+  if (myCurves.length) { html += `<span class="grp">Мои</span>`; myCurves.forEach((e, n) => { html += `<button data-ease='${JSON.stringify(e)}' class="${cur && same(cur, e) ? "on" : ""}">${libIcon(e)}Моя ${n + 1}</button>`; }); }
+  $("cvLib").innerHTML = html;
+}
+function curSeg() { const i = cvSegIndex(); return i < 0 ? null : keys[cvParam][i]; }
+$("cvLib").onclick = (ev) => { const b = ev.target.closest("[data-ease]"); const seg = curSeg(); if (!b || !seg) return; record(); seg.e = JSON.parse(b.dataset.ease); renderAll(); };
+$("cvProps").onclick = (ev) => { const b = ev.target.closest("[data-p]"); if (b) { cvParam = b.dataset.p; renderCv(); } };
+$("cvMode").onclick = (ev) => { const b = ev.target.closest("[data-m]"); if (b) { cvMode = b.dataset.m; renderCv(); } };
+$("cvBack").onclick = () => setView("main");
+$("cvPrev").onclick = () => { const k = keys[cvParam], i = cvSegIndex(); if (i > 0) seek((k[i - 1].t + k[i].t) / 2); };
+$("cvNext").onclick = () => { const k = keys[cvParam], i = cvSegIndex(); if (i >= 0 && i < k.length - 2) seek((k[i + 1].t + k[i + 2].t) / 2); };
+$("cvCopy").onclick = () => { const s = curSeg(); if (s) cvClip = JSON.parse(JSON.stringify(s.e || SMOOTH)); };
+$("cvPaste").onclick = () => { const s = curSeg(); if (s && cvClip) { record(); s.e = JSON.parse(JSON.stringify(cvClip)); renderAll(); } };
+$("cvSave").onclick = () => { const s = curSeg(); if (!s) return; myCurves.push(JSON.parse(JSON.stringify(s.e || SMOOTH))); try { localStorage.setItem("eraj.curves", JSON.stringify(myCurves)); } catch {} renderCv(); };
+$("cvAll").onclick = () => { const s = curSeg(); if (!s) return; record(); const e = s.e || SMOOTH; keys[cvParam].forEach((k) => { k.e = JSON.parse(JSON.stringify(e)); }); renderAll(); };
+for (let n = 0; n < 4; n++) $("n" + n).addEventListener("change", (ev) => {
+  const s = curSeg(); if (!s || s.e?.fn) return; record();
+  const e = [...(s.e || SMOOTH)], v = Number(ev.target.value);
+  e[n] = n % 2 === 0 ? Math.min(1, Math.max(0, v)) : Math.min(2, Math.max(-1, v));
+  s.e = e; renderAll();
+});
+(function setupBig() {
+  const big = $("cvBig"); let drag = null;
+  const pos = (ev) => { const r = big.getBoundingClientRect(); return [((ev.clientX - r.left) / r.width) * 100, ((ev.clientY - r.top) / r.height) * 100]; };
+  big.addEventListener("pointerdown", (ev) => {
+    const s = curSeg(); if (!s || s.e?.fn) return;
+    const e = s.e || (s.e = [...SMOOTH]); const [px, py] = pos(ev);
+    const h1 = cvMode === "value" ? [CX(e[0]), CY(e[1])] : [CX(e[0]), 90 - e[1] * 40];
+    const h2 = cvMode === "value" ? [CX(e[2]), CY(e[3])] : [CX(e[2]), 90 - (1 - e[3]) * 40];
+    drag = { s, h: Math.hypot(px - h1[0], py - h1[1]) <= Math.hypot(px - h2[0], py - h2[1]) ? 0 : 2 };
+    record(); big.setPointerCapture(ev.pointerId);
+  });
+  big.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const [px, py] = pos(ev), e = drag.s.e;
+    const x = Math.min(1, Math.max(0, (px - 6) / 88));
+    if (cvMode === "value") { e[drag.h] = x; e[drag.h + 1] = Math.min(2, Math.max(-1, (82 - py) / 64)); }
+    else { e[drag.h] = x; const a = Math.min(1.5, Math.max(-0.5, (90 - py) / 40)); e[drag.h + 1] = drag.h === 0 ? a : 1 - a; }
+    for (let n = 0; n < 4; n++) e[n] = Math.round(e[n] * 100) / 100;
+    renderAll();
+  });
+  const end = () => { drag = null; };
+  big.addEventListener("pointerup", end); big.addEventListener("pointercancel", end);
+})();
 
 buildParams();
 buildTimeline();
