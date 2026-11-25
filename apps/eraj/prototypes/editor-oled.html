@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Eraj — OLED editor prototype</title>
+<style>
+  :root {
+    --bg: #0A0B0D; --panel: #15171C; --card: #20232A;
+    --acc: #FF9F0A; --cyan: #00E5FF;
+    --text: #F3F4F6; --muted: #8E95A2; --line: rgba(255,255,255,0.08);
+  }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; user-select: none; -webkit-user-select: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+  .app { height: 100%; display: flex; flex-direction: column; max-width: 520px; margin: 0 auto; }
+
+  /* 1. top bar */
+  .top { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 12px; flex-shrink: 0; padding-top: env(safe-area-inset-top); box-sizing: content-box; }
+  .iconbtn { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; }
+  .iconbtn:active { background: var(--card); }
+  .proj { display: flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 18px; background: var(--card); font-weight: 500; }
+  .proj svg { width: 16px; height: 16px; color: var(--muted); }
+  .export { padding: 8px 16px; border-radius: 8px; background: var(--acc); color: var(--bg); font-weight: 700; }
+  .export:active { filter: brightness(.9); }
+
+  /* 2. preview */
+  .viewport { position: relative; flex: 1 1 auto; min-height: 180px; background: var(--bg); }
+  #preview { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .track { position: absolute; border: 1.5px solid var(--cyan); pointer-events: none; transition: none; }
+  .track::before, .track::after { content: ""; position: absolute; left: 50%; top: 50%; background: var(--cyan); transform: translate(-50%, -50%); }
+  .track::before { width: 1.5px; height: 26px; }
+  .track::after { width: 26px; height: 1.5px; }
+  .track i { position: absolute; width: 14px; height: 1.5px; background: var(--cyan); }
+  .track i:nth-child(1) { left: -14px; top: 50%; } .track i:nth-child(2) { right: -14px; top: 50%; }
+  .track b { position: absolute; width: 1.5px; height: 14px; background: var(--cyan); }
+  .track b:nth-of-type(1) { top: -14px; left: 50%; } .track b:nth-of-type(2) { bottom: -14px; left: 50%; }
+
+  /* 3. playback strip */
+  .playback { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 52px; padding: 0 14px; background: var(--panel); border-top: 1px solid var(--line); flex-shrink: 0; }
+  .tc { font-size: 15px; font-weight: 600; }
+  .play { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
+  .play:active { background: var(--card); }
+  .play svg { width: 26px; height: 26px; fill: var(--text); stroke: none; }
+  .ur { display: flex; justify-content: flex-end; gap: 6px; }
+  .ur button:disabled { color: #ffffff2a; }
+
+  /* 4. control panel */
+  .control { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; background: var(--panel); flex-shrink: 0; }
+  .params { background: var(--card); border-radius: 12px; padding: 8px 10px 4px; display: flex; flex-direction: column; }
+  .params-h { display: flex; align-items: center; gap: 8px; padding: 4px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+  .params-h .chk { width: 16px; height: 16px; border: 1.5px solid var(--muted); border-radius: 4px; display: grid; place-items: center; }
+  .params-h .chk.on { border-color: var(--acc); background: var(--acc); }
+  .params-h .chk.on::after { content: ""; width: 7px; height: 4px; border-left: 2px solid var(--bg); border-bottom: 2px solid var(--bg); transform: rotate(-45deg) translate(1px, -1px); }
+  .params-h span { flex: 1; font-weight: 600; font-size: 13px; }
+  .params-h svg { width: 18px; height: 18px; color: var(--acc); }
+  .prm { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 18px; column-gap: 8px; align-items: center; padding: 5px 0; }
+  .prm-name { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 6px; }
+  .badge { font-size: 11px; color: var(--text); background: #2A2E37; padding: 1px 6px; border-radius: 5px; }
+  .slider { grid-column: 1; position: relative; height: 18px; touch-action: none; }
+  .slider .rail { position: absolute; left: 0; right: 0; top: 7px; height: 4px; border-radius: 2px; background: #2E323B; }
+  .slider .fill { position: absolute; left: 0; top: 7px; height: 4px; border-radius: 2px; background: var(--acc); }
+  .slider .knob { position: absolute; top: 2px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--text); }
+  .kf { grid-column: 2; grid-row: 1 / span 2; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: #2A2E37; }
+  .kf i { width: 10px; height: 10px; transform: rotate(45deg); border: 1.6px solid var(--muted); }
+  .kf.on i { background: var(--acc); border-color: var(--acc); }
+
+  .graph { background: var(--card); border-radius: 12px; position: relative; aspect-ratio: 1; align-self: start; touch-action: none; overflow: hidden; }
+  .graph svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .graph .lbl { position: absolute; left: 8px; top: 6px; font-size: 11px; color: var(--muted); }
+  .graph .val { position: absolute; right: 8px; bottom: 6px; font-size: 10px; color: var(--muted); }
+
+  /* 5. timeline */
+  .timeline { position: relative; display: flex; align-items: center; gap: 10px; height: 78px; padding: 0 0 0 10px; background: var(--panel); border-top: 1px solid var(--line); flex-shrink: 0; overflow: hidden; }
+  .layers { width: 38px; height: 38px; border-radius: 10px; background: var(--card); display: grid; place-items: center; flex-shrink: 0; z-index: 2; }
+  .tl-scroll { position: relative; flex: 1; height: 100%; overflow: hidden; }
+  .tl-inner { position: absolute; top: 0; bottom: 0; will-change: transform; }
+  .clip { position: absolute; top: 14px; height: 40px; border-radius: 7px; overflow: hidden; display: flex; background: #000; }
+  .clip .frame { position: absolute; inset: 0; border: 2px solid var(--acc); border-radius: 7px; z-index: 1; pointer-events: none; }
+  .clip canvas { height: 100%; display: block; }
+  .clip::before, .clip::after { content: ""; position: absolute; top: 0; bottom: 0; width: 10px; background: var(--acc); }
+  .clip::before { left: 0; border-radius: 7px 0 0 7px; } .clip::after { right: 0; border-radius: 0 7px 7px 0; }
+  .grip { position: absolute; top: 12px; width: 2px; height: 16px; background: var(--bg); border-radius: 1px; z-index: 1; }
+  .kmark { position: absolute; top: 58px; width: 8px; height: 8px; margin-left: -4px; background: var(--text); transform: rotate(45deg); }
+  .kmark.acc { background: var(--acc); }
+  .playhead { position: absolute; top: 6px; bottom: 6px; left: 50%; width: 2px; margin-left: -1px; background: var(--acc); border-radius: 1px; z-index: 3; pointer-events: none; }
+
+  /* 6. dock */
+  .dock { display: flex; justify-content: space-around; padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); flex-shrink: 0; }
+  .dock button { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; font-size: 10px; color: var(--muted); line-height: 1.15; text-align: center; }
+  .dock button svg { color: var(--text); }
+  .dock button.on { color: var(--acc); }
+  .dock button.on svg { color: var(--acc); }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- 1. Top navigation -->
+  <header class="top">
+    <button class="iconbtn" aria-label="Назад"><svg class="i" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+    <button class="proj num">1080p • 60fps<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button class="export">Export</button>
+  </header>
+
+  <!-- 2. Preview: rendered in a Web Worker (OffscreenCanvas), UI never waits for it -->
+  <section class="viewport" id="viewport">
+    <canvas id="preview"></canvas>
+    <div class="track" id="track"><i></i><i></i><b></b><b></b></div>
+  </section>
+
+  <!-- 3. Playback strip -->
+  <section class="playback">
+    <span class="tc num" id="tc">00:00:00</span>
+    <button class="play" id="play" aria-label="Play"><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
+    <div class="ur">
+      <button class="iconbtn" id="undo" aria-label="Undo" disabled><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+      <button class="iconbtn" id="redo" aria-label="Redo" disabled><svg class="i" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+    </div>
+  </section>
+
+  <!-- 4. Control panel: parameters + Bézier graph -->
+  <section class="control">
+    <div class="params" id="params">
+      <div class="params-h"><i class="chk on"></i><span>Selected clip</span><svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></div>
+    </div>
+    <div class="graph" id="graph">
+      <svg id="gsvg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+      <span class="lbl" id="glbl">Glow Radius</span>
+      <span class="val num" id="gval"></span>
+    </div>
+  </section>
+
+  <!-- 5. Timeline -->
+  <section class="timeline">
+    <button class="layers" aria-label="Слои"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg></button>
+    <div class="tl-scroll" id="tlScroll"><div class="tl-inner" id="tlInner"></div></div>
+    <i class="playhead"></i>
+  </section>
+
+  <!-- 6. Utility dock -->
+  <nav class="dock" id="dock">
+    <button class="on"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg>Move &amp;<br>Transform</button>
+    <button><svg class="i" viewBox="0 0 24 24"><path d="M4 20l10-10M15 4l1.2 2.8L19 8l-2.8 1.2L15 12l-1.2-2.8L11 8l2.8-1.2z"/></svg>Effects</button>
+    <button><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M12 5v2"/></svg>Speed<br>Curves</button>
+    <button><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="12" cy="12" r="5"/></svg>Mask</button>
+    <button><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>Blending</button>
+    <button><svg class="i" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/></svg>Stabilize</button>
+  </nav>
+</div>
+
+<!-- Preview renderer: runs in a worker so dragging handles and sliders never stutters -->
+<script id="worker-src" type="text/js-worker">
+let ctx, W = 0, H = 0, dpr = 1, state = { glow: 5, intensity: 100, threshold: 100, t: 0 };
+const TAU = Math.PI * 2;
+function rnd(n) { const s = Math.sin(n * 91.7) * 43758.5; return s - Math.floor(s); }
+function frame() {
+  if (!ctx) return;
+  const { glow, intensity, threshold, t } = state;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const w = W / dpr, h = H / dpr, cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.2;
+  // skin-like dark background with vignette
+  const bg = ctx.createRadialGradient(cx, cy, R * 0.5, cx, cy, Math.max(w, h) * 0.75);
+  bg.addColorStop(0, "#2a1c18"); bg.addColorStop(0.6, "#120c0b"); bg.addColorStop(1, "#0A0B0D");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+  // eye white (almond shape)
+  ctx.save();
+  ctx.beginPath(); ctx.ellipse(cx, cy, R * 2.3, R * 1.15, 0, 0, TAU); ctx.clip();
+  const sclera = ctx.createRadialGradient(cx, cy, R, cx, cy, R * 2.4);
+  sclera.addColorStop(0, "#8f8682"); sclera.addColorStop(1, "#241c1a");
+  ctx.fillStyle = sclera; ctx.fillRect(0, 0, w, h);
+  // glowing cyan iris
+  const pulse = 1 + Math.sin(t * 2.2) * 0.04;
+  const k = intensity / 100, thr = threshold / 100;
+  ctx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 3; i++) {
+    const r = R * (1.02 + glow * 0.05 * (i + 1)) * pulse;
+    const g = ctx.createRadialGradient(cx, cy, R * 0.6, cx, cy, r);
+    g.addColorStop(0, `rgba(0,229,255,${0.16 * k})`); g.addColorStop(1, "rgba(0,229,255,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
+  const iris = ctx.createRadialGradient(cx, cy, R * 0.35, cx, cy, R);
+  iris.addColorStop(0, "#ffb84d"); iris.addColorStop(0.45, "#ff7a00"); iris.addColorStop(0.62, "#0a6f80"); iris.addColorStop(1, "#00E5FF");
+  ctx.fillStyle = iris; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
+  // electric fibres
+  ctx.strokeStyle = `rgba(255,200,120,${0.55 * thr})`; ctx.lineWidth = 1;
+  for (let i = 0; i < 46; i++) {
+    const a = (i / 46) * TAU + Math.sin(t + i) * 0.03;
+    ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * R * 0.4, cy + Math.sin(a) * R * 0.4);
+    ctx.lineTo(cx + Math.cos(a + (rnd(i) - 0.5) * 0.2) * R * (0.8 + rnd(i + t * 0.0001) * 0.2), cy + Math.sin(a + (rnd(i) - 0.5) * 0.2) * R * (0.8 + rnd(i) * 0.2));
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#050505"; ctx.beginPath(); ctx.arc(cx, cy, R * 0.36, 0, TAU); ctx.fill();
+  ctx.restore();
+  // eyelid shading
+  ctx.strokeStyle = "rgba(10,6,5,0.9)"; ctx.lineWidth = R * 0.18;
+  ctx.beginPath(); ctx.ellipse(cx, cy, R * 2.3, R * 1.15, 0, 0, TAU); ctx.stroke();
+}
+let running = false, last = 0;
+function loop(now) {
+  if (running) { state.t += (now - last) / 1000; last = now; }
+  frame();
+  requestAnimationFrame(loop);
+}
+onmessage = (e) => {
+  const m = e.data;
+  if (m.canvas) { ctx = m.canvas.getContext("2d"); }
+  if (m.size) { W = m.size.w; H = m.size.h; dpr = m.size.dpr; ctx.canvas.width = W; ctx.canvas.height = H; }
+  if (m.state) Object.assign(state, m.state);
+  if ("playing" in m) { running = m.playing; last = performance.now(); }
+  if (m.seek !== undefined) state.t = m.seek;
+};
+requestAnimationFrame(loop);
+</script>
+
+<script>
+/* ---------- state ---------- */
+const DUR = 10, FPS = 60;
+const params = [
+  { id: "glow", name: "Glow Radius", min: 0, max: 10, step: 0.1, fmt: (v) => v.toFixed(1) },
+  { id: "intensity", name: "Intensity", min: 0, max: 100, step: 1, fmt: (v) => Math.round(v) },
+  { id: "threshold", name: "Threshold", min: 0, max: 100, step: 1, fmt: (v) => Math.round(v) },
+];
+// keyframes per param: [{t, v, e:[x1,y1,x2,y2]}]
+const keys = {
+  glow: [{ t: 1, v: 1.5, e: [0.65, 0, 0.35, 1] }, { t: 4.3, v: 5, e: [0.65, 0, 0.35, 1] }, { t: 7, v: 8.5 }],
+  intensity: [{ t: 2, v: 40, e: [0.25, 0.1, 0.25, 1] }, { t: 6, v: 100 }],
+  threshold: [],
+};
+const plain = { glow: 5, intensity: 100, threshold: 100 };
+let active = "glow", t = 4.3, playing = false;
+const hist = [], future = [];
+
+/* ---------- maths ---------- */
+function bezier(e, x) {
+  const [x1, y1, x2, y2] = e;
+  const bx = (s) => 3 * (1 - s) ** 2 * s * x1 + 3 * (1 - s) * s * s * x2 + s ** 3;
+  const by = (s) => 3 * (1 - s) ** 2 * s * y1 + 3 * (1 - s) * s * s * y2 + s ** 3;
+  let lo = 0, hi = 1, s = x;
+  for (let i = 0; i < 24; i++) { s = (lo + hi) / 2; if (bx(s) < x) lo = s; else hi = s; }
+  return by(s);
+}
+function valueAt(id, time) {
+  const k = keys[id];
+  if (!k.length) return plain[id];
+  if (time <= k[0].t) return k[0].v;
+  if (time >= k[k.length - 1].t) return k[k.length - 1].v;
+  for (let i = 0; i < k.length - 1; i++) if (time >= k[i].t && time <= k[i + 1].t)
+    return k[i].v + (k[i + 1].v - k[i].v) * bezier(k[i].e || [0.65, 0, 0.35, 1], (time - k[i].t) / (k[i + 1].t - k[i].t));
+}
+const near = (a, b) => Math.abs(a - b) < 0.5 / FPS * 6;
+function segment(id) {
+  const k = keys[id];
+  if (k.length < 2) return null;
+  let i = k.findIndex((x, j) => j < k.length - 1 && t >= x.t && t < k[j + 1].t);
+  if (i < 0) i = t < k[0].t ? 0 : k.length - 2;
+  return k[i];
+}
+
+/* ---------- history ---------- */
+const snap = () => JSON.stringify({ keys, plain });
+function record() { hist.push(snap()); if (hist.length > 80) hist.shift(); future.length = 0; syncUR(); }
+function restore(s) { const o = JSON.parse(s); for (const p in keys) keys[p] = o.keys[p]; Object.assign(plain, o.plain); renderAll(); }
+function syncUR() { $("undo").disabled = !hist.length; $("redo").disabled = !future.length; }
+const $ = (id) => document.getElementById(id);
+$("undo").onclick = () => { if (!hist.length) return; future.push(snap()); restore(hist.pop()); syncUR(); };
+$("redo").onclick = () => { if (!future.length) return; hist.push(snap()); restore(future.pop()); syncUR(); };
+
+/* ---------- preview worker ---------- */
+const canvas = $("preview");
+let worker = null, ctx2d = null;
+try {
+  const off = canvas.transferControlToOffscreen();
+  worker = new Worker(URL.createObjectURL(new Blob([$("worker-src").textContent], { type: "text/javascript" })));
+  worker.postMessage({ canvas: off }, [off]);
+} catch { ctx2d = canvas.getContext("2d"); }
+function sizePreview() {
+  const r = canvas.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  const size = { w: Math.round(r.width * dpr), h: Math.round(r.height * dpr), dpr };
+  worker?.postMessage({ size });
+  const R = Math.min(r.width, r.height) * 0.2 * 1.25;
+  Object.assign($("track").style, { left: `${r.width / 2 - R}px`, top: `${r.height / 2 - R}px`, width: `${R * 2}px`, height: `${R * 2}px` });
+}
+function pushState() { worker?.postMessage({ state: { glow: valueAt("glow", t), intensity: valueAt("intensity", t), threshold: valueAt("threshold", t) } }); }
+
+/* ---------- parameters ---------- */
+function buildParams() {
+  const box = $("params");
+  for (const p of params) {
+    const row = document.createElement("div");
+    row.className = "prm";
+    row.innerHTML = `<div class="prm-name"><span>${p.name}</span><span class="badge num" data-badge></span></div>
+      <button class="kf" aria-label="Keyframe"><i></i></button>
+      <div class="slider"><i class="rail"></i><i class="fill"></i><i class="knob"></i></div>`;
+    box.appendChild(row);
+    p.row = row;
+    row.querySelector(".prm-name").onclick = () => { active = p.id; renderAll(); };
+    row.querySelector(".kf").onclick = () => toggleKey(p);
+    const sl = row.querySelector(".slider");
+    let dragging = false;
+    const setFrom = (x) => {
+      const r = sl.getBoundingClientRect();
+      const v = p.min + Math.min(1, Math.max(0, (x - r.left) / r.width)) * (p.max - p.min);
+      setValue(p, Math.round(v / p.step) * p.step);
+    };
+    sl.addEventListener("pointerdown", (e) => { record(); dragging = true; active = p.id; sl.setPointerCapture(e.pointerId); setFrom(e.clientX); });
+    sl.addEventListener("pointermove", (e) => dragging && setFrom(e.clientX));
+    sl.addEventListener("pointerup", () => { dragging = false; });
+  }
+}
+function setValue(p, v) {
+  const k = keys[p.id];
+  if (k.length) {
+    const hit = k.find((x) => near(x.t, t));
+    if (hit) hit.v = v; else { k.push({ t, v, e: [0.65, 0, 0.35, 1] }); k.sort((a, b) => a.t - b.t); }
+  } else plain[p.id] = v;
+  renderAll();
+}
+function toggleKey(p) {
+  record();
+  const k = keys[p.id], i = k.findIndex((x) => near(x.t, t));
+  if (i >= 0) { plain[p.id] = valueAt(p.id, t); k.splice(i, 1); }
+  else { k.push({ t, v: valueAt(p.id, t), e: [0.65, 0, 0.35, 1] }); k.sort((a, b) => a.t - b.t); }
+  active = p.id;
+  renderAll();
+}
+function renderParams() {
+  for (const p of params) {
+    const v = valueAt(p.id, t), f = (v - p.min) / (p.max - p.min);
+    p.row.querySelector("[data-badge]").textContent = p.fmt(v);
+    p.row.querySelector(".fill").style.width = `${f * 100}%`;
+    p.row.querySelector(".knob").style.left = `${f * 100}%`;
+    p.row.querySelector(".kf").classList.toggle("on", keys[p.id].some((x) => near(x.t, t)));
+    p.row.querySelector(".prm-name span").style.color = p.id === active ? "var(--text)" : "";
+  }
+}
+
+/* ---------- Bézier graph (drag the two handles) ---------- */
+const gsvg = $("gsvg");
+const PAD = 14;
+const gx = (v) => PAD + v * (100 - 2 * PAD), gy = (v) => 100 - PAD - v * (100 - 2 * PAD);
+function renderGraph() {
+  const seg = segment(active);
+  $("glbl").textContent = params.find((p) => p.id === active).name;
+  let grid = "";
+  for (let i = 0; i <= 8; i++) { const c = (i / 8) * 100; grid += `<path d="M${c} 0V100M0 ${c}H100" stroke="rgba(255,255,255,0.06)" stroke-width="0.4"/>`; }
+  if (!seg) { gsvg.innerHTML = grid + `<text x="50" y="52" fill="#8E95A2" font-size="5" text-anchor="middle">2 keyframes ◆</text>`; $("gval").textContent = ""; return; }
+  const e = seg.e || [0.65, 0, 0.35, 1];
+  $("gval").textContent = e.map((v) => v.toFixed(2)).join(", ");
+  gsvg.innerHTML = grid + `
+    <path d="M${gx(0)} ${gy(0)}L${gx(e[0])} ${gy(e[1])}M${gx(1)} ${gy(1)}L${gx(e[2])} ${gy(e[3])}" stroke="#FF9F0A" stroke-opacity=".55" stroke-width="0.8" vector-effect="non-scaling-stroke"/>
+    <path d="M${gx(0)} ${gy(0)}C${gx(e[0])} ${gy(e[1])} ${gx(e[2])} ${gy(e[3])} ${gx(1)} ${gy(1)}" fill="none" stroke="#FF9F0A" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
+    <rect x="${gx(0) - 1.6}" y="${gy(0) - 1.6}" width="3.2" height="3.2" fill="#F3F4F6"/>
+    <rect x="${gx(1) - 1.6}" y="${gy(1) - 1.6}" width="3.2" height="3.2" fill="#F3F4F6"/>`;
+  // round handles drawn as HTML so they stay circles whatever the graph's aspect
+  document.querySelectorAll(".gh").forEach((n) => n.remove());
+  [[e[0], e[1]], [e[2], e[3]]].forEach(([x, y], i) => {
+    const h = document.createElement("i");
+    h.className = "gh";
+    Object.assign(h.style, { position: "absolute", left: `${gx(x)}%`, top: `${gy(y)}%`, width: "14px", height: "14px", margin: "-7px", borderRadius: "50%",
+      border: "2px solid #FF9F0A", background: "#20232A", pointerEvents: "none" });
+    $("graph").appendChild(h);
+  });
+}
+(function setupGraph() {
+  const g = $("graph");
+  let drag = null;
+  const toUnit = (ev) => {
+    const r = g.getBoundingClientRect();
+    const px = ((ev.clientX - r.left) / r.width) * 100, py = ((ev.clientY - r.top) / r.height) * 100;
+    return [(px - PAD) / (100 - 2 * PAD), (100 - PAD - py) / (100 - 2 * PAD)];
+  };
+  g.addEventListener("pointerdown", (ev) => {
+    const seg = segment(active);
+    if (!seg) return;
+    const e = seg.e || (seg.e = [0.65, 0, 0.35, 1]);
+    const [x, y] = toUnit(ev);
+    drag = { seg, h: Math.hypot(x - e[0], y - e[1]) <= Math.hypot(x - e[2], y - e[3]) ? 0 : 2 };
+    record();
+    g.setPointerCapture(ev.pointerId);
+  });
+  g.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const [x, y] = toUnit(ev);
+    const e = drag.seg.e;
+    e[drag.h] = Math.min(1, Math.max(0, x));
+    e[drag.h + 1] = Math.min(1.5, Math.max(-0.5, y));
+    renderGraph(); renderParams(); pushState();
+  });
+  const end = () => { drag = null; };
+  g.addEventListener("pointerup", end); g.addEventListener("pointercancel", end);
+})();
+
+/* ---------- timeline (playhead fixed in the centre, clip scrolls) ---------- */
+const PX = 36; // px per second
+function buildTimeline() {
+  const inner = $("tlInner");
+  const clip = document.createElement("div");
+  clip.className = "clip";
+  clip.style.left = "0px";
+  clip.style.width = `${DUR * PX}px`;
+  const c = document.createElement("canvas");
+  c.width = DUR * PX * 2; c.height = 80;
+  const x = c.getContext("2d");
+  for (let i = 0; i < DUR * PX * 2; i += 72) {   // simple frame thumbnails (procedural eye)
+    const g = x.createRadialGradient(i + 36, 40, 4, i + 36, 40, 30);
+    g.addColorStop(0, "#050505"); g.addColorStop(0.3, "#ff8a1a"); g.addColorStop(0.55, "#00b7cc"); g.addColorStop(1, "#1a1210");
+    x.fillStyle = g; x.fillRect(i, 0, 72, 80);
+    x.fillStyle = "rgba(0,0,0,.35)"; x.fillRect(i + 71, 0, 1, 80);
+  }
+  c.style.width = `${DUR * PX}px`;
+  clip.appendChild(c);
+  const fr = document.createElement("i"); fr.className = "frame"; clip.appendChild(fr);
+  inner.appendChild(clip);
+  inner.style.width = `${DUR * PX}px`;
+  // the grips on the selection handles
+  for (const side of ["left", "right"]) { const gr = document.createElement("i"); gr.className = "grip"; gr.style[side] = "4px"; clip.appendChild(gr); }
+  // scrub by dragging the strip
+  const sc = $("tlScroll");
+  let drag = null;
+  sc.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, t }; setPlaying(false); sc.setPointerCapture(e.pointerId); });
+  sc.addEventListener("pointermove", (e) => { if (drag) seek(drag.t - (e.clientX - drag.x) / PX); });
+  sc.addEventListener("pointerup", () => { drag = null; });
+}
+function renderTimeline() {
+  const sc = $("tlScroll"), inner = $("tlInner");
+  const centre = sc.clientWidth / 2 + (sc.getBoundingClientRect().left - sc.parentElement.getBoundingClientRect().left) - (sc.parentElement.clientWidth / 2 - sc.clientWidth / 2);
+  inner.style.transform = `translate3d(${sc.parentElement.clientWidth / 2 - (sc.getBoundingClientRect().left - sc.parentElement.getBoundingClientRect().left) - t * PX}px,0,0)`;
+  inner.querySelectorAll(".kmark").forEach((m) => m.remove());
+  const all = new Map();
+  for (const p of params) for (const k of keys[p.id]) all.set(k.t.toFixed(3), all.get(k.t.toFixed(3)) || p.id === active);
+  for (const [kt, isActive] of all) {
+    const m = document.createElement("i");
+    m.className = `kmark${isActive ? " acc" : ""}`;
+    m.style.left = `${Number(kt) * PX}px`;
+    inner.appendChild(m);
+  }
+}
+
+/* ---------- playback ---------- */
+function fmt(time) {
+  const s = Math.floor(time), f = Math.floor((time - s) * 30);
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}:${String(f).padStart(2, "0")}`;
+}
+function seek(v) { t = Math.min(DUR, Math.max(0, v)); worker?.postMessage({ seek: t }); renderAll(); }
+let lastNow = 0;
+function setPlaying(v) {
+  playing = v;
+  $("playIcon").innerHTML = v ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
+  worker?.postMessage({ playing: v });
+  lastNow = performance.now();
+  if (v) requestAnimationFrame(tick);
+}
+function tick(now) {
+  if (!playing) return;
+  t += (now - lastNow) / 1000; lastNow = now;
+  if (t >= DUR) { t = DUR; setPlaying(false); }
+  renderAll();
+  requestAnimationFrame(tick);
+}
+$("play").onclick = () => setPlaying(!playing);
+$("dock").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; document.querySelectorAll(".dock button").forEach((x) => x.classList.toggle("on", x === b)); };
+
+function renderAll() { $("tc").textContent = fmt(t); renderParams(); renderGraph(); renderTimeline(); pushState(); }
+
+buildParams();
+buildTimeline();
+sizePreview();
+addEventListener("resize", () => { sizePreview(); renderAll(); });
+renderAll();
+</script>
+</body>
+</html>
