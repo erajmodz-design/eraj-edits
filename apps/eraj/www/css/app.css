@@ -36,10 +36,10 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .muted { color: var(--muted); }
 
 /* ---------- intro ---------- */
-.intro { position: fixed; inset: 0; z-index: 100; background: #1E2328; display: flex; align-items: center; justify-content: center; }
-.splash-row { display: flex; align-items: center; gap: .3em; font-family: "Source Serif 4", serif; font-weight: 600; font-size: 46px; line-height: 1; white-space: nowrap; margin-top: -2vh; }
-.splash-mark { height: 1.05em; width: auto; overflow: visible; opacity: 0; }   /* the owner's E: icon and name kept separate (logo rule 1) */
-.splash-word { display: inline-block; opacity: 0; color: transparent; -webkit-background-clip: text; background-clip: text; background-size: 250% 100%; background-position: 130% 0;
+.intro { position: fixed; inset: 0; z-index: 100; background: #000; display: flex; align-items: center; justify-content: center; }
+.splash-row { display: flex; align-items: center; gap: .3em; font-family: "Source Serif 4", serif; font-weight: 600; font-size: var(--splash-fs, 40.1px); line-height: 1; white-space: nowrap; }  /* same size as the native Android splash image */
+.splash-mark { height: 1.05em; width: auto; overflow: visible; }   /* the owner's E: icon and name kept separate (logo rule 1) */
+.splash-word { display: inline-block; color: transparent; -webkit-background-clip: text; background-clip: text; background-size: 250% 100%; background-position: 130% 0;
   background-image: linear-gradient(100deg, #E6E9EE 0%, #E6E9EE 40%, #FFFFFF 47%, #FFE9D9 50%, #FFFFFF 53%, #E6E9EE 60%, #E6E9EE 100%); }
 .intro.done { opacity: 0; pointer-events: none; }
 .intro-logo { display: flex; gap: 4px; font-family: "Unbounded"; font-weight: 800; font-size: 40px; color: var(--text); }

@@ -2,6 +2,6 @@
   "appId": "com.erajeditz.eraj",
   "appName": "Eframe",
   "webDir": "www",
-  "backgroundColor": "#1E2328",
-  "android": { "backgroundColor": "#1E2328" }
+  "backgroundColor": "#000000",
+  "android": { "backgroundColor": "#000000" }
 }
