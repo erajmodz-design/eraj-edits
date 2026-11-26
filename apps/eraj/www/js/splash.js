@@ -1,7 +1,7 @@
 /* Eframe launch splash (owner's choice 2026-11-26): calm, like the big apps.
-   Android shows the same lockup natively the moment the app is tapped (res/drawable*/splash_lockup.png, rendered from
+   Android shows the same lockup natively the moment the app is tapped (res/drawable-*dpi/splash_lockup.png, rendered from
    this markup), then hands over to this page, which already shows it (static markup in index.html).
-   Here one soft shine runs over EFRAME and, as it reaches the end, the home screen fades in. */
+   Here one soft shine runs over Eframe and, as it reaches the end, the home screen fades in. */
 const ease = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const seg = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
 export const SPLASH_SECONDS = 1.15;

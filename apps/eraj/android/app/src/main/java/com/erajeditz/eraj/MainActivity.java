@@ -8,7 +8,7 @@ import androidx.core.splashscreen.SplashScreen;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 
-/** Keeps the native splash (dark screen + EFRAME lockup) up until the page with the same lockup has loaded,
+/** Keeps the native splash (dark screen + Eframe lockup) up until the page with the same lockup has loaded,
  *  then fades it out, so the launch goes straight from the tap to the logo with no white or black flash. */
 public class MainActivity extends BridgeActivity {
     private volatile boolean pageReady = false;
