@@ -9,3 +9,7 @@
 5. Don't chase short-lived trends unless they serve the message.
 6. The logo must carry the brand's emotion, not just be pretty (sport = bold/slanted, premium = elegant).
 7. Memorable: show it once to someone new, ask them to draw it; if the shape comes back, it works.
+
+Proposals (2026-11-26, waiting for the owner's yes): `mark-simple.svg` (flat version of the ruler-E for 48-160 px),
+`mark-mini.svg` (E outline + play only, 16-32 px), manual kerning of "Eframe" in Source Serif 4 600 (em):
+E -0.01, f -0.035, r -0.015, a +0.005.
