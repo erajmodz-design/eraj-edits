@@ -36,7 +36,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 
 /* ---------- intro ---------- */
 .intro { position: fixed; inset: 0; z-index: 100; background: #0A0B0D; display: flex; align-items: center; justify-content: center; }
-.splash-row { font-family: "Unbounded"; font-weight: 700; font-size: min(11.6vw, 60px); line-height: 1; white-space: nowrap; margin-top: -3vh; opacity: 0; }
+.splash-row { font-family: "Unbounded"; font-weight: 700; font-size: 26.5px; line-height: 1; white-space: nowrap; }  /* same size as the native Android splash image */
 .splash-mark { height: 1.15em; width: auto; vertical-align: baseline; margin-bottom: -.2em; margin-right: .22em; }  /* E mark centred on the caps of EFRAME, a bit taller so it reads as the logo */
 .splash-word { display: inline-block; letter-spacing: .05em; margin-right: -.05em;
   color: transparent; -webkit-background-clip: text; background-clip: text; background-size: 250% 100%; background-position: 130% 0;

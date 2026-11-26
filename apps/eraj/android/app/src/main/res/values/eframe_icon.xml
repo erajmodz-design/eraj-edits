@@ -1,2 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><color name="eframe_icon_bg">#1E2327</color></resources>
+<resources>
+    <color name="eframe_icon_bg">#1E2327</color>
+    <color name="eframe_splash_bg">#0A0B0D</color>
+</resources>

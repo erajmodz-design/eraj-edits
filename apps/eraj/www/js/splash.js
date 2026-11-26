@@ -1,20 +1,19 @@
-/* Eframe launch splash (owner's choice 2026-11-26): calm and professional, like the big editors.
-   The E mark (owner's icon art) sits beside the word EFRAME at the same height; one soft shine runs over the word,
-   and the moment it reaches the end the app opens on the home screen. */
+/* Eframe launch splash (owner's choice 2026-11-26): calm, like the big apps.
+   Android shows the same lockup natively the moment the app is tapped (res/drawable*/splash_lockup.png, rendered from
+   this markup), then hands over to this page, which already shows it (static markup in index.html).
+   Here one soft shine runs over EFRAME and, as it reaches the end, the home screen fades in. */
 const ease = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const seg = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
-export const SPLASH_SECONDS = 1.3;
+export const SPLASH_SECONDS = 1.15;
 
 export function playSplash(host) {
-  host.innerHTML = `<div class="splash-row"><img class="splash-mark" src="img/splash/mark.webp" alt=""><span class="splash-word">EFRAME</span></div>`;
-  const row = host.firstElementChild, word = row.querySelector(".splash-word");
+  const word = host.querySelector(".splash-word");
   return new Promise((done) => {
     const t0 = performance.now();
     (function frame() {
       const t = (performance.now() - t0) / 1000;
-      row.style.opacity = String(ease(seg(t, 0, .2)));
-      word.style.backgroundPosition = `${130 - 160 * ease(seg(t, .15, 1.05))}% 0`;   // the shine travels left to right
-      host.style.opacity = String(1 - ease(seg(t, 1.05, 1.3)));                     // home is already underneath
+      word.style.backgroundPosition = `${130 - 160 * ease(seg(t, .1, .9))}% 0`;   // the shine travels left to right
+      host.style.opacity = String(1 - ease(seg(t, .9, 1.15)));                    // home is already underneath
       if (t < SPLASH_SECONDS) requestAnimationFrame(frame); else done();
     })();
   });

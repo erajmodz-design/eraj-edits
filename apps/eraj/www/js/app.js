@@ -6,7 +6,7 @@ import { App, StatusBar } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
-const VERSION = "0.8.3";
+const VERSION = "0.8.4";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -310,7 +310,7 @@ $("#np-name").addEventListener("keydown", (e) => { if (e.key === "Enter") e.targ
 /* ---------- start ---------- */
 function start() {
   App?.addListener("backButton", back);
-  StatusBar?.setBackgroundColor({ color: "#0b0b0f" }).catch(() => {});
+  StatusBar?.setBackgroundColor({ color: "#0A0B0D" }).catch(() => {});
   StatusBar?.setStyle({ style: "DARK" }).catch(() => {});
   const api = { save: saveProject, toast, buzz, dialog, uid, frameSize, seg: renderSeg, settings: () => settings, aspects: ASPECTS, isCustomAspect };
   initEditor(api);
