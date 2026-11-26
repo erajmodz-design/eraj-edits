@@ -36,9 +36,9 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 
 /* ---------- intro ---------- */
 .intro { position: fixed; inset: 0; z-index: 100; background: #0A0B0D; display: flex; align-items: center; justify-content: center; }
-.splash-row { display: flex; align-items: center; gap: 12px; margin-top: -3vh; opacity: 0; }
-.splash-mark { height: 25px; width: auto; display: block; }
-.splash-word { font-family: "Unbounded"; font-weight: 700; font-size: 34px; line-height: 1; letter-spacing: .05em; padding-top: 2px;
+.splash-row { font-family: "Unbounded"; font-weight: 700; font-size: min(11.6vw, 60px); line-height: 1; white-space: nowrap; margin-top: -3vh; opacity: 0; }
+.splash-mark { height: 1.15em; width: auto; vertical-align: baseline; margin-bottom: -.2em; margin-right: .22em; }  /* E mark centred on the caps of EFRAME, a bit taller so it reads as the logo */
+.splash-word { display: inline-block; letter-spacing: .05em; margin-right: -.05em;
   color: transparent; -webkit-background-clip: text; background-clip: text; background-size: 250% 100%; background-position: 130% 0;
   background-image: linear-gradient(100deg, #C9CED6 0%, #C9CED6 40%, #FFFFFF 47%, #FFF6E6 50%, #FFFFFF 53%, #C9CED6 60%, #C9CED6 100%); }
 .intro.done { opacity: 0; pointer-events: none; }
