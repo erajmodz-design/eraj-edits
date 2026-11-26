@@ -17,3 +17,6 @@ The owner writes Russian from a phone and is not a programmer: answer in short R
 - Own Android editor app, renamed Eraj → **Eframe** in 0.7.2 (appId unchanged; 0.7.0: touchpad transform, curves, 3D tilt; wish list in its README): `apps/eraj/README.md`; APK built locally (GitHub Actions blocked by billing).
 - Video skills installed by the environment: hyperframes (+cli, registry), motion-doctrine, reverse-any-video, captions-overlay,
   kinetic-typography, remotion-captions, ad-creative-video, brand-promo-video-generator, blender-modeling, earshot.
+- Design skills (installed 2026-11-26 at the owner's request, in the setup script): logo-design (brief → concepts → 16 px/one-colour tests,
+  1,400-logo library), svg-logo-designer, brand-identity, frontend-design (Anthropic), design-taste-frontend. Use them for any logo,
+  icon, brand or UI work; the owner's 7 logo rules are in `brand/eframe/logo-rules.md`.
