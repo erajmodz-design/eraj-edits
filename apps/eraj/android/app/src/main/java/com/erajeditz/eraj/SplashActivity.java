@@ -37,7 +37,7 @@ public class SplashActivity extends Activity {
         current = new WeakReference<>(this);
         done = false;
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.BLACK);
+        root.setBackgroundColor(getColor(R.color.eframe_splash_bg));   // menu graphite, not black
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo_draw);
         root.addView(logo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
