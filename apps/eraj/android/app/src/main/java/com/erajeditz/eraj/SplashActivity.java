@@ -6,40 +6,27 @@ import android.graphics.Color;
 import android.graphics.drawable.Animatable2;
 import android.graphics.drawable.AnimatedVectorDrawable;
 import android.graphics.drawable.Drawable;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.Choreographer;
 import android.view.Gravity;
 import android.view.ViewGroup;
+import android.webkit.WebView;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import androidx.core.splashscreen.SplashScreen;
-import java.lang.ref.WeakReference;
 
-/** Kimi-style launch (owner, 0.11.4). This screen has no WebView, so Android shows it almost at once after the tap,
- *  and the logo (res/drawable/logo_draw.xml, scripts/splash_avd.py) starts drawing on its first frame (render thread).
- *
- *  Android 8.1+: two frames later MainActivity is opened on top with a see-through window, so the editor loads while
- *  the logo is still drawing and this screen stays visible underneath. When the drawing is done and the page is ready,
- *  MainActivity fades its page in over this logo and then closes this screen: no black screen, and the logo is never
- *  drawn a second time (0.11.0-0.11.2 redrew it on the main screen and it jerked on the owner's phone).
- *  Android 7-8.0 (see-through windows cannot lock portrait there): dissolve to black, then open the editor. */
+/** Launch (owner, 0.11.8): the whole animation plays here first, the editor opens only after it has really ended.
+ *  res/drawable/logo_draw.xml (scripts/splash_avd.py) = 1.6 s drawing + 1 s pause on the finished logo, both inside the
+ *  animation itself. This screen has no WebView, so it appears almost at once and nothing can cover the drawing
+ *  (0.11.4-0.11.7 loaded the editor on top during the drawing and on the owner's phone it covered it with black).
+ *  While it plays, one throwaway WebView loads the browser engine, so the editor opens quickly afterwards. */
 public class SplashActivity extends Activity {
-    static final long HOLD_MS = 1000, DISSOLVE_MS = 300;   // owner: the finished logo stays 1 second
-    static final boolean OVERLAY = Build.VERSION.SDK_INT >= 27;   // MainActivity's see-through theme (values-v27)
-    /** True once the drawing has really finished (callback from the animation itself: 0.11.4 used a clock and the menu
-     *  came in half-way, because the drawing runs behind the clock while the editor loads). */
-    static volatile boolean drawn = false;
-    /** MainActivity's "maybe show the page now", run on the main thread when the drawing finishes */
-    static Runnable onDrawn;
-    private static WeakReference<SplashActivity> current = new WeakReference<>(null);
     private boolean started = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         SplashScreen.installSplashScreen(this);   // plain black, only until this light first frame
         super.onCreate(savedInstanceState);
-        current = new WeakReference<>(this);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         ImageView logo = new ImageView(this);
@@ -48,27 +35,28 @@ public class SplashActivity extends Activity {
         setContentView(root);
 
         logo.post(() -> {
-            drawn = false;
             Drawable d = logo.getDrawable();
             if (d instanceof AnimatedVectorDrawable) {
                 ((AnimatedVectorDrawable) d).registerAnimationCallback(new Animatable2.AnimationCallback() {
                     @Override
-                    public void onAnimationEnd(Drawable drawable) {
-                        root.postDelayed(() -> { drawn = true; if (onDrawn != null) onDrawn.run(); }, HOLD_MS);
-                    }
+                    public void onAnimationEnd(Drawable drawable) { openMain(); }
                 });
                 ((AnimatedVectorDrawable) d).start();
             } else {
-                drawn = true;
+                root.postDelayed(this::openMain, 2600);
             }
-            if (OVERLAY) {
-                // two frames to hand the animation to the render thread, then load the editor on top, invisibly
-                Choreographer.getInstance().postFrameCallback(a -> Choreographer.getInstance().postFrameCallback(b -> root.post(this::openMain)));
-            } else {
-                onDrawn = () -> logo.animate().alpha(0f).setDuration(DISSOLVE_MS).withEndAction(() -> { openMain(); finishQuietly(); }).start();
-                if (drawn) onDrawn.run();
-            }
+            // two frames to hand the animation to the render thread, then warm the browser engine
+            Choreographer.getInstance().postFrameCallback(a -> Choreographer.getInstance().postFrameCallback(b -> root.post(this::warmWebView)));
         });
+    }
+
+    private void warmWebView() {
+        if (isFinishing()) return;
+        try {
+            new WebView(getApplicationContext()).destroy();
+        } catch (Throwable ignored) {
+            // the editor will simply load the engine itself
+        }
     }
 
     private void openMain() {
@@ -78,23 +66,7 @@ public class SplashActivity extends Activity {
         if (getIntent() != null && getIntent().getData() != null) i.setData(getIntent().getData());
         startActivity(i);
         overridePendingTransition(0, 0);
-    }
-
-    private void finishQuietly() {
-        if (isFinishing()) return;
         finish();
         overridePendingTransition(0, 0);
-    }
-
-    /** True while a splash screen is drawing (false when the editor is reopened without one, e.g. restored by Android). */
-    static boolean isRunning() {
-        SplashActivity s = current.get();
-        return s != null && !s.isFinishing();
-    }
-
-    /** Called by MainActivity once its page has faded in over the logo. */
-    static void close() {
-        SplashActivity s = current.get();
-        if (s != null) s.finishQuietly();
     }
 }

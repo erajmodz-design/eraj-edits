@@ -2,4 +2,5 @@
 <resources>
     <color name="eframe_icon_bg">#1E2327</color>
     <color name="eframe_splash_bg">#000000</color>
+    <color name="eframe_home_bg">#0E0F12</color>
 </resources>

@@ -22,8 +22,11 @@
 
 
 
-    <!-- Editor screen. Android 7-8.0: plain black. Android 8.1+ (values-v27): see-through while it loads over the splash. -->
-    <style name="AppTheme.Main" parent="AppTheme.NoActionBar" />
+    <!-- Editor screen: opens only after the launch animation has finished (0.11.8); until the page has loaded it shows
+         the menu's own dark graphite background, never black. -->
+    <style name="AppTheme.Main" parent="AppTheme.NoActionBar">
+        <item name="android:windowBackground">@color/eframe_home_bg</item>
+    </style>
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
