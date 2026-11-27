@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Static Eframe launch lockup (owner 2026-11-27: no animation, one centred line sized like the Claude app's splash,
+     C4 figure without the star, wand turned toward the word). draw(variant) renders one 1080x2400 phone screen. -->
+<style>html,body{margin:0}canvas{display:block}</style>
+<canvas id="c" width="1080" height="2400"></canvas>
+<script>
+const W = 1080, H = 2400, CY = 1200, ctx = document.getElementById("c").getContext("2d");
+const GLYPHS = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+const WHITE = "#F5F6F8";
+const S = 0.6, FX = 286, FY = CY + 90, SW = 1.18, WL = 416, BASE = CY + 43;
+const P = ([x, y]) => [FX + (x - 210) * S, FY + (y - 445) * S];
+const rad = (d) => d * Math.PI / 180, at = (o, a, l) => [o[0] + l * Math.cos(rad(a)), o[1] + l * Math.sin(rad(a))];
+const SH = [207, 224], UP = 47, FORE = 47, WAND = 80;
+const VARIANTS = { A: [30, 8], B: [22, -12], C: [12, -32] };   // casting arm: upper, forearm+wand angle (deg, y down)
+function line(pts, w = 22 * S, col = WHITE) {
+  ctx.beginPath(); pts.map(P).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = ctx.lineJoin = "round"; ctx.stroke();
+}
+window.draw = (v, bg) => {
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const [cu, cf] = VARIANTS[v];
+  const elbow = at(SH, cu, UP), hand = at(elbow, cf, FORE), tip = at(hand, cf, WAND), start = at(hand, cf, -8);
+  const [ax, ay] = P(start), [bx, by] = P(tip);
+  const g = ctx.createLinearGradient(ax, ay, bx, by);
+  g.addColorStop(0, "#B8913A"); g.addColorStop(.55, "#F2D58A"); g.addColorStop(1, "#FFF4D1");
+  ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.strokeStyle = g; ctx.lineWidth = 9 * S; ctx.lineCap = "round"; ctx.stroke();
+  line([[200, 300], [184, 368], [170, 426], [188, 434]]); line([[200, 300], [226, 366], [244, 430], [264, 432]]);
+  line([[200, 300], [211, 186]]);
+  line([SH, [172, 252], [150, 284]]);
+  line([SH, elbow, hand]);
+  const [hx, hy] = P([212, 177]); ctx.beginPath(); ctx.arc(hx, hy, 31 * S, 0, Math.PI * 2); ctx.fillStyle = WHITE; ctx.fill();
+  ctx.save(); ctx.translate(WL, BASE); ctx.scale(SW, SW); ctx.fillStyle = WHITE; GLYPHS.forEach((d) => ctx.fill(new Path2D(d))); ctx.restore();
+};
+</script>
