@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- MainActivity's window background: black with the finished logo in the screen centre, exactly where SplashActivity
-     leaves it, so the hand-over shows no empty frame while the main screen draws for the first time. -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item><color android:color="@color/eframe_splash_bg" /></item>
-    <item android:gravity="center" android:drawable="@drawable/logo_static" />
-</layer-list>
