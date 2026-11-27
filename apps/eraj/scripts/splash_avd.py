@@ -82,7 +82,7 @@ T = {"legs": (40, 260, DEC), "torso": (230, 160, DEC), "arms": (350, 180, DEC), 
 T = {k: (round(a * K), round(d * K), e) for k, (a, d, e) in T.items()}
 def glyph_t(i): return (round((300 + i * 60) * K), round(300 * K), DEC)
 DRAWN = round(1000 * K)
-HOLD = 1000          # owner: the finished logo stays 1 s as the last part of the animation itself
+HOLD = 700           # owner: the finished logo stays 0.7 s as the last part of the animation itself (1 s felt long)
 TOTAL = DRAWN + HOLD
 
 

@@ -21,6 +21,7 @@ import androidx.core.splashscreen.SplashScreen;
  *  (0.11.4-0.11.7 loaded the editor on top during the drawing and on the owner's phone it covered it with black).
  *  While it plays, one throwaway WebView loads the browser engine, so the editor opens quickly afterwards. */
 public class SplashActivity extends Activity {
+    static final long FADE_MS = 300;
     private boolean started = false;
 
     @Override
@@ -39,11 +40,14 @@ public class SplashActivity extends Activity {
             if (d instanceof AnimatedVectorDrawable) {
                 ((AnimatedVectorDrawable) d).registerAnimationCallback(new Animatable2.AnimationCallback() {
                     @Override
-                    public void onAnimationEnd(Drawable drawable) { openMain(); }
+                    public void onAnimationEnd(Drawable drawable) {
+                        // like the Claude app (owner's video): the logo dissolves, then the menu fades in
+                        logo.animate().alpha(0f).setDuration(FADE_MS).withEndAction(SplashActivity.this::openMain).start();
+                    }
                 });
                 ((AnimatedVectorDrawable) d).start();
             } else {
-                root.postDelayed(this::openMain, 2600);
+                root.postDelayed(this::openMain, 2300);
             }
             // two frames to hand the animation to the render thread, then warm the browser engine
             Choreographer.getInstance().postFrameCallback(a -> Choreographer.getInstance().postFrameCallback(b -> root.post(this::warmWebView)));

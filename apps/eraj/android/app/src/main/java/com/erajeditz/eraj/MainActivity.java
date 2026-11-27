@@ -19,7 +19,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         // Capacitor switches to AppTheme.NoActionBar (black) in onCreate; keep the menu's own background instead
-        getWindow().setBackgroundDrawableResource(R.color.eframe_home_bg);
+        getWindow().setBackgroundDrawableResource(R.color.eframe_splash_bg);   // black, like the splash after its logo dissolved
+        getBridge().getWebView().setAlpha(0f);   // the menu fades in once it is painted
         final View content = findViewById(android.R.id.content);
         content.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
@@ -59,5 +60,7 @@ public class MainActivity extends BridgeActivity {
         if (ready) return;
         ready = true;
         content.invalidate();
+        getBridge().getWebView().animate().alpha(1f).setDuration(SplashActivity.FADE_MS)
+            .withEndAction(() -> getWindow().setBackgroundDrawableResource(R.color.eframe_home_bg)).start();
     }
 }

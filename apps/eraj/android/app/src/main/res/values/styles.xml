@@ -25,7 +25,7 @@
     <!-- Editor screen: opens only after the launch animation has finished (0.11.8); until the page has loaded it shows
          the menu's own dark graphite background, never black. -->
     <style name="AppTheme.Main" parent="AppTheme.NoActionBar">
-        <item name="android:windowBackground">@color/eframe_home_bg</item>
+        <item name="android:windowBackground">@color/eframe_splash_bg</item>
         <item name="android:windowAnimationStyle">@null</item>
     </style>
 
