@@ -10,21 +10,21 @@ import android.os.Bundle;
 import android.view.Choreographer;
 import android.view.Gravity;
 import android.view.ViewGroup;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import androidx.core.splashscreen.SplashScreen;
 import java.lang.ref.WeakReference;
 
 /** Launch (owner, 0.11.14). The whole animation plays here: res/drawable/logo_draw.xml (scripts/splash_avd.py) =
- *  drawing + 0.7 s pause, then the logo dissolves (FADE_MS), like the Claude app the owner showed.
+ *  drawing + 0.7 s pause; then MainActivity shows the menu with the same finished logo on top and dissolves the logo
+ *  (FADE_MS), so the menu shows through it - like the Claude app the owner showed, with no empty background between.
  *  Two frames after the drawing starts, MainActivity is opened so the menu loads during the animation, but it holds
  *  back its first frame (MainActivity.onPreDraw) until the menu is painted AND this screen reports `done`. Until a new
  *  screen draws, Android keeps showing this one, so nothing can cover the drawing (0.11.4-0.11.7 drew on top and went
  *  black) and there is no wait after the dissolve (0.11.13 opened the editor only then: ~1 s of black in the video). */
 public class SplashActivity extends Activity {
-    static final long FADE_MS = 300, HANDOVER_MS = 170;   // the logo is ~90 % gone at HANDOVER_MS
-    /** true once the drawing, its pause and the dissolve have finished */
+    static final long FADE_MS = 450;   // dissolve of the logo over the menu (MainActivity)
+    /** true once the drawing and its pause have finished */
     static volatile boolean done = false;
     /** MainActivity's "maybe draw now", run on the main thread when `done` turns true */
     static Runnable onDone;
@@ -44,14 +44,11 @@ public class SplashActivity extends Activity {
         root.addView(logo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         setContentView(root);
 
-        // The logo dissolves (fast at first); the menu is let in before the dissolve ends, so the two overlap and there is
-        // no empty moment between them (0.11.15's video: 0.25 s of empty graphite after the dissolve).
+        // The finished logo is handed to MainActivity, which shows the menu with the same logo on top and dissolves it
+        // there, so the menu shows through the fading logo (owner: no empty background between logo and menu).
         Runnable finish = () -> {
-            logo.animate().alpha(0f).setDuration(FADE_MS).setInterpolator(new DecelerateInterpolator()).start();
-            logo.postDelayed(() -> {
-                done = true;
-                if (onDone != null) onDone.run();
-            }, HANDOVER_MS);
+            done = true;
+            if (onDone != null) onDone.run();
         };
         logo.post(() -> {
             Drawable d = logo.getDrawable();

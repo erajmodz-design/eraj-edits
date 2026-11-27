@@ -1,31 +1,47 @@
 package com.erajeditz.eraj;
 
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.animation.DecelerateInterpolator;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 
-/** The editor (Capacitor). SplashActivity opens it two frames into the launch animation so the menu loads meanwhile,
- *  but this screen holds back its first frame (onPreDraw) until the home screen is painted AND the splash has finished
- *  drawing, pausing and dissolving its logo; until then Android keeps showing the splash. Then the menu fades in.
+/** The editor (Capacitor). SplashActivity opens it two frames into the launch animation so the menu loads meanwhile;
+ *  this screen holds back its first frame (onPreDraw) until the home screen is painted AND the splash has finished
+ *  drawing + pausing (Android keeps showing the splash until then).
+ *  Its first frame is the menu with the same finished logo on top (logo_static.xml, same size, centred in the same
+ *  content area as on SplashActivity, on the same graphite), so it looks exactly like the splash's last frame; then the
+ *  logo layer dissolves and the menu shows through it (owner, 0.11.17: no empty background between logo and menu).
  *  The bridge is created in onCreate as usual: 0.10.4 created it later and crashed (plugins register activity-result
  *  launchers, which Android allows only before the activity starts). */
 public class MainActivity extends BridgeActivity {
     private boolean ready = false, homePainted = false;
+    private FrameLayout cover;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // black, like the splash after its logo dissolved; the menu's graphite comes with the page (and after the fade)
-        getWindow().setBackgroundDrawableResource(R.color.eframe_splash_bg);
-        getBridge().getWebView().setAlpha(0f);   // the menu fades in once it is painted
+        getWindow().setBackgroundDrawableResource(R.color.eframe_home_bg);
         final View content = findViewById(android.R.id.content);
+        if (SplashActivity.isRunning()) {
+            cover = new FrameLayout(this);
+            cover.setBackgroundColor(getColor(R.color.eframe_splash_bg));
+            cover.setClickable(true);
+            ImageView logo = new ImageView(this);
+            logo.setImageResource(R.drawable.logo_static);
+            cover.addView(logo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+            addContentView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
         content.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
-                if (!ready) return false;   // hold the first frame until the menu is ready
+                if (!ready) return false;   // hold the first frame until the menu is ready and the drawing is done
                 content.getViewTreeObserver().removeOnPreDrawListener(this);
                 return true;
             }
@@ -41,9 +57,8 @@ public class MainActivity extends BridgeActivity {
         content.postDelayed(() -> { homePainted = true; SplashActivity.done = true; tryRelease(content); }, 4500);
     }
 
-    /** 0.11.9 showed the menu right after the page loaded and the owner's recording had an empty graphite frame
-     *  before the projects appeared. Wait until the page says the home screen is built, then until WebView reports
-     *  that this content will be on the very next frame (VisualStateCallback), and only then let the menu draw. */
+    /** Wait until the page says the home screen is built, then until WebView reports that this content will be on the
+     *  very next frame (VisualStateCallback): 0.11.9 showed an empty graphite frame before the projects appeared. */
     private void waitForHome(WebView web, View content, int tries) {
         if (ready) return;
         web.evaluateJavascript("document.documentElement.dataset.homeReady || ''", (v) -> {
@@ -63,7 +78,13 @@ public class MainActivity extends BridgeActivity {
         SplashActivity.onDone = null;
         ready = true;
         content.invalidate();
-        getBridge().getWebView().animate().alpha(1f).setDuration(220)
-            .withEndAction(() -> getWindow().setBackgroundDrawableResource(R.color.eframe_home_bg)).start();
+        if (cover == null) return;
+        // first frame = splash's last frame; then dissolve the logo layer over the menu
+        cover.postDelayed(() -> cover.animate().alpha(0f).setDuration(SplashActivity.FADE_MS)
+            .setInterpolator(new DecelerateInterpolator()).withEndAction(() -> {
+                ViewGroup parent = (ViewGroup) cover.getParent();
+                if (parent != null) parent.removeView(cover);
+                cover = null;
+            }).start(), 50);
     }
 }
