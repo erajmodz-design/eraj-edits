@@ -14,13 +14,21 @@ def star(cx, cy, R, r, n=8, rot=-90, fill=GOLD):
     return f'<path d="M{" L".join(pts)}Z" fill="{fill}"/>'
 def spark(cx, cy, s, c): return f'<path d="M{cx} {cy-s} Q{cx} {cy} {cx+s} {cy} Q{cx} {cy} {cx} {cy+s} Q{cx} {cy} {cx-s} {cy} Q{cx} {cy} {cx} {cy-s}Z" fill="{c}"/>'
 def wand(a, b):
+    # a realistic magic wand drawn in its own frame (along +x) and rotated into the hand:
+    # a lacquered black shaft with a soft highlight, polished gold tip and butt caps
     import math as m
-    dx, dy = b[0]-a[0], b[1]-a[1]; L = m.hypot(dx, dy); ux, uy = dx/L, dy/L
-    cap = (b[0]-ux*12, b[1]-uy*12); butt = (a[0]+ux*6, a[1]+uy*6)
-    return (f'<path d="M{a[0]} {a[1]} L{b[0]} {b[1]}" stroke="#2B2E33" stroke-width="9" stroke-linecap="round"/>'
-            f'<path d="M{a[0]+1} {a[1]-1} L{cap[0]+1:.1f} {cap[1]-1:.1f}" stroke="#6B7078" stroke-width="2" stroke-linecap="round"/>'
-            f'<path d="M{cap[0]:.1f} {cap[1]:.1f} L{b[0]} {b[1]}" stroke="#F2C14E" stroke-width="10" stroke-linecap="round"/>'
-            f'<path d="M{a[0]} {a[1]} L{butt[0]:.1f} {butt[1]:.1f}" stroke="#E0A93A" stroke-width="10" stroke-linecap="round"/>')
+    L = m.hypot(b[0]-a[0], b[1]-a[1]); ang = m.degrees(m.atan2(b[1]-a[1], b[0]-a[0])); h = 4.6
+    defs = ('<linearGradient id="shaft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A808A"/>'
+            '<stop offset=".28" stop-color="#2A2D33"/><stop offset=".7" stop-color="#0E0F12"/><stop offset="1" stop-color="#22252A"/></linearGradient>'
+            '<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3C4"/>'
+            '<stop offset=".35" stop-color="#F2C14E"/><stop offset=".75" stop-color="#B07A14"/><stop offset="1" stop-color="#E3AE3E"/></linearGradient>')
+    T = L - 15
+    return (f'<defs>{defs}</defs><g transform="translate({a[0]} {a[1]}) rotate({ang:.2f})">'
+            f'<rect x="6" y="{-h}" width="{T-6:.1f}" height="{2*h}" rx="1.5" fill="url(#shaft)"/>'
+            f'<path d="M{T:.1f} {-h-.6} L{L-3:.1f} {-h+.8} L{L:.1f} 0 L{L-3:.1f} {h-.8} L{T:.1f} {h+.6} Z" fill="url(#gold)"/>'
+            f'<rect x="-1" y="{-h-.6}" width="8" height="{2*h+1.2}" rx="2.5" fill="url(#gold)"/>'
+            f'<rect x="{T-2:.1f}" y="{-h-.6}" width="2.2" height="{2*h+1.2}" fill="#8C5F0E"/>'
+            f'</g>')
 def star5(cx, cy, R, c=GOLD):
     import math as m
     pts = [f'{cx+(R if i%2==0 else R*.45)*m.cos(m.radians(-90+i*36)):.1f} {cy+(R if i%2==0 else R*.45)*m.sin(m.radians(-90+i*36)):.1f}' for i in range(10)]
@@ -35,7 +43,7 @@ def body():
         limb((207, 224), (172, 258), (158, 296)),             # free arm relaxed, a little away from the body
         limb((207, 224), (246, 198), (270, 168)),             # casting arm, no strain
         f'<circle cx="212" cy="174" r="27" fill="{WHITE}"/>',
-        wand((262, 180), (306, 120)),
+        wand((258, 186), (320, 102)),
     ])
 def magic():
     g = ('<radialGradient id="glow"><stop offset="0" stop-color="#FFD966" stop-opacity=".9"/>'
@@ -44,8 +52,8 @@ def magic():
     tips = [(292, 104, 8), (322, 112, 6), (318, 90, 5), (296, 132, 5), (330, 132, 4), (306, 82, 3.5)]
     small = ''.join(star5(x, y, r) for x, y, r in tips)
     tipglow = '<radialGradient id="tg"><stop offset="0" stop-color="#FFE08A" stop-opacity=".75"/><stop offset="1" stop-color="#FFC83D" stop-opacity="0"/></radialGradient>'
-    return (f'<defs>{g}{tipglow}</defs><circle cx="440" cy="70" r="92" fill="url(#glow)"/><circle cx="308" cy="112" r="40" fill="url(#tg)"/>'
-            + small + star(440, 70, 54, 12) + star(440, 70, 22, 6, fill='#FFF4D1'))
+    return (f'<defs>{g}{tipglow}</defs><circle cx="440" cy="70" r="92" fill="url(#glow)"/>'
+            + star(440, 70, 54, 12) + star(440, 70, 22, 6, fill='#FFF4D1'))
 def mark(): return f'<g transform="translate(256 262) scale(.82) translate(-317 -236)">{magic()}{body()}</g>'
 def icon(): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#000"/>{mark()}</svg>\n'
 open('wizard-icon.svg', 'w').write(icon())
