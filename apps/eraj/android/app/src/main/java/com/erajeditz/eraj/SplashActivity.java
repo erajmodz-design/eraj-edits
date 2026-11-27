@@ -3,10 +3,11 @@ package com.erajeditz.eraj;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.drawable.Animatable;
+import android.graphics.drawable.Animatable2;
+import android.graphics.drawable.AnimatedVectorDrawable;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.view.Choreographer;
 import android.view.Gravity;
 import android.view.ViewGroup;
@@ -24,11 +25,13 @@ import java.lang.ref.WeakReference;
  *  drawn a second time (0.11.0-0.11.2 redrew it on the main screen and it jerked on the owner's phone).
  *  Android 7-8.0 (see-through windows cannot lock portrait there): dissolve to black, then open the editor. */
 public class SplashActivity extends Activity {
-    static final long DRAW_MS = 1600;   // TOTAL in splash_avd.py
     static final long HOLD_MS = 150, DISSOLVE_MS = 300;
     static final boolean OVERLAY = Build.VERSION.SDK_INT >= 27;   // MainActivity's see-through theme (values-v27)
-    /** uptime when the drawing started; MainActivity waits for DRAW_MS + HOLD_MS after it */
-    static volatile long drawStart = 0;
+    /** True once the drawing has really finished (callback from the animation itself: 0.11.4 used a clock and the menu
+     *  came in half-way, because the drawing runs behind the clock while the editor loads). */
+    static volatile boolean drawn = false;
+    /** MainActivity's "maybe show the page now", run on the main thread when the drawing finishes */
+    static Runnable onDrawn;
     private static WeakReference<SplashActivity> current = new WeakReference<>(null);
     private boolean started = false;
 
@@ -45,13 +48,25 @@ public class SplashActivity extends Activity {
         setContentView(root);
 
         logo.post(() -> {
-            if (logo.getDrawable() instanceof Animatable) ((Animatable) logo.getDrawable()).start();
-            drawStart = SystemClock.uptimeMillis();
+            drawn = false;
+            Drawable d = logo.getDrawable();
+            if (d instanceof AnimatedVectorDrawable) {
+                ((AnimatedVectorDrawable) d).registerAnimationCallback(new Animatable2.AnimationCallback() {
+                    @Override
+                    public void onAnimationEnd(Drawable drawable) {
+                        root.postDelayed(() -> { drawn = true; if (onDrawn != null) onDrawn.run(); }, HOLD_MS);
+                    }
+                });
+                ((AnimatedVectorDrawable) d).start();
+            } else {
+                drawn = true;
+            }
             if (OVERLAY) {
                 // two frames to hand the animation to the render thread, then load the editor on top, invisibly
                 Choreographer.getInstance().postFrameCallback(a -> Choreographer.getInstance().postFrameCallback(b -> root.post(this::openMain)));
             } else {
-                root.postDelayed(() -> logo.animate().alpha(0f).setDuration(DISSOLVE_MS).withEndAction(() -> { openMain(); finishQuietly(); }).start(), DRAW_MS + HOLD_MS);
+                onDrawn = () -> logo.animate().alpha(0f).setDuration(DISSOLVE_MS).withEndAction(() -> { openMain(); finishQuietly(); }).start();
+                if (drawn) onDrawn.run();
             }
         });
     }
@@ -69,6 +84,12 @@ public class SplashActivity extends Activity {
         if (isFinishing()) return;
         finish();
         overridePendingTransition(0, 0);
+    }
+
+    /** True while a splash screen is drawing (false when the editor is reopened without one, e.g. restored by Android). */
+    static boolean isRunning() {
+        SplashActivity s = current.get();
+        return s != null && !s.isFinishing();
     }
 
     /** Called by MainActivity once its page has faded in over the logo. */

@@ -4,7 +4,6 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
@@ -29,17 +28,13 @@ public class MainActivity extends BridgeActivity {
                 webView.postDelayed(() -> { pageLoaded = true; tryShow(); }, 60);   // one frame for the page to paint
             }
         });
-        web.postDelayed(this::tryShow, Math.max(0, readyAt() - SystemClock.uptimeMillis()) + 10);
-        web.postDelayed(() -> { pageLoaded = true; tryShow(); }, 6000);   // never get stuck
-    }
-
-    private long readyAt() {
-        long start = SplashActivity.drawStart;
-        return start == 0 ? 0 : start + SplashActivity.DRAW_MS + SplashActivity.HOLD_MS;
+        SplashActivity.onDrawn = this::tryShow;   // the splash calls it when the drawing has really finished
+        web.postDelayed(() -> { pageLoaded = true; SplashActivity.drawn = true; tryShow(); }, 6000);   // never get stuck
     }
 
     private void tryShow() {
-        if (shown || !pageLoaded || SystemClock.uptimeMillis() < readyAt()) return;
+        if (shown || !pageLoaded || !(SplashActivity.drawn || !SplashActivity.isRunning())) return;
+        SplashActivity.onDrawn = null;
         shown = true;
         getBridge().getWebView().animate().alpha(1f).setDuration(280).withEndAction(() -> {
             SplashActivity.close();
