@@ -22,6 +22,9 @@
 
 
 
+    <!-- Editor screen. Android 7-8.0: plain black. Android 8.1+ (values-v27): see-through while it loads over the splash. -->
+    <style name="AppTheme.Main" parent="AppTheme.NoActionBar" />
+
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
         <item name="windowSplashScreenBackground">@color/eframe_splash_bg</item>
