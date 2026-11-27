@@ -66,7 +66,8 @@ public class SplashActivity extends Activity {
         if (getIntent() != null && getIntent().getData() != null) i.setData(getIntent().getData());
         startActivity(i);
         overridePendingTransition(0, 0);
-        finish();
-        overridePendingTransition(0, 0);
+        // Not finish() here: 0.11.8 did, and while the editor built its first frame the phone had nothing to show (black).
+        // This screen stays until the editor draws (it holds its first frame until the menu is loaded), then
+        // noHistory closes it.
     }
 }
