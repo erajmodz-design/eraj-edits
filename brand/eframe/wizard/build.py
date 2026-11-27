@@ -14,25 +14,32 @@ def star(cx, cy, R, r, n=8, rot=-90, fill=GOLD):
     return f'<path d="M{" L".join(pts)}Z" fill="{fill}"/>'
 def spark(cx, cy, s, c): return f'<path d="M{cx} {cy-s} Q{cx} {cy} {cx+s} {cy} Q{cx} {cy} {cx} {cy+s} Q{cx} {cy} {cx-s} {cy} Q{cx} {cy} {cx} {cy-s}Z" fill="{c}"/>'
 def body():
-    hip, neck = (220, 300), (246, 210)
+    # relaxed, effortless cast: upright torso, small easy step, the casting arm lifted with a light wrist flick
+    hip, neck = (200, 300), (208, 212)
     return ''.join([
-        limb(hip, (196, 366), (168, 424), (184, 436)),        # back leg, heel up, toes down
-        limb(hip, (262, 360), (290, 428), (316, 430)),        # front leg, foot flat, carrying the weight
-        limb(hip, neck),                                      # torso leaning into the reach
-        limb((244, 222), (206, 250), (180, 286)),             # free arm back for balance
-        limb((244, 222), (292, 176), (326, 134)),             # casting arm
-        f'<circle cx="262" cy="172" r="27" fill="{WHITE}"/>', # head turned to the star
-        f'<path d="M326 134 L366 86" stroke="{GOLD2}" stroke-width="7" stroke-linecap="round"/>',  # the wand
+        limb(hip, (184, 368), (170, 426), (188, 434)),        # back leg, easy step
+        limb(hip, (226, 366), (244, 430), (264, 432)),        # front leg
+        limb(hip, neck),                                      # upright torso
+        limb((207, 224), (172, 258), (158, 296)),             # free arm relaxed, a little away from the body
+        limb((207, 224), (246, 198), (270, 168)),             # casting arm, no strain
+        f'<circle cx="212" cy="174" r="27" fill="{WHITE}"/>',
+        f'<path d="M270 168 L300 128" stroke="{GOLD2}" stroke-width="7" stroke-linecap="round"/>',  # the wand
     ])
 def magic():
     g = ('<radialGradient id="glow"><stop offset="0" stop-color="#FFD966" stop-opacity=".9"/>'
          '<stop offset=".35" stop-color="#FFB703" stop-opacity=".35"/><stop offset="1" stop-color="#FFB703" stop-opacity="0"/></radialGradient>'
          '<radialGradient id="tip"><stop offset="0" stop-color="#BDEBFF" stop-opacity=".9"/><stop offset="1" stop-color="#4FC3FF" stop-opacity="0"/></radialGradient>')
-    trail = ''.join(spark(366 + 10 * i, 82 - 8 * i - (i % 2) * 6, 4 + (i % 2) * 2, GOLD if i % 2 else BLUE) for i in range(1, 4))
-    around = ''.join(spark(x, y, s, c) for x, y, s, c in ((352, 70, 6, GOLD), (380, 100, 5, BLUE), (344, 98, 4, BLUE), (372, 64, 3, GOLD), (386, 82, 3, GOLD), (356, 112, 3, GOLD)))
-    return (f'<defs>{g}</defs><circle cx="410" cy="78" r="92" fill="url(#glow)"/><circle cx="366" cy="86" r="26" fill="url(#tip)"/>'
-            + star(410, 78, 54, 12) + star(410, 78, 22, 6, fill='#FFF4D1') + trail + around)
-def mark(): return f'<g transform="translate(256 262) scale(.84) translate(-309 -236)">{magic()}{body()}</g>'
+    # a light trail of sparks travels from the wand tip across the gap to the star
+    P0, P1, P2 = (304, 122), (350, 40), (420, 66)
+    trail = ''
+    for i in range(1, 8):
+        t = i / 8
+        x = (1-t)**2*P0[0] + 2*(1-t)*t*P1[0] + t*t*P2[0]; y = (1-t)**2*P0[1] + 2*(1-t)*t*P1[1] + t*t*P2[1]
+        trail += spark(round(x), round(y), 3 + (i % 3), GOLD if i % 2 else BLUE)
+    around = ''.join(spark(x, y, s_, c) for x, y, s_, c in ((292, 116, 5, GOLD), (314, 136, 4, BLUE), (296, 140, 3, GOLD), (318, 112, 3, BLUE)))
+    return (f'<defs>{g}</defs><circle cx="440" cy="70" r="92" fill="url(#glow)"/><circle cx="300" cy="128" r="22" fill="url(#tip)"/>'
+            + trail + around + star(440, 70, 54, 12) + star(440, 70, 22, 6, fill='#FFF4D1'))
+def mark(): return f'<g transform="translate(256 262) scale(.82) translate(-317 -236)">{magic()}{body()}</g>'
 def icon(): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#000"/>{mark()}</svg>\n'
 open('wizard-icon.svg', 'w').write(icon())
 open('wizard-mark.svg', 'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">{mark()}</svg>\n')
