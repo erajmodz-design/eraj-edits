@@ -22,7 +22,9 @@
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
         <item name="windowSplashScreenBackground">@color/eframe_splash_bg</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
+        <!-- Logo draws itself inside the system splash from the first frame (scripts/splash_avd.py). -->
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
+        <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>

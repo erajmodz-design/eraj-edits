@@ -2,11 +2,11 @@
 import { initEditor, openEditor as showEditor, closeEditor, togglePlay, closeSliderSheet, currentProject, mainAction, editorBack } from "./editor.js";
 import { initExport, openExport, startRender } from "./export.js";
 import { deleteMedia, forgetMedia } from "./media.js";
-import { App, StatusBar } from "./native.js";
+import { App, StatusBar, isNative } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
-const VERSION = "0.10.1";
+const VERSION = "0.10.2";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -319,7 +319,8 @@ function start() {
   renderHome();
   show("home");
   const intro = $("#intro");
-  if (!settings.intro) { intro.remove(); return; }
+  // In the app the logo already draws itself in the native splash (MainActivity); the web copy is for the browser.
+  if (!settings.intro || isNative) { intro.remove(); return; }
   const tap = () => { if (settings.haptics && navigator.vibrate) navigator.vibrate(12); };
   playSplash(intro, { haptic: tap }).catch(() => {}).finally(() => intro.remove());
 }
