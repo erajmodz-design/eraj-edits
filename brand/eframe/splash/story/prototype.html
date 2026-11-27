@@ -1,0 +1,173 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Eframe launch story, prototype (owner idea 2026-11-27): the C4 figure and the word stand side by side (layout like the
+     owner's reference: one centred line, about half the screen wide), the figure sweeps its wand from "E" to "e" and the
+     letters fall apart into pixels that vanish into the air, then he shrugs ("what? not me") and the menu opens. ~3 s.
+     Rendered to MP4 by render.js; window.seek(seconds) draws one frame. Own code; the pixel break-up is our own take. -->
+<style>html,body{margin:0;background:#000}canvas{display:block}</style>
+<canvas id="c" width="1080" height="2400"></canvas>
+<img id="home" src="home.png" style="display:none">
+<script>
+const W = 1080, H = 2400, CY = 1200;
+const ctx = document.getElementById("c").getContext("2d");
+const GLYPHS = JSON.parse(decodeURIComponent(location.hash.slice(1) || "%5B%5D"));
+const WHITE = "#F5F6F8", GOLD = "#FFC83D", GOLD2 = "#FFE9A3";
+
+// ---- layout (source units of the C4 figure -> px) ----
+const S = 0.6, FX = 301, FY = CY + 90;              // figure scale, centre x of the body, feet line
+const fx = (x) => FX + (x - 210) * S, fy = (y) => FY + (y - 445) * S;
+const SW = 1.18, WL = 401, BASE = CY + 43;           // word scale, left edge, baseline
+const WR = WL + 357 * SW;
+
+// ---- timeline (s) ----
+const T_IN = [0, .3], T_AIM = [.3, .55], T_SWEEP = [.55, 1.35], T_BACK = [1.35, 1.6],
+      T_SHRUG_UP = [1.7, 1.95], T_SHRUG_DOWN = [2.2, 2.42], T_MENU = [2.6, 2.95], END = 3.45;
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const seg = (t, [a, b]) => clamp((t - a) / (b - a));
+const io = (u) => u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+const out = (u) => 1 - Math.pow(1 - u, 3);
+const lerp = (a, b, u) => a + (b - a) * u;
+const rad = (d) => d * Math.PI / 180;
+
+// ---- word as pixels ----
+const CELL = 6;
+const word = document.createElement("canvas"); word.width = W; word.height = 140;
+const WY0 = BASE - 105;                               // word canvas top in screen px
+{
+  const w = word.getContext("2d");
+  w.translate(WL, BASE - WY0); w.scale(SW, SW); w.fillStyle = WHITE;
+  GLYPHS.forEach((d) => w.fill(new Path2D(d)));
+}
+const cells = [];
+{
+  const d = word.getContext("2d").getImageData(0, 0, W, word.height).data;
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let y = 0; y < word.height; y += CELL) for (let x = WL - 4; x < WR + 4; x += CELL) {
+    let a = 0; for (let j = 0; j < CELL; j++) for (let i = 0; i < CELL; i++) a = Math.max(a, d[((y + j) * W + x + i) * 4 + 3]);
+    if (a < 12) continue;
+    const p = clamp((x - WL + (rnd() - .5) * 26) / (WR - WL));
+    cells.push({ x, y: y + WY0, sy: y, tc: lerp(T_SWEEP[0], T_SWEEP[1], p), vx: 30 + rnd() * 110, vy: 90 + rnd() * 190,
+                 spin: rnd(), tint: rnd() < .5 ? GOLD : (rnd() < .5 ? GOLD2 : WHITE) });
+  }
+}
+const frontX = (t) => lerp(WL, WR, seg(t, T_SWEEP));
+
+// ---- figure rig (C4 pose) ----
+const SH = [207, 224], LEGS = [[[200, 300], [184, 368], [170, 426], [188, 434]], [[200, 300], [226, 366], [244, 430], [264, 432]]];
+const UP = 47, FORE = 47, WAND = 80, FUP = 45, FFORE = 39;
+const angTo = (from, to) => Math.atan2(to[1] - from[1], to[0] - from[0]) * 180 / Math.PI;
+const toSrc = (px, py) => [(px - FX) / S + 210, (py - FY) / S + 445];
+const mixA = (a, b, u) => { let d = ((b - a + 540) % 360) - 180; return a + d * u; };
+
+function pose(t) {
+  const shrug = io(seg(t, T_SHRUG_UP)) * (1 - io(seg(t, T_SHRUG_DOWN)));
+  const sh = -17 * shrug;                                     // shoulders up
+  const s = [SH[0], SH[1] + sh];
+  // casting arm: rest (C4) -> aim at the sweep front -> back up -> shrug
+  let cu = 17, cf = -50;
+  const aimU = 24;
+  const elbowAt = (u) => [s[0] + UP * Math.cos(rad(u)), s[1] + UP * Math.sin(rad(u))];
+  const aimF = (tt) => angTo(elbowAt(aimU), toSrc(frontX(tt), CY - 4));
+  if (t >= T_AIM[0] && t < T_BACK[0]) {
+    const u = io(seg(t, T_AIM));
+    cu = lerp(17, aimU, u); cf = mixA(-50, aimF(t), u);
+  } else if (t >= T_BACK[0]) {
+    const u = io(seg(t, T_BACK));
+    cu = lerp(aimU, 32, u); cf = mixA(aimF(T_SWEEP[1]), -62, u);
+  }
+  cu = lerp(cu, 48, shrug); cf = mixA(cf, -52, shrug);   // elbow down, forearm up-out, palm up
+  // free arm: C4 back -> shrug out, palm up
+  const fu = lerp(141, 132, shrug), ff = mixA(124.5, 232, shrug);
+  return { s, sh, cu, cf, fu, ff, shrug };
+}
+
+function figure(t, alpha) {
+  const p = pose(t);
+  const P = (q) => [fx(q[0]), fy(q[1])];
+  const line = (pts, w = 22 * S, col = WHITE) => {
+    ctx.beginPath(); pts.map(P).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = ctx.lineJoin = "round"; ctx.stroke();
+  };
+  const at = (o, a, l) => [o[0] + l * Math.cos(rad(a)), o[1] + l * Math.sin(rad(a))];
+  const elbow = at(p.s, p.cu, UP), hand = at(elbow, p.cf, FORE);
+  const tip = at(hand, p.cf, WAND), wandStart = at(hand, p.cf, -8);
+  const felbow = at(p.s, p.fu, FUP), fhand = at(felbow, p.ff, FFORE);
+  ctx.save(); ctx.globalAlpha = alpha;
+  // wand
+  const [ax, ay] = P(wandStart), [bx, by] = P(tip);
+  const g = ctx.createLinearGradient(ax, ay, bx, by);
+  g.addColorStop(0, "#B8913A"); g.addColorStop(.55, "#F2D58A"); g.addColorStop(1, "#FFF4D1");
+  ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.strokeStyle = g; ctx.lineWidth = 9 * S; ctx.lineCap = "round"; ctx.stroke();
+  // body
+  LEGS.forEach((l) => line(l));
+  line([[200, 300], [211, 186 + p.sh]]);
+  line([p.s, felbow, fhand]);
+  line([p.s, elbow, hand]);
+  const [hx, hy] = P([212 - 7 * p.shrug, 177 + p.sh * .55]);   // head sinks a little between the raised shoulders, tilted
+  ctx.beginPath(); ctx.arc(hx, hy, 31 * S, 0, Math.PI * 2); ctx.fillStyle = WHITE; ctx.fill();
+  ctx.restore();
+  return { tip: [bx, by] };
+}
+
+function star(x, y, R, a, glow) {
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  const gr = ctx.createRadialGradient(x, y, 0, x, y, R * 2.6 * glow);
+  gr.addColorStop(0, "rgba(255,217,102,.75)"); gr.addColorStop(.4, "rgba(255,183,3,.28)"); gr.addColorStop(1, "rgba(255,183,3,0)");
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, R * 2.6 * glow, 0, Math.PI * 2); ctx.fill();
+  const pts = [];
+  for (let i = 0; i < 16; i++) {
+    const rr = i % 2 ? R * .22 : (i % 4 === 0 ? R : R * .62), an = -Math.PI / 2 + i * Math.PI / 8;
+    pts.push([x + rr * Math.cos(an), y + rr * Math.sin(an)]);
+  }
+  ctx.beginPath(); pts.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); ctx.closePath();
+  ctx.fillStyle = GOLD; ctx.fill();
+  ctx.beginPath(); ctx.arc(x, y, R * .18, 0, Math.PI * 2); ctx.fillStyle = "#FFF4D1"; ctx.fill();
+  ctx.restore();
+}
+
+function wordPixels(t, alpha) {
+  ctx.save(); ctx.globalAlpha = alpha;
+  const LIFE = .6;
+  for (const c of cells) {
+    const age = t - c.tc;
+    if (age < 0) { ctx.drawImage(word, c.x, c.sy, CELL, CELL, c.x, c.y, CELL, CELL); continue; }
+    const u = age / LIFE; if (u >= 1) continue;
+    const x = c.x + c.vx * age, y = c.y - c.vy * age - 60 * age * age;
+    const size = CELL * (1 - .6 * u);
+    ctx.globalAlpha = alpha * Math.pow(1 - u, 1.4);
+    ctx.fillStyle = u < .12 ? WHITE : c.tint;
+    ctx.fillRect(x, y, size, size);
+  }
+  ctx.restore();
+}
+
+window.seek = (t) => {
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  const a = out(seg(t, T_IN)), k = .97 + .03 * a;
+  ctx.save(); ctx.translate(540, CY); ctx.scale(k, k); ctx.translate(-540, -CY);
+  wordPixels(t, a);
+  const { tip } = figure(t, a);
+  // magic ray from the wand tip to the break-up front while sweeping
+  const ray = seg(t, [T_AIM[1] - .06, T_AIM[1]]) * (1 - seg(t, [T_SWEEP[1], T_SWEEP[1] + .1]));
+  if (ray > 0) {
+    const fxp = frontX(t), fyp = CY - 4;
+    ctx.save(); ctx.globalAlpha = ray;
+    ctx.shadowColor = GOLD; ctx.shadowBlur = 18;
+    ctx.strokeStyle = "rgba(255,233,163,.9)"; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(tip[0], tip[1]); ctx.lineTo(fxp, fyp); ctx.stroke();
+    const bar = ctx.createLinearGradient(fxp - 18, 0, fxp + 18, 0);
+    bar.addColorStop(0, "rgba(255,200,61,0)"); bar.addColorStop(.5, "rgba(255,233,163,.55)"); bar.addColorStop(1, "rgba(255,200,61,0)");
+    ctx.shadowBlur = 0; ctx.fillStyle = bar; ctx.fillRect(fxp - 18, BASE - 96, 36, 112);
+    ctx.restore();
+  }
+  // the brand star sits on the wand tip, flares while it works, and hides during the shrug
+  const p = pose(t);
+  const glow = 1 + .5 * ray;
+  star(tip[0], tip[1], 15 + 5 * ray, a * (1 - .85 * p.shrug), glow);
+  ctx.restore();
+  // menu
+  const m = io(seg(t, T_MENU));
+  if (m > 0) { ctx.globalAlpha = m; ctx.drawImage(document.getElementById("home"), 0, 0, W, H); ctx.globalAlpha = 1; }
+};
+window.END = END;
+</script>
