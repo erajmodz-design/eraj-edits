@@ -14,30 +14,33 @@ def star(cx, cy, R, r, n=8, rot=-90, fill=GOLD):
     return f'<path d="M{" L".join(pts)}Z" fill="{fill}"/>'
 def spark(cx, cy, s, c): return f'<path d="M{cx} {cy-s} Q{cx} {cy} {cx+s} {cy} Q{cx} {cy} {cx} {cy+s} Q{cx} {cy} {cx-s} {cy} Q{cx} {cy} {cx} {cy-s}Z" fill="{c}"/>'
 def wand(a, b):
-    # a realistic magic wand drawn in its own frame (along +x) and rotated into the hand:
-    # a lacquered black shaft with a soft highlight, polished gold tip and butt caps
+    # the wand as pure light energy (after the owner's light reference): white-hot core,
+    # yellow and orange glow around it, a few thin light streaks along it, a soft cyan edge
     import math as m
-    L = m.hypot(b[0]-a[0], b[1]-a[1]); ang = m.degrees(m.atan2(b[1]-a[1], b[0]-a[0])); h = 6.2
-    defs = ('<linearGradient id="shaft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A808A"/>'
-            '<stop offset=".28" stop-color="#2A2D33"/><stop offset=".7" stop-color="#0E0F12"/><stop offset="1" stop-color="#22252A"/></linearGradient>'
-            '<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFB703"/>'
-            '<stop offset=".5" stop-color="#FFF8DC"/><stop offset="1" stop-color="#FFB703"/></linearGradient>')
-    T = L - 15
-    halo = ''.join(f'<path d="M14 0 L{L+2:.1f} 0" stroke="#FFD36B" stroke-opacity="{op}" stroke-width="{w}" stroke-linecap="round"/>'
-                   for w, op in ((46, .07), (34, .11), (24, .17), (16, .28)))   # soft glow only around the wand
-    return (f'<defs>{defs}</defs><g transform="translate({a[0]} {a[1]}) rotate({ang:.2f})">{halo}'
-            f'<rect x="0" y="{-h}" width="{T:.1f}" height="{2*h}" rx="1.5" fill="url(#gold)"/>'
-            f'<path d="M{T:.1f} {-h-.6} L{L-3:.1f} {-h+.8} L{L:.1f} 0 L{L-3:.1f} {h-.8} L{T:.1f} {h+.6} Z" fill="url(#gold)"/>'
+    L = m.hypot(b[0]-a[0], b[1]-a[1]); ang = m.degrees(m.atan2(b[1]-a[1], b[0]-a[0]))
+    defs = ('<filter id="b8" filterUnits="userSpaceOnUse" x="-60" y="-60" width="{L+120:.0f}" height="120"><feGaussianBlur stdDeviation="8"/></filter>'
+            '<filter id="b4" filterUnits="userSpaceOnUse" x="-60" y="-60" width="{L+120:.0f}" height="120"><feGaussianBlur stdDeviation="3.5"/></filter>'
+            '<filter id="b1" filterUnits="userSpaceOnUse" x="-60" y="-60" width="{L+120:.0f}" height="120"><feGaussianBlur stdDeviation="1.2"/></filter>'
+            '<linearGradient id="core" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFE7A0"/><stop offset=".6" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient>')
+    streaks = ''.join(f'<path d="M{x0} {y} L{L+x1:.1f} {y}" stroke="{c}" stroke-opacity="{o}" stroke-width="1.4" stroke-linecap="round" filter="url(#b1)"/>'
+                      for x0, x1, y, c, o in ((-6, 10, -6, '#FFD36B', .7), (4, 18, 5, '#FFB703', .6), (-2, 6, -10, '#9FE7FF', .35), (10, 22, 9, '#FFE7A0', .5)))
+    return (f'<defs>{defs}</defs><g transform="translate({a[0]} {a[1]}) rotate({ang:.2f})">'
+            f'<path d="M0 0 L{L:.1f} 0" stroke="#FF8A00" stroke-opacity=".75" stroke-width="26" stroke-linecap="round" filter="url(#b8)"/>'
+            f'<path d="M0 0 L{L:.1f} 0" stroke="#FFC23D" stroke-width="12" stroke-linecap="round" filter="url(#b4)"/>'
+            f'{streaks}'
+            f'<path d="M2 0 L{L:.1f} 0" stroke="url(#core)" stroke-width="5" stroke-linecap="round" filter="url(#b1)"/>'
+            f'<circle cx="{L:.1f}" cy="0" r="9" fill="#FFFFFF" filter="url(#b4)"/>'
             f'</g>')
 def star5(cx, cy, R, c=GOLD):
     import math as m
     pts = [f'{cx+(R if i%2==0 else R*.45)*m.cos(m.radians(-90+i*36)):.1f} {cy+(R if i%2==0 else R*.45)*m.sin(m.radians(-90+i*36)):.1f}' for i in range(10)]
     return f'<path d="M{" L".join(pts)}Z" fill="{c}" stroke="{c}" stroke-width="1.5" stroke-linejoin="round"/>'
+WAND_IMG = ''
 def body():
     # relaxed, effortless cast: upright torso, small easy step, the casting arm lifted with a light wrist flick
     hip, neck = (200, 300), (208, 212)
     return ''.join([
-        wand((270, 168), (330, 90)),                         # all-gold wand, starts in the hand
+        WAND_IMG,                                            # the owner's wand picture, starts in the hand
 
         limb(hip, (184, 368), (170, 426), (188, 434)),        # back leg, easy step
         limb(hip, (226, 366), (244, 430), (264, 432)),        # front leg
