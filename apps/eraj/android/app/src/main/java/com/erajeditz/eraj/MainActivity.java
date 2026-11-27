@@ -20,6 +20,9 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Capacitor's BridgeActivity switches to AppTheme.NoActionBar inside onCreate, which paints the window black and
+        // hid the drawing half-way in 0.11.4-0.11.6. Make the window see-through again while the splash is underneath.
+        if (SplashActivity.isRunning()) getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         WebView web = getBridge().getWebView();
         web.setAlpha(0f);
         getBridge().addWebViewListener(new WebViewListener() {
