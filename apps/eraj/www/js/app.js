@@ -6,7 +6,7 @@ import { App, StatusBar } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
-const VERSION = "0.9.2";
+const VERSION = "0.10.0";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -320,6 +320,7 @@ function start() {
   show("home");
   const intro = $("#intro");
   if (!settings.intro) { intro.remove(); return; }
-  playSplash(intro).catch(() => {}).finally(() => intro.remove());
+  const tap = () => { if (settings.haptics && navigator.vibrate) navigator.vibrate(12); };
+  playSplash(intro, { haptic: tap }).catch(() => {}).finally(() => intro.remove());
 }
 start();

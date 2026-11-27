@@ -1,3 +1,4 @@
+@font-face { font-family: "Sora"; font-weight: 700; src: url(../fonts/sora-latin-700-normal.woff2) format("woff2"); font-display: block; }
 @font-face { font-family: "Source Serif 4"; font-weight: 600; src: url(../fonts/source-serif-4-latin-600-normal.woff2) format("woff2"); font-display: block; }
 @font-face { font-family: "Unbounded"; font-weight: 700; src: url(../fonts/unbounded-cyrillic-700-normal.woff2) format("woff2"); unicode-range: U+0400-04FF; }
 @font-face { font-family: "Unbounded"; font-weight: 700; src: url(../fonts/unbounded-latin-700-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
@@ -36,11 +37,11 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .muted { color: var(--muted); }
 
 /* ---------- intro ---------- */
-.intro { position: fixed; inset: 0; z-index: 100; background: #000; display: flex; align-items: center; justify-content: center; }
-.splash-row { display: flex; align-items: center; gap: .3em; font-family: "Source Serif 4", serif; font-weight: 600; font-size: var(--splash-fs, 40.1px); line-height: 1; white-space: nowrap; }  /* same size as the native Android splash image */
-.splash-mark { height: 1.05em; width: auto; overflow: visible; }   /* the owner's E: icon and name kept separate (logo rule 1) */
-.splash-word { display: inline-block; color: transparent; -webkit-background-clip: text; background-clip: text; background-size: 250% 100%; background-position: 130% 0;
-  background-image: linear-gradient(100deg, #E6E9EE 0%, #E6E9EE 40%, #FFFFFF 47%, #FFE9D9 50%, #FFFFFF 53%, #E6E9EE 60%, #E6E9EE 100%); }
+.intro { position: fixed; inset: 0; z-index: 100; background: #000; }
+.wz-stage { position: absolute; left: 50%; top: 50%; width: 180px; height: 180px; transform: translate(-50%, -50%); }  /* same box as the native splash image */
+.wz-stage img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wz-star { opacity: 0; transform-origin: 63.3% 21.1%; }
+.wz-word { position: absolute; left: 0; right: 0; top: calc(50% + 104px); text-align: center; font-family: "Sora", sans-serif; font-weight: 700; font-size: 34px; letter-spacing: .01em; color: #F3F4F6; opacity: 0; }
 .intro.done { opacity: 0; pointer-events: none; }
 .intro-logo { display: flex; gap: 4px; font-family: "Unbounded"; font-weight: 800; font-size: 40px; color: var(--text); }
 .intro-logo span { display: inline-block; opacity: 0; transform: translateY(40px) scale(.6); animation: letterIn .5s cubic-bezier(.2,1.4,.4,1) forwards; text-shadow: 0 0 18px #00E5FF88, 0 0 2px #fff; }
