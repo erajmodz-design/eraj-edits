@@ -38,10 +38,14 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 
 /* ---------- intro ---------- */
 .intro { position: fixed; inset: 0; z-index: 100; background: #000; }
-.wz-stage { position: absolute; left: 50%; top: 50%; width: 180px; height: 180px; transform: translate(-50%, -50%); }  /* same box as the native splash image */
-.wz-stage img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.wz-star { opacity: 0; transform-origin: 63.3% 21.1%; }
-.wz-word { position: absolute; left: 0; right: 0; top: calc(50% + 104px); text-align: center; font-family: "Sora", sans-serif; font-weight: 700; font-size: 34px; letter-spacing: .01em; color: #F3F4F6; opacity: 0; }
+.wz-svg, .wz-word { stroke: none; stroke-width: 0; fill: initial; }
+.wz-svg { position: absolute; left: 50%; top: calc(50% - 40px); width: 220px; height: 220px; transform: translate(-50%, -50%); overflow: visible; }
+.wz-svg path[pathLength] { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.wz-head { transform-box: fill-box; transform-origin: center; transform: scale(0); }
+.wz-wand { clip-path: inset(100% 100% 0 0); }
+.wz-star { transform-box: fill-box; transform-origin: center; opacity: 0; }
+.wz-word { position: absolute; left: 50%; top: calc(50% + 88px); width: 150px; height: auto; transform: translateX(-50%); overflow: visible; }
+.wz-word .wz-g { stroke-dasharray: 1; stroke-dashoffset: 1; }
 .intro.done { opacity: 0; pointer-events: none; }
 .intro-logo { display: flex; gap: 4px; font-family: "Unbounded"; font-weight: 800; font-size: 40px; color: var(--text); }
 .intro-logo span { display: inline-block; opacity: 0; transform: translateY(40px) scale(.6); animation: letterIn .5s cubic-bezier(.2,1.4,.4,1) forwards; text-shadow: 0 0 18px #00E5FF88, 0 0 2px #fff; }
