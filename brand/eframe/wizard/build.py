@@ -24,9 +24,8 @@ def wand(a, b):
             '<stop offset=".35" stop-color="#F2C14E"/><stop offset=".75" stop-color="#B07A14"/><stop offset="1" stop-color="#E3AE3E"/></linearGradient>')
     T = L - 15
     return (f'<defs>{defs}</defs><g transform="translate({a[0]} {a[1]}) rotate({ang:.2f})">'
-            f'<rect x="6" y="{-h}" width="{T-6:.1f}" height="{2*h}" rx="1.5" fill="url(#shaft)"/>'
+            f'<rect x="0" y="{-h}" width="{T:.1f}" height="{2*h}" rx="1.5" fill="url(#shaft)"/>'
             f'<path d="M{T:.1f} {-h-.6} L{L-3:.1f} {-h+.8} L{L:.1f} 0 L{L-3:.1f} {h-.8} L{T:.1f} {h+.6} Z" fill="url(#gold)"/>'
-            f'<rect x="-1" y="{-h-.6}" width="8" height="{2*h+1.2}" rx="2.5" fill="url(#gold)"/>'
             f'<rect x="{T-2:.1f}" y="{-h-.6}" width="2.2" height="{2*h+1.2}" fill="#8C5F0E"/>'
             f'</g>')
 def star5(cx, cy, R, c=GOLD):
@@ -37,13 +36,13 @@ def body():
     # relaxed, effortless cast: upright torso, small easy step, the casting arm lifted with a light wrist flick
     hip, neck = (200, 300), (208, 212)
     return ''.join([
+        wand((270, 168), (322, 100)),                        # starts in the hand, drawn under it
         limb(hip, (184, 368), (170, 426), (188, 434)),        # back leg, easy step
         limb(hip, (226, 366), (244, 430), (264, 432)),        # front leg
         limb(hip, neck),                                      # upright torso
         limb((207, 224), (172, 258), (158, 296)),             # free arm relaxed, a little away from the body
         limb((207, 224), (246, 198), (270, 168)),             # casting arm, no strain
         f'<circle cx="212" cy="174" r="27" fill="{WHITE}"/>',
-        wand((258, 186), (320, 102)),
     ])
 def magic():
     g = ('<radialGradient id="glow"><stop offset="0" stop-color="#FFD966" stop-opacity=".9"/>'
