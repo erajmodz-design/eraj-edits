@@ -25,7 +25,7 @@ import java.lang.ref.WeakReference;
  *  drawn a second time (0.11.0-0.11.2 redrew it on the main screen and it jerked on the owner's phone).
  *  Android 7-8.0 (see-through windows cannot lock portrait there): dissolve to black, then open the editor. */
 public class SplashActivity extends Activity {
-    static final long HOLD_MS = 150, DISSOLVE_MS = 300;
+    static final long HOLD_MS = 900, DISSOLVE_MS = 300;   // owner: the finished logo stays almost a second
     static final boolean OVERLAY = Build.VERSION.SDK_INT >= 27;   // MainActivity's see-through theme (values-v27)
     /** True once the drawing has really finished (callback from the animation itself: 0.11.4 used a clock and the menu
      *  came in half-way, because the drawing runs behind the clock while the editor loads). */
