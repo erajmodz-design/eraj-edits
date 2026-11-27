@@ -1,5 +1,6 @@
 """Builds the native Android launch animation of Eframe (owner, 2026-11-27: "like Kimi, no black frame, smooth").
 
+0.10.4: drawn at the 0.10.1 size; MainActivity shows it before the WebView exists (no black pause).
 0.10.2 put it inside the system splash: on the owner's HyperOS phone it was tiny (the system shows only a 192 dp circle)
 and still not smooth. Since 0.10.3 it is an AnimatedVectorDrawable in a large ImageView laid over the app from its
 first frame (MainActivity): it runs on the render thread at the screen's full refresh rate and has no size limit. Shapes are the same as
@@ -33,8 +34,12 @@ GLYPHS = re.findall(r'class="wz-g" pathLength="1" d="([^"]+)"', open(os.path.joi
 assert len(GLYPHS) == 6, "Eframe outlines not found in index.html"
 WORD_W, WORD_TOP, WORD_BOT = 357.0, -74.0, 2.0   # glyph box (x 4..361)
 
-# Layout: figure on top, word under it (word as wide as in the 0.10.1 web splash relative to the figure)
-SF, SW, GAP = 0.66, 0.58, 26
+# Layout and size exactly as the 0.10.1 web splash (owner chose that size after 0.10.3 was too big):
+# figure 0.344 dp per source unit, word 0.408 dp per glyph unit, 51.6 dp between the feet and the word.
+DP_FIG, DP_WORD, DP_GAP = 220 / 512 * 0.8, 150 / 368, 51.6
+SF = 0.66
+SW, GAP = SF * DP_WORD / DP_FIG, SF * 51.6 / DP_FIG
+DP_PER_UNIT = DP_FIG / SF
 FIG_X0, FIG_X1, FIG_Y0, FIG_Y1 = 148, 429, -22, 445
 fig_h, word_h = (FIG_Y1 - FIG_Y0) * SF, (WORD_BOT - WORD_TOP) * SW
 top = C - (fig_h + GAP + word_h) / 2 + 6
@@ -117,7 +122,7 @@ def vector(animated):
                      f'android:strokeLineJoin="round" android:trimPathEnd="0"/>')
     o.append('</group>')
     return ("<vector xmlns:android=\"http://schemas.android.com/apk/res/android\" xmlns:aapt=\"http://schemas.android.com/aapt\" "
-            f'android:width="{VB[2] / 2:.0f}dp" android:height="{VB[3] / 2:.0f}dp" android:viewportWidth="{VB[2]:.1f}" android:viewportHeight="{VB[3]:.1f}">\n  '
+            f'android:width="{VB[2] * DP_PER_UNIT:.1f}dp" android:height="{VB[3] * DP_PER_UNIT:.1f}dp" android:viewportWidth="{VB[2]:.1f}" android:viewportHeight="{VB[3]:.1f}">\n  '
             f'<group android:translateX="{-VB[0]:.2f}" android:translateY="{-VB[1]:.2f}">\n  ' + "\n  ".join(o) + "\n  </group>\n</vector>")
 
 
@@ -162,7 +167,7 @@ def preview_html():
     hx, hy, hr = HEAD
     word = "".join(f'<path class="gs" d="{d}" fill="none" stroke="{WHITE}" stroke-width="2.6" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>'
                    f'<path class="gf" d="{d}" fill="{WHITE}" fill-opacity="0"/>' for d in GLYPHS)
-    svg = (f'<svg id="s" viewBox="{VB[0]:.1f} {VB[1]:.1f} {VB[2]:.1f} {VB[3]:.1f}"><defs><radialGradient id="gl" cx="{gx}" cy="{gy}" r="{GLOW_R}" gradientUnits="userSpaceOnUse">'
+    svg = (f'<svg id="s" viewBox="{VB[0]:.1f} {VB[1]:.1f} {VB[2]:.1f} {VB[3]:.1f}" width="{VB[2] * DP_PER_UNIT:.1f}" height="{VB[3] * DP_PER_UNIT:.1f}"><defs><radialGradient id="gl" cx="{gx}" cy="{gy}" r="{GLOW_R}" gradientUnits="userSpaceOnUse">'
            '<stop offset="0" stop-color="#FFD966" stop-opacity=".75"/><stop offset=".4" stop-color="#FFB703" stop-opacity=".31"/><stop offset="1" stop-color="#FFB703" stop-opacity="0"/></radialGradient>'
            f'<linearGradient id="wg" x1="{x0}" y1="{y0}" x2="{x1}" y2="{y1}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#B8913A"/><stop offset=".55" stop-color="#F2D58A"/><stop offset="1" stop-color="#FFF4D1"/></linearGradient></defs>'
            f'<g transform="translate({FIG_TX:.2f} {FIG_TY:.2f}) scale({SF})">'
@@ -185,14 +190,14 @@ window.seek=ms=>{
 };
 """ % (json.dumps(tl), json.dumps(glyphs), STAR[0], STAR[1], HEAD[0], HEAD[1])
     return ('<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#000;height:100%}'
-            '#s{position:absolute;left:50%;top:50%;height:36%;transform:translate(-50%,-50%)}</style>'
+            '#s{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}</style>'
             + svg + "<script>" + js + "seek(0)</script>")
 
 
 VB = bounds()
 
 if __name__ == "__main__":
-    print("logo box", [round(v) for v in VB], "length", TOTAL, "ms")
+    print("logo box", [round(v) for v in VB], f"= {VB[2] * DP_PER_UNIT:.0f}x{VB[3] * DP_PER_UNIT:.0f} dp, length", TOTAL, "ms")
     open(os.path.join(RES, "drawable/logo_draw.xml"), "w").write(avd())
     if "--preview" in sys.argv:
         out = os.path.join(ROOT, "../../out")
