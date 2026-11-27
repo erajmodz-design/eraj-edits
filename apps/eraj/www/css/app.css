@@ -63,6 +63,8 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 /* ---------- screens ---------- */
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; padding-top: var(--safe-top); background: var(--bg); animation: screenIn .22s ease-out; }
 @keyframes screenIn { from { opacity: 0; transform: translateX(16px); } }
+/* launch: the home screen appears at once after the native logo, without its own fade/slide (owner, 0.11.11) */
+.boot .screen { animation: none; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 60px; padding: 0 12px 0 16px; flex-shrink: 0; }
 .brand { font-family: "Unbounded"; font-weight: 800; font-size: 26px; letter-spacing: 1px; background: linear-gradient(180deg, #fff 0%, #c9c9d3 45%, #fff 55%, #8e8e9c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 10px #ff1f3d66); }
 .icon-btn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; color: var(--text); }
