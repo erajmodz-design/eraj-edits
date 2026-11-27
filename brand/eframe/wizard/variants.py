@@ -58,14 +58,16 @@ VARIANTS = {
     "C": ([(252, 238), (282, 202)], [(172, 252), (150, 284)], (412, 106), 46, "Взмах: локоть вперёд, другая рука назад"),
     "C2": ([(252, 238), (282, 202)], [(172, 252), (150, 284)], (412, 106), 46, "C, голова слита с телом"),
     "C3": ([(252, 238), (282, 202)], [(172, 252), (150, 284)], (412, 106), 46, "C2 с короткой шеей"),
+    "C4": ([(252, 238), (282, 202)], [(172, 252), (150, 284)], (412, 106), 46, "C, голова чуть крупнее и слита с телом"),
     "D": ([(248, 208), (288, 180)], [(176, 258), (162, 296)], (446, 66), 70, "Большая звезда уходит за край"),
 }
 
 
 # Owner (2026-11-27): in C the head looked separate from the body; in C2 the neck runs into the head.
-NECK_INTO_HEAD = {"C2": (211, 182), "C3": (210, 196)}
+NECK_INTO_HEAD = {"C2": (211, 182), "C3": (210, 196), "C4": (211, 186)}
 # Owner: C2's neck looked too long, so in C3 the head sits right on the shoulders.
-HEAD_AT = {"C3": (210, 192, 27)}
+HEAD_AT = {"C3": (210, 192, 27), "C4": (212, 177, 31)}
+# C3 looked like falling over; C4 keeps C's head place, a slightly bigger head closes most of the neck.
 
 
 def figure(arm, free, neck=NECK, head=HEAD):
