@@ -26,9 +26,8 @@ def wand(a, b):
     halo = ''.join(f'<path d="M14 0 L{L+2:.1f} 0" stroke="#FFD36B" stroke-opacity="{op}" stroke-width="{w}" stroke-linecap="round"/>'
                    for w, op in ((40, .06), (30, .09), (22, .13), (15, .2)))   # soft glow only around the wand
     return (f'<defs>{defs}</defs><g transform="translate({a[0]} {a[1]}) rotate({ang:.2f})">{halo}'
-            f'<rect x="0" y="{-h}" width="{T:.1f}" height="{2*h}" rx="1.5" fill="url(#shaft)"/>'
+            f'<rect x="0" y="{-h}" width="{T:.1f}" height="{2*h}" rx="1.5" fill="url(#gold)"/>'
             f'<path d="M{T:.1f} {-h-.6} L{L-3:.1f} {-h+.8} L{L:.1f} 0 L{L-3:.1f} {h-.8} L{T:.1f} {h+.6} Z" fill="url(#gold)"/>'
-            f'<rect x="{T-2:.1f}" y="{-h-.6}" width="2.2" height="{2*h+1.2}" fill="#8C5F0E"/>'
             f'</g>')
 def star5(cx, cy, R, c=GOLD):
     import math as m
@@ -38,6 +37,7 @@ def body():
     # relaxed, effortless cast: upright torso, small easy step, the casting arm lifted with a light wrist flick
     hip, neck = (200, 300), (208, 212)
     return ''.join([
+        wand((270, 168), (330, 90)),                         # all-gold wand, starts in the hand
 
         limb(hip, (184, 368), (170, 426), (188, 434)),        # back leg, easy step
         limb(hip, (226, 366), (244, 430), (264, 432)),        # front leg
