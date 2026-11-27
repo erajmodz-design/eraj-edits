@@ -14,7 +14,10 @@ const rad = (d) => d * Math.PI / 180, at = (o, a, l) => [o[0] + l * Math.cos(rad
 const SH = [207, 224], UP = 47, FORE = 47, WAND = 80;
 const VARIANTS = { A: [30, 8], B: [22, -12], C: [12, -32],          // casting arm: upper, forearm+wand angle (deg, y down)
   // owner 2026-11-27: straight arm (no elbow bend) raised almost up like the icon, wand on the same line; bigger word
-  D: [-47, -47, 1.5], E: [-47, -47, 1.75] };
+  D: [-47, -47, 1.5], E: [-47, -47, 1.75],
+  // owner's sketch: the letter E twice as tall as the figure, feet on the word's baseline, wand tip touching the E.
+  // 4th value = cap height of the word in px (the figure is half of it)
+  F: [-47, -47, 0, 124], G: [-47, -47, 0, 150] };
 const STRAIGHT_SH = [211, 244];   // straight arm starts a little lower on the chest so it passes beside the head
 function line(pts, w = 22 * S, col = WHITE) {
   ctx.beginPath(); pts.map(P).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
@@ -22,7 +25,15 @@ function line(pts, w = 22 * S, col = WHITE) {
 }
 window.draw = (v, bg) => {
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-  const [cu, cf, word] = VARIANTS[v];
+  const [cu, cf, word, cap] = VARIANTS[v];
+  if (cap) {
+    SW = cap / 73; S = cap / 2 / (445 - 146);
+    const tipX = STRAIGHT_SH[0] + (UP + FORE + WAND) * Math.cos(rad(cf));
+    const figW = (tipX - 139) * S, wordW = 357 * SW, gap = 2, total = figW + gap + wordW;
+    const left = (W - total) / 2;
+    BASE = CY + cap / 2; FY = BASE - 11 * S;   // feet (stroke ends) on the baseline
+    FX = left + (210 - 139) * S; WL = left + figW + gap - 4 * SW;
+  }
   if (word) {   // centre the whole line: figure (x 139..tip) + gap + word
     SW = word; S = 0.6;
     const tipX = STRAIGHT_SH[0] + (UP + FORE + WAND) * Math.cos(rad(cf));
@@ -30,7 +41,7 @@ window.draw = (v, bg) => {
     const left = (W - total) / 2;
     FX = left + (210 - 139) * S; WL = left + figW + gap - 4 * SW; BASE = CY + 73 * SW / 2;
   }
-  const sh = word ? STRAIGHT_SH : SH;
+  const sh = (word || cap) ? STRAIGHT_SH : SH;
   const elbow = at(sh, cu, UP), hand = at(elbow, cf, FORE), tip = at(hand, cf, WAND), start = at(hand, cf, -8);
   const [ax, ay] = P(start), [bx, by] = P(tip);
   const g = ctx.createLinearGradient(ax, ay, bx, by);
