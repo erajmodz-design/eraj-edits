@@ -38,7 +38,7 @@ def body():
     # relaxed, effortless cast: upright torso, small easy step, the casting arm lifted with a light wrist flick
     hip, neck = (200, 300), (208, 212)
     return ''.join([
-        wand((270, 168), (330, 90)),                        # starts in the hand, drawn under it
+
         limb(hip, (184, 368), (170, 426), (188, 434)),        # back leg, easy step
         limb(hip, (226, 366), (244, 430), (264, 432)),        # front leg
         limb(hip, neck),                                      # upright torso
