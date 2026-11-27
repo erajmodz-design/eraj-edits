@@ -63,7 +63,7 @@ public class MainActivity extends BridgeActivity {
         SplashActivity.onDone = null;
         ready = true;
         content.invalidate();
-        getBridge().getWebView().animate().alpha(1f).setDuration(SplashActivity.FADE_MS)
+        getBridge().getWebView().animate().alpha(1f).setDuration(220)
             .withEndAction(() -> getWindow().setBackgroundDrawableResource(R.color.eframe_home_bg)).start();
     }
 }

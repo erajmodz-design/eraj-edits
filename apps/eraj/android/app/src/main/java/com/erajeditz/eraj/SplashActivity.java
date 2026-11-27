@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.view.Choreographer;
 import android.view.Gravity;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import androidx.core.splashscreen.SplashScreen;
@@ -22,7 +23,7 @@ import java.lang.ref.WeakReference;
  *  screen draws, Android keeps showing this one, so nothing can cover the drawing (0.11.4-0.11.7 drew on top and went
  *  black) and there is no wait after the dissolve (0.11.13 opened the editor only then: ~1 s of black in the video). */
 public class SplashActivity extends Activity {
-    static final long FADE_MS = 300;
+    static final long FADE_MS = 300, HANDOVER_MS = 170;   // the logo is ~90 % gone at HANDOVER_MS
     /** true once the drawing, its pause and the dissolve have finished */
     static volatile boolean done = false;
     /** MainActivity's "maybe draw now", run on the main thread when `done` turns true */
@@ -43,10 +44,15 @@ public class SplashActivity extends Activity {
         root.addView(logo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         setContentView(root);
 
-        Runnable finish = () -> logo.animate().alpha(0f).setDuration(FADE_MS).withEndAction(() -> {
-            done = true;
-            if (onDone != null) onDone.run();
-        }).start();
+        // The logo dissolves (fast at first); the menu is let in before the dissolve ends, so the two overlap and there is
+        // no empty moment between them (0.11.15's video: 0.25 s of empty graphite after the dissolve).
+        Runnable finish = () -> {
+            logo.animate().alpha(0f).setDuration(FADE_MS).setInterpolator(new DecelerateInterpolator()).start();
+            logo.postDelayed(() -> {
+                done = true;
+                if (onDone != null) onDone.run();
+            }, HANDOVER_MS);
+        };
         logo.post(() -> {
             Drawable d = logo.getDrawable();
             if (d instanceof AnimatedVectorDrawable) {
