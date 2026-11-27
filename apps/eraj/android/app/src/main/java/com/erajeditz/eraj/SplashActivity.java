@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.view.Choreographer;
 import android.view.Gravity;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -26,6 +27,8 @@ public class SplashActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         SplashScreen.installSplashScreen(this);   // plain black, only until this light first frame
         super.onCreate(savedInstanceState);
+        // window covers the whole screen, so its background and the decor overlay share one centre (no jump)
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         ImageView logo = new ImageView(this);
