@@ -17,13 +17,15 @@ def wand(a, b):
     # a realistic magic wand drawn in its own frame (along +x) and rotated into the hand:
     # a lacquered black shaft with a soft highlight, polished gold tip and butt caps
     import math as m
-    L = m.hypot(b[0]-a[0], b[1]-a[1]); ang = m.degrees(m.atan2(b[1]-a[1], b[0]-a[0])); h = 4.6
+    L = m.hypot(b[0]-a[0], b[1]-a[1]); ang = m.degrees(m.atan2(b[1]-a[1], b[0]-a[0])); h = 6.2
     defs = ('<linearGradient id="shaft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A808A"/>'
             '<stop offset=".28" stop-color="#2A2D33"/><stop offset=".7" stop-color="#0E0F12"/><stop offset="1" stop-color="#22252A"/></linearGradient>'
             '<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3C4"/>'
             '<stop offset=".35" stop-color="#F2C14E"/><stop offset=".75" stop-color="#B07A14"/><stop offset="1" stop-color="#E3AE3E"/></linearGradient>')
     T = L - 15
-    return (f'<defs>{defs}</defs><g transform="translate({a[0]} {a[1]}) rotate({ang:.2f})">'
+    halo = ''.join(f'<path d="M14 0 L{L+2:.1f} 0" stroke="#FFD36B" stroke-opacity="{op}" stroke-width="{w}" stroke-linecap="round"/>'
+                   for w, op in ((40, .06), (30, .09), (22, .13), (15, .2)))   # soft glow only around the wand
+    return (f'<defs>{defs}</defs><g transform="translate({a[0]} {a[1]}) rotate({ang:.2f})">{halo}'
             f'<rect x="0" y="{-h}" width="{T:.1f}" height="{2*h}" rx="1.5" fill="url(#shaft)"/>'
             f'<path d="M{T:.1f} {-h-.6} L{L-3:.1f} {-h+.8} L{L:.1f} 0 L{L-3:.1f} {h-.8} L{T:.1f} {h+.6} Z" fill="url(#gold)"/>'
             f'<rect x="{T-2:.1f}" y="{-h-.6}" width="2.2" height="{2*h+1.2}" fill="#8C5F0E"/>'
@@ -36,7 +38,7 @@ def body():
     # relaxed, effortless cast: upright torso, small easy step, the casting arm lifted with a light wrist flick
     hip, neck = (200, 300), (208, 212)
     return ''.join([
-        wand((270, 168), (322, 100)),                        # starts in the hand, drawn under it
+        wand((270, 168), (330, 90)),                        # starts in the hand, drawn under it
         limb(hip, (184, 368), (170, 426), (188, 434)),        # back leg, easy step
         limb(hip, (226, 366), (244, 430), (264, 432)),        # front leg
         limb(hip, neck),                                      # upright torso
