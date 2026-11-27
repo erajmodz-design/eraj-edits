@@ -20,11 +20,11 @@ def wand(a, b):
     L = m.hypot(b[0]-a[0], b[1]-a[1]); ang = m.degrees(m.atan2(b[1]-a[1], b[0]-a[0])); h = 6.2
     defs = ('<linearGradient id="shaft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A808A"/>'
             '<stop offset=".28" stop-color="#2A2D33"/><stop offset=".7" stop-color="#0E0F12"/><stop offset="1" stop-color="#22252A"/></linearGradient>'
-            '<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3C4"/>'
-            '<stop offset=".35" stop-color="#F2C14E"/><stop offset=".75" stop-color="#B07A14"/><stop offset="1" stop-color="#E3AE3E"/></linearGradient>')
+            '<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFB703"/>'
+            '<stop offset=".5" stop-color="#FFF8DC"/><stop offset="1" stop-color="#FFB703"/></linearGradient>')
     T = L - 15
     halo = ''.join(f'<path d="M14 0 L{L+2:.1f} 0" stroke="#FFD36B" stroke-opacity="{op}" stroke-width="{w}" stroke-linecap="round"/>'
-                   for w, op in ((40, .06), (30, .09), (22, .13), (15, .2)))   # soft glow only around the wand
+                   for w, op in ((46, .07), (34, .11), (24, .17), (16, .28)))   # soft glow only around the wand
     return (f'<defs>{defs}</defs><g transform="translate({a[0]} {a[1]}) rotate({ang:.2f})">{halo}'
             f'<rect x="0" y="{-h}" width="{T:.1f}" height="{2*h}" rx="1.5" fill="url(#gold)"/>'
             f'<path d="M{T:.1f} {-h-.6} L{L-3:.1f} {-h+.8} L{L:.1f} 0 L{L-3:.1f} {h-.8} L{T:.1f} {h+.6} Z" fill="url(#gold)"/>'
@@ -37,7 +37,7 @@ def body():
     # relaxed, effortless cast: upright torso, small easy step, the casting arm lifted with a light wrist flick
     hip, neck = (200, 300), (208, 212)
     return ''.join([
-        wand((270, 168), (335.8, 130.0)),                         # all-gold wand, starts in the hand
+        wand((270, 168), (330, 90)),                         # all-gold wand, starts in the hand
 
         limb(hip, (184, 368), (170, 426), (188, 434)),        # back leg, easy step
         limb(hip, (226, 366), (244, 430), (264, 432)),        # front leg
@@ -53,9 +53,9 @@ def magic():
     tips = [(292, 104, 8), (322, 112, 6), (318, 90, 5), (296, 132, 5), (330, 132, 4), (306, 82, 3.5)]
     small = ''.join(star5(x, y, r) for x, y, r in tips)
     tipglow = '<radialGradient id="tg"><stop offset="0" stop-color="#FFE08A" stop-opacity=".75"/><stop offset="1" stop-color="#FFC83D" stop-opacity="0"/></radialGradient>'
-    return (f'<defs>{g}{tipglow}</defs><circle cx="440" cy="70" r="92" fill="url(#glow)"/>'
-            + star(440, 70, 54, 12) + star(440, 70, 22, 6, fill='#FFF4D1'))
-def mark(): return f'<g transform="translate(256 262) scale(.82) translate(-317 -236)">{magic()}{body()}</g>'
+    return (f'<defs>{g}{tipglow}</defs><circle cx="375" cy="32" r="92" fill="url(#glow)"/>'
+            + star(375, 32, 54, 12) + star(375, 32, 22, 6, fill='#FFF4D1'))
+def mark(): return f'<g transform="translate(256 268) scale(.8) translate(-290 -232)">{magic()}{body()}</g>'
 def icon(): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#000"/>{mark()}</svg>\n'
 open('wizard-icon.svg', 'w').write(icon())
 open('wizard-mark.svg', 'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">{mark()}</svg>\n')
