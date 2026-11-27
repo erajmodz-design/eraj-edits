@@ -6,7 +6,7 @@ import { App, StatusBar, isNative } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
-const VERSION = "0.11.9";
+const VERSION = "0.11.10";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -318,6 +318,7 @@ function start() {
 
   renderHome();
   show("home");
+  document.documentElement.dataset.homeReady = "1";   // the Android launch screen waits for this (MainActivity)
   const intro = $("#intro");
   // In the app the logo already draws itself in the native splash (MainActivity); the web copy is for the browser.
   if (!settings.intro || isNative) { intro.remove(); return; }

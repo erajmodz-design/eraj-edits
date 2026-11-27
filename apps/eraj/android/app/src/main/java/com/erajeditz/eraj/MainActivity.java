@@ -32,10 +32,27 @@ public class MainActivity extends BridgeActivity {
         getBridge().addWebViewListener(new WebViewListener() {
             @Override
             public void onPageLoaded(WebView webView) {
-                webView.postDelayed(() -> release(content), 80);   // a moment for the page to lay out
+                waitForHome(webView, content, 0);
             }
         });
-        content.postDelayed(() -> release(content), 4000);   // never get stuck
+        content.postDelayed(() -> release(content), 3000);   // never get stuck
+    }
+
+    /** 0.11.9 showed the menu right after the page loaded and the owner's recording had an empty graphite frame
+     *  before the projects appeared. Wait until the page says the home screen is built, then until WebView reports
+     *  that this content will be on the very next frame (VisualStateCallback), and only then let the menu draw. */
+    private void waitForHome(WebView web, View content, int tries) {
+        if (ready) return;
+        web.evaluateJavascript("document.documentElement.dataset.homeReady || ''", (v) -> {
+            if (v != null && v.contains("1") || tries > 60) {
+                web.postVisualStateCallback(1, new WebView.VisualStateCallback() {
+                    @Override
+                    public void onComplete(long requestId) { release(content); }
+                });
+            } else {
+                web.postDelayed(() -> waitForHome(web, content, tries + 1), 30);
+            }
+        });
     }
 
     private void release(View content) {
