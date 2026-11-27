@@ -56,15 +56,20 @@ VARIANTS = {
     "A": ([(248, 208), (288, 180)], [(176, 258), (162, 296)], (410, 104), 46, "Рука прямо к звезде"),
     "B": ([(258, 206), (276, 158)], [(176, 258), (162, 296)], (408, 100), 46, "Рука высоко над головой"),
     "C": ([(252, 238), (282, 202)], [(172, 252), (150, 284)], (412, 106), 46, "Взмах: локоть вперёд, другая рука назад"),
+    "C2": ([(252, 238), (282, 202)], [(172, 252), (150, 284)], (412, 106), 46, "C, голова слита с телом"),
     "D": ([(248, 208), (288, 180)], [(176, 258), (162, 296)], (446, 66), 70, "Большая звезда уходит за край"),
 }
 
 
-def figure(arm, free):
+# Owner (2026-11-27): in C the head looked separate from the body; in C2 the neck runs into the head.
+NECK_INTO_HEAD = {"C2": (211, 182)}
+
+
+def figure(arm, free, neck=NECK):
     pts = lambda ps: [tuple(round(v, 1) for v in tf(p)) for p in ps]
     global W
     w0, W = W, round(W * S, 1)
-    body = "".join(limb(*pts(l)) for l in LEGS) + limb(*pts([HIP, NECK]))
+    body = "".join(limb(*pts(l)) for l in LEGS) + limb(*pts([HIP, neck]))
     body += limb(*pts([SH] + free)) + limb(*pts([SH] + arm))
     hx, hy = tf(HEAD[:2])
     body += f'<circle cx="{hx:.1f}" cy="{hy:.1f}" r="{HEAD[2] * S:.1f}" fill="{WHITE}"/>'
@@ -79,7 +84,7 @@ def icon(key):
             '<stop offset=".35" stop-color="#FFB703" stop-opacity=".3"/><stop offset="1" stop-color="#FFB703" stop-opacity="0"/></radialGradient>'
             '<clipPath id="r"><rect width="512" height="512" rx="112"/></clipPath></defs>')
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">{defs}<g clip-path="url(#r)">'
-            f'<rect width="512" height="512" fill="#000"/>{star_group(*sc, sr)}{wand(hand, sc, sr)}{figure(arm, free)}</g></svg>\n')
+            f'<rect width="512" height="512" fill="#000"/>{star_group(*sc, sr)}{wand(hand, sc, sr)}{figure(arm, free, NECK_INTO_HEAD.get(key, NECK))}</g></svg>\n')
 
 
 if __name__ == "__main__":
