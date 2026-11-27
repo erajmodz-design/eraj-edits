@@ -1,12 +1,12 @@
 """Builds the native Android launch animation of Eframe (owner, 2026-11-27: "like Kimi, no black frame, smooth").
 
-The drawing now runs inside the system splash window itself (Android 12+ AnimatedVectorDrawable), so it starts the
-moment the icon is tapped and plays on the render thread at the screen's full refresh rate. Shapes are the same as
+0.10.2 put it inside the system splash: on the owner's HyperOS phone it was tiny (the system shows only a 192 dp circle)
+and still not smooth. Since 0.10.3 it is an AnimatedVectorDrawable in a large ImageView laid over the app from its
+first frame (MainActivity): it runs on the render thread at the screen's full refresh rate and has no size limit. Shapes are the same as
 the web splash in www/index.html (figure, wand, star, "Eframe" outlines); the wand is drawn as a gold vector stick.
 
 Writes:
-  android/app/src/main/res/drawable-v31/splash_logo.xml   animated icon (hidden at start, draws in, < 1 s)
-  android/app/src/main/res/drawable/splash_logo.xml      same logo fully drawn, for Android < 12
+  android/app/src/main/res/drawable/logo_draw.xml   animated logo, cropped to its own bounds (hidden at start, draws in)
   ../../out/splash_preview.html (optional, --preview)      SVG copy with the same timeline, for a preview video
 Run: python3 scripts/splash_avd.py [--preview]
 """
@@ -14,8 +14,7 @@ import math, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES = os.path.join(ROOT, "android/app/src/main/res")
-VP = 640                      # viewport units = 288 dp; the system shows only the centre circle of 2/3 (192 dp)
-C = VP / 2
+C = 320                       # layout centre; the vector is cropped to the logo afterwards (VB below)
 WHITE, GOLD = "#F5F6F8", "#FFC83D"
 
 # Figure (source coords of the web splash, viewBox 0 0 512 512)
@@ -34,8 +33,8 @@ GLYPHS = re.findall(r'class="wz-g" pathLength="1" d="([^"]+)"', open(os.path.joi
 assert len(GLYPHS) == 6, "Eframe outlines not found in index.html"
 WORD_W, WORD_TOP, WORD_BOT = 357.0, -74.0, 2.0   # glyph box (x 4..361)
 
-# Layout: figure on top, word under it, all inside the visible circle
-SF, SW, GAP = 0.66, 0.43, 22
+# Layout: figure on top, word under it (word as wide as in the 0.10.1 web splash relative to the figure)
+SF, SW, GAP = 0.66, 0.58, 26
 FIG_X0, FIG_X1, FIG_Y0, FIG_Y1 = 148, 429, -22, 445
 fig_h, word_h = (FIG_Y1 - FIG_Y0) * SF, (WORD_BOT - WORD_TOP) * SW
 top = C - (fig_h + GAP + word_h) / 2 + 6
@@ -44,17 +43,21 @@ FIG_TY = top - FIG_Y0 * SF
 WORD_TX = C - (4 + 361) / 2 * SW
 WORD_TY = top + fig_h + GAP - WORD_TOP * SW
 
-# Timeline in ms (whole drawing < 1000 ms, the platform's limit for the splash icon)
+# Timeline in ms, then stretched by K (owner: smoother and slower than 0.10.2's 1 s)
+K = 1.6
 DEC, OVER, LIN = "decel", "over", "lin"
 T = {
     "legs": (40, 260, DEC), "torso": (230, 160, DEC), "arms": (350, 180, DEC), "head": (400, 200, OVER),
     "wand": (520, 190, DEC), "star": (700, 270, OVER), "star_a": (700, 90, LIN),
 }
 def glyph_t(i): return (60 + i * 50, 400, DEC), (440 + i * 50, 260, LIN)
-TOTAL = 1000
+T = {k: (round(a * K), round(d * K), e) for k, (a, d, e) in T.items()}
+_gt = glyph_t
+def glyph_t(i): return tuple((round(a * K), round(d * K), e) for a, d, e in _gt(i))
+TOTAL = round(1000 * K)
 
 
-def check_fit():
+def bounds():
     pts = [(x, y) for x in (FIG_X0, FIG_X1) for y in (FIG_Y0, FIG_Y1)]
     far = []
     for p in [(188, 434), (264, 432), (170, 426), (158, 296), (212 - 27, 174 - 27), (429, 32), (375, -22), (375, 86)]:
@@ -65,10 +68,9 @@ def check_fit():
     for x in (4, 361):
         for y in (WORD_TOP, WORD_BOT):
             far.append((WORD_TX + x * SW, WORD_TY + y * SW))
-    r = max(math.hypot(x - C, y - C) for x, y in far)
-    limit = VP / 3
-    print(f"furthest point {r:.0f} of {limit:.0f} (visible circle radius)")
-    assert r < limit * 0.99, "logo does not fit the splash circle"
+    m = 6
+    xs, ys = [x for x, _ in far], [y for _, y in far]
+    return min(xs) - m, min(ys) - m, max(xs) - min(xs) + 2 * m, max(ys) - min(ys) + 2 * m
 
 
 def circle_path(cx, cy, r):
@@ -115,8 +117,8 @@ def vector(animated):
                      f'android:strokeLineJoin="round" android:trimPathEnd="0"/>')
     o.append('</group>')
     return ("<vector xmlns:android=\"http://schemas.android.com/apk/res/android\" xmlns:aapt=\"http://schemas.android.com/aapt\" "
-            f'android:width="288dp" android:height="288dp" android:viewportWidth="{VP}" android:viewportHeight="{VP}">\n  '
-            + "\n  ".join(o) + "\n</vector>")
+            f'android:width="{VB[2] / 2:.0f}dp" android:height="{VB[3] / 2:.0f}dp" android:viewportWidth="{VB[2]:.1f}" android:viewportHeight="{VB[3]:.1f}">\n  '
+            f'<group android:translateX="{-VB[0]:.2f}" android:translateY="{-VB[1]:.2f}">\n  ' + "\n  ".join(o) + "\n  </group>\n</vector>")
 
 
 def anim(prop, start, dur, interp, frm=0, to=1, typ="floatType"):
@@ -160,7 +162,7 @@ def preview_html():
     hx, hy, hr = HEAD
     word = "".join(f'<path class="gs" d="{d}" fill="none" stroke="{WHITE}" stroke-width="2.6" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>'
                    f'<path class="gf" d="{d}" fill="{WHITE}" fill-opacity="0"/>' for d in GLYPHS)
-    svg = (f'<svg id="s" viewBox="0 0 {VP} {VP}"><defs><radialGradient id="gl" cx="{gx}" cy="{gy}" r="{GLOW_R}" gradientUnits="userSpaceOnUse">'
+    svg = (f'<svg id="s" viewBox="{VB[0]:.1f} {VB[1]:.1f} {VB[2]:.1f} {VB[3]:.1f}"><defs><radialGradient id="gl" cx="{gx}" cy="{gy}" r="{GLOW_R}" gradientUnits="userSpaceOnUse">'
            '<stop offset="0" stop-color="#FFD966" stop-opacity=".75"/><stop offset=".4" stop-color="#FFB703" stop-opacity=".31"/><stop offset="1" stop-color="#FFB703" stop-opacity="0"/></radialGradient>'
            f'<linearGradient id="wg" x1="{x0}" y1="{y0}" x2="{x1}" y2="{y1}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#B8913A"/><stop offset=".55" stop-color="#F2D58A"/><stop offset="1" stop-color="#FFF4D1"/></linearGradient></defs>'
            f'<g transform="translate({FIG_TX:.2f} {FIG_TY:.2f}) scale({SF})">'
@@ -183,17 +185,15 @@ window.seek=ms=>{
 };
 """ % (json.dumps(tl), json.dumps(glyphs), STAR[0], STAR[1], HEAD[0], HEAD[1])
     return ('<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#000;height:100%}'
-            '#s{position:absolute;left:50%;top:50%;width:288px;height:288px;transform:translate(-50%,-50%)}</style>'
+            '#s{position:absolute;left:50%;top:50%;height:36%;transform:translate(-50%,-50%)}</style>'
             + svg + "<script>" + js + "seek(0)</script>")
 
 
+VB = bounds()
+
 if __name__ == "__main__":
-    check_fit()
-    os.makedirs(os.path.join(RES, "drawable-v31"), exist_ok=True)
-    open(os.path.join(RES, "drawable-v31/splash_logo.xml"), "w").write(avd())
-    open(os.path.join(RES, "drawable/splash_logo.xml"), "w").write(
-        '<?xml version="1.0" encoding="utf-8"?>\n<!-- Generated by scripts/splash_avd.py: Eframe logo for the splash on Android < 12. -->\n'
-        + vector(False) + "\n")
+    print("logo box", [round(v) for v in VB], "length", TOTAL, "ms")
+    open(os.path.join(RES, "drawable/logo_draw.xml"), "w").write(avd())
     if "--preview" in sys.argv:
         out = os.path.join(ROOT, "../../out")
         os.makedirs(out, exist_ok=True)
