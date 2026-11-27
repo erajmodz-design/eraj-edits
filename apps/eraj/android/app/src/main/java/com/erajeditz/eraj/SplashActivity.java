@@ -31,7 +31,9 @@ public class SplashActivity extends Activity {
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo_draw);
         root.addView(logo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        setContentView(root);
+        // Laid over the whole window (status bar area included), so the logo sits in the screen centre exactly like
+        // MainActivity's window background (drawable/launch_bg.xml) and the hand-over does not jump.
+        ((ViewGroup) getWindow().getDecorView()).addView(root, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         logo.post(() -> {
             if (logo.getDrawable() instanceof Animatable) ((Animatable) logo.getDrawable()).start();

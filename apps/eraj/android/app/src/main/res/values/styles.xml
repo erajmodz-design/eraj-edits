@@ -16,6 +16,13 @@
         <item name="android:windowBackground">@color/eframe_splash_bg</item>
         <item name="android:statusBarColor">@color/eframe_splash_bg</item>
         <item name="android:navigationBarColor">@color/eframe_splash_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+
+    <!-- Main screen: starts with the finished logo as its window background (see drawable/launch_bg.xml). -->
+    <style name="AppTheme.Main" parent="AppTheme.NoActionBar">
+        <item name="android:windowBackground">@drawable/launch_bg</item>
     </style>
 
 
