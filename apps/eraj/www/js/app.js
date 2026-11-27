@@ -6,7 +6,7 @@ import { App, StatusBar, isNative } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
-const VERSION = "0.11.11";
+const VERSION = "0.11.12";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -84,7 +84,11 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 /* ---------- navigation (with Android back button) ---------- */
 const navStack = ["home"];
 function show(screen) {
-  for (const s of ["home", "editor", "settings"]) $(`#screen-${s}`).classList.toggle("hidden", s !== screen);
+  for (const s of ["home", "editor", "settings"]) {
+    const el = $(`#screen-${s}`);
+    el.classList.toggle("hidden", s !== screen);
+    if (s !== screen) el.classList.remove("no-enter");   // safe only while hidden: removing it on screen restarts the animation
+  }
 }
 function go(screen) { navStack.push(screen); show(screen); }
 function back() {
@@ -316,11 +320,10 @@ function start() {
   initEditor(api);
   initExport(api);
 
-  document.documentElement.classList.add("boot");   // no fade/slide-in for the very first screen
+  $("#screen-home").classList.add("no-enter");   // the first screen appears at once after the launch logo (no fade/slide)
   renderHome();
   show("home");
   document.documentElement.dataset.homeReady = "1";   // the Android launch screen waits for this (MainActivity)
-  setTimeout(() => document.documentElement.classList.remove("boot"), 1500);
   const intro = $("#intro");
   // In the app the logo already draws itself in the native splash (MainActivity); the web copy is for the browser.
   if (!settings.intro || isNative) { intro.remove(); return; }

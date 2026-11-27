@@ -62,7 +62,8 @@ public class SplashActivity extends Activity {
     private void openMain() {
         if (started || isFinishing()) return;
         started = true;
-        Intent i = new Intent(this, MainActivity.class);
+        // no system transition between the logo and the menu (the owner's video showed a dim, shifted frame from it)
+        Intent i = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
         if (getIntent() != null && getIntent().getData() != null) i.setData(getIntent().getData());
         startActivity(i);
         overridePendingTransition(0, 0);
