@@ -7,19 +7,19 @@ import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 
-/** The editor (Capacitor). It opens after SplashActivity's animation has ended and does not draw anything until the
- *  home page has loaded (its first frame is held back), so the splash logo stays on screen until then and the menu
- *  appears directly after it: no empty black frame between them (0.11.8 had one).
+/** The editor (Capacitor). SplashActivity opens it two frames into the launch animation so the menu loads meanwhile,
+ *  but this screen holds back its first frame (onPreDraw) until the home screen is painted AND the splash has finished
+ *  drawing, pausing and dissolving its logo; until then Android keeps showing the splash. Then the menu fades in.
  *  The bridge is created in onCreate as usual: 0.10.4 created it later and crashed (plugins register activity-result
  *  launchers, which Android allows only before the activity starts). */
 public class MainActivity extends BridgeActivity {
-    private boolean ready = false;
+    private boolean ready = false, homePainted = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // Capacitor switches to AppTheme.NoActionBar (black) in onCreate; keep the menu's own background instead
-        getWindow().setBackgroundDrawableResource(R.color.eframe_splash_bg);   // black, like the splash after its logo dissolved
+        // black, like the splash after its logo dissolved; the menu's graphite comes with the page (and after the fade)
+        getWindow().setBackgroundDrawableResource(R.color.eframe_splash_bg);
         getBridge().getWebView().setAlpha(0f);   // the menu fades in once it is painted
         final View content = findViewById(android.R.id.content);
         content.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
@@ -36,7 +36,9 @@ public class MainActivity extends BridgeActivity {
                 waitForHome(webView, content, 0);
             }
         });
-        content.postDelayed(() -> release(content), 3000);   // never get stuck
+        SplashActivity.onDone = () -> tryRelease(content);
+        // never get stuck; stay well under Android's ~5 s limit for keeping the previous screen while a new one waits
+        content.postDelayed(() -> { homePainted = true; SplashActivity.done = true; tryRelease(content); }, 4500);
     }
 
     /** 0.11.9 showed the menu right after the page loaded and the owner's recording had an empty graphite frame
@@ -48,7 +50,7 @@ public class MainActivity extends BridgeActivity {
             if (v != null && v.contains("1") || tries > 60) {
                 web.postVisualStateCallback(1, new WebView.VisualStateCallback() {
                     @Override
-                    public void onComplete(long requestId) { release(content); }
+                    public void onComplete(long requestId) { homePainted = true; tryRelease(content); }
                 });
             } else {
                 web.postDelayed(() -> waitForHome(web, content, tries + 1), 30);
@@ -56,8 +58,9 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    private void release(View content) {
-        if (ready) return;
+    private void tryRelease(View content) {
+        if (ready || !homePainted || (SplashActivity.isRunning() && !SplashActivity.done)) return;
+        SplashActivity.onDone = null;
         ready = true;
         content.invalidate();
         getBridge().getWebView().animate().alpha(1f).setDuration(SplashActivity.FADE_MS)

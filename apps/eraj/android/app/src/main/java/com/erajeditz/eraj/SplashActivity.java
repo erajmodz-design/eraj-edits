@@ -10,24 +10,32 @@ import android.os.Bundle;
 import android.view.Choreographer;
 import android.view.Gravity;
 import android.view.ViewGroup;
-import android.webkit.WebView;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import androidx.core.splashscreen.SplashScreen;
+import java.lang.ref.WeakReference;
 
-/** Launch (owner, 0.11.8): the whole animation plays here first, the editor opens only after it has really ended.
- *  res/drawable/logo_draw.xml (scripts/splash_avd.py) = 1.6 s drawing + 1 s pause on the finished logo, both inside the
- *  animation itself. This screen has no WebView, so it appears almost at once and nothing can cover the drawing
- *  (0.11.4-0.11.7 loaded the editor on top during the drawing and on the owner's phone it covered it with black).
- *  While it plays, one throwaway WebView loads the browser engine, so the editor opens quickly afterwards. */
+/** Launch (owner, 0.11.14). The whole animation plays here: res/drawable/logo_draw.xml (scripts/splash_avd.py) =
+ *  drawing + 0.7 s pause, then the logo dissolves (FADE_MS), like the Claude app the owner showed.
+ *  Two frames after the drawing starts, MainActivity is opened so the menu loads during the animation, but it holds
+ *  back its first frame (MainActivity.onPreDraw) until the menu is painted AND this screen reports `done`. Until a new
+ *  screen draws, Android keeps showing this one, so nothing can cover the drawing (0.11.4-0.11.7 drew on top and went
+ *  black) and there is no wait after the dissolve (0.11.13 opened the editor only then: ~1 s of black in the video). */
 public class SplashActivity extends Activity {
     static final long FADE_MS = 300;
+    /** true once the drawing, its pause and the dissolve have finished */
+    static volatile boolean done = false;
+    /** MainActivity's "maybe draw now", run on the main thread when `done` turns true */
+    static Runnable onDone;
+    private static WeakReference<SplashActivity> current = new WeakReference<>(null);
     private boolean started = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         SplashScreen.installSplashScreen(this);   // plain black, only until this light first frame
         super.onCreate(savedInstanceState);
+        current = new WeakReference<>(this);
+        done = false;
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         ImageView logo = new ImageView(this);
@@ -35,32 +43,24 @@ public class SplashActivity extends Activity {
         root.addView(logo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         setContentView(root);
 
+        Runnable finish = () -> logo.animate().alpha(0f).setDuration(FADE_MS).withEndAction(() -> {
+            done = true;
+            if (onDone != null) onDone.run();
+        }).start();
         logo.post(() -> {
             Drawable d = logo.getDrawable();
             if (d instanceof AnimatedVectorDrawable) {
                 ((AnimatedVectorDrawable) d).registerAnimationCallback(new Animatable2.AnimationCallback() {
                     @Override
-                    public void onAnimationEnd(Drawable drawable) {
-                        // like the Claude app (owner's video): the logo dissolves, then the menu fades in
-                        logo.animate().alpha(0f).setDuration(FADE_MS).withEndAction(SplashActivity.this::openMain).start();
-                    }
+                    public void onAnimationEnd(Drawable drawable) { finish.run(); }
                 });
                 ((AnimatedVectorDrawable) d).start();
             } else {
-                root.postDelayed(this::openMain, 2300);
+                root.postDelayed(finish, 2300);
             }
-            // two frames to hand the animation to the render thread, then warm the browser engine
-            Choreographer.getInstance().postFrameCallback(a -> Choreographer.getInstance().postFrameCallback(b -> root.post(this::warmWebView)));
+            // two frames to hand the animation to the render thread, then start loading the editor (it stays invisible)
+            Choreographer.getInstance().postFrameCallback(a -> Choreographer.getInstance().postFrameCallback(b -> root.post(this::openMain)));
         });
-    }
-
-    private void warmWebView() {
-        if (isFinishing()) return;
-        try {
-            new WebView(getApplicationContext()).destroy();
-        } catch (Throwable ignored) {
-            // the editor will simply load the engine itself
-        }
     }
 
     private void openMain() {
@@ -71,8 +71,12 @@ public class SplashActivity extends Activity {
         if (getIntent() != null && getIntent().getData() != null) i.setData(getIntent().getData());
         startActivity(i);
         overridePendingTransition(0, 0);
-        // Not finish() here: 0.11.8 did, and while the editor built its first frame the phone had nothing to show (black).
-        // This screen stays until the editor draws (it holds its first frame until the menu is loaded), then
-        // noHistory closes it.
+        // not finish(): this screen must stay visible until the editor draws; noHistory closes it afterwards
+    }
+
+    /** True while a splash screen is showing (false when the editor is reopened without one). */
+    static boolean isRunning() {
+        SplashActivity s = current.get();
+        return s != null && !s.isFinishing() && !s.isDestroyed();
     }
 }
