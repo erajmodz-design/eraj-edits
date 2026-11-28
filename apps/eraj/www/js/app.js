@@ -7,7 +7,7 @@ import { App, StatusBar, isNative } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
-const VERSION = "0.12.1";
+const VERSION = "0.12.2";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -176,7 +176,6 @@ function renderHome() {
     </div>`).join("");
   $("#empty-home").classList.toggle("hidden", sorted.length > 0);
   $("#empty-home p").textContent = projects.length ? "Ничего не нашлось" : "Проектов пока нет";
-  $("#empty-hint").textContent = projects.length ? "Попробуй другое название" : "Нажми «+» внизу, чтобы создать первый";
 }
 
 function escapeHtml(s) {
@@ -407,12 +406,13 @@ $("#home-search").addEventListener("input", (e) => { homeQuery = e.target.value;
 /* press = card comes toward the finger; hold = select several */
 let longPressAt = 0, pressTimer = 0, pressCard = null, pressX = 0, pressY = 0;
 const grid = $("#project-grid");
-function endPress() { clearTimeout(pressTimer); pressCard?.classList.remove("pressed"); pressCard = null; }
+let liftTimer = 0;
+function endPress() { clearTimeout(pressTimer); clearTimeout(liftTimer); pressCard?.classList.remove("pressed"); pressCard = null; }
 grid.addEventListener("pointerdown", (e) => {
   const card = e.target.closest(".project[data-id]");
   if (!card) return;
   pressCard = card; pressX = e.clientX; pressY = e.clientY;
-  card.classList.add("pressed");
+  liftTimer = setTimeout(() => pressCard === card && card.classList.add("pressed"), 90);
   pressTimer = setTimeout(() => {
     longPressAt = Date.now();
     navigator.vibrate?.(30);
@@ -422,7 +422,7 @@ grid.addEventListener("pointerdown", (e) => {
     pressCard = null;
   }, 450);
 });
-grid.addEventListener("pointermove", (e) => { if (pressCard && Math.hypot(e.clientX - pressX, e.clientY - pressY) > 10) endPress(); });
+grid.addEventListener("pointermove", (e) => { if (pressCard && Math.hypot(e.clientX - pressX, e.clientY - pressY) > 6) endPress(); });
 ["pointerup", "pointercancel", "pointerleave"].forEach((t) => grid.addEventListener(t, endPress));
 $("#proj-scroll").addEventListener("scroll", endPress, { passive: true });
 grid.addEventListener("contextmenu", (e) => e.preventDefault());

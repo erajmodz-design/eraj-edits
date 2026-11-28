@@ -277,7 +277,7 @@ function draw() {
     drawLayer(ctx, l, W, H, t, src);
   }
   if (snapGuides && (snapGuides.v || snapGuides.h)) {
-    ctx.save(); ctx.strokeStyle = "#ff1f3d"; ctx.lineWidth = Math.max(1.5, W / 400);
+    ctx.save(); ctx.strokeStyle = "#8b5cf6"; ctx.lineWidth = Math.max(1.5, W / 400);
     ctx.beginPath();
     if (snapGuides.v) { ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); }
     if (snapGuides.h) { ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); }
@@ -289,7 +289,7 @@ function draw() {
     ctx.save();
     ctx.translate(cur.x * W, cur.y * H);
     ctx.rotate(((cur.rotation || 0) * Math.PI) / 180);
-    ctx.strokeStyle = "#ff1f3d"; ctx.lineWidth = Math.max(2, W / 300); ctx.setLineDash([W / 60, W / 90]);
+    ctx.strokeStyle = "#8b5cf6"; ctx.lineWidth = Math.max(2, W / 300); ctx.setLineDash([W / 60, W / 90]);
     ctx.strokeRect(-box.w / 2, -box.h / 2, box.w, box.h);
     ctx.restore();
   }
@@ -849,11 +849,11 @@ function drawCurve() {
   const X = (v) => v * 100, Y = (v) => 100 - v * 100;
   const grid = [0, 25, 50, 75, 100].map((g) => `<path d="M${g} -40V140M-10 ${g}H110" stroke="#ffffff10" stroke-width=".6"/>`).join("");
   svgEl.innerHTML = `${grid}<rect x="0" y="0" width="100" height="100" fill="none" stroke="#ffffff22" stroke-width=".8"/>
-    <path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#ff1f3d99" stroke-width="1"/>
-    <path d="M${X(0)} ${Y(0)}C${X(e[0])} ${Y(e[1])} ${X(e[2])} ${Y(e[3])} ${X(1)} ${Y(1)}" fill="none" stroke="#ff1f3d" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+    <path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#8b5cf699" stroke-width="1"/>
+    <path d="M${X(0)} ${Y(0)}C${X(e[0])} ${Y(e[1])} ${X(e[2])} ${Y(e[3])} ${X(1)} ${Y(1)}" fill="none" stroke="#8b5cf6" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
     <circle cx="0" cy="100" r="3" fill="#fff"/><circle cx="100" cy="0" r="3" fill="#fff"/>
-    <circle data-h="1" cx="${X(e[0])}" cy="${Y(e[1])}" r="6" fill="#ff1f3d" stroke="#fff" stroke-width="1.5"/>
-    <circle data-h="2" cx="${X(e[2])}" cy="${Y(e[3])}" r="6" fill="#ff1f3d" stroke="#fff" stroke-width="1.5"/>`;
+    <circle data-h="1" cx="${X(e[0])}" cy="${Y(e[1])}" r="6" fill="#8b5cf6" stroke="#fff" stroke-width="1.5"/>
+    <circle data-h="2" cx="${X(e[2])}" cy="${Y(e[3])}" r="6" fill="#8b5cf6" stroke="#fff" stroke-width="1.5"/>`;
 }
 
 function setupCurves() {
