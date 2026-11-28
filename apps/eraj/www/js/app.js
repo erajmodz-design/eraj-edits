@@ -124,7 +124,6 @@ function fmtDur(t) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
 
-let showAll = false;
 function renderHome() {
   const grid = $("#project-grid");
   const sorted = [...projects].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -140,9 +139,6 @@ function renderHome() {
       </button>
     </div>`).join("");
   $("#empty-home").classList.toggle("hidden", projects.length > 0);
-  grid.classList.toggle("short", !showAll);
-  $("#see-all").classList.toggle("hidden", projects.length <= 4);
-  $("#see-all").textContent = showAll ? "Свернуть" : "Все";
 }
 
 function escapeHtml(s) {
@@ -295,8 +291,7 @@ document.addEventListener("click", async (e) => {
   buzz();
   const a = el.dataset.action;
   if (a === "new-project") openNewProject();
-  if (a === "see-all") { showAll = !showAll; renderHome(); }
-  if (a === "nav-home") $("#screen-home .home-body").scrollTo({ top: 0, behavior: "smooth" });
+  if (a === "nav-home") $("#proj-scroll").scrollTo({ top: 0, behavior: "smooth" });
   else if (a === "close-sheet") $("#sheet-new").classList.add("hidden");
   else if (a === "create-project") createProject();
   else if (a === "open-settings") { renderSettings(); go("settings"); }
