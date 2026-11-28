@@ -338,7 +338,7 @@ async function render(p, o, onProgress) {
           if (clip.kind === "video") {
             const end = starts[hit.index] + clipLength(clip);
             const times = [];
-            for (let g = f; g < frames && g / fps < end; g++) times.push(Math.min(clip.in + (g / fps - starts[hit.index]), clip.out - 0.001));
+            for (let g = f; g < frames && g / fps < end; g++) times.push(clip.freeze ? clip.in : Math.min(clip.in + (g / fps - starts[hit.index]), clip.out - 0.001));
             mainStream = await frameStream(clip.mediaId, times);
           }
         }

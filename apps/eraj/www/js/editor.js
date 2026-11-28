@@ -32,9 +32,9 @@ const getLayer = () => (sel?.type === "layer" ? project.layers.find((l) => l.id 
 const ICON = {
   done: '<path d="M5 12l5 5L20 7"/>',
   adjust: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
-  trim: '<path d="M6 3v18M18 3v18M6 8h12M6 16h12"/>',
+  trim: '<path d="M8 4H5v16h3M16 4h3v16h-3"/><path d="M9.5 12h5"/>',
   clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
-  split: '<path d="M12 2v20M5 7l-3 5 3 5M19 7l3 5-3 5"/>',
+  split: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.5L20 18M8.5 16.5L20 6"/>',
   fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   volume: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 0 1 0 6"/>',
   left: '<path d="M15 18l-6-6 6-6"/>',
@@ -43,7 +43,7 @@ const ICON = {
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
   del: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-  size: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
+  size: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
   text: '<path d="M5 6h14M12 6v13"/>',
   style: '<path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.5 0-1-1-1.2-1-2.2 0-.8.7-1.3 1.5-1.3H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
   cube: '<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/>',
@@ -52,10 +52,29 @@ const ICON = {
   overlay: '<rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2"/>',
   subs: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 14h5M13 14h5M6 10h8"/>',
   filter: '<circle cx="9" cy="9" r="6"/><circle cx="15" cy="9" r="6"/><circle cx="12" cy="15" r="6"/>',
-  anim: '<path d="M4 12h3M17 12h3M12 4v3M12 17v3"/><circle cx="12" cy="12" r="3"/><path d="M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/>',
+  anim: '<circle cx="15" cy="12" r="5"/><path d="M3 9h5M2 12h6M3 15h5"/>',
   drop: '<path d="M12 2s-7 8-7 13a7 7 0 0 0 14 0c0-5-7-13-7-13z"/>',
   spark: '<path d="M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10z"/>',
   curve: '<path d="M4 20C11 20 13 4 20 4"/><circle cx="4" cy="20" r="1.6"/><circle cx="20" cy="4" r="1.6"/>',
+  fade: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 19L21 5"/><path d="M14 19l7-6M8 19l13-11" opacity=".55"/>',
+  mirror: '<path d="M12 3v18" stroke-dasharray="2 2.5"/><path d="M9 7L3 17h6zM15 7l6 10h-6z"/>',
+  freeze: '<path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10"/><path d="M9 3.5L12 6l3-2.5M9 20.5L12 18l3 2.5"/>',
+  blend: '<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>',
+  border: '<rect x="3" y="3" width="18" height="18" rx="3"/><rect x="7" y="7" width="10" height="10" rx="1.5"/>',
+  replace: '<path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 3v5h-5M4 21v-5h5"/>',
+  glue: '<rect x="2" y="8" width="8" height="8" rx="1.5"/><rect x="14" y="8" width="8" height="8" rx="1.5"/><path d="M10 12h4M12 5v2M12 17v2"/>',
+  speed: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/><circle cx="12" cy="18" r="1.2"/>',
+  bgcut: '<circle cx="12" cy="8" r="3.5"/><path d="M5 21c0-4 3-7 7-7s7 3 7 7"/><path d="M3 3h3M18 3h3M3 3v3M21 3v3" />',
+  chroma: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 20c0-5 2-8 4-8s4 3 4 8"/><circle cx="12" cy="9" r="2.2"/>',
+  mask: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="5" stroke-dasharray="2.5 2"/>',
+  stab: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M3 9V4h5M21 15v5h-5"/>',
+  reverse: '<path d="M10 7L4 12l6 5V7zM19 7l-6 5 6 5V7z"/>',
+  audio: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+  denoise: '<path d="M3 12h2l2-5 3 10 3-12 3 9 2-2h3"/>',
+  voice: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  autosubs: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 14h5M13 14h5M6 10h4"/><path d="M17 7.5l.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8z"/>',
+  track: '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="8"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
 };
 const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 
@@ -135,6 +154,7 @@ async function ensureGalleryPermission() {
   return false;
 }
 
+let replaceTarget = null;
 async function pickMedia(mode) {
   pause();
   if (!(await ensureGalleryPermission())) return;
@@ -156,6 +176,17 @@ async function onFilesPicked(e) {
       added.push({ mediaId, info: await importFile(file, mediaId) });
     } catch (err) {
       errors.push(err.message || String(err));
+    }
+  }
+  if (pickMode === "replace" && added[0]) {   // new media, same place and length on the timeline
+    const c = project.clips.find((x) => x.id === replaceTarget);
+    if (c) {
+      const { mediaId, info } = added[0];
+      const len = clipLength(c);
+      Object.assign(c, { mediaId, kind: info.kind, name: info.name, w: info.width, h: info.height, thumb: info.thumb, srcDuration: info.srcDuration, freeze: false });
+      if (info.kind === "video") { c.in = 0; c.out = Math.min(info.srcDuration, len); } else c.duration = len;
+      commit(); select({ type: "clip", id: c.id }); draw();
+      return ui.toast("Заменено");
     }
   }
   if (pickMode === "overlay" && added[0]) {
@@ -307,7 +338,7 @@ export async function seek(to, { scroll = true } = {}) {
   const el = await elementFor(hit.clip);
   if (!el) return;
   if (hit.clip.kind === "video") {
-    const target = Math.min(hit.clip.in + hit.local, hit.clip.out - 0.001);
+    const target = hit.clip.freeze ? hit.clip.in : Math.min(hit.clip.in + hit.local, hit.clip.out - 0.001);
     if (Math.abs(el.currentTime - target) > 0.5 / project.fps) {
       if (el.seeking) el._pendingSeek = target; else el.currentTime = target;
     } else draw();
@@ -385,17 +416,17 @@ async function tick(now) {
     for (const other of elements.values()) if (other !== el && other.tagName === "VIDEO" && !other.paused) other.pause();
     activeClipId = hit?.clip.id ?? null;
     if (hit?.clip.kind === "video") {
-      el.currentTime = hit.clip.in + hit.local;
+      el.currentTime = hit.clip.freeze ? hit.clip.in : hit.clip.in + hit.local;
       el.volume = Math.min(1, hit.clip.volume ?? 1);
       el.muted = (hit.clip.volume ?? 1) === 0;
-      el.play().catch(() => {});
+      if (hit.clip.freeze) el.pause(); else el.play().catch(() => {});
     }
   }
 
-  if (hit?.clip.kind === "video" && !el.paused && !el.seeking && el.readyState >= 2) {
+  if (hit?.clip.kind === "video" && !hit.clip.freeze && !el.paused && !el.seeking && el.readyState >= 2) {
     t = hit.start + (el.currentTime - hit.clip.in);
     if (el.currentTime >= hit.clip.out - 0.02 || el.ended) t = hit.start + clipLength(hit.clip) + 1e-4;
-  } else if (!hit || hit.clip.kind === "image") {
+  } else if (!hit || hit.clip.kind === "image" || hit.clip.freeze) {
     t += dt;
   }
 
@@ -408,6 +439,7 @@ async function tick(now) {
 
 /* ---------- timeline ---------- */
 function renderTimeline() {
+  $("#screen-editor").classList.toggle("empty-project", !project?.clips.length && !project?.layers.length);
   if (!project) return;
   const sc = $("#tl-scroll");
   const half = sc.clientWidth / 2;
@@ -510,15 +542,24 @@ function updateSelBar() {
   if (was !== !!item) requestAnimationFrame(() => { fitStage(); renderTimeline(); });
   if (!item) return;
   let tools = [];
+  const SOON = (id, ic, name) => [id, ic, name, "soon"];
   if (clip) {
     $("#obj-name").textContent = clip.name || (clip.kind === "video" ? "Видео" : "Фото");
     tools = [["split", "split", "Разрезать"], clip.kind === "video" ? ["trim", "trim", "Обрезка"] : ["length", "clock", "Длина"],
-      ["transform", "size", "Перемещение"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"],
-      ["fit", "fit", clip.fit === "cover" ? "Вписать" : "Заполнить"], ...(clip.kind === "video" ? [["volume", "volume", "Громкость"]] : []),
-      ["left", "left", "Влево"], ["right", "right", "Вправо"]];
+      ["curves", "curve", "Кривые и скорость"], ["anim", "anim", "Анимация"], ["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"],
+      ...(clip.kind === "video" ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
+      ["fade", "fade", "Затемнение"], ["mirror", "mirror", "Отразить"], ["blend", "blend", "Наложение"], ["border", "border", "Граница"],
+      ["fit", "fit", clip.fit === "cover" ? "Вписать" : "Заполнить"], ["replace", "replace", "Заменить"],
+      ["left", "left", "Влево"], ["right", "right", "Вправо"],
+      ["magic", "magic", "Колдовать", "magic"],
+      SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), SOON("mask", "mask", "Маска"), SOON("reverse", "reverse", "Реверс"),
+      SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), SOON("track", "track", "Захват объекта"),
+      ...(clip.kind === "video" ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
+      SOON("autosubs", "autosubs", "Автосубтитры")];
   } else if (layer.type === "audio") {
     $("#obj-name").textContent = layer.name || "Звук";
-    tools = [["time", "clock", "Время"], ["volume", "volume", "Громкость"]];
+    tools = [["time", "clock", "Время"], ["volume", "volume", "Громкость"], ["glue", "glue", "Прилепить"],
+      SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")];
   } else {
     const names = { text: "Текст", shape: "Фигура", shape3d: "3D-объект", media: layer.drawing ? "Рисунок" : "Наложение" };
     $("#obj-name").textContent = layer.type === "text" ? layer.text.split("\n")[0] : names[layer.type];
@@ -526,10 +567,15 @@ function updateSelBar() {
       : layer.type === "shape3d" ? [["obj3d", "cube", "Объект"], ["spin", "spin", "Вращение"]]
       : layer.type === "shape" ? [["color", "drop", "Цвет и заливка"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"]]
       : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
-    tools = [...specific, ["transform", "size", "Перемещение"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["time", "clock", "Время"],
-      ["up", "up", "Выше"], ["down", "down", "Ниже"]];
+    tools = [...specific, ["curves", "curve", "Кривые и скорость"], ["anim", "anim", "Анимация"], ["time", "clock", "Время"],
+      ["fade", "fade", "Затемнение"], ["mirror", "mirror", "Отразить"], ["blend", "blend", "Наложение"], ["border", "border", "Граница"], ["glue", "glue", "Прилепить"],
+      ["up", "up", "Выше"], ["down", "down", "Ниже"], ["magic", "magic", "Колдовать", "magic"], SOON("mask", "mask", "Маска"), SOON("track", "track", "Захват объекта")];
   }
-  bar.innerHTML = tools.map(([id, ic, name]) => `<button data-tool="${id}">${svg(ic)}<span>${name}</span></button>`).join("");
+  const move = layer?.type === "audio" ? "" : `<button class="move-pill" data-tool="transform">${svg("size")}<span>Перемещение и изменение</span>${svg("right")}</button>`;
+  $("#obj-move").innerHTML = move;
+  bar.innerHTML = tools.map(([id, ic, name, kind]) => kind === "magic"
+    ? `<button data-tool="magic" class="magic"><img src="img/mark-clear.svg" alt=""><span>${name}</span></button>`
+    : `<button data-tool="${id}" class="${kind || ""}">${svg(ic)}<span>${name}</span>${kind === "soon" ? "<i>скоро</i>" : ""}</button>`).join("");
 }
 
 function setupPinch() {
@@ -1028,7 +1074,7 @@ function updateUndoButtons() {
 }
 
 /* ---------- + panel ---------- */
-let apTab = "shape", ap3DMat = "redchrome";
+let apTab = "media", ap3DMat = "redchrome";
 export function openAddPanel(tab) {
   pause();
   if (tab) apTab = tab;
@@ -1259,6 +1305,8 @@ function onPick(e) {
   ui.buzz();
   const [kind, v] = b.dataset.pick.split(/:(.*)/s);
   const target = $("#sheet-pick")._target;
+  if (kind === "mirror" && target) { const k = v === "x" ? "flipX" : "flipY"; target[k] = !target[k]; commit(); draw(); return lookTool("mirror", target); }
+  if (kind === "blend" && target) { target.blend = v === "source-over" ? undefined : v; commit(); draw(); return lookTool("blend", target); }
   if (kind === "filter" && target) {
     const f = FILTERS.find((x) => x.id === v);
     target.filter = v;
@@ -1310,6 +1358,10 @@ async function onSelTool(e) {
   pause();
   const tool = b.dataset.tool;
   if (tool === "close") return select(null);
+  if (b.classList.contains("soon")) return ui.toast(`«${b.querySelector("span").textContent}» — скоро`);
+  if (tool === "magic") return ui.toast("Колдовать: свечение глаз и магия — скоро");
+  const target = getLayer() || getClip();
+  if (target && ["fade", "mirror", "blend", "border"].includes(tool)) return lookTool(tool, target);
   const layer = getLayer();
   if (layer) return layerTool(tool, layer);
   const clip = getClip();
@@ -1342,14 +1394,57 @@ function clipTool(tool, clip) {
     return ui.toast("Разрезано");
   }
   if (tool === "trim") return openTrim(clip, starts[i]);
+  if (tool === "freeze") {   // stop-frame: 1 s of the frame under the line, inserted right there
+    if (clip.kind !== "video") return;
+    const local = Math.max(0, Math.min(t - starts[i], clipLength(clip) - 0.001));
+    const at = clip.in + local;
+    const still = { ...structuredClone(clip), id: ui.uid(), freeze: true, in: at, out: at + 1, anim: null };
+    if (local > MIN_CLIP && local < clipLength(clip) - MIN_CLIP) {   // split, then put the still between the halves
+      const second = structuredClone(clip); second.id = ui.uid(); second.in = at; clip.out = at;
+      project.clips.splice(i + 1, 0, still, second);
+    } else project.clips.splice(local <= MIN_CLIP ? i : i + 1, 0, still);
+    commit(); select({ type: "clip", id: still.id });
+    return ui.toast("Стоп-кадр 1 с добавлен");
+  }
+  if (tool === "replace") { replaceTarget = clip.id; return pickMedia("replace"); }
   if (tool === "length") return openSlider("Длина фото", [{ label: "Секунд", min: 0.2, max: 15, step: 0.1, value: clip.duration, fmt: (v) => `${v.toFixed(1)} с`,
     set: (v) => { clip.duration = v; } }], () => seek(starts[i]));
   if (tool === "volume") return openSlider("Громкость", [{ label: "Громкость", min: 0, max: 100, step: 1, value: Math.round((clip.volume ?? 1) * 100), fmt: (v) => `${v}%`,
     set: (v) => { clip.volume = v / 100; } }]);
 }
 
+const BLENDS = [["source-over", "Обычный"], ["screen", "Экран"], ["lighter", "Добавление"], ["multiply", "Умножение"], ["overlay", "Перекрытие"],
+  ["soft-light", "Мягкий свет"], ["hard-light", "Жёсткий свет"], ["color-dodge", "Осветление"], ["difference", "Разница"], ["color", "Цвет"], ["luminosity", "Яркость"]];
+function lookTool(tool, it) {
+  const len = it.duration ?? clipLength(it);
+  if (tool === "fade") return openSlider("Затемнение", [
+    { label: "Появление из чёрного", min: 0, max: Math.min(5, len / 2), step: 0.05, value: it.fadeIn || 0, fmt: (v) => `${v.toFixed(2)} с`, set: (v) => { it.fadeIn = v; }, preview: draw },
+    { label: "Уход в чёрный", min: 0, max: Math.min(5, len / 2), step: 0.05, value: it.fadeOut || 0, fmt: (v) => `${v.toFixed(2)} с`, set: (v) => { it.fadeOut = v; }, preview: draw }]);
+  if (tool === "mirror") {
+    $("#sheet-pick")._target = it;
+    return openPick("Отразить", `<div class="pick-grid two">
+      <button data-pick="mirror:x" class="${it.flipX ? "on" : ""}">${svg("mirror")}По горизонтали</button>
+      <button data-pick="mirror:y" class="${it.flipY ? "on" : ""}"><svg viewBox="0 0 24 24" style="transform:rotate(90deg)">${ICON.mirror}</svg>По вертикали</button></div>`);
+  }
+  if (tool === "blend") {
+    $("#sheet-pick")._target = it;
+    const cur = it.blend || "source-over";
+    return openPick("Режим наложения", `<div class="pick-grid">${BLENDS.map(([v, n]) => `<button data-pick="blend:${v}" class="${v === cur ? "on" : ""}">${n}</button>`).join("")}</div>`);
+  }
+  if (tool === "border") return openSlider("Граница", [
+    { label: "Толщина", min: 0, max: 40, step: 1, value: it.border?.w || 0, fmt: (v) => `${v} px`, set: (v) => { it.border = { ...(it.border || { c: "#ffffff" }), w: v }; }, preview: draw },
+    { label: "Скругление", min: 0, max: 50, step: 1, value: it.border?.r || 0, fmt: (v) => `${v}%`, set: (v) => { it.border = { ...(it.border || { c: "#ffffff", w: 0 }), r: v }; }, preview: draw }]);
+}
+
 async function layerTool(tool, l) {
   const i = project.layers.indexOf(l);
+  if (tool === "glue") {   // stick right after the piece that ends last before it (owner's "прилепить")
+    const ends = project.layers.filter((x) => x !== l && x.start <= l.start).map((x) => x.start + x.duration);
+    const to = ends.length ? Math.max(...ends) : 0;
+    if (Math.abs(to - l.start) < 0.001) return ui.toast("Уже вплотную");
+    l.start = to; commit(); renderTimeline?.(); seek(l.start + 0.01);
+    return ui.toast(`Прилеплено к ${to.toFixed(2)} с`);
+  }
   if (tool === "adjust") return openAdjust(l);
   if (tool === "filters") return openFilters(l);
   if (tool === "anim") return openAnims(l);

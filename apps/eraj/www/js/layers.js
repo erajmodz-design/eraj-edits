@@ -138,10 +138,19 @@ export function drawTransformed(ctx, w, h, t, W, paint) {
   const has3d = Math.abs(t.rotX || 0) > 0.05 || Math.abs(t.rotY || 0) > 0.05;
   ctx.save();
   ctx.globalAlpha *= t.alpha ?? 1;
+  if (t.blend) ctx.globalCompositeOperation = t.blend;
   ctx.translate(t.x, t.y);
   ctx.rotate((t.rotation || 0) * DEG);
   ctx.scale(t.scale * zk, t.scale * zk);
   if (t.skewX || t.skewY) ctx.transform(1, Math.tan((t.skewY || 0) * DEG), Math.tan((t.skewX || 0) * DEG), 1, 0, 0);
+  if (t.flipX || t.flipY) ctx.scale(t.flipX ? -1 : 1, t.flipY ? -1 : 1);
+  const inner = paint;
+  paint = (c) => {   // border and rounded corners around the item (owner: "границы")
+    const b = t.border;
+    if (b && b.r) { const r = Math.min(w, h) * b.r / 100; c.save(); c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, r); c.clip(); inner(c); c.restore(); }
+    else inner(c);
+    if (b && b.w) { const lw = b.w * W / 720; c.save(); c.lineWidth = lw; c.strokeStyle = b.c || "#fff"; c.beginPath(); c.roundRect(-w / 2 + lw / 2, -h / 2 + lw / 2, w - lw, h - lw, b.r ? Math.min(w, h) * b.r / 100 : 0); c.stroke(); c.restore(); }
+  };
   if (!has3d) { paint(ctx); ctx.restore(); return; }
   // 3D tilt: render flat, then map a mesh with perspective
   const cw = Math.max(2, Math.min(2048, Math.ceil(w))), ch = Math.max(2, Math.min(2048, Math.ceil(h)));
@@ -172,6 +181,15 @@ export function drawTransformed(ctx, w, h, t, W, paint) {
 }
 
 /** Draws a main-track clip (with its adjustments and appear animation) at `local` seconds into the clip. */
+/** fade from/to black at the start and end of an item (owner: "Затемнение") */
+function fadeK(it, local, len) {
+  let k = 1;
+  if (it.fadeIn > 0) k = Math.min(k, Math.max(0, local / it.fadeIn));
+  if (it.fadeOut > 0) k = Math.min(k, Math.max(0, (len - local) / it.fadeOut));
+  return k;
+}
+const look = (it) => ({ flipX: it.flipX, flipY: it.flipY, blend: it.blend, border: it.border });
+
 export function drawMain(ctx, clip, src, local, W, H) {
   const st = animState(clip.anim, local);
   const tf = transformAt(clip, local);
@@ -180,7 +198,8 @@ export function drawMain(ctx, clip, src, local, W, H) {
   const filter = filterOf(clip.adjust, W);
   drawTransformed(ctx, dw, dh, {
     x: tf.x * W + st.dx * W, y: tf.y * H + st.dy * H, rotation: tf.rotation + st.rot, scale: tf.scale * st.scale,
-    skewX: tf.skewX, skewY: tf.skewY, rotX: tf.rotX, rotY: tf.rotY, z: tf.z, alpha: st.alpha * tf.opacity,
+    skewX: tf.skewX, skewY: tf.skewY, rotX: tf.rotX, rotY: tf.rotY, z: tf.z,
+    alpha: st.alpha * tf.opacity * fadeK(clip, local, clip.kind === "video" ? clip.out - clip.in : clip.duration), ...look(clip),
   }, W, (c) => { c.filter = filter; c.drawImage(src.img, -dw / 2, -dh / 2, dw, dh); c.filter = "none"; });
   flashOver(ctx, st, W, H);
 }
@@ -197,7 +216,7 @@ export function drawLayer(ctx, l, W, H, t, source) {
   if (l.type === "media" && !source?.img) return box;
   drawTransformed(ctx, box.w, box.h, {
     x: l.x * W + st.dx * W, y: l.y * H + st.dy * H, rotation: (l.rotation || 0) + st.rot, scale: st.scale,
-    skewX: l.skewX, skewY: l.skewY, rotX: l.rotX, rotY: l.rotY, z: l.z, alpha: (l.opacity ?? 1) * st.alpha,
+    skewX: l.skewX, skewY: l.skewY, rotX: l.rotX, rotY: l.rotY, z: l.z, alpha: (l.opacity ?? 1) * st.alpha * fadeK(l, t - l.start, l.duration), ...look(l),
   }, W, (c) => {
     if (l.type === "text") drawText(c, l, W, box);
     else if (l.type === "shape") drawShape(c, l, box.w, box.h);

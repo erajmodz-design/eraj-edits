@@ -1042,3 +1042,69 @@ input, .pf-name, .search-row { transition: box-shadow .22s ease, border-color .2
 :is(#sheet-new, #sheet-project) .pf-frame:active, .nav-plus:active { transform: none; }
 /* 0.13.2: rename/confirm window in the middle of the free space (above the keyboard), glides when the keyboard opens */
 .dialog-backdrop { place-items: center; padding: 24px; }
+
+/* ---------- 0.14.0 editor: one style with the home screen (designer + novice-editor review) ---------- */
+body { font-family: Roboto, system-ui, sans-serif; }
+#screen-editor, #screen-settings, .sheet, .add-panel, .tf-panel, .obj-panel, .export-btn, .primary-btn, .ghost-btn, #timecode, .editor-title b, .editor-title small,
+.screen-title, .sheet h2, .tl-ruler em, .clip-kind, .clip-len, .proj-chip { font-family: Roboto, system-ui, sans-serif !important; letter-spacing: 0; }
+.sheet h2, .screen-title { font-weight: 700; }
+.export-btn { font-weight: 600; }
+
+/* confirm = green (approved: green for the main confirm action), chosen option = green */
+.sheet .primary-btn, .tf-left [data-tf="done"], .obj-head [data-tool="close"], #ss-done, [data-action="close-slider"], [data-action="render"] {
+  background: linear-gradient(180deg, #6ee7b7 0%, #34d399 45%, #059669 100%) !important; color: #fff !important; box-shadow: inset 0 1px 0 #ffffff80, 0 0 14px #34d39973 !important; }
+.seg button.on, .tpl-grid button.on, .filter-grid button.on, .pick-grid button.on, .tf-tabs button.on {
+  color: #fff !important; border-color: #34d399 !important; background: #34d3992e !important; box-shadow: inset 0 0 0 1.5px #34d399, 0 0 12px #34d39940 !important; }
+
+/* glossy tiles and pills everywhere in the editor */
+.tpl-grid button, .pick-grid button, .seg button, .tf-values > *, .cat-row button, .ap-tile {
+  background: linear-gradient(180deg, #333844 0%, #252932 50%, #1d2028 100%) !important; border: 0 !important; box-shadow: inset 0 1px 0 #ffffff2e, inset 0 0 0 .5px #ffffff1a; color: #e8e8ee; }
+
+/* thin sliders */
+.range { height: 22px; }
+.range::-webkit-slider-runnable-track { height: 3px !important; border-radius: 2px; background: linear-gradient(90deg, #8b5cf6, #0ea5e9 var(--p, 50%), #ffffff1f var(--p, 50%)) !important; }
+.range::-webkit-slider-thumb { width: 18px !important; height: 18px !important; margin-top: -7.5px !important; border: 0 !important; background: #fff !important; box-shadow: 0 2px 8px #0009, 0 0 0 4px #8b5cf62e !important; }
+
+/* object panel: name row, one wide "Перемещение и изменение" pill, then a row of glossy tiles */
+.obj-panel { background: linear-gradient(180deg, #1b1e26, #14161d); border-top: 0; box-shadow: inset 0 1px 0 #ffffff1a, 0 -10px 30px #0008; border-radius: 20px 20px 0 0; }
+.obj-head b { font-size: 15px; font-weight: 600; }
+.obj-head button:last-child { width: 38px; height: 38px; border-radius: 50%; }
+#obj-move:empty { display: none; }
+.move-pill { display: flex; align-items: center; gap: 10px; width: calc(100% - 24px); height: 42px; margin: 2px 12px 10px; padding: 0 12px 0 14px; border-radius: 21px;
+  background: linear-gradient(180deg, #3a3f4b 0%, #282c36 48%, #1e2129 100%); box-shadow: inset 0 1px 0 #ffffff38, inset 0 0 0 .5px #ffffff1f, 0 6px 16px #00000059; color: #fff; font-size: 14.5px; font-weight: 500; }
+.move-pill svg:first-child { width: 20px; height: 20px; color: #a78bfa; }
+.move-pill span { flex: 1; text-align: left; }
+.move-pill svg:last-child { width: 16px; height: 16px; color: #8a90a2; }
+.obj-grid-tiles { gap: 8px !important; padding: 0 12px 12px !important; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.obj-grid-tiles button { position: relative; flex: 0 0 68px !important; min-height: 68px !important; gap: 5px !important; padding: 8px 2px 6px !important; border-radius: 15px !important;
+  background: linear-gradient(180deg, #333844 0%, #252932 50%, #1d2028 100%) !important; box-shadow: inset 0 1px 0 #ffffff2e, inset 0 0 0 .5px #ffffff1a; }
+.obj-grid-tiles button span { font-size: 10.5px; line-height: 1.15; text-align: center; color: #d6d8de; }
+.obj-grid-tiles button svg { width: 21px; height: 21px; color: #fff; stroke-width: 1.75; }
+.obj-grid-tiles button.soon { opacity: .55; }
+.obj-grid-tiles button i { position: absolute; top: 3px; right: 3px; padding: 1px 4px; border-radius: 5px; font-style: normal; font-size: 8px; font-weight: 700; color: #c4b5fd; background: #8b5cf633; }
+.obj-grid-tiles button.magic { background: linear-gradient(180deg, #4c3a7a 0%, #2c2250 55%, #1d1838 100%) !important; box-shadow: inset 0 1px 0 #ffffff40, 0 0 14px #8b5cf659; }
+.obj-grid-tiles button.magic img { width: 26px; height: 26px; }
+.obj-grid-tiles button.magic span { color: #fff; font-weight: 600; }
+
+/* keyframe button: a clean diamond, filled when the line stands on a key */
+.kf-btn .kf-d { fill: none; stroke-width: 1.75; }
+.kf-btn .kf-core { fill: currentColor; stroke: none; opacity: .0; transition: opacity .2s; }
+.kf-btn.on { color: #34d399 !important; }
+.kf-btn.on .kf-core { opacity: 1; }
+.kf-btn.on svg path:first-child { fill: #34d39926 !important; }
+.kf-btn.off { opacity: .35; }
+
+/* editor svg strokes in one weight */
+#screen-editor svg { stroke-width: 1.75; }
+
+/* empty timeline: say what to do */
+#screen-editor.empty-project .tl-scroll::before { content: "Нажми +, чтобы добавить видео или фото"; position: absolute; left: 0; right: 0; top: 46%; text-align: center; color: #8a90a2; font-size: 14px; pointer-events: none; }
+.pick-grid.two { grid-template-columns: 1fr 1fr !important; }
+.pick-grid.two button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 8px; }
+.pick-grid { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; }
+.pick-grid button { min-height: 46px; padding: 8px 6px !important; border-radius: 13px !important; font-size: 13px; line-height: 1.2; }
+/* animation previews: a small glossy ball plays the motion instead of a flat square (owner: cube/star/ball, no characters) */
+.tpl-grid button i { width: 24px !important; height: 24px !important; border-radius: 50% !important;
+  background: radial-gradient(circle at 35% 30%, #fff 0%, #c4b5fd 30%, #8b5cf6 65%, #4c1d95 100%) !important; box-shadow: 0 4px 10px #8b5cf666; }
+.tpl-grid button.on i { background: radial-gradient(circle at 35% 30%, #fff 0%, #a7f3d0 30%, #34d399 65%, #065f46 100%) !important; box-shadow: 0 4px 10px #34d39966; }
+.tpl-grid button i.tpl-none { background: transparent !important; box-shadow: none; border: 1.5px dashed #8a90a2; }

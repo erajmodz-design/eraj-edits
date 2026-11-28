@@ -86,7 +86,7 @@
         <svg class="i-pause hidden" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
       </button>
       <button class="tbtn" data-action="to-end" aria-label="В конец"><svg viewBox="0 0 24 24"><path d="M19 4v16M5 12h10M11 8l4 4-4 4"/></svg></button>
-      <button class="tbtn kf-btn" data-action="keyframe" id="kf-btn" aria-label="Ключевой кадр"><svg viewBox="0 0 24 24"><path d="M12 3l8 9-8 9-8-9z"/><path class="kf-plus" d="M19 2v5M16.5 4.5h5"/></svg></button>
+      <button class="tbtn kf-btn" data-action="keyframe" id="kf-btn" aria-label="Ключевой кадр"><svg viewBox="0 0 24 24"><path class="kf-d" d="M12 4.5l7.5 7.5-7.5 7.5-7.5-7.5z"/><path class="kf-core" d="M12 9l3 3-3 3-3-3z"/></svg></button>
       <button class="tbtn" data-action="fullscreen" id="fs-btn" aria-label="Большое превью"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     </div>
 
@@ -111,6 +111,7 @@
         <button data-tool="delete" aria-label="Удалить"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
         <button data-tool="close" aria-label="Готово"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></button>
       </div>
+      <div id="obj-move"></div>
       <div id="toolbar-sel" class="obj-grid-tiles"></div>
     </div>
     <!-- + panel (inspired by Alight Motion) -->
