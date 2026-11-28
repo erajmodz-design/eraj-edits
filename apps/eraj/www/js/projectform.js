@@ -72,10 +72,17 @@ export function mountProjectForm(root, { get, set, frameSize, buzz }) {
     menu.innerHTML = items;
     [...menu.children].forEach((c, i) => c.style.setProperty("--i", Math.min(i, 10)));
     const r = anchor.getBoundingClientRect(), rr = root.getBoundingClientRect();
-    menu.style.top = `${r.bottom - rr.top + 4}px`;
     menu.style.right = `${rr.right - r.right}px`;
-    menu.classList.remove("hidden");
-    menu.querySelector(".on")?.scrollIntoView({ block: "center" });
+    menu.style.top = "0px"; menu.style.visibility = "hidden"; menu.classList.remove("hidden");
+    const mh = menu.offsetHeight, below = innerHeight - r.bottom - 8;
+    // open upward when it would not fit below (it used to scroll the whole sheet to make room)
+    const box = (root.closest(".sheet") || root).getBoundingClientRect();
+    const up = mh > below && r.top - box.top - 8 > mh;
+    menu.style.top = `${up ? r.top - rr.top - mh - 4 : r.bottom - rr.top + 4}px`;
+    menu.style.transformOrigin = up ? "bottom right" : "top right";
+    menu.style.visibility = "";
+    const on = menu.querySelector(".on");   // scroll only the list itself: scrollIntoView also moved the whole sheet (owner's video, 125 s)
+    if (on) menu.scrollTop = on.offsetTop - menu.clientHeight / 2 + on.offsetHeight / 2;
     const own = menu.querySelector('input[type="color"]');
     if (own) {
       own.oninput = (e) => set({ background: e.target.value }, true);

@@ -7,7 +7,7 @@ import { App, StatusBar, isNative } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
-const VERSION = "0.12.3";
+const VERSION = "0.13.0";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -62,6 +62,7 @@ let toastTimer;
 function toast(text) {
   const t = $("#toast");
   t.textContent = text;
+  t.classList.toggle("low", navStack[navStack.length - 1] === "home");
   t.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
@@ -91,7 +92,11 @@ function show(screen) {
     if (s !== screen) el.classList.remove("no-enter");   // safe only while hidden: removing it on screen restarts the animation
   }
 }
-function go(screen) { navStack.push(screen); show(screen); }
+function go(screen) {
+  const from = navStack[navStack.length - 1];
+  navStack.push(screen);
+  pushAnim(from, screen, false);
+}
 function back() {
   if (!$("#render").classList.contains("hidden")) return; // a render is running or showing its result
   if (!$("#dialog").classList.contains("hidden")) return closeDialog(false);
@@ -100,15 +105,91 @@ function back() {
   if (!$("#sheet-slider").classList.contains("hidden")) return closeSliderSheet();
   const openSheet = document.querySelector(".sheet-backdrop:not(.hidden)");
   if (openSheet) return openSheet.classList.add("hidden");
-  if (navStack.length > 1) {
-    if (navStack.pop() === "editor") closeEditor();
-    const top = navStack[navStack.length - 1];
-    if (top === "home") renderHome();
-    show(top);
-    return;
-  }
+  if (!$("#plus-menu").classList.contains("hidden")) { $("#screen-home").classList.remove("plus-open"); return $("#plus-menu").classList.add("hidden"); }
+  if (navStack.length > 1) return popScreen();
   App?.exitApp();
 }
+function popScreen(fromX = 0) {
+  const leaving = navStack.pop();
+  const top = navStack[navStack.length - 1];
+  if (top === "home") renderHome();
+  pushAnim(top, leaving, true, fromX, () => { if (leaving === "editor" && navStack[navStack.length - 1] !== "editor") closeEditor(); });
+}
+
+/* Telegram-style push: the new screen slides in from the right, the one below shifts 25 % left and dims.
+   Only transform/opacity change (GPU), every run cancels the previous one, so taps never wait. */
+const PUSH_MS = 260, EASE = "cubic-bezier(.2,.8,.2,1)";
+let pushRun = null;
+function pushAnim(under, over, reverse, fromX = 0, done) {
+  pushRun?.finish();
+  const a = $(`#screen-${under}`), b = $(`#screen-${over}`), dim = $("#nav-dim");
+  for (const s of ["home", "editor", "settings"]) if (s !== under && s !== over) $(`#screen-${s}`).classList.add("hidden");
+  a.classList.remove("hidden"); b.classList.remove("hidden");
+  a.style.zIndex = 1; dim.style.zIndex = 2; b.style.zIndex = 3; dim.hidden = false;
+  const w = innerWidth, x0 = reverse ? fromX : w, x1 = reverse ? w : 0;
+  const k0 = x0 / w, k1 = x1 / w;   // 1 = new screen fully out
+  const opts = { duration: PUSH_MS * (reverse ? Math.max(.4, 1 - k0) : 1), easing: EASE, fill: "both" };
+  const anims = [
+    b.animate([{ transform: `translateX(${x0}px)` }, { transform: `translateX(${x1}px)` }], opts),
+    a.animate([{ transform: `translateX(${-(1 - k0) * w * .25}px)` }, { transform: `translateX(${-(1 - k1) * w * .25}px)` }], opts),
+    dim.animate([{ opacity: (1 - k0) * .45 }, { opacity: (1 - k1) * .45 }], opts),
+  ];
+  let cleaned = false;
+  const cleanup = () => {   // synchronous, so a new transition never races an old one
+    if (cleaned) return;
+    cleaned = true;
+    anims.forEach((x) => x.cancel());
+    a.style.zIndex = b.style.zIndex = dim.style.zIndex = ""; dim.hidden = true;
+    (reverse ? b : a).classList.add("hidden");
+    if (pushRun === run) pushRun = null;
+    done?.();
+  };
+  const run = { finish: cleanup };
+  pushRun = run;
+  anims[0].finished.then(cleanup, () => {});
+}
+
+/* swipe from the left edge = back, the screen follows the finger */
+(() => {
+  let drag = null;
+  document.addEventListener("pointerdown", (e) => {
+    if (navStack.length < 2 || e.clientX > 22 || pushRun || document.querySelector(".sheet-backdrop:not(.hidden)") || !$("#dialog").classList.contains("hidden")) return;
+    drag = { x: e.clientX, t: performance.now(), dx: 0, on: false, id: e.pointerId };
+  }, true);
+  document.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = Math.max(0, e.clientX - drag.x);
+    if (!drag.on && dx > 10) {
+      drag.on = true;
+      const top = navStack[navStack.length - 1], under = navStack[navStack.length - 2];
+      drag.a = $(`#screen-${under}`); drag.b = $(`#screen-${top}`);
+      drag.a.classList.remove("hidden"); drag.a.style.zIndex = 1; $("#nav-dim").hidden = false; $("#nav-dim").style.zIndex = 2; drag.b.style.zIndex = 3;
+    }
+    if (!drag.on) return;
+    e.preventDefault();
+    drag.dx = dx; drag.v = dx / Math.max(1, performance.now() - drag.t);
+    const w = innerWidth, k = Math.min(1, dx / w);
+    drag.b.style.transform = `translateX(${dx}px)`;
+    drag.a.style.transform = `translateX(${-(1 - k) * w * .25}px)`;
+    $("#nav-dim").style.opacity = (1 - k) * .45;
+  }, { capture: true, passive: false });
+  const end = () => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (!d.on) return;
+    const w = innerWidth, k = d.dx / w;
+    d.b.style.transform = d.a.style.transform = $("#nav-dim").style.opacity = "";
+    if (k > .35 || d.v > .6) { popScreen(d.dx); return; }
+    const a = d.a, b = d.b, dim = $("#nav-dim"), o = { duration: 200, easing: EASE };   // not far enough: snap back
+    b.animate([{ transform: `translateX(${d.dx}px)` }, { transform: "translateX(0)" }], o);
+    a.animate([{ transform: `translateX(${-(1 - k) * w * .25}px)` }, { transform: `translateX(${-w * .25}px)` }], o);
+    dim.animate([{ opacity: (1 - k) * .45 }, { opacity: .45 }], o).finished.then(() => {
+      a.classList.add("hidden"); a.style.zIndex = b.style.zIndex = dim.style.zIndex = ""; dim.hidden = true;
+    });
+  };
+  document.addEventListener("pointerup", end, true);
+  document.addEventListener("pointercancel", end, true);
+})();
 
 /* ---------- home ---------- */
 function thumbFrame(p) {
@@ -326,10 +407,10 @@ document.addEventListener("click", async (e) => {
     if (selecting) return toggleSel(card.dataset.id);
     return openEditor(card.dataset.id);
   }
-  if (!e.target.closest("#plus-menu, .nav-plus")) $("#plus-menu").classList.add("hidden");
+  if (!e.target.closest("#plus-menu, .nav-plus")) { $("#plus-menu").classList.add("hidden"); $("#screen-home").classList.remove("plus-open"); }
   if (!e.target.closest("#sort-menu, .sort-btn")) $("#sort-menu").classList.add("hidden");
   const plus = e.target.closest("[data-plus]");
-  if (plus) { buzz(); $("#plus-menu").classList.add("hidden"); if (plus.dataset.plus === "xml") return toast("Импорт пресетов Alight Motion скоро"); return openNewProject(plus.dataset.plus === "new" ? null : plus.dataset.plus); }
+  if (plus) { buzz(); $("#plus-menu").classList.add("hidden"); $("#screen-home").classList.remove("plus-open"); if (plus.dataset.plus === "xml") return toast("Импорт пресетов Alight Motion скоро"); return openNewProject(plus.dataset.plus === "new" ? null : plus.dataset.plus); }
   const sortBtn = e.target.closest("[data-sort]");
   if (sortBtn) { buzz(); homeSort = sortBtn.dataset.sort; store.set("eframe.homeSort", homeSort); $("#sort-menu").classList.add("hidden"); renderHome(); return; }
   const quick = e.target.closest("[data-quick]");
@@ -344,6 +425,7 @@ document.addEventListener("click", async (e) => {
   if (a === "sel-delete") deleteSelected();
   if (a === "pa-select") { $("#sheet-actions").classList.add("hidden"); selected.add(actionId); setSelecting(true); }
   if (a === "plus-menu") $("#plus-menu").classList.toggle("hidden");
+  $("#screen-home").classList.toggle("plus-open", !$("#plus-menu").classList.contains("hidden"));
   if (a === "home-sort") $("#sort-menu").classList.toggle("hidden");
   if (a === "home-search") { $("#search-row").classList.remove("hidden"); $("#home-search").focus(); }
   if (a === "home-search-close") { $("#search-row").classList.add("hidden"); $("#home-search").value = ""; homeQuery = ""; renderHome(); }
@@ -402,6 +484,7 @@ function start() {
 start();
 
 $("#home-search").addEventListener("input", (e) => { homeQuery = e.target.value; renderHome(); });
+$("#home-search").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
 
 /* press = card comes toward the finger; hold = select several */
 let longPressAt = 0, pressTimer = 0, pressCard = null, pressX = 0, pressY = 0;
@@ -426,3 +509,37 @@ grid.addEventListener("pointermove", (e) => { if (pressCard && Math.hypot(e.clie
 ["pointerup", "pointercancel", "pointerleave"].forEach((t) => grid.addEventListener(t, endPress));
 $("#proj-scroll").addEventListener("scroll", endPress, { passive: true });
 grid.addEventListener("contextmenu", (e) => e.preventDefault());
+
+/* drag a bottom window down by its top part to close it (Telegram) */
+document.addEventListener("pointerdown", (e) => {
+  const sheet = e.target.closest(".sheet-backdrop:not(.hidden) .sheet");
+  if (!sheet || e.target.closest("input, button:not(.sheet-grip), .pf-frames, .pf-menu, .pages, .range, .dial")) return;
+  if (e.clientY - sheet.getBoundingClientRect().top > 64 || sheet.scrollTop > 0) return;
+  const y0 = e.clientY, t0 = performance.now(), id = e.pointerId;
+  let dy = 0;
+  const move = (ev) => {
+    if (ev.pointerId !== id) return;
+    dy = Math.max(0, ev.clientY - y0);
+    if (dy > 4) { sheet.classList.add("dragging"); sheet.style.transform = `translateY(${dy}px)`; }
+  };
+  const up = (ev) => {
+    if (ev.pointerId !== id) return;
+    removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+    sheet.classList.remove("dragging"); sheet.style.transform = "";
+    const v = dy / Math.max(1, performance.now() - t0);
+    if (dy > sheet.offsetHeight * .25 || (dy > 30 && v > .5)) back();
+  };
+  addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+});
+
+/* keyboard: when it opens or closes the page resizes; glide the open window to its new place instead of jumping */
+(() => {
+  let h = innerHeight;
+  addEventListener("resize", () => {
+    const dh = innerHeight - h; h = innerHeight;
+    if (!dh) return;
+    for (const el of document.querySelectorAll(".sheet-backdrop:not(.hidden) .sheet")) {
+      el.animate([{ transform: `translateY(${-dh}px)` }, { transform: "translateY(0)" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
+    }
+  });
+})();

@@ -1,7 +1,7 @@
 # Eframe 0.13: motion and smoothness (design)
 
 Owner: "Не хватает плавность" (screen recording `Ошибки.mp4`, 2026-11-28), reference: Telegram's smoothness, Alight Motion.
-Status: waiting for the owner's approval. No code before that.
+Status: approved by the owner 2026-11-28 ("Да, делай"), built in 0.13.0.
 
 ## Intent
 Every move in the app must feel like Telegram: fast, continuous, nothing appears or disappears in one frame, nothing jumps.
