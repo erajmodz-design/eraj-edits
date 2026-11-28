@@ -1,12 +1,13 @@
 /* Eframe: launch intro, project list, new-project settings, editor, export, app settings. */
-import { initEditor, openEditor as showEditor, closeEditor, togglePlay, closeSliderSheet, currentProject, mainAction, editorBack } from "./editor.js";
+import { initEditor, openEditor as showEditor, closeEditor, togglePlay, closeSliderSheet, currentProject, mainAction, editorBack, openAddPanel, addText } from "./editor.js";
+import { projectDuration } from "./timeline.js";
 import { initExport, openExport, startRender } from "./export.js";
 import { deleteMedia, forgetMedia } from "./media.js";
 import { App, StatusBar, isNative } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
-const VERSION = "0.11.18";
+const VERSION = "0.12.0";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -111,29 +112,37 @@ function back() {
 /* ---------- home ---------- */
 function thumbFrame(p) {
   const a = aspectOf(p.aspect);
-  const max = 104;
-  const scale = max / Math.max(a.w, a.h);
-  const img = p.clips?.[0]?.thumb ? `background-image:url(${p.clips[0].thumb});background-size:cover;background-position:center;` : "";
-  return `<div class="thumb-frame" style="width:${a.w * scale}px;height:${a.h * scale}px;background-color:${p.background};${img}"></div>`;
+  const thumb = p.clips?.[0]?.thumb;
+  if (thumb) return `<div class="thumb-frame" style="background-image:url(${thumb});background-position:center;"></div>`;
+  const k = 70 / Math.max(a.w, a.h);
+  return `<div class="thumb-frame blank" style="background-color:${p.background};"></div><i class="thumb-shape" style="width:${a.w * k}%;height:${a.h * k}%"></i>`;
 }
 
+/* 0:15, 1:24, 12:05, 1:02:10 */
+function fmtDur(t) {
+  const s = Math.round(t || 0), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+let showAll = false;
 function renderHome() {
   const grid = $("#project-grid");
   const sorted = [...projects].sort((a, b) => b.updatedAt - a.updatedAt);
   grid.innerHTML = sorted.map((p) => `
     <div class="project" data-id="${p.id}">
-      <div class="thumb">${thumbFrame(p)}</div>
-      <span class="badge">${p.quality}p · ${p.fps}</span>
+      <div class="thumb">${thumbFrame(p)}<span class="pill dur">${fmtDur(projectDuration(p))}</span><span class="pill fmt">${p.quality}p · ${p.fps} FPS</span></div>
       <div class="project-info">
         <b>${escapeHtml(p.name)}</b>
-        <small>${p.clips?.length ? `${p.clips.length} кл. · ` : ""}${p.aspect} · ${fmtDate(p.updatedAt)}</small>
+        <small>${p.aspect} · ${fmtDate(p.updatedAt)}</small>
       </div>
       <button class="project-more" data-more="${p.id}" aria-label="Меню проекта">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
       </button>
     </div>`).join("");
   $("#empty-home").classList.toggle("hidden", projects.length > 0);
-  $("#project-count").textContent = projects.length ? `${projects.length}` : "";
+  grid.classList.toggle("short", !showAll);
+  $("#see-all").classList.toggle("hidden", projects.length <= 4);
+  $("#see-all").textContent = showAll ? "Свернуть" : "Все";
 }
 
 function escapeHtml(s) {
@@ -155,7 +164,9 @@ function renderSeg(el, values, current, label, onPick) {
 
 /* ---------- new project sheet ---------- */
 let draft;
-function openNewProject() {
+let quickStart = null;
+function openNewProject(quick = null) {
+  quickStart = quick;
   draft = { name: nextName(), aspect: settings.aspect, quality: settings.quality, fps: settings.fps, background: "#000000" };
   $("#np-name").value = draft.name;
   mountProjectForm($("#np-form"), { get: () => draft, set: (patch) => Object.assign(draft, patch), frameSize, buzz });
@@ -173,6 +184,9 @@ function createProject() {
   $("#sheet-new").classList.add("hidden");
   renderHome();
   openEditor(p.id);
+  const q = quickStart; quickStart = null;
+  if (q === "subs") setTimeout(() => addText("subs"), 350);
+  else if (q) setTimeout(() => openAddPanel(q), 350);
 }
 
 /* ---------- project actions ---------- */
@@ -273,12 +287,16 @@ document.addEventListener("click", async (e) => {
   if (more) { buzz(); return openActions(more.dataset.more); }
   const card = e.target.closest(".project[data-id]");
   if (card) { buzz(); return openEditor(card.dataset.id); }
+  const quick = e.target.closest("[data-quick]");
+  if (quick) { buzz(); return openNewProject(quick.dataset.quick); }
 
   const el = e.target.closest("[data-action]");
   if (!el) return;
   buzz();
   const a = el.dataset.action;
   if (a === "new-project") openNewProject();
+  if (a === "see-all") { showAll = !showAll; renderHome(); }
+  if (a === "nav-home") $("#screen-home .home-body").scrollTo({ top: 0, behavior: "smooth" });
   else if (a === "close-sheet") $("#sheet-new").classList.add("hidden");
   else if (a === "create-project") createProject();
   else if (a === "open-settings") { renderSettings(); go("settings"); }

@@ -1029,7 +1029,7 @@ function updateUndoButtons() {
 
 /* ---------- + panel ---------- */
 let apTab = "shape", ap3DMat = "redchrome";
-function openAddPanel(tab) {
+export function openAddPanel(tab) {
   pause();
   if (tab) apTab = tab;
   select(null);
