@@ -5,7 +5,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
-import android.view.animation.DecelerateInterpolator;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -23,6 +23,7 @@ import com.getcapacitor.WebViewListener;
 public class MainActivity extends BridgeActivity {
     private boolean ready = false, homePainted = false;
     private FrameLayout cover;
+    private View coverLogo, caption;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -36,6 +37,8 @@ public class MainActivity extends BridgeActivity {
             ImageView logo = new ImageView(this);
             logo.setImageResource(R.drawable.logo_static);
             cover.addView(logo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+            caption = SplashActivity.addCaption(cover);
+            coverLogo = logo;
             addContentView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         content.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
@@ -79,12 +82,16 @@ public class MainActivity extends BridgeActivity {
         ready = true;
         content.invalidate();
         if (cover == null) return;
-        // first frame = splash's last frame; then dissolve the logo layer over the menu
-        cover.postDelayed(() -> cover.animate().alpha(0f).setDuration(SplashActivity.FADE_MS)
-            .setInterpolator(new DecelerateInterpolator()).withEndAction(() -> {
-                ViewGroup parent = (ViewGroup) cover.getParent();
-                if (parent != null) parent.removeView(cover);
-                cover = null;
-            }).start(), 50);
+        // first frame = splash's last frame. End of the animation (owner): the logo and "Video Editor" dissolve smoothly on
+        // the menu's graphite, then the cover itself fades and the menu shows - no black at any point.
+        cover.postDelayed(() -> {
+            coverLogo.animate().alpha(0f).setDuration(SplashActivity.FADE_MS).setInterpolator(new AccelerateDecelerateInterpolator()).start();
+            caption.animate().alpha(0f).setDuration(SplashActivity.FADE_MS).setInterpolator(new AccelerateDecelerateInterpolator())
+                .withEndAction(() -> cover.animate().alpha(0f).setDuration(SplashActivity.MENU_IN_MS).withEndAction(() -> {
+                    ViewGroup parent = (ViewGroup) cover.getParent();
+                    if (parent != null) parent.removeView(cover);
+                    cover = null;
+                }).start()).start();
+        }, 50);
     }
 }

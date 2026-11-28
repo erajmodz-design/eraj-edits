@@ -12,6 +12,9 @@ import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.TextView;
+import android.graphics.Typeface;
+import android.util.TypedValue;
 import androidx.core.splashscreen.SplashScreen;
 import java.lang.ref.WeakReference;
 
@@ -23,7 +26,7 @@ import java.lang.ref.WeakReference;
  *  screen draws, Android keeps showing this one, so nothing can cover the drawing (0.11.4-0.11.7 drew on top and went
  *  black) and there is no wait after the dissolve (0.11.13 opened the editor only then: ~1 s of black in the video). */
 public class SplashActivity extends Activity {
-    static final long FADE_MS = 450;   // dissolve of the logo over the menu (MainActivity)
+    static final long FADE_MS = 500, MENU_IN_MS = 250;   // logo + caption dissolve, then the menu shows (MainActivity)
     /** true once the drawing and its pause have finished */
     static volatile boolean done = false;
     /** MainActivity's "maybe draw now", run on the main thread when `done` turns true */
@@ -42,6 +45,7 @@ public class SplashActivity extends Activity {
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo_draw);
         root.addView(logo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        addCaption(root);
         setContentView(root);
 
         // The finished logo is handed to MainActivity, which shows the menu with the same logo on top and dissolves it
@@ -75,6 +79,21 @@ public class SplashActivity extends Activity {
         startActivity(i);
         overridePendingTransition(0, 0);
         // not finish(): this screen must stay visible until the editor draws; noHistory closes it afterwards
+    }
+
+    /** Small translucent "Video Editor" at the bottom (owner, like "ANTHROPIC" on the Claude app's launch screen).
+     *  The same call builds it on MainActivity's cover, so both sit in exactly the same place. */
+    static TextView addCaption(FrameLayout parent) {
+        TextView t = new TextView(parent.getContext());
+        t.setText("Video Editor");
+        t.setTextColor(0x66F5F6F8);   // white at 40 %
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setLetterSpacing(0.12f);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        lp.bottomMargin = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 72, parent.getResources().getDisplayMetrics()));
+        parent.addView(t, lp);
+        return t;
     }
 
     /** True while a splash screen is showing (false when the editor is reopened without one). */
