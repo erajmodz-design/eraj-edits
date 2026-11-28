@@ -16,6 +16,7 @@
   <section id="screen-home" class="screen">
     <header class="topbar home-top">
       <div class="brand-lock"><img class="brand-mark" src="img/mark-clear.svg" alt=""><img class="brand-word" src="img/wordmark.svg" alt="Eframe"><span class="pro-badge">PRO</span></div>
+      <button class="icon-btn glass-btn" data-action="home-search" aria-label="Поиск проектов"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
     </header>
 
     <div class="home-body">
@@ -23,21 +24,33 @@
       <div class="quick">
         <button class="quick-btn" data-quick="media"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg><span>Обрезка</span></button>
         <button class="quick-btn" data-quick="subs"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg><span>Субтитры</span></button>
-        <button class="quick-btn" data-quick="3d"><i class="tool-badge">NEW</i><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg><span>3D-объекты</span></button>
+        <button class="quick-btn" data-quick="3d"><i class="tool-badge">NEW</i><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg><span>3D</span></button>
       </div>
-      <h2 class="proj-head">Проекты</h2>
+      <div class="search-row hidden" id="search-row"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="home-search" type="search" placeholder="Поиск проектов" autocomplete="off"><button data-action="home-search-close" aria-label="Закрыть поиск"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="proj-bar">
+        <h2 class="proj-head">Проекты <span id="project-count"></span></h2>
+        <button class="sort-btn" data-action="home-sort"><svg viewBox="0 0 24 24"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg><span id="sort-label">Последние</span></button>
+        <div id="sort-menu" class="sort-menu hidden">
+          <button data-sort="recent">Последние</button><button data-sort="name">Название</button><button data-sort="length">Длительность</button>
+        </div>
+      </div>
       <div id="proj-scroll" class="proj-scroll">
         <div id="project-grid" class="project-grid"></div>
       <div id="empty-home" class="empty">
         <p>Проектов пока нет</p>
-        <small>Нажми «Новый проект» или выбери быстрый старт выше</small>
+        <small id="empty-hint">Нажми «+» внизу, чтобы создать первый</small>
       </div>
       </div>
+    </div>
+    <div id="plus-menu" class="plus-menu hidden">
+      <button data-plus="new"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 9v6M9 12h6"/></svg><span><b>Новый проект</b><small>Формат, качество, кадры</small></span></button>
+      <button data-plus="media"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span><b>Импорт видео</b><small>Из галереи телефона</small></span></button>
+      <button data-plus="tpl"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="13" height="18" rx="2"/><path d="M4 6v12"/></svg><span><b>Из шаблона</b><small>Готовая анимация</small></span></button>
     </div>
     <nav class="bottom-nav">
       <button class="nav-btn on" data-action="nav-home"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Главная</span></button>
       <button class="nav-btn" data-quick="tpl"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="13" height="18" rx="2"/><path d="M4 6v12"/></svg><span>Шаблоны</span></button>
-      <button class="nav-plus" data-action="new-project" aria-label="Новый проект"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="nav-plus" data-action="plus-menu" aria-label="Создать"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
       <button class="nav-btn" data-quick="media"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/></svg><span>Медиа</span></button>
       <button class="nav-btn" data-action="open-settings"><svg class="gear" viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Настройки</span></button>
     </nav>

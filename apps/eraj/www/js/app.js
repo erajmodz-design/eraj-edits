@@ -124,21 +124,31 @@ function fmtDur(t) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
 
+let homeSort = store.get("eframe.homeSort", "recent"), homeQuery = "";
+const SORTS = { recent: "Последние", name: "Название", length: "Длительность" };
 function renderHome() {
   const grid = $("#project-grid");
-  const sorted = [...projects].sort((a, b) => b.updatedAt - a.updatedAt);
+  const q = homeQuery.trim().toLowerCase();
+  const list = projects.filter((p) => !q || p.name.toLowerCase().includes(q));
+  const cmp = { recent: (a, b) => b.updatedAt - a.updatedAt, name: (a, b) => a.name.localeCompare(b.name, "ru"), length: (a, b) => projectDuration(b) - projectDuration(a) }[homeSort] || ((a, b) => b.updatedAt - a.updatedAt);
+  const sorted = list.sort(cmp);
+  $("#sort-label").textContent = SORTS[homeSort] || SORTS.recent;
+  $("#project-count").textContent = projects.length ? String(projects.length) : "";
+  document.querySelectorAll("#sort-menu [data-sort]").forEach((b) => b.classList.toggle("on", b.dataset.sort === homeSort));
   grid.innerHTML = sorted.map((p) => `
     <div class="project" data-id="${p.id}">
       <div class="thumb">${thumbFrame(p)}<span class="pill dur">${fmtDur(projectDuration(p))}</span><span class="pill fmt">${p.quality}p · ${p.fps} FPS</span></div>
       <div class="project-info">
         <b>${escapeHtml(p.name)}</b>
-        <small>${p.aspect} · ${fmtDate(p.updatedAt)}</small>
+        <small>${fmtDate(p.updatedAt)} · ${p.aspect}</small>
       </div>
       <button class="project-more" data-more="${p.id}" aria-label="Меню проекта">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
       </button>
     </div>`).join("");
-  $("#empty-home").classList.toggle("hidden", projects.length > 0);
+  $("#empty-home").classList.toggle("hidden", sorted.length > 0);
+  $("#empty-home p").textContent = projects.length ? "Ничего не нашлось" : "Проектов пока нет";
+  $("#empty-hint").textContent = projects.length ? "Попробуй другое название" : "Нажми «+» внизу, чтобы создать первый";
 }
 
 function escapeHtml(s) {
@@ -283,6 +293,12 @@ document.addEventListener("click", async (e) => {
   if (more) { buzz(); return openActions(more.dataset.more); }
   const card = e.target.closest(".project[data-id]");
   if (card) { buzz(); return openEditor(card.dataset.id); }
+  if (!e.target.closest("#plus-menu, .nav-plus")) $("#plus-menu").classList.add("hidden");
+  if (!e.target.closest("#sort-menu, .sort-btn")) $("#sort-menu").classList.add("hidden");
+  const plus = e.target.closest("[data-plus]");
+  if (plus) { buzz(); $("#plus-menu").classList.add("hidden"); return openNewProject(plus.dataset.plus === "new" ? null : plus.dataset.plus); }
+  const sortBtn = e.target.closest("[data-sort]");
+  if (sortBtn) { buzz(); homeSort = sortBtn.dataset.sort; store.set("eframe.homeSort", homeSort); $("#sort-menu").classList.add("hidden"); renderHome(); return; }
   const quick = e.target.closest("[data-quick]");
   if (quick) { buzz(); return openNewProject(quick.dataset.quick); }
 
@@ -291,6 +307,10 @@ document.addEventListener("click", async (e) => {
   buzz();
   const a = el.dataset.action;
   if (a === "new-project") openNewProject();
+  if (a === "plus-menu") $("#plus-menu").classList.toggle("hidden");
+  if (a === "home-sort") $("#sort-menu").classList.toggle("hidden");
+  if (a === "home-search") { $("#search-row").classList.remove("hidden"); $("#home-search").focus(); }
+  if (a === "home-search-close") { $("#search-row").classList.add("hidden"); $("#home-search").value = ""; homeQuery = ""; renderHome(); }
   if (a === "nav-home") $("#proj-scroll").scrollTo({ top: 0, behavior: "smooth" });
   else if (a === "close-sheet") $("#sheet-new").classList.add("hidden");
   else if (a === "create-project") createProject();
@@ -344,3 +364,5 @@ function start() {
   playSplash(intro, { haptic: tap }).catch(() => {}).finally(() => intro.remove());
 }
 start();
+
+$("#home-search").addEventListener("input", (e) => { homeQuery = e.target.value; renderHome(); });

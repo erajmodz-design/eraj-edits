@@ -779,3 +779,46 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
   box-shadow: 0 0 0 4px #0b0c10, 0 0 0 5px #ffffff1f, 0 10px 24px #6d4bff73, inset 0 1px 1px #ffffff80; transition: transform .12s; }
 .nav-plus:active { transform: scale(.93); }
 .nav-plus svg { width: 28px; height: 28px; stroke-width: 2.4; }
+
+/* ---------- home 0.12: ChatGPT review — bigger logo, compact tools, calmer cards, search, sort, "+" menu ---------- */
+#screen-home .brand-mark { width: 44px; height: 44px; margin-left: -6px; }
+.brand-word { height: 25px; margin-right: 8px; }
+.pro-badge { padding: 2px 6px; font-size: 9px; letter-spacing: .5px; color: #fff; background: #8b5cf6; box-shadow: none; border-radius: 6px; align-self: flex-start; margin-top: 6px; }
+
+#screen-home .quick { gap: 8px; }
+.quick-btn { flex-direction: row; justify-content: center; height: 44px; padding: 0 8px; gap: 7px; border-radius: 13px; font-size: 12.5px; }
+.quick-btn svg { width: 19px; height: 19px; flex-shrink: 0; }
+.tool-badge { top: -6px; right: -4px; }
+
+.search-row { flex-shrink: 0; display: flex; align-items: center; gap: 8px; height: 42px; margin-top: 12px; padding: 0 6px 0 12px; border-radius: 13px; background: #191c26; box-shadow: inset 0 0 0 1px #8b5cf666; }
+.search-row svg { width: 18px; height: 18px; color: #8a90a2; flex-shrink: 0; }
+.search-row input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font: 15px Roboto, system-ui, sans-serif; color: #fff; }
+.search-row input::-webkit-search-cancel-button { display: none; }
+.search-row button { width: 32px; height: 32px; display: grid; place-items: center; color: #8a90a2; }
+
+.proj-bar { position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; margin-top: 20px; }
+.proj-bar .proj-head { margin: 0 2px; }
+#project-count { margin-left: 4px; font-size: 13px; font-weight: 500; color: #8a90a2; }
+.sort-btn { display: flex; align-items: center; gap: 5px; padding: 5px 8px; border-radius: 9px; font-size: 13px; color: #8a90a2; }
+.sort-btn svg { width: 16px; height: 16px; }
+.sort-btn:active { background: #ffffff0d; }
+.sort-menu, .plus-menu { z-index: 20; border-radius: 16px; background: #1b1e28f2; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: inset 0 0 0 1px #ffffff1a, 0 16px 40px #000a; animation: itemIn .18s var(--ease-out) both; }
+.sort-menu { position: absolute; right: 0; top: 34px; width: 170px; padding: 6px; }
+.sort-menu button { display: block; width: 100%; padding: 10px 12px; border-radius: 10px; text-align: left; font-size: 14px; color: #cbd5e1; }
+.sort-menu button.on { color: #fff; background: #8b5cf633; }
+
+.proj-scroll { margin-top: 4px; }
+#screen-home .project { box-shadow: inset 0 0 0 .5px #ffffff17, 0 8px 20px #0000004d; }
+#screen-home .thumb { aspect-ratio: 4 / 3; }
+#screen-home .project-info { padding: 9px 3px 1px; }
+#screen-home .project-info b { font-size: 14px; font-weight: 600; }
+#screen-home .project-info small { display: block; margin-top: 2px; font-size: 11.5px; color: #8a90a2; }
+#screen-home .project-more { color: #8a90a2; opacity: .55; bottom: 6px; }
+
+.plus-menu { position: fixed; left: 50%; bottom: calc(96px + var(--safe-bottom)); transform: translateX(-50%); width: min(300px, calc(100% - 48px)); padding: 6px; }
+.plus-menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px; border-radius: 12px; text-align: left; }
+.plus-menu button:active { background: #ffffff0f; }
+.plus-menu svg { width: 22px; height: 22px; padding: 8px; box-sizing: content-box; border-radius: 11px; color: #fff; background: linear-gradient(135deg, #8b5cf6, #0ea5e9); flex-shrink: 0; }
+.plus-menu b { display: block; font-size: 15px; font-weight: 600; color: #fff; }
+.plus-menu small { font-size: 12px; color: #8a90a2; }
+.plus-menu { left: 0; right: 0; margin: 0 auto; transform: none; }
