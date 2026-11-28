@@ -1040,3 +1040,5 @@ input, .pf-name, .search-row { transition: box-shadow .22s ease, border-color .2
 
 @media (prefers-reduced-motion: reduce) { button, .list-btn { transition-duration: .01s !important; } }
 :is(#sheet-new, #sheet-project) .pf-frame:active, .nav-plus:active { transform: none; }
+/* 0.13.2: rename/confirm window in the middle of the free space (above the keyboard), glides when the keyboard opens */
+.dialog-backdrop { place-items: center; padding: 24px; }

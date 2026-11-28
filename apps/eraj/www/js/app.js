@@ -7,7 +7,7 @@ import { App, StatusBar, isNative } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
-const VERSION = "0.13.1";
+const VERSION = "0.13.2";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -302,7 +302,21 @@ function openNewProject(quick = null) {
   $("#np-name").value = draft.name;
   mountProjectForm($("#np-form"), { get: () => draft, set: (patch) => Object.assign(draft, patch), frameSize, buzz });
   // build first, slide up on the next frame: doing both in one frame made the opening stutter (owner: "паузы и задержки")
-  requestAnimationFrame(() => requestAnimationFrame(() => $("#sheet-new").classList.remove("hidden")));
+  requestAnimationFrame(() => requestAnimationFrame(() => openSheetSmooth($("#sheet-new"))));
+}
+
+/* The new-project window: rises a short way while fading in (a full-height slide of this heavy window stuttered on
+   the owner's phone), then its parts appear one after another. Only opacity/transform, all on the GPU. */
+function openSheetSmooth(back) {
+  const sheet = back.querySelector(".sheet");
+  sheet.style.transition = "none";
+  back.classList.remove("hidden");
+  const ease = "cubic-bezier(.2,.9,.25,1)";
+  sheet.animate([{ transform: "translateY(64px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 340, easing: ease });
+  const parts = [...sheet.querySelectorAll(":scope > h2, :scope > .pf-name, .pf-frame, .pf-row, :scope > .pf-actions")];
+  parts.forEach((el, i) => el.animate([{ transform: "translateY(12px)", opacity: 0 }, { transform: "none", opacity: 1 }],
+    { duration: 300, delay: 60 + Math.min(i, 10) * 28, easing: ease, fill: "backwards" }));
+  setTimeout(() => { sheet.style.transition = ""; }, 400);
 }
 
 function createProject() {
@@ -556,7 +570,7 @@ document.addEventListener("pointerdown", (e) => {
   addEventListener("resize", () => {
     const dh = innerHeight - h; h = innerHeight;
     if (!dh) return;
-    for (const el of document.querySelectorAll(".sheet-backdrop:not(.hidden) .sheet")) {
+    for (const el of document.querySelectorAll(".sheet-backdrop:not(.hidden) .sheet, .dialog-backdrop:not(.hidden) .dialog")) {
       el.animate([{ transform: `translateY(${-dh}px)` }, { transform: "translateY(0)" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
     }
   });
