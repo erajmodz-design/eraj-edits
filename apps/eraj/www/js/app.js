@@ -7,7 +7,7 @@ import { App, StatusBar, isNative } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
-const VERSION = "0.13.0";
+const VERSION = "0.13.1";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -244,6 +244,8 @@ function renderHome() {
   $("#sort-label").textContent = SORTS[homeSort] || SORTS.recent;
   $("#project-count").textContent = projects.length ? String(projects.length) : "";
   document.querySelectorAll("#sort-menu [data-sort]").forEach((b) => b.classList.toggle("on", b.dataset.sort === homeSort));
+  const before = new Map([...grid.children].map((c) => [c.dataset.id, c.getBoundingClientRect()]));
+  const firstPaint = !grid.dataset.painted; grid.dataset.painted = "1";
   grid.innerHTML = sorted.map((p) => `
     <div class="project${selected.has(p.id) ? " sel" : ""}" data-id="${p.id}"><span class="sel-mark"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></span>
       <div class="thumb">${thumbFrame(p)}<span class="pill dur">${fmtDur(projectDuration(p))}</span><span class="pill fmt">${p.quality}p · ${p.fps} FPS</span></div>
@@ -255,8 +257,23 @@ function renderHome() {
         <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
       </button>
     </div>`).join("");
+  if (!firstPaint) flipGrid(grid, before);
   $("#empty-home").classList.toggle("hidden", sorted.length > 0);
   $("#empty-home p").textContent = projects.length ? "Ничего не нашлось" : "Проектов пока нет";
+}
+
+/* cards glide to their new places (sort, delete, duplicate, search); new ones fade in */
+function flipGrid(grid, before) {
+  let n = 0;
+  for (const c of grid.children) {
+    const old = before.get(c.dataset.id), now = c.getBoundingClientRect();
+    if (old) {
+      const dx = old.left - now.left, dy = old.top - now.top;
+      if (dx || dy) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" });
+    } else {
+      c.animate([{ opacity: 0, transform: "scale(.94)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: Math.min(n++, 6) * 30, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+    }
+  }
 }
 
 function escapeHtml(s) {
@@ -284,7 +301,8 @@ function openNewProject(quick = null) {
   draft = { name: nextName(), aspect: settings.aspect, quality: settings.quality, fps: settings.fps, background: "#000000" };
   $("#np-name").value = draft.name;
   mountProjectForm($("#np-form"), { get: () => draft, set: (patch) => Object.assign(draft, patch), frameSize, buzz });
-  $("#sheet-new").classList.remove("hidden");
+  // build first, slide up on the next frame: doing both in one frame made the opening stutter (owner: "паузы и задержки")
+  requestAnimationFrame(() => requestAnimationFrame(() => $("#sheet-new").classList.remove("hidden")));
 }
 
 function createProject() {
@@ -542,4 +560,19 @@ document.addEventListener("pointerdown", (e) => {
       el.animate([{ transform: `translateY(${-dh}px)` }, { transform: "translateY(0)" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
     }
   });
+})();
+
+/* every element that appears (search row, menus inside panels, empty state, editor panels...) fades and rises in,
+   instead of popping in one frame (owner: smoothness on absolutely every element) */
+(() => {
+  const SKIP = ".screen, .sheet-backdrop, .dialog-backdrop, .plus-menu, .sort-menu, .nav-dim, #intro, #render, .toast";
+  const appear = [{ opacity: 0, transform: "translateY(6px) scale(.98)" }, { opacity: 1, transform: "none" }];
+  new MutationObserver((list) => {
+    for (const m of list) {
+      const el = m.target;
+      if (!(el instanceof HTMLElement) || el.classList.contains("hidden") || !(m.oldValue || "").split(" ").includes("hidden")) continue;
+      if (el.matches(SKIP) || el.closest(".sheet-backdrop.hidden")) continue;
+      el.animate(appear, { duration: 200, easing: "cubic-bezier(.2,.8,.2,1)" });
+    }
+  }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"], attributeOldValue: true });
 })();

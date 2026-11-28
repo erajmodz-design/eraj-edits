@@ -29,7 +29,9 @@ export function mountProjectForm(root, { get, set, frameSize, buzz }) {
   let customOpen = false;
   const isCustom = (a) => !FORM_ASPECTS.some((x) => x.id === a);
 
+  let lastOn = null;
   function paint() {
+    const keepX = root.querySelector(".pf-frames")?.scrollLeft || 0;   // the row jumped back to 16:9 after every tap (owner)
     const s = get();
     const { width, height } = frameSize(s.aspect, s.quality);
     const custom = isCustom(s.aspect);
@@ -59,6 +61,19 @@ export function mountProjectForm(root, { get, set, frameSize, buzz }) {
         <button class="pf-dd" data-dd="bg"><i class="pf-sw" style="background:${s.background}"></i>${bgName(s.background)}<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
       </div>
       <div class="pf-menu hidden" id="pf-menu"></div>`;
+    const row = root.querySelector(".pf-frames");
+    row.scrollLeft = keepX;
+    const on = row.querySelector(".pf-frame.on");
+    if (on) {
+      const id = on.dataset.aspect;
+      if (lastOn !== null && lastOn !== id) {   // the newly chosen tile pops in, the row glides to show it fully
+        on.animate([{ transform: "scale(.88)", filter: "brightness(1.35)" }, { transform: "scale(1)", filter: "none" }], { duration: 320, easing: "cubic-bezier(.2,1.3,.4,1)" });
+        const l = on.offsetLeft - 18, rgt = on.offsetLeft + on.offsetWidth + 18 - row.clientWidth;
+        if (row.scrollLeft > l) row.scrollTo({ left: l, behavior: "smooth" });
+        else if (row.scrollLeft < rgt) row.scrollTo({ left: rgt, behavior: "smooth" });
+      }
+      lastOn = id;
+    }
   }
 
   function openMenu(kind, anchor) {

@@ -1005,3 +1005,38 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .toast { font-family: Roboto, system-ui, sans-serif; border: 0; border-radius: 14px; background: #1b1e28f2; box-shadow: inset 0 0 0 .5px #ffffff1f, 0 10px 30px #0009; }
 
 @media (prefers-reduced-motion: reduce) { .sheet-backdrop .sheet, .dialog-backdrop .dialog, .plus-menu, .sort-menu { transition-duration: .01s !important; } }
+
+/* ---------- 0.13.1: smoothness on every element (owner) ---------- */
+/* every button: soft press (uses the separate `scale` property, so it never fights a button's own transform) */
+button, .list-btn, .pf-own, label.toggle-row, .swatch, .tile, .chip {
+  transition: scale .18s cubic-bezier(.2,.8,.2,1), background-color .22s ease, color .22s ease, box-shadow .22s ease, opacity .22s ease, border-color .22s ease, filter .22s ease;
+}
+button:active, .list-btn:active, .pf-own:active, .swatch:active, .tile:active, .chip:active { scale: .94; transition-duration: .08s; }
+.list-btn:active, .pf-menu button:active, .sort-menu button:active, .plus-menu button:active { scale: .98; }
+#screen-home .project-more:active, .icon-btn:active { scale: .88; }
+
+/* selection mode: header swap and check marks animate */
+@keyframes popIn { from { opacity: 0; transform: scale(.6); } }
+@keyframes slideIn { from { opacity: 0; transform: translateY(-6px); } }
+#screen-home.selecting .sel-bar { animation: slideIn .22s cubic-bezier(.2,.8,.2,1); }
+#screen-home.selecting .trash-btn { animation: popIn .26s cubic-bezier(.2,1.3,.4,1); }
+#screen-home:not(.selecting) .brand-lock, #screen-home:not(.selecting) [data-action="home-search"] { animation: slideIn .22s cubic-bezier(.2,.8,.2,1); }
+#screen-home.selecting .sel-mark { animation: popIn .24s cubic-bezier(.2,1.3,.4,1); }
+.sel-mark svg { transition: opacity .18s, transform .22s cubic-bezier(.2,1.3,.4,1); transform: scale(.5); }
+#screen-home .project.sel .sel-mark svg { transform: none; }
+.sel-mark { transition: background .2s, box-shadow .2s; }
+
+/* sort label / counters / tabs change softly */
+.sort-btn span, #project-count, #sel-count { transition: opacity .2s; }
+.seg button, .tf-tabs button, .ap-tabs button, .cat-row button { transition: background-color .22s ease, color .22s ease, box-shadow .22s ease, scale .18s; }
+.switch, .switch::after { transition: background-color .22s ease, transform .22s cubic-bezier(.2,1.2,.4,1), left .22s cubic-bezier(.2,1.2,.4,1); }
+input, .pf-name, .search-row { transition: box-shadow .22s ease, border-color .22s ease, background-color .22s ease; }
+
+/* lighter for the phone: blur under many small elements made scrolling and opening stutter */
+.pill, .sel-mark, .plus-menu, .sort-menu { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.pill { background: #0a0c10d9; }
+.plus-menu, .sort-menu { background: #1b1e28; }
+.dialog-backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; background: #000000b8; }
+
+@media (prefers-reduced-motion: reduce) { button, .list-btn { transition-duration: .01s !important; } }
+:is(#sheet-new, #sheet-project) .pf-frame:active, .nav-plus:active { transform: none; }
