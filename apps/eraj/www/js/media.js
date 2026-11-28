@@ -38,8 +38,13 @@ export async function getMedia(id) {
 }
 
 const urlCache = new Map();
-export async function mediaUrl(id) {
-  if (urlCache.has(id)) return urlCache.get(id);
+const urlLoading = new Map();
+export function mediaUrl(id) {
+  if (urlCache.has(id)) return Promise.resolve(urlCache.get(id));
+  if (!urlLoading.has(id)) urlLoading.set(id, mediaUrlLoad(id).finally(() => urlLoading.delete(id)));
+  return urlLoading.get(id);
+}
+async function mediaUrlLoad(id) {
   const blob = await getMedia(id);
   if (!blob) return null;
   const url = URL.createObjectURL(blob);

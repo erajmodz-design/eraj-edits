@@ -7,7 +7,7 @@ import { App, StatusBar, isNative } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
-const VERSION = "0.13.2";
+const VERSION = "0.14.0";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -151,9 +151,10 @@ function pushAnim(under, over, reverse, fromX = 0, done) {
 
 /* swipe from the left edge = back, the screen follows the finger */
 (() => {
-  let drag = null;
+  let drag = null, snapping = false;
   document.addEventListener("pointerdown", (e) => {
-    if (navStack.length < 2 || e.clientX > 22 || pushRun || document.querySelector(".sheet-backdrop:not(.hidden)") || !$("#dialog").classList.contains("hidden")) return;
+    if (navStack.length < 2 || e.clientX > 22 || pushRun || snapping || document.querySelector(".sheet-backdrop:not(.hidden)") || !$("#dialog").classList.contains("hidden")) return;
+    if (!$("#render").classList.contains("hidden") || e.target.closest("#stage, .stage, .tf-pad, .tf-panel, .dial, .curve-panel, .tl-scroll, .add-panel, .obj-panel")) return;
     drag = { x: e.clientX, t: performance.now(), dx: 0, on: false, id: e.pointerId };
   }, true);
   document.addEventListener("pointermove", (e) => {
@@ -179,11 +180,14 @@ function pushAnim(under, over, reverse, fromX = 0, done) {
     if (!d.on) return;
     const w = innerWidth, k = d.dx / w;
     d.b.style.transform = d.a.style.transform = $("#nav-dim").style.opacity = "";
-    if (k > .35 || d.v > .6) { popScreen(d.dx); return; }
+    if (k > .35 || d.v > .6) { popScreen(d.dx); return; }   // closeEditor() now also closes drawing / transform / curves
     const a = d.a, b = d.b, dim = $("#nav-dim"), o = { duration: 200, easing: EASE };   // not far enough: snap back
     b.animate([{ transform: `translateX(${d.dx}px)` }, { transform: "translateX(0)" }], o);
     a.animate([{ transform: `translateX(${-(1 - k) * w * .25}px)` }, { transform: `translateX(${-w * .25}px)` }], o);
+    snapping = true;   // no new swipe or push may start until the snap-back has cleaned up (bug hunt #5)
     dim.animate([{ opacity: (1 - k) * .45 }, { opacity: .45 }], o).finished.then(() => {
+      snapping = false;
+      if (pushRun) return;
       a.classList.add("hidden"); a.style.zIndex = b.style.zIndex = dim.style.zIndex = ""; dim.hidden = true;
     });
   };
@@ -320,6 +324,7 @@ function openSheetSmooth(back) {
 }
 
 function createProject() {
+  document.activeElement?.blur?.();
   const name = $("#np-name").value.trim() || nextName();
   const now = Date.now();
   const { width, height } = frameSize(draft.aspect, draft.quality);
@@ -378,6 +383,7 @@ function dialog({ title, text = "", input = null, ok = "OK", danger = false }) {
   return new Promise((res) => { dialogResolve = res; });
 }
 function closeDialog(confirmed) {
+  document.activeElement?.blur?.();
   $("#dialog").classList.add("hidden");
   const inp = $("#dlg-input");
   const value = confirmed ? (inp.classList.contains("hidden") ? true : inp.value) : null;
@@ -403,7 +409,7 @@ function saveProject(p) {
 let gcTimer;
 function gcMediaSoon() { clearTimeout(gcTimer); gcTimer = setTimeout(gcMedia, 4000); }
 async function gcMedia() {
-  const used = new Set(projects.flatMap((p) => (p.clips || []).map((c) => c.mediaId)));
+  const used = new Set(projects.flatMap((p) => [...(p.clips || []), ...(p.layers || [])].map((c) => c.mediaId).filter(Boolean)));
   const known = store.get("eraj.media", []);
   const keep = [];
   for (const id of known) {
@@ -559,7 +565,10 @@ document.addEventListener("pointerdown", (e) => {
     removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
     sheet.classList.remove("dragging"); sheet.style.transform = "";
     const v = dy / Math.max(1, performance.now() - t0);
-    if (dy > sheet.offsetHeight * .25 || (dy > 30 && v > .5)) back();
+    if (dy > sheet.offsetHeight * .25 || (dy > 30 && v > .5)) {   // close exactly the window that was dragged (bug hunt #6)
+      const backdrop = sheet.closest(".sheet-backdrop");
+      if (backdrop.id === "sheet-slider") closeSliderSheet(); else backdrop.classList.add("hidden");
+    }
   };
   addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
 });
@@ -579,7 +588,7 @@ document.addEventListener("pointerdown", (e) => {
 /* every element that appears (search row, menus inside panels, empty state, editor panels...) fades and rises in,
    instead of popping in one frame (owner: smoothness on absolutely every element) */
 (() => {
-  const SKIP = ".screen, .sheet-backdrop, .dialog-backdrop, .plus-menu, .sort-menu, .nav-dim, #intro, #render, .toast";
+  const SKIP = ".screen, .sheet-backdrop, .dialog-backdrop, .plus-menu, .sort-menu, .nav-dim, #intro, #render, .toast, .obj-panel, .tf-panel, .add-panel, .curve-panel, .pf-menu";
   const appear = [{ opacity: 0, transform: "translateY(6px) scale(.98)" }, { opacity: 1, transform: "none" }];
   new MutationObserver((list) => {
     for (const m of list) {

@@ -101,7 +101,7 @@ export function mountProjectForm(root, { get, set, frameSize, buzz }) {
     const own = menu.querySelector('input[type="color"]');
     if (own) {
       own.oninput = (e) => set({ background: e.target.value }, true);
-      own.onchange = () => { menu.classList.add("hidden"); paint(); };
+      own.onchange = (e) => { set({ background: e.target.value }); menu.classList.add("hidden"); paint(); };   // commit, so undo works (bug hunt #7)
     }
   }
 

@@ -112,6 +112,8 @@ export function openEditor(p) {
 
 export function closeEditor() {
   pause();
+  try { if (drawing) stopDrawing(false); } catch {}
+  closeTransform(); closeCurves(); closeAddPanel(); select(null);
   for (const el of [...elements.values(), ...layerEls.values()]) if (el.tagName === "VIDEO") { el.pause(); el.removeAttribute("src"); el.load(); }
   elements.clear();
   layerEls.clear();
@@ -258,9 +260,15 @@ function makeVideo(url) {
   return el;
 }
 
-async function elementFor(clip) {
-  let el = elements.get(clip.mediaId);
-  if (el) return el;
+const loadingEl = new Map();   // one <video> per media even while IndexedDB is still reading (bug hunt #4)
+function elementFor(clip) {
+  const el = elements.get(clip.mediaId);
+  if (el) return Promise.resolve(el);
+  if (!loadingEl.has("c" + clip.mediaId)) loadingEl.set("c" + clip.mediaId, elementForLoad(clip).finally(() => loadingEl.delete("c" + clip.mediaId)));
+  return loadingEl.get("c" + clip.mediaId);
+}
+async function elementForLoad(clip) {
+  let el;
   const url = await mediaUrl(clip.mediaId);
   if (!url) return null;
   if (clip.kind === "image") { el = new Image(); el.src = url; el.onload = () => draw(); }
@@ -269,9 +277,14 @@ async function elementFor(clip) {
   return el;
 }
 
-async function layerElement(l) {
-  let el = layerEls.get(l.id);
-  if (el) return el;
+function layerElement(l) {
+  const el = layerEls.get(l.id);
+  if (el) return Promise.resolve(el);
+  if (!loadingEl.has("l" + l.id)) loadingEl.set("l" + l.id, layerElementLoad(l).finally(() => loadingEl.delete("l" + l.id)));
+  return loadingEl.get("l" + l.id);
+}
+async function layerElementLoad(l) {
+  let el;
   const url = await mediaUrl(l.mediaId);
   if (!url) return null;
   if (l.type === "audio") { el = new Audio(url); el.preload = "auto"; }
@@ -880,7 +893,7 @@ function renderCurves() {
   const props = curvedProps(cvItem);
   $("#cv-params").innerHTML = props.length
     ? props.map((p) => `<button class="cv-param ${p === cvProp ? "on" : ""}" data-cvp="${p}">${PROP_NAMES[p] || p}<i>♦ ${cvItem.kf[p].length}</i></button>`).join("")
-    : `<p class="cv-empty">Нужно 2 ключа ♦ у параметра</p>`;
+    : `<p class="cv-empty"><b>Как сделать плавное движение</b>1. Поставь линию в начало и нажми ◆ внизу<br>2. Передвинь линию, измени объект (Перемещение и изменение)<br>3. Вернись сюда — здесь появится кривая скорости между ключами</p>`;
   const seg = currentSeg();
   const e = seg?.from.e || SMOOTH;
   $("#cv-presets").innerHTML = CURVE_PRESETS.map((c) => `<button data-cvpre="${c.id}" class="${seg && JSON.stringify(c.e) === JSON.stringify(e) ? "on" : ""}">${presetIcon(c.e)}${c.name}</button>`).join("");
@@ -910,7 +923,7 @@ function setupCurves() {
     const pre = ev.target.closest("[data-cvpre]");
     if (pre) {
       const seg = currentSeg();
-      if (!seg) return ui.toast("Нужно 2 ключа ♦");
+      if (!seg) return ui.toast("Сначала поставь 2 ключа ◆ — в начале и в конце движения");
       ui.buzz();
       seg.from.e = [...CURVE_PRESETS.find((c) => c.id === pre.dataset.cvpre).e];
       commit(); draw(); return renderCurves();
@@ -1043,6 +1056,7 @@ function recordHistory() {
 }
 
 function restore(state) {
+  closeTransform(); closeCurves();   // they held the old objects; edits after undo were lost (bug hunt #2)
   Object.assign(project, JSON.parse(state));
   history.last = state;
   sel = null;
@@ -1368,6 +1382,15 @@ async function onSelTool(e) {
   if (clip) return clipTool(tool, clip);
 }
 
+/* after a cut: each half keeps only its own keys (second half shifted to its new start), the appear animation and
+   fade-in stay on the first half, the fade-out on the second (bug hunt #3) */
+function splitKeys(first, second, local) {
+  const walk = (kf, fn) => { if (kf && typeof kf === "object") for (const k of Object.keys(kf)) if (Array.isArray(kf[k])) kf[k] = fn(kf[k]); };
+  walk(first.kf, (arr) => arr.filter((key) => (key.t ?? key.time ?? 0) <= local + 1e-6));
+  walk(second.kf, (arr) => arr.filter((key) => (key.t ?? key.time ?? 0) >= local - 1e-6).map((key) => ("t" in key ? { ...key, t: key.t - local } : "time" in key ? { ...key, time: key.time - local } : key)));
+  second.anim = null; second.fadeIn = 0; first.fadeOut = 0;
+}
+
 function clipTool(tool, clip) {
   const i = project.clips.indexOf(clip);
   const { starts } = layout(project.clips);
@@ -1388,6 +1411,7 @@ function clipTool(tool, clip) {
     second.id = ui.uid();
     if (clip.kind === "video") { second.in = clip.in + local; clip.out = second.in; }
     else { second.duration = clip.duration - local; clip.duration = local; }
+    splitKeys(clip, second, local);
     project.clips.splice(i + 1, 0, second);
     commit();
     select({ type: "clip", id: second.id });
@@ -1398,9 +1422,9 @@ function clipTool(tool, clip) {
     if (clip.kind !== "video") return;
     const local = Math.max(0, Math.min(t - starts[i], clipLength(clip) - 0.001));
     const at = clip.in + local;
-    const still = { ...structuredClone(clip), id: ui.uid(), freeze: true, in: at, out: at + 1, anim: null };
+    const still = { ...structuredClone(clip), id: ui.uid(), freeze: true, in: at, out: at + 1, anim: null, kf: undefined, fadeIn: 0, fadeOut: 0 };
     if (local > MIN_CLIP && local < clipLength(clip) - MIN_CLIP) {   // split, then put the still between the halves
-      const second = structuredClone(clip); second.id = ui.uid(); second.in = at; clip.out = at;
+      const second = structuredClone(clip); second.id = ui.uid(); second.in = at; clip.out = at; splitKeys(clip, second, local);
       project.clips.splice(i + 1, 0, still, second);
     } else project.clips.splice(local <= MIN_CLIP ? i : i + 1, 0, still);
     commit(); select({ type: "clip", id: still.id });
@@ -1540,6 +1564,7 @@ function openSlider(title, sliders, onClose) {
   paint();
   const sheet = $("#sheet-slider");
   sheet.classList.remove("hidden");
+  sheet._onClose?.();   // a slider window opened over another one: keep the first one's changes (bug hunt #13)
   sheet._onClose = () => { commit(); onClose?.(); };
 }
 
