@@ -7,7 +7,7 @@ import { App, StatusBar, isNative } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
-const VERSION = "0.12.0";
+const VERSION = "0.12.1";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -95,6 +95,7 @@ function go(screen) { navStack.push(screen); show(screen); }
 function back() {
   if (!$("#render").classList.contains("hidden")) return; // a render is running or showing its result
   if (!$("#dialog").classList.contains("hidden")) return closeDialog(false);
+  if (selecting && navStack[navStack.length - 1] !== "editor") return setSelecting(false);
   if (navStack[navStack.length - 1] === "editor" && !document.querySelector(".sheet-backdrop:not(.hidden)") && editorBack()) return;
   if (!$("#sheet-slider").classList.contains("hidden")) return closeSliderSheet();
   const openSheet = document.querySelector(".sheet-backdrop:not(.hidden)");
@@ -124,6 +125,33 @@ function fmtDur(t) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
 
+let selected = new Set(), selecting = false;
+function setSelecting(on) {
+  selecting = on;
+  if (!on) selected.clear();
+  $("#screen-home").classList.toggle("selecting", on);
+  updateSel();
+}
+function updateSel() {
+  $("#sel-count").textContent = `Выбрано: ${selected.size}`;
+  $("#screen-home .trash-btn").classList.toggle("off", !selected.size);
+  document.querySelectorAll("#project-grid .project").forEach((c) => c.classList.toggle("sel", selected.has(c.dataset.id)));
+}
+function toggleSel(id) {
+  selected.has(id) ? selected.delete(id) : selected.add(id);
+  if (!selected.size) return setSelecting(false);
+  updateSel();
+}
+async function deleteSelected() {
+  const n = selected.size;
+  if (!n) return;
+  const word = n === 1 ? "проект" : n < 5 ? "проекта" : "проектов";
+  const yes = await dialog({ title: `Удалить ${n} ${word}?`, text: "Удалённые проекты нельзя вернуть.", ok: "Удалить", danger: true });
+  if (!yes) return;
+  projects = projects.filter((x) => !selected.has(x.id));
+  saveProjects(); setSelecting(false); renderHome(); gcMedia(); toast(n === 1 ? "Проект удалён" : `Удалено: ${n}`);
+}
+
 let homeSort = store.get("eframe.homeSort", "recent"), homeQuery = "";
 const SORTS = { recent: "Последние", name: "Название", length: "Длительность" };
 function renderHome() {
@@ -136,7 +164,7 @@ function renderHome() {
   $("#project-count").textContent = projects.length ? String(projects.length) : "";
   document.querySelectorAll("#sort-menu [data-sort]").forEach((b) => b.classList.toggle("on", b.dataset.sort === homeSort));
   grid.innerHTML = sorted.map((p) => `
-    <div class="project" data-id="${p.id}">
+    <div class="project${selected.has(p.id) ? " sel" : ""}" data-id="${p.id}"><span class="sel-mark"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></span>
       <div class="thumb">${thumbFrame(p)}<span class="pill dur">${fmtDur(projectDuration(p))}</span><span class="pill fmt">${p.quality}p · ${p.fps} FPS</span></div>
       <div class="project-info">
         <b>${escapeHtml(p.name)}</b>
@@ -217,14 +245,15 @@ async function projectAction(kind) {
     projects.push(copy); saveProjects(); renderHome(); toast("Копия создана");
   }
   if (kind === "delete") {
-    const yes = await dialog({ title: "Удалить проект?", text: `«${p.name}» удалится без возможности вернуть.`, ok: "Удалить" });
+    const yes = await dialog({ title: "Удалить проект?", text: `«${p.name}» удалится без возможности вернуть.`, ok: "Удалить", danger: true });
     if (yes) { projects = projects.filter((x) => x.id !== p.id); saveProjects(); renderHome(); gcMedia(); toast("Проект удалён"); }
   }
 }
 
 /* ---------- dialog ---------- */
 let dialogResolve = null;
-function dialog({ title, text = "", input = null, ok = "OK" }) {
+function dialog({ title, text = "", input = null, ok = "OK", danger = false }) {
+  $("#dlg-ok").classList.toggle("danger-btn", danger);
   $("#dlg-title").textContent = title;
   $("#dlg-text").textContent = text;
   $("#dlg-text").classList.toggle("hidden", !text);
@@ -290,9 +319,14 @@ function renderSettings() {
 /* ---------- events ---------- */
 document.addEventListener("click", async (e) => {
   const more = e.target.closest("[data-more]");
-  if (more) { buzz(); return openActions(more.dataset.more); }
+  if (more) { buzz(); if (selecting) return toggleSel(more.dataset.more); return openActions(more.dataset.more); }
   const card = e.target.closest(".project[data-id]");
-  if (card) { buzz(); return openEditor(card.dataset.id); }
+  if (card) {
+    if (Date.now() - longPressAt < 600) return;           // the click that ends a long press
+    buzz();
+    if (selecting) return toggleSel(card.dataset.id);
+    return openEditor(card.dataset.id);
+  }
   if (!e.target.closest("#plus-menu, .nav-plus")) $("#plus-menu").classList.add("hidden");
   if (!e.target.closest("#sort-menu, .sort-btn")) $("#sort-menu").classList.add("hidden");
   const plus = e.target.closest("[data-plus]");
@@ -307,6 +341,9 @@ document.addEventListener("click", async (e) => {
   buzz();
   const a = el.dataset.action;
   if (a === "new-project") openNewProject();
+  if (a === "sel-cancel") setSelecting(false);
+  if (a === "sel-delete") deleteSelected();
+  if (a === "pa-select") { $("#sheet-actions").classList.add("hidden"); selected.add(actionId); setSelecting(true); }
   if (a === "plus-menu") $("#plus-menu").classList.toggle("hidden");
   if (a === "home-sort") $("#sort-menu").classList.toggle("hidden");
   if (a === "home-search") { $("#search-row").classList.remove("hidden"); $("#home-search").focus(); }
@@ -328,7 +365,7 @@ document.addEventListener("click", async (e) => {
   else if (a.startsWith("pa-")) projectAction(a.slice(3));
   else if (a === "wipe") {
     if (!projects.length) return toast("Проектов нет");
-    const yes = await dialog({ title: "Удалить все проекты?", text: `Будет удалено проектов: ${projects.length}. Вернуть нельзя.`, ok: "Удалить" });
+    const yes = await dialog({ title: "Удалить все проекты?", text: `Будет удалено проектов: ${projects.length}. Вернуть нельзя.`, ok: "Удалить", danger: true });
     if (yes) { projects = []; saveProjects(); renderSettings(); renderHome(); gcMedia(); toast("Все проекты удалены"); }
   }
 });
@@ -366,3 +403,26 @@ function start() {
 start();
 
 $("#home-search").addEventListener("input", (e) => { homeQuery = e.target.value; renderHome(); });
+
+/* press = card comes toward the finger; hold = select several */
+let longPressAt = 0, pressTimer = 0, pressCard = null, pressX = 0, pressY = 0;
+const grid = $("#project-grid");
+function endPress() { clearTimeout(pressTimer); pressCard?.classList.remove("pressed"); pressCard = null; }
+grid.addEventListener("pointerdown", (e) => {
+  const card = e.target.closest(".project[data-id]");
+  if (!card) return;
+  pressCard = card; pressX = e.clientX; pressY = e.clientY;
+  card.classList.add("pressed");
+  pressTimer = setTimeout(() => {
+    longPressAt = Date.now();
+    navigator.vibrate?.(30);
+    card.classList.remove("pressed");
+    if (!selecting) { selected.clear(); setSelecting(true); }
+    selected.add(card.dataset.id); updateSel();
+    pressCard = null;
+  }, 450);
+});
+grid.addEventListener("pointermove", (e) => { if (pressCard && Math.hypot(e.clientX - pressX, e.clientY - pressY) > 10) endPress(); });
+["pointerup", "pointercancel", "pointerleave"].forEach((t) => grid.addEventListener(t, endPress));
+$("#proj-scroll").addEventListener("scroll", endPress, { passive: true });
+grid.addEventListener("contextmenu", (e) => e.preventDefault());

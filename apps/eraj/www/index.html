@@ -16,6 +16,8 @@
   <section id="screen-home" class="screen">
     <header class="topbar home-top">
       <div class="brand-lock"><img class="brand-mark" src="img/mark-clear.svg" alt=""><img class="brand-word" src="img/wordmark.svg" alt="Eframe"></div>
+      <div class="sel-bar"><button class="icon-btn glass-btn" data-action="sel-cancel" aria-label="Отменить выбор"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><b id="sel-count">Выбрано: 0</b></div>
+      <button class="icon-btn glass-btn trash-btn" data-action="sel-delete" aria-label="Удалить выбранные"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
       <button class="icon-btn glass-btn" data-action="home-search" aria-label="Поиск проектов"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
     </header>
 
@@ -234,10 +236,13 @@
     <div class="sheet small">
       <div class="sheet-grip"></div>
       <h2 id="pa-title"></h2>
-      <button class="list-btn" data-action="pa-open">Открыть</button>
-      <button class="list-btn" data-action="pa-rename">Переименовать</button>
-      <button class="list-btn" data-action="pa-duplicate">Дублировать</button>
-      <button class="list-btn danger" data-action="pa-delete">Удалить</button>
+      <div class="pa-list">
+        <button class="list-btn" data-action="pa-open"><i><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></i><span>Открыть</span></button>
+        <button class="list-btn" data-action="pa-rename"><i><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg></i><span>Переименовать</span></button>
+        <button class="list-btn" data-action="pa-duplicate"><i><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></i><span>Дублировать</span></button>
+        <button class="list-btn" data-action="pa-select"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></i><span>Выбрать несколько</span></button>
+        <button class="list-btn danger" data-action="pa-delete"><i><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></i><span>Удалить</span></button>
+      </div>
     </div>
   </div>
 
