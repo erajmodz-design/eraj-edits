@@ -712,3 +712,6 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .nav-btn svg { width: 26px; height: 26px; }
 .nav-btn.on { color: #fff; }
 #screen-home { position: relative; }
+.brand-lock { gap: 2px; }
+#screen-home .brand-mark { width: 46px; height: 46px; border-radius: 0; box-shadow: none; margin-left: -6px; }
+.brand-word { height: 27px; width: auto; margin-right: 10px; }
