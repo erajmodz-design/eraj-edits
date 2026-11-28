@@ -296,7 +296,7 @@ document.addEventListener("click", async (e) => {
   if (!e.target.closest("#plus-menu, .nav-plus")) $("#plus-menu").classList.add("hidden");
   if (!e.target.closest("#sort-menu, .sort-btn")) $("#sort-menu").classList.add("hidden");
   const plus = e.target.closest("[data-plus]");
-  if (plus) { buzz(); $("#plus-menu").classList.add("hidden"); return openNewProject(plus.dataset.plus === "new" ? null : plus.dataset.plus); }
+  if (plus) { buzz(); $("#plus-menu").classList.add("hidden"); if (plus.dataset.plus === "xml") return toast("Импорт пресетов Alight Motion скоро"); return openNewProject(plus.dataset.plus === "new" ? null : plus.dataset.plus); }
   const sortBtn = e.target.closest("[data-sort]");
   if (sortBtn) { buzz(); homeSort = sortBtn.dataset.sort; store.set("eframe.homeSort", homeSort); $("#sort-menu").classList.add("hidden"); renderHome(); return; }
   const quick = e.target.closest("[data-quick]");
