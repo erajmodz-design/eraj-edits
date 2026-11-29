@@ -418,7 +418,7 @@ function syncLayerVideos(isPlaying) {
         // the phone may refuse to start a video with sound: then play it muted rather than leave it frozen
         el.play().catch(() => { if (!el.muted) { el.muted = true; el._noSound = true; el.play().catch(() => {}); } });
       }
-      else if (Math.abs(el.currentTime - target) > 0.6 && !el.seeking) el.currentTime = target;
+      else if (Math.abs(el.currentTime - target) > (isAudio ? 1.2 : 0.6) && !el.seeking) el.currentTime = target;   // re-seeking every frame made the sound cut out
     } else {
       if (!el.paused) el.pause();
       if (Math.abs(el.currentTime - target) > 0.5 / project.fps) { if (el.seeking) el._pendingSeek = target; else el.currentTime = target; }
@@ -509,7 +509,8 @@ async function tick(now) {
 function videoMaster() {
   for (let i = project.layers.length - 1; i >= 0; i--) {
     const l = project.layers[i];
-    if (l.type !== "media" || l.kind !== "video" || l.hidden || l.freeze || l.kf?.speed?.length || !layerActive(l, t)) continue;
+    const isVid = l.type === "media" && l.kind === "video";
+    if ((!isVid && l.type !== "audio") || l.hidden || l.freeze || l.kf?.speed?.length || !layerActive(l, t)) continue;
     const el = layerEls.get(l.id);
     if (el && !el.paused && !el.seeking && el.readyState >= 2) return { l, el };
   }
@@ -1692,7 +1693,7 @@ export function openAddPanel(tab) {
   $("#screen-editor").classList.add("panel-open");
   renderAddTab();
 }
-function closeAddPanel() { $("#add-panel").classList.add("hidden"); $("#screen-editor").classList.remove("panel-open"); }
+function closeAddPanel() { stopListening?.(); $("#add-panel").classList.add("hidden"); $("#screen-editor").classList.remove("panel-open"); }
 
 let shapeCat = "basic";
 const chunk = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
@@ -1805,7 +1806,7 @@ async function askGallery(kind) {
 }
 
 const visualTile = (it, i, src) => `<button class="gal-tile" data-gi="${i}" aria-label="${escapeHtml(it.name || "")}"><img data-tid="${it.id}" alt=""${src ? ` src="${src}"` : ""}>${it.type === "video" ? `<i>${fmtDur(it.duration)}</i>` : ""}</button>`;
-const audioRow = (it, i) => `<div class="mus" data-ai="${i}"><span class="mus-ico">${svg("audio")}</span>
+const audioRow = (it, i) => `<div class="mus ${listen?.id === it.id && !listen.audio.paused ? "playing" : ""}" data-ai="${i}"><span class="mus-ico"><i class="mi-wave">${svg("audio")}</i><i class="mi-play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></i><i class="mi-pause"><svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></i></span>
   <span class="mus-t"><b>${escapeHtml(it.title || it.name || "Звук")}</b><small>${escapeHtml(it.artist && it.artist !== "<unknown>" ? it.artist + " · " : "")}${fmtDur(it.duration)}</small></span>
   <button class="mus-add" data-ai-add="${i}" aria-label="Добавить">${svg("plus")}</button></div>`;
 
@@ -1907,6 +1908,7 @@ async function openGalleryFull(kind) {
   loadMoreFull();
 }
 function closeGalleryFull() {
+  stopListening();
   const el = $("#gal-full");
   if (!el || el.classList.contains("hidden")) return false;
   el.classList.add("hidden");
@@ -1941,13 +1943,47 @@ function setupGalleryFull() {
       $("#gal-items").scrollTop = 0;
       return loadMoreFull();
     }
+    const lis = e.target.closest(".mus[data-ai]");
+    if (lis && !e.target.closest("[data-ai-add]")) { ui.buzz(); return listenTrack(galFull.items[Number(lis.dataset.ai)], lis); }
     const t = e.target.closest("[data-gi], [data-ai], [data-ai-add]");
-    if (t) { ui.buzz(); const i = Number(t.dataset.gi ?? t.dataset.ai ?? t.dataset.aiAdd); return addFromGallery(galFull.items[i]); }
+    if (t) { ui.buzz(); stopListening(); const i = Number(t.dataset.gi ?? t.dataset.ai ?? t.dataset.aiAdd); return addFromGallery(galFull.items[i]); }
   });
   $("#gal-items").addEventListener("scroll", (e) => {
     const sc = e.currentTarget;
     if (sc.scrollTop + sc.clientHeight > sc.scrollHeight - 400) loadMoreFull();
   }, { passive: true });
+}
+
+/* listen to a track before adding it: tap the row = play / pause, "+" adds (owner) */
+let listen = null;   // { audio, id, row }
+function stopListening() {
+  if (!listen) return;
+  listen.audio.pause(); listen.audio.removeAttribute("src"); listen.audio.load();
+  listen.row?.classList.remove("playing");
+  listen = null;
+}
+async function listenTrack(it, row) {
+  if (!it) return;
+  if (listen?.id === it.id) {   // same row: pause / play
+    if (listen.audio.paused) { listen.audio.play().catch(() => {}); row.classList.add("playing"); }
+    else { listen.audio.pause(); row.classList.remove("playing"); }
+    return;
+  }
+  stopListening();
+  pause();
+  row.classList.add("playing", "loading");
+  const audio = new Audio();
+  listen = { audio, id: it.id, row };
+  try {
+    let url;
+    if (isNative && Gallery) url = fileUrl((await Gallery.copy({ uri: it.uri, name: it.name || "track" })).path);
+    else url = it.uri;
+    if (listen?.audio !== audio) return;
+    audio.src = url;
+    audio.onended = () => { row.classList.remove("playing"); };
+    await audio.play();
+  } catch (err) { console.error(err); ui.toast("Этот трек не проигрывается"); stopListening(); }
+  row.classList.remove("loading");
 }
 
 /** Clicks inside the Медиа / Звук tabs. Returns true when handled. */
@@ -1961,9 +1997,12 @@ async function onGalleryClick(e) {
     if (g.dataset.gal === "perm") { if (await askGallery(kind)) { gal[kind] = null; renderAddTab(); } return true; }
     if (g.dataset.gal === "all") { openGalleryFull(kind); return true; }
   }
+  const lis = e.target.closest(".mus[data-ai]");
+  if (lis && !e.target.closest("[data-ai-add]")) { ui.buzz(); listenTrack(gal.audio?.[Number(lis.dataset.ai)], lis); return true; }
   const t = e.target.closest("[data-gi], [data-ai], [data-ai-add]");
   if (t) {
     ui.buzz();
+    stopListening();
     const kind = t.dataset.gi != null ? "visual" : "audio";
     const it = gal[kind]?.[Number(t.dataset.gi ?? t.dataset.ai ?? t.dataset.aiAdd)];
     if (it) addFromGallery(it);
@@ -1996,7 +2035,7 @@ async function addAudioFile(file) {
     const mediaId = ui.uid();
     const info = await importAudio(file, mediaId);
     addLayer({ type: "audio", mediaId, name: info.name, srcDuration: info.srcDuration, in: 0,
-      duration: Math.min(info.srcDuration, Math.max(total() - t, 5)), volume: 1 });
+      duration: info.srcDuration, volume: 1 });   // the whole track (owner: a 3-minute song must not be cut)
     ui.toast("Звук добавлен");
   } catch (err) {
     ui.dialog({ title: "Звук не добавился", text: err.message || String(err), ok: "Понятно" });

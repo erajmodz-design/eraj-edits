@@ -1498,3 +1498,15 @@ body { font-family: Roboto, system-ui, sans-serif; }
 /* key button = owner's star (approved 2026-11-29): white star, dark plus; on a key green with a minus */
 .kf-btn .key-ico .kd { fill: #f3f4f7 !important; stroke: none !important; }
 .kf-btn.on .key-ico .kd { fill: #34d399 !important; }
+/* listen before adding: the row's icon turns into play/pause, the playing row is highlighted */
+.mus .mus-ico i { display: none; font-style: normal; }
+.mus .mus-ico .mi-wave { display: grid; place-items: center; }
+.mus.playing { background: #8b5cf61f; }
+.mus.playing .mus-ico { background: #8b5cf6; color: #fff; }
+.mus.playing .mus-ico .mi-wave { display: none; }
+.mus.playing .mus-ico .mi-pause { display: grid; place-items: center; }
+.mus .mus-ico svg { width: 18px; height: 18px; }
+.mus .mi-pause svg, .mus .mi-play svg { fill: currentColor; stroke: none; }
+.mus.loading .mus-ico { animation: musPulse .8s ease-in-out infinite alternate; }
+@keyframes musPulse { to { opacity: .45; } }
+.mus { cursor: pointer; }
