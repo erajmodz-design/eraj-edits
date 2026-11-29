@@ -41,3 +41,9 @@ button{background:none;border:0;color:inherit;font:inherit;padding:0}
 .ph{z-index:1}
 .pv{overflow:hidden}.frame{width:auto;height:calc(100% - 28px)}.frame .mk{width:52%;height:auto}
 .pv{position:relative;display:block}.frame{position:absolute;top:14px;bottom:14px;left:50%;transform:translateX(-50%);height:auto;width:auto}
+/* v2b: CapCut-style tool row - no boxes, clear gaps, smaller */
+.tiles{gap:0;padding:2px 4px 0;overflow:hidden;border-top:.5px solid var(--line);margin-top:2px}
+.tile{flex:0 0 66px;height:58px;background:none;box-shadow:none;border-radius:10px;gap:6px;color:#e6e8ee}
+.tile .i{width:21px;height:21px;stroke-width:1.6}.tile span{font-size:10.5px;color:#aeb3bf;letter-spacing:.1px}
+.tile:first-child .i{color:#fff}
+.move{height:36px;margin-bottom:8px}
