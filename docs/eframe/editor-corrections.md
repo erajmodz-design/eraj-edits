@@ -59,6 +59,10 @@ Status: collected one by one, not built yet. Owner explains, then we design and 
     timeline), which segment is selected and the playhead position; empty state replaced by this view.
 20. Owner asked "Биты?" - beat markers on music are not built yet (in the wish list); confirm what he meant.
 
+21. **No "Длина" / "Обрезка" buttons:** length is changed by dragging the selected clip's edges on the timeline
+    (white handles at both ends, like CapCut); the clip shows its current length while dragging. Applies to every
+    object row (video, photo, text, shape, sound).
+
 ## Effects to build later (owner 2026-11-29: "write it down, build after the interface is ready")
 From competitors (inspiration only, our own implementation, previews on cube/star/ball):
 - Node Video style: blend modes, layer styles (stroke, shadow, glow), motion blur, lens flare, fractal noise,
