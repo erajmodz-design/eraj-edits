@@ -35,6 +35,18 @@ Status: collected one by one, not built yet. Owner explains, then we design and 
     sparkle, bookmark, pointer, heart, lightning, puzzle, pin, diamond, plane, paper plane, house, laurel, boat,
     magnifier, key, fire, ribbon, sun, man, rocket, umbrella, bomb, envelope, woman, car...).
 
+11. **Настроить (colour), from CapCut screenshots:** two groups - "Умная ретушь" (Автокоррекция, Цветокоррекция)
+    and "Настройки": Яркость, Контраст, Насыщенность, Чистота цвета, Резкость, Чёткость, HSL, Кривые, Света
+    (highlights), Тени, Белый, Чёрный, Температура, Тон, Выцветание, Виньетка, Зернистость - a row of round icons,
+    one slider under the chosen one, keyframes per value, "Сброс" + "Применить ко всем".
+    HSL: 8 colour dots (red, orange, yellow, green, cyan, blue, purple, magenta) with Тон / Насыщенность /
+    Осветлённость sliders. Кривые: RGB curve graph with channel dots (white = all, red, green, blue).
+12. **Качество видео:** Автоулучшение, Повышение качества, Уменьшение шума, Автокоррекция, Стабилизация,
+    Оптический поток (Twixtor-like), Суперразрешение (upscale), Устранить мерцание; "До / После" split slider on the
+    preview to compare. Heavy ones (upscale, optical flow, denoise) = after the interface.
+13. **Quick transform row:** Повернуть (90° steps), Отразить, Расширенные -> Расположение / Масштаб / Повернуть with
+    X/Y rulers, Сброс, ✓.
+
 ## Effects to build later (owner 2026-11-29: "write it down, build after the interface is ready")
 From competitors (inspiration only, our own implementation, previews on cube/star/ball):
 - Node Video style: blend modes, layer styles (stroke, shadow, glow), motion blur, lens flare, fractal noise,
