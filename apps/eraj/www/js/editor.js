@@ -1156,10 +1156,9 @@ function renderAddTab() {
   document.querySelectorAll("#add-panel [data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === apTab));
   const body = $("#ap-body");
   if (apTab === "shape") {
-    const cat = SHAPE_CATS.find((c) => c.id === shapeCat);
-    const shapes = cat.ids.map((id) => SHAPES_2D.find((x) => x.id === id)).filter(Boolean);
-    body.innerHTML = `<div class="cat-row">${SHAPE_CATS.map((c) => `<button data-cat="${c.id}" class="${c.id === shapeCat ? "on" : ""}">${c.name}</button>`).join("")}</div>`
-      + pagesHtml(chunk(shapes, 18).map((p) => p.map((x) => `<button data-shape="${x.id}" aria-label="${x.name}">${shapeSvg(x)}</button>`).join("")));
+    // all shapes on pages of 6×3, swiped sideways with dots - no category chips (owner: like Alight Motion)
+    const shapes = SHAPE_CATS.flatMap((c) => c.ids).map((id) => SHAPES_2D.find((x) => x.id === id)).filter(Boolean);
+    body.innerHTML = pagesHtml(chunk(shapes, 18).map((p) => p.map((x) => `<button data-shape="${x.id}" aria-label="${x.name}">${shapeSvg(x)}</button>`).join("")));
   }
   if (apTab === "media") body.innerHTML = `<div class="ap-tiles">
       <button class="ap-tile" data-ap="main">${svg("media")}<b>Видео / фото</b><small>Основная дорожка</small></button>

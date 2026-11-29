@@ -1154,3 +1154,11 @@ body { font-family: Roboto, system-ui, sans-serif; }
 
 /* + panel: same height on every tab (owner: Медиа was shorter) */
 .add-panel { height: 40vh !important; min-height: 300px !important; max-height: none !important; }
+/* + panel: compact and the same on every tab; shapes = 3 rows per page, sideways */
+.add-panel { height: 272px !important; min-height: 0 !important; }
+.ap-body { overflow: hidden !important; }
+.page { grid-template-rows: repeat(3, 44px); grid-auto-rows: 44px; gap: 6px 4px !important; }
+.page .shape-ico { width: 28px; height: 28px; }
+.dots { display: flex; justify-content: center; gap: 6px; margin-top: 8px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: #ffffff2e; transition: background .2s, width .2s; }
+.dots i.on { width: 16px; border-radius: 3px; background: #8b5cf6; }
