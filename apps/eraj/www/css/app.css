@@ -1660,3 +1660,13 @@ body { font-family: Roboto, system-ui, sans-serif; }
 /* 8 numbers: tabular figures so counting does not wobble */
 .tf-val .num b, #spd-v { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .lrow.row-in, .lrow.row-out, .obj-panel.closing, .ap-body.swap > * { animation: none !important; } }
+/* trim caps: the grab area only reaches OUTWARD, so keys near the edges are never stolen by trimming */
+.trim-h::before { top: -8px !important; bottom: -8px !important; }
+.trim-h.l::before { left: -14px !important; right: 0 !important; }
+.trim-h.r::before { left: 0 !important; right: -14px !important; }
+/* no purple while trimming: the cap only lightens a little; no size jump */
+#screen-editor.trimming .trim-h { background: #4a505f !important; color: #fff; transform: none !important; }
+.trim-h { transition: background-color .12s !important; will-change: auto; }
+.lbar { will-change: left, width; }
+/* the held key shows whole */
+.lbar.keygrab .kf-clip { overflow: visible; }

@@ -631,7 +631,7 @@ function updateBarGeom(it) {
 function snapTime(v, it, state) {
   const pts = [0, t, ...project.layers.filter((x) => x !== it).flatMap((x) => [x.start, x.start + x.duration])];
   let hit = null;
-  for (const p of pts) if (Math.abs(v - p) * pxPerSec < 8) { hit = p; break; }
+  for (const p of pts) if (Math.abs(v - p) * pxPerSec < 6) { hit = p; break; }
   if (hit !== null && state.snap !== hit && navigator.vibrate && ui.settings().haptics) navigator.vibrate(6);
   state.snap = hit;
   return hit ?? v;
@@ -687,8 +687,8 @@ function setupTrim() {
     updateBarGeom(it);
     if (!project.clips.includes(it)) {   // show the frame at the edge being dragged, never a black picture
       const edgeT = side === "l" ? it.start + 0.001 : it.start + it.duration - 1 / project.fps;
-      clearTimeout(trimDrag.seekT);
-      trimDrag.seekT = setTimeout(() => seek(edgeT, { scroll: false }), 30);
+      trimDrag.edgeT = edgeT;
+      if (!trimDrag.seekT) trimDrag.seekT = setTimeout(() => { if (trimDrag) { trimDrag.seekT = 0; seek(trimDrag.edgeT, { scroll: false }); } }, 120);
     }
   }, { capture: true, passive: false });
   const end = (e) => {
@@ -2987,8 +2987,9 @@ function setupKeyDrag() {
   sc.addEventListener("pointerdown", (e) => {
     if (!project || e.target.closest("[data-trim]")) return;
     let m = e.target.closest(".kf-mark");
-    if (!m && e.target.closest(".lbar.sel")) {   // a finger is wide: the nearest key within 22 px is caught too
-      let best = 22;
+    const row = e.target.closest(".lrow");
+    if (!m && (e.target.closest(".lbar.sel") || row?.querySelector(".lbar.sel"))) {   // a finger is wide: the nearest key within 24 px on that row
+      let best = 24;
       document.querySelectorAll(".lbar.sel .kf-mark").forEach((k) => {
         const r = k.getBoundingClientRect(), dist = Math.abs(r.left + r.width / 2 - e.clientX);
         if (dist < best) { best = dist; m = k; }
@@ -2999,6 +3000,7 @@ function setupKeyDrag() {
     if (!it?.kf) return;
     e.preventDefault(); e.stopImmediatePropagation();   // the bar must not move together with the key
     m.classList.add("grab");
+    m.closest(".lbar")?.classList.add("keygrab");   // the held key is never cut by the bar's edge
     if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(8);
     pause();
     m.setPointerCapture?.(e.pointerId);
@@ -3042,6 +3044,7 @@ function setupKeyDrag() {
     const { it, t0, nt, moved, m: km } = keyDrag;
     cancelAnimationFrame(keyDrag.auto || 0);
     km?.classList.remove("grab", "drag");
+    km?.closest(".lbar")?.classList.remove("keygrab");
     if (km) { km.classList.add("drop"); setTimeout(() => km.classList.remove("drop"), 320); }
     keyDrag = null;
     $("#kd-info").classList.add("hidden");
