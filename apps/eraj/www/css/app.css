@@ -1559,3 +1559,24 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .ease-tiles button.editing .ease-edit { display: flex; }
 .ease-bar b { color: #c9ccd6; }
 .ease-edit { inset: 2px !important; border-radius: 8px; }
+/* CapCut copy (owner): neutral greys, square tiles, thin white frame, grey title with (?), plain white check */
+.ease-sheet { background: #1f1f21 !important; border-radius: 16px 16px 0 0; padding-top: 14px; }
+.ease-run { background: #2a2a2d; height: 36px; margin: 0 16px 14px; border-radius: 9px; }
+.er-track { background: #ffffff1f; }
+.er-ball { background: #f2f2f2; box-shadow: 0 0 0 3px #ffffff14; }
+#ease-name { color: #7c7c80; top: 3px; }
+.ease-tiles { gap: 12px; padding: 2px 16px 14px; }
+.ease-tiles button { flex: 0 0 60px; gap: 8px; }
+.ease-tiles button i { width: 60px; height: 60px; border-radius: 9px; background: #2d2d30 !important; box-shadow: none !important; }
+.ease-tiles button i svg { width: 50px; height: 40px; }
+.ease-tiles button.on i { box-shadow: 0 0 0 1.5px #fff !important; }
+.ease-tiles button[data-ease="none"] i svg { width: 30px; height: 30px; color: #bdbdc2; stroke-width: 1.6; }
+.ease-tiles button span { font-size: 12px; color: #8b8b90; max-width: 70px; }
+.ease-tiles button.on span { color: #fff; font-weight: 500; }
+.ease-edit { background: #2d2d30f2 !important; font-size: 10.5px; }
+.ease-bar { border-top: .5px solid #ffffff12; padding: 12px 16px 8px; }
+.ease-bar b { display: flex; align-items: center; gap: 5px; color: #9d9da2 !important; font-weight: 600; font-size: 15.5px; }
+.ease-q { width: 16px; height: 16px; fill: none; stroke: #7c7c80; stroke-width: 1.6; stroke-linecap: round; }
+.ease-bar button { width: 36px; height: 36px; border-radius: 0 !important; background: none !important; box-shadow: none !important; color: #f2f2f2; }
+.ease-bar button svg { width: 26px; height: 26px; stroke-width: 2; }
+.ease-tiles button i svg { width: 54px !important; height: 50px !important; }

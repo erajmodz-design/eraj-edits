@@ -2283,11 +2283,11 @@ function easeKeys() {
   return out;
 }
 const easeIcon = (k) => {
-  const W = 56, H = 40, pad = 8, X = (v) => pad + v * (W - 2 * pad), Y = (v) => H - pad - v * (H - 2 * pad);
+  const W = 56, H = 52, pad = 6, X = (v) => pad + v * (W - 2 * pad), Y = (v) => H - pad - v * (H - 2 * pad);
   let d = "";
   for (let i = 0; i <= 40; i++) { const p = i / 40; d += `${i ? "L" : "M"}${X(p).toFixed(1)} ${Y(Math.max(-0.25, Math.min(1.25, easeOf({ t: 0, ...k }, p)))).toFixed(1)}`; }
-  return `<svg viewBox="0 0 ${W} ${H}"><path d="M0 ${Y(0)}H${W}M0 ${Y(0.5)}H${W}M0 ${Y(1)}H${W}" stroke="#ffffff30" stroke-width=".8" stroke-dasharray="3 3"/>
-    <path d="${d}" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}"><path d="M0 ${Y(0)}H${W}M0 ${Y(0.5)}H${W}M0 ${Y(1)}H${W}" stroke="#ffffff2e" stroke-width=".7" stroke-dasharray="2.5 2.5"/>
+    <path d="${d}" fill="none" stroke="#f4f4f5" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 };
 const easeMatch = (key, e) => (e.k.c || "bezier") === (key.c || "bezier") && (e.k.c ? true : JSON.stringify(e.k.e) === JSON.stringify(key.e || SMOOTH));
 function openEaseSheet() {
