@@ -2002,6 +2002,7 @@ function setupGalleryFull() {
 let mediaPrev = null;
 async function openMediaPreview(it) {
   if (!it) return;
+  if (mediaPrev === it) return closeMediaPreview();   // tap the same tile again = stop the preview
   stopListening(); closeMediaPreview(); pause();
   const box = $("#gal-prev");
   mediaPrev = it;
@@ -2010,15 +2011,18 @@ async function openMediaPreview(it) {
   const full = !$("#gal-full").classList.contains("hidden");
   const sw = $(".stage-wrap").getBoundingClientRect(), sc = $("#screen-editor").getBoundingClientRect();
   box.classList.toggle("full", full);
-  if (!full) { box.style.top = `${sw.top - sc.top}px`; box.style.height = `${sw.height + $(".transport").offsetHeight}px`; box.style.bottom = "auto"; }
-  else { box.style.top = ""; box.style.height = ""; box.style.bottom = ""; }
+  if (!full) {   // plays right in the editor's picture, exactly where the project shows (owner)
+    const st = $("#stage").getBoundingClientRect();
+    Object.assign(box.style, { top: `${st.top - sc.top}px`, left: `${st.left - sc.left}px`, width: `${st.width}px`, height: `${st.height}px`, bottom: "auto", right: "auto" });
+  } else Object.assign(box.style, { top: "", left: "", width: "", height: "", bottom: "", right: "" });
+  document.querySelectorAll("[data-gv]").forEach((x) => x.classList.toggle("previewing", Number(x.dataset.gv) >= 0 && (full ? galFull.items : gal.visual)?.[Number(x.dataset.gv)] === it));
   const stage = box.querySelector(".gp-stage");
   stage.innerHTML = `<div class="gp-wait">Загружаю…</div>`;
   box.classList.remove("hidden");
   try {
     const url = isNative && Gallery ? fileUrl((await Gallery.copy({ uri: it.uri, name: it.name || "media" })).path) : it.uri;
     if (mediaPrev !== it) return;
-    stage.innerHTML = it.type === "video" ? `<video src="${url}" controls autoplay playsinline loop></video>` : `<img src="${url}" alt="">`;
+    stage.innerHTML = it.type === "video" ? `<video src="${url}" autoplay playsinline loop></video>` : `<img src="${url}" alt="">`;
   } catch (err) { console.error(err); stage.innerHTML = `<div class="gp-wait">Этот файл не открывается</div>`; }
 }
 function closeMediaPreview() {
@@ -2027,6 +2031,7 @@ function closeMediaPreview() {
   box.querySelector("video")?.pause();
   box.querySelector(".gp-stage").innerHTML = "";
   box.classList.add("hidden");
+  document.querySelectorAll(".previewing").forEach((x) => x.classList.remove("previewing"));
   mediaPrev = null;
   return true;
 }
