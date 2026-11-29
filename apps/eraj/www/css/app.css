@@ -1399,3 +1399,11 @@ body { font-family: Roboto, system-ui, sans-serif; }
 /* keys without the outline (owner 2026-11-29) */
 .kf-mark { border: 0 !important; box-shadow: 0 1px 3px #0009 !important; }
 .kf-mark.on { box-shadow: 0 0 8px #34d399aa !important; }
+/* keys like Alight Motion: small white diamond; on the line = bigger with a green outline */
+.kf-mark { width: 10px !important; height: 10px !important; margin-left: -5px !important; margin-top: -5px !important; background: #fff !important; border: 0 !important; box-shadow: 0 1px 3px #0009 !important; transition: width .15s, height .15s, margin .15s; }
+.kf-mark.on { width: 16px !important; height: 16px !important; margin-left: -8px !important; margin-top: -8px !important; background: #fff !important; border: 2.5px solid #34d399 !important; box-shadow: 0 0 6px #34d39988 !important; }
+/* curve types scroll sideways (6 types now), menu: chosen option green */
+.tfc-types { overflow-x: auto; scrollbar-width: none; }
+.tfc-types::-webkit-scrollbar { display: none; }
+.tfc-types button { flex: 0 0 auto; padding: 6px 10px; }
+.tf-menu button.on { color: #34d399; }

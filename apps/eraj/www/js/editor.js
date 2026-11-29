@@ -811,7 +811,7 @@ function setupStageGestures() {
 /* ---------- Перемещение и изменение: own screen (owner's correction 7, like Alight Motion) ----------
    Header "← Перемещение и изменение" + zoom, only the selected row on the timeline with ‹ › between keys,
    left column (back, ◆+, curve, •••), right column tools (move, rotate, scale, skew); 3D and opacity in •••. */
-let tfItem = null, tfTool = "move", tfCurve = false, tfZoom = 1, tfLink = true, tfActive = "w";
+let tfItem = null, tfTool = "move", tfCurve = false, tfZoom = 1, tfLink = true, tfActive = "w", tfClip = null;
 const SNAP_RED = "#ff3b30";
 const TF_ZOOMS = [1, 1.5, 2, 3];
 const TF_PRESETS = [
@@ -1081,7 +1081,7 @@ function paintRotDial(v) {
 function paintTransform(scroll = true) {
   if (!tfItem) return;
   const local = localOf(tfItem), fps = project.fps;
-  if (tfCurve) { const s = tfSeg(); const sig = s ? `${s.prop}:${s.index}` : ""; if (sig !== paintTransform._seg) { paintTransform._seg = sig; renderTfCurve(); } }
+  if (tfCurve) { const s = tfSeg(); const sig = s ? `${s.prop}:${s.index}` : ""; if (sig !== paintTransform._seg) { paintTransform._seg = sig; renderTfCurve(); } else if (s) drawTfCurve(s); }
   for (const c of toolChannels(tfTool)) {
     const ch = tfChannel(c), u = ch.get();
     const el = document.querySelector(`#tf-center [data-v="${c}"]`);
@@ -1122,7 +1122,7 @@ function renderTfCurve() {
   const c = s.from.c || "bezier", e = s.from.e || SMOOTH;
   const side = c === "bezier"
     ? TF_PRESETS.map((p) => `<button data-tfpre="${p.id}" class="${JSON.stringify(p.e) === JSON.stringify(e) ? "on" : ""}">${presetIcon(p.e)}<span>${p.name}</span></button>`).join("")
-    : c === "steps" ? `<div class="tfc-steps"><small>Шагов</small><div><button data-tf="steps-">−</button><b>${Math.max(2, s.from.n || 4)}</b><button data-tf="steps+">+</button></div></div>` : "";
+    : ["steps", "esteps", "random"].includes(c) ? `<div class="tfc-steps"><small>Шагов</small><div><button data-tf="steps-">−</button><b>${Math.max(2, s.from.n || (c === "random" ? 8 : 4))}</b><button data-tf="steps+">+</button></div></div>` : "";
   box.innerHTML = `<div class="tfc-types">${CURVE_TYPES.map((t) => `<button data-tfc="${t.id}" class="${t.id === c ? "on" : ""}">${t.name}</button>`).join("")}</div>
     <div class="tfc-main"><div class="tfc-graph" id="tfc-graph"><svg viewBox="-10 -40 120 180" preserveAspectRatio="none" id="tfc-svg"></svg></div>${side ? `<div class="tfc-side">${side}</div>` : ""}</div>
     <div class="tfc-seg"><button data-tf="sprev" aria-label="Прошлый отрезок" ${s.index > 0 ? "" : "disabled"}>${svg("left")}</button>
@@ -1136,8 +1136,10 @@ const TFC_PAD = 16;
 function tfcGeom() {
   const g = $("#tfc-graph"), r = g.getBoundingClientRect();
   const w = Math.max(60, r.width), h = Math.max(60, r.height);
-  return { r, w, h, X: (v) => TFC_PAD + v * (w - 2 * TFC_PAD), Y: (v) => h - TFC_PAD - v * (h - 2 * TFC_PAD),
-    inv: (cx, cy) => [(cx - r.left - TFC_PAD) / (w - 2 * TFC_PAD), (h - TFC_PAD - (cy - r.top)) / (h - 2 * TFC_PAD)] };
+  const over = !!tfSeg()?.from.o, lo = over ? -0.45 : 0, hi = over ? 1.45 : 1;   // overshoot: more room above and below
+  const sy = (h - 2 * TFC_PAD) / (hi - lo);
+  return { r, w, h, X: (v) => TFC_PAD + v * (w - 2 * TFC_PAD), Y: (v) => h - TFC_PAD - (v - lo) * sy,
+    inv: (cx, cy) => [(cx - r.left - TFC_PAD) / (w - 2 * TFC_PAD), (h - TFC_PAD - (cy - r.top)) / sy + lo] };
 }
 function drawTfCurve(s) {
   const svgEl = $("#tfc-svg");
@@ -1151,16 +1153,18 @@ function drawTfCurve(s) {
   let body;
   if (c === "bezier") {
     const e = s.from.e || SMOOTH;
-    body = `<path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#fff" stroke-width="1.6"/>
-      <path d="M${X(0)} ${Y(0)}C${X(e[0])} ${Y(e[1])} ${X(e[2])} ${Y(e[3])} ${X(1)} ${Y(1)}" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round"/>
-      <circle cx="${X(e[0])}" cy="${Y(e[1])}" r="11" fill="#fff"/><circle cx="${X(e[2])}" cy="${Y(e[3])}" r="11" fill="#fff"/>`;
+    body = `<path d="M${X(0)} ${Y(0)}C${X(e[0])} ${Y(e[1])} ${X(e[2])} ${Y(e[3])} ${X(1)} ${Y(1)}" fill="none" stroke="#34d399" stroke-width="4" stroke-linecap="round"/>
+      <path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="${X(e[0])}" cy="${Y(e[1])}" r="13" fill="#fff"/><circle cx="${X(e[2])}" cy="${Y(e[3])}" r="13" fill="#fff"/>`;
   } else {
     let d = "";
     for (let i = 0; i <= 120; i++) { const p = i / 120; d += `${i ? "L" : "M"}${X(p).toFixed(1)} ${Y(Math.max(-0.1, Math.min(1.1, easeOf(s.from, p)))).toFixed(1)}`; }
-    body = `<path d="${d}" fill="none" stroke="#34d399" stroke-width="3" stroke-linejoin="round"/>`;
+    body = `<path d="${d}" fill="none" stroke="#34d399" stroke-width="4" stroke-linejoin="round"/>`;
   }
+  const pos = (localOf(tfItem) - s.from.t) / ((s.to.t - s.from.t) || 1);
+  if (pos > 0 && pos < 1) body = `<path d="M${X(pos)} ${Y(0)}V${Y(1)}" stroke="#ffffffb0" stroke-width="1.5" stroke-dasharray="4 3"/>` + body;
   svgEl.innerHTML = `<rect x="${X(0)}" y="${Y(1)}" width="${X(1) - X(0)}" height="${Y(0) - Y(1)}" fill="#ffffff06" stroke="#ffffff38" stroke-dasharray="3 3"/>${grid}${body}
-    <circle cx="${X(0)}" cy="${Y(0)}" r="5" fill="#34d399"/><circle cx="${X(1)}" cy="${Y(1)}" r="5" fill="#34d399"/>`;
+    <circle cx="${X(0)}" cy="${Y(0)}" r="6" fill="#34d399"/><circle cx="${X(1)}" cy="${Y(1)}" r="6" fill="#34d399"/>`;
 }
 function setupTfGraph() {
   const graph = $("#tfc-graph");
@@ -1181,10 +1185,11 @@ function setupTfGraph() {
     if (!drag) return;
     const [x, y] = drag.geo.inv(ev.clientX, ev.clientY);
     const e = [...(drag.s.from.e || SMOOTH)];
-    const cx = clampN(x + drag.ox, 0, 1), cy = clampN(y + drag.oy, 0, 1);   // handles stay inside the box
+    const over = !!drag.s.from.o;   // "Выход за пределы" (Alight's Enable Overshoot) lets the handles leave the box
+    const cx = clampN(x + drag.ox, 0, 1), cy = over ? clampN(y + drag.oy, -0.45, 1.45) : clampN(y + drag.oy, 0, 1);
     if (drag.h === 1) { e[0] = cx; e[1] = cy; } else { e[2] = cx; e[3] = cy; }
     const ee = e.map((v) => Math.round(v * 1000) / 1000);
-    eachSegKey(drag.s, (k) => { k.e = [...ee]; delete k.c; });
+    eachSegKey(drag.s, (k) => { k.e = [...ee]; delete k.c; if (over) k.o = true; });
     drawTfCurve(drag.s); draw();
   });
   const end = () => { if (drag) { drag = null; commit(); renderTfCurve(); } };
@@ -1198,7 +1203,7 @@ function jumpKey(dir) {
   if (!it) return;
   pause();
   const local = localOf(it), start = t - local, eps = 0.5 / project.fps;
-  const ks = keyTimes(it, project.fps);
+  const ks = sectionKeyTimes(it);
   const k = dir < 0 ? [...ks].reverse().find((x) => x < local - eps) : ks.find((x) => x > local + eps);
   if (k === undefined) return ui.toast(ks.length ? (dir < 0 ? "Это первый ключ" : "Это последний ключ") : "Ключей пока нет — нажми ◆+");
   ui.buzz();
@@ -1208,7 +1213,7 @@ function jumpKey(dir) {
 function setupTransformPanel() {
   const onClick = async (e) => {
     const tool = e.target.closest("[data-tool2]");
-    if (tool) { ui.buzz(); tfTool = tool.dataset.tool2; tfCurve = false; $("#tf-menu").classList.add("hidden"); return renderTransform(); }
+    if (tool) { ui.buzz(); tfTool = tool.dataset.tool2; tfCurve = false; $("#tf-menu").classList.add("hidden"); renderKeyMarks(); return renderTransform(); }
     const m = e.target.closest("[data-tfm]");
     if (m) {
       ui.buzz(); $("#tf-menu").classList.add("hidden");
@@ -1217,7 +1222,26 @@ function setupTransformPanel() {
         if (ok) { resetTransform(tfItem); commit(); draw(); renderTransform(); renderKeyMarks(); }
         return;
       }
-      tfTool = m.dataset.tfm; tfCurve = false; return renderTransform();
+      const s = tfSeg(), cm = m.dataset.tfm;
+      const curveOf = (k) => ({ c: k.c, e: k.e && [...k.e], n: k.n, o: k.o });
+      const putCurve = (k, c) => { for (const f of ["c", "e", "n", "o"]) { if (c[f] === undefined) delete k[f]; else k[f] = Array.isArray(c[f]) ? [...c[f]] : c[f]; } };
+      if (cm === "ccopy") { if (s) { tfClip = curveOf(s.from); ui.toast("Кривая скопирована"); } return; }
+      if (cm === "cpaste" || cm === "cpasteall") {
+        if (!tfClip) return ui.toast("Сначала скопируй кривую");
+        if (!s) return;
+        if (cm === "cpaste") eachSegKey(s, (k) => putCurve(k, tfClip));
+        else for (const p of s.props) tfItem.kf[p].slice(0, -1).forEach((k) => putCurve(k, tfClip));   // every pair of this section
+        commit(); draw(); renderTfCurve();
+        return ui.toast(cm === "cpaste" ? "Кривая вставлена" : "Кривая вставлена во все ключи");
+      }
+      if (cm === "cover") {
+        if (!s) return;
+        const on = !s.from.o;
+        eachSegKey(s, (k) => { if (on) k.o = true; else { delete k.o; if (k.e) k.e = [k.e[0], clampN(k.e[1], 0, 1), k.e[2], clampN(k.e[3], 0, 1)]; } });
+        commit(); draw(); renderTfCurve();
+        return ui.toast(on ? "Выход за пределы: включён" : "Выход за пределы: выключен");
+      }
+      tfTool = cm; tfCurve = false; renderKeyMarks(); return renderTransform();
     }
     const pk = e.target.closest("[data-pk]");
     if (pk) {
@@ -1258,7 +1282,15 @@ function setupTransformPanel() {
     const v = b.dataset.tf;
     if (v === "done") return closeTransform();
     if (v === "zoom") return setTfZoom(TF_ZOOMS[(TF_ZOOMS.indexOf(tfZoom) + 1) % TF_ZOOMS.length]);
-    if (v === "more") return $("#tf-menu").classList.toggle("hidden");
+    if (v === "more") {
+      const menu = $("#tf-menu"), s = tfCurve && tfSeg();
+      menu.innerHTML = s
+        ? `<button data-tfm="ccopy">Копировать кривую</button><button data-tfm="cpaste">Вставить кривую</button>
+           <button data-tfm="cpasteall">Вставить кривую во все ключи</button>
+           <button data-tfm="cover" class="${s.from.o ? "on" : ""}">Выход за пределы ${s.from.o ? "✓" : ""}</button>`
+        : `<button data-tfm="tilt">3D-поворот</button><button data-tfm="opacity">Прозрачность</button><button data-tfm="reset">Сбросить всё</button>`;
+      return menu.classList.toggle("hidden");
+    }
     if (v === "curves") {
       if (!tfCurve && !tfSeg()) return needKeysDialog();   // like Alight Motion: a window instead of an empty graph
       tfCurve = !tfCurve; paintTransform._seg = null; return renderTransform();
@@ -1274,7 +1306,7 @@ function setupTransformPanel() {
     }
     if (v === "steps-" || v === "steps+") {
       const s = tfSeg(); if (!s) return;
-      const n = clampN(Math.max(2, s.from.n || 4) + (v === "steps+" ? 1 : -1), 2, 30);
+      const n = clampN(Math.max(2, s.from.n || (s.from.c === "random" ? 8 : 4)) + (v === "steps+" ? 1 : -1), 2, 30);
       eachSegKey(s, (k) => { k.n = n; });
       commit(); draw(); return renderTfCurve();
     }
@@ -1283,7 +1315,7 @@ function setupTransformPanel() {
       const all = props.every((p) => hasKeyAt(tfItem, local, project.fps, p));
       for (const p of props) if (all === hasKeyAt(tfItem, local, project.fps, p)) toggleKeyProp(tfItem, p, local, project.fps);
       commit(); draw(); paintTransform(true); renderKeyMarks();
-      return ui.toast(all ? "Ключи удалены" : "◆ Ключ");
+      return ui.toast(all ? "Ключ удалён" : "◆ Ключ");
     }
   };
   $("#tf-panel").addEventListener("click", onClick);
@@ -2391,7 +2423,7 @@ function renderKeyMarks() {
   if (!bar) return;
   const local = localOf(item), eps = 0.5 / project.fps;
   const len = isClipItem(item) ? clipLength(item) : item.duration;
-  for (const k of keyTimes(item, project.fps)) {
+  for (const k of sectionKeyTimes(item)) {
     if (k < -eps || k > len + eps) continue;   // cut off by trimming: hidden (owner, like Alight Motion)
     const m = document.createElement("i");
     m.className = `kf-mark${Math.abs(k - local) < eps ? " on" : ""}`;
@@ -2464,6 +2496,16 @@ function setupRowDrag() {
   window.addEventListener("pointercancel", end);
 }
 
+/** Key times shown on the row: on the transform screen only the open section's (Сдвиг / Поворот / ...), like Alight Motion. */
+function sectionKeyTimes(item) {
+  if (tfItem === item) {
+    const props = toolKeys(tfTool), out = [];
+    for (const p of props) for (const k of item.kf?.[p] || []) if (!out.some((x) => Math.abs(x - k.t) < 0.5 / project.fps)) out.push(k.t);
+    return out.sort((a, b) => a - b);
+  }
+  return keyTimes(item, project.fps);
+}
+
 let keyDrag = null;
 function setupKeyDrag() {
   const sc = $("#tl-scroll");
@@ -2502,7 +2544,8 @@ function setupKeyDrag() {
     const start = t - localOf(it);
     if (!moved || nt === undefined) { ui.buzz(); return seek(start + t0); }
     const eps = 0.5 / project.fps;
-    for (const list of Object.values(it.kf)) {
+    const lists = tfItem === it ? toolKeys(tfTool).map((p) => it.kf[p]).filter(Boolean) : Object.values(it.kf);
+    for (const list of lists) {
       const k = list.find((x) => Math.abs(x.t - t0) < eps);
       if (!k) continue;
       if (list.some((x) => x !== k && Math.abs(x.t - nt) < eps)) continue;   // another key already there

@@ -53,7 +53,11 @@ export function bezier(e, x) {
 /** Curve types for the way from a key to the next (key.c): Bézier (default, key.e), bounce, elastic, steps (key.n). */
 export const CURVE_TYPES = [
   { id: "bezier", name: "Безье" }, { id: "bounce", name: "Отскок" }, { id: "elastic", name: "Упругость" }, { id: "steps", name: "Ступени" },
+  { id: "esteps", name: "Упр. ступени" }, { id: "random", name: "Случайно" },
 ];
+const elasticOut = (p) => (p <= 0 ? 0 : p >= 1 ? 1 : Math.pow(2, -10 * p) * Math.sin((p * 10 - 0.75) * (2 * Math.PI / 3)) + 1);
+/** Repeatable pseudo-random number 0..1 for step i of a key (same every frame and in export). */
+const rnd = (seed, i) => { const x = Math.sin((seed + 1) * 12.9898 + (i + 1) * 78.233) * 43758.5453; return x - Math.floor(x); };
 function bounceOut(p) {
   const n = 7.5625, d = 2.75;
   if (p < 1 / d) return n * p * p;
@@ -65,7 +69,18 @@ function bounceOut(p) {
 export function easeOf(k, p) {
   if (k.c === "steps") { const n = Math.max(2, k.n || 4); return p >= 1 ? 1 : Math.floor(p * n) / n; }
   if (k.c === "bounce") return bounceOut(p);
-  if (k.c === "elastic") return p <= 0 ? 0 : p >= 1 ? 1 : Math.pow(2, -10 * p) * Math.sin((p * 10 - 0.75) * (2 * Math.PI / 3)) + 1;
+  if (k.c === "elastic") return elasticOut(p);
+  if (k.c === "esteps") {   // steps with an elastic bounce at each step (Alight Motion's "Elastic Steps")
+    const n = Math.max(2, k.n || 4);
+    if (p >= 1) return 1;
+    const i = Math.floor(p * n), f = p * n - i;
+    return (i + elasticOut(Math.min(1, f * 3))) / n;
+  }
+  if (k.c === "random") {   // jumps to random values in n steps, lands on the next key
+    const n = Math.max(2, k.n || 8);
+    if (p >= 1) return 1;
+    return rnd(Math.round(k.t * 1000), Math.floor(p * n));
+  }
   return bezier(k.e || SMOOTH, p);
 }
 
