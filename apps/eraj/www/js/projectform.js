@@ -37,7 +37,7 @@ export function mountProjectForm(root, { get, set, frameSize, buzz }) {
     const custom = isCustom(s.aspect);
     const showCustom = custom || customOpen;
     const frames = FORM_ASPECTS.map((a) => {
-      const k = 34 / Math.max(a.w, a.h);
+      const k = 44 / Math.max(a.w, a.h);   // each tile shows the frame shape (owner: like Alight Motion)
       return `<button class="pf-frame ${a.id === s.aspect && !customOpen ? "on" : ""}" data-aspect="${a.id}"><i style="width:${a.w * k}px;height:${a.h * k}px"><span>${a.id}</span></i></button>`;
     }).join("") + `<button class="pf-frame ${showCustom ? "on" : ""}" data-aspect="custom" aria-label="Своё разрешение"><i style="width:34px;height:34px"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg></i></button>`;
     const q = QUALITIES.find((x) => x.v === s.quality);

@@ -3,6 +3,7 @@
 Workshop of the channel **ERAJ EDITZ** (TikTok `@eraj_editz`): anime edits, memes, covers.
 The owner writes Russian from a phone and is not a programmer: answer in short Russian, deliver files with SendUserFile.
 - **Brainstorm first (owner, 2026-11-28, angry that I built without asking about smoothness/transitions/animations):** before any Eframe UI or feature work, use the project skill `brainstorming` (obra/superpowers, MIT, most installed ask-first skill) - no code until the owner approves a short design. Always ask about motion: how screens open/close, transitions, press feedback.
+- **Never build an APK without asking (owner, 2026-11-29, angry):** after a change, show a screenshot/picture first and ask "собрать APK?"; build only after his yes.
 - **Ask before building:** when a request is unclear (especially UI for the Eraj app), ask short tap-to-answer questions
   (AskUserQuestion with options) first, then build. The owner asked for this explicitly.
 

@@ -1334,3 +1334,16 @@ body { font-family: Roboto, system-ui, sans-serif; }
 /* Медиа tab: two rows of previews swiped sideways (Alight), Звук: all music, loads more while scrolling */
 .gal-grid { grid-auto-flow: column; grid-template-columns: none !important; grid-template-rows: repeat(2, 1fr); grid-auto-columns: calc((100% - 9px) / 3.4); grid-auto-rows: unset !important; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
 .gal-grid > * { aspect-ratio: auto !important; }
+/* format tiles: the corner frame spreads out to the sides and disappears on the chosen tile (owner 2026-11-29) */
+:is(#sheet-new, #sheet-project) .pf-frame i::before { transition: transform .32s cubic-bezier(.2,.9,.3,1), opacity .26s ease; }
+:is(#sheet-new, #sheet-project) .pf-frame.on i::before { transform: scale(1.7, 1.45); opacity: 0; }
+/* format row like Alight Motion (owner 2026-11-29): small tiles, each one is the shape of its format,
+   all six fit in one row, the chosen shape fills green and its corner frame spreads out and disappears */
+:is(#sheet-new, #sheet-project) .pf-frames { overflow: visible; justify-content: space-between; gap: 4px; padding: 8px 2px 14px; margin: 0 0 6px; -webkit-mask-image: none; mask-image: none; }
+:is(#sheet-new, #sheet-project) .pf-frame, :is(#sheet-new, #sheet-project) .pf-frame.on { flex: 1 1 0; min-width: 0; height: 64px; border-radius: 10px; background: none; box-shadow: none; }
+:is(#sheet-new, #sheet-project) .pf-frame i { transform: none; background: #2a2e3a; border-radius: 2px; transition: background .25s, box-shadow .25s; }
+:is(#sheet-new, #sheet-project) .pf-frame i::before { inset: -5px; border-width: 1.5px; }
+:is(#sheet-new, #sheet-project) .pf-frame span { font-size: 11px; color: #e6e8ee; }
+:is(#sheet-new, #sheet-project) .pf-frame svg { width: 18px; height: 18px; }
+:is(#sheet-new, #sheet-project) .pf-frame.on i { background: linear-gradient(180deg, #6ee7b7 0%, #34d399 50%, #059669 100%); box-shadow: 0 0 14px #34d39999; }
+:is(#sheet-new, #sheet-project) .pf-frame.on span { color: #04261a; font-weight: 700; }
