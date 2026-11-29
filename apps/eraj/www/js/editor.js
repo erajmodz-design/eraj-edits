@@ -2286,7 +2286,9 @@ const easeIcon = (k) => {
   const W = 56, H = 40, pad = 8, X = (v) => pad + v * (W - 2 * pad), Y = (v) => H - pad - v * (H - 2 * pad);
   let d = "";
   for (let i = 0; i <= 40; i++) { const p = i / 40; d += `${i ? "L" : "M"}${X(p).toFixed(1)} ${Y(Math.max(-0.25, Math.min(1.25, easeOf({ t: 0, ...k }, p)))).toFixed(1)}`; }
-  return `<svg viewBox="0 0 ${W} ${H}"><path d="M0 ${Y(0)}H${W}M0 ${Y(1)}H${W}" stroke="#ffffff2e" stroke-dasharray="3 3"/><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}"><path d="M0 ${Y(0)}H${W}M0 ${Y(1)}H${W}" stroke="#ffffff24" stroke-dasharray="2 3"/>
+    <path d="${d}L${X(1)} ${H}L${X(0)} ${H}Z" fill="url(#efill)" stroke="none"/><path d="${d}" fill="none" stroke="url(#egrad)" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="${X(0)}" cy="${Y(0)}" r="2" fill="#a78bfa" stroke="none"/><circle cx="${X(1)}" cy="${Y(1)}" r="2" fill="#22d3ee" stroke="none"/></svg>`;
 };
 const easeMatch = (key, e) => (e.k.c || "bezier") === (key.c || "bezier") && (e.k.c ? true : JSON.stringify(e.k.e) === JSON.stringify(key.e || SMOOTH));
 function openEaseSheet() {
@@ -2300,8 +2302,26 @@ function openEaseSheet() {
     + `<button data-ease="custom"><i><svg viewBox="0 0 24 24"><path d="M4 20C11 20 13 4 20 4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/></svg></i><span>Настроить</span></button>`;
   $("#ease-hint").textContent = `${keys.length > 1 ? keys.length + " свойства" : "1 свойство"} · отрезок у линии`;
   $("#ease-sheet").classList.remove("hidden");
+  runEaseBall(EASES.find((x) => x.id !== "none" && easeMatch(cur, x)) || EASES[2]);
+}
+let easeRun = null;
+function runEaseBall(ease) {
+  cancelAnimationFrame(easeRun?.raf);
+  const ball = $("#ease-ball"), name = $("#ease-name");
+  name.textContent = ease ? ease.name : "";
+  if (!ease) { ball.style.left = "8%"; return; }
+  const k = { t: 0, ...(ease.id === "none" ? { e: [0, 0, 1, 1] } : ease.k) };
+  const t0 = performance.now(), D = 1300, P = 500;
+  const step = (now) => {
+    const ph = (now - t0) % (D + P), p = Math.min(1, ph / D);
+    const v = easeOf(k, p);
+    ball.style.left = `${8 + v * 84}%`;
+    easeRun = { raf: requestAnimationFrame(step) };
+  };
+  easeRun = { raf: requestAnimationFrame(step) };
 }
 function closeEaseSheet() {
+  cancelAnimationFrame(easeRun?.raf);
   if ($("#ease-sheet").classList.contains("hidden")) return false;
   $("#ease-sheet").classList.add("hidden"); easeTarget = null; commit();
   return true;
@@ -2317,6 +2337,7 @@ function setupEaseSheet() {
     const ease = EASES.find((x) => x.id === id);
     for (const k of easeTarget || []) { for (const f of ["c", "e", "n", "o"]) delete k[f]; if (ease.id !== "none" && ease.id !== "linear") Object.assign(k, structuredClone(ease.k)); else k.e = [0, 0, 1, 1]; }
     document.querySelectorAll("#ease-tiles [data-ease]").forEach((x) => x.classList.toggle("on", x === b && id !== "none"));
+    runEaseBall(ease);
     draw();
     const it = getLayer() || getClip();   // play the piece so the curve is visible at once
     const seg = easeTarget?.[0];
