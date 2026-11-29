@@ -1411,3 +1411,5 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .kf-clip { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; z-index: 4; }
 .kf-clip .kf-mark { pointer-events: auto; }
 .trim-h { z-index: 7 !important; }
+/* selected bar without an outline (owner 2026-11-29) */
+.clip.sel, .lbar.sel { box-shadow: none !important; border-color: transparent !important; }
