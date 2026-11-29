@@ -1495,3 +1495,6 @@ body { font-family: Roboto, system-ui, sans-serif; }
 #screen-editor.keydrag .timecode-pill { visibility: hidden; }
 .kf-mark.drag { background: transparent !important; border: 2px solid #fff !important; box-shadow: none !important; transform: rotate(45deg) !important; }
 #screen-editor.keydrag .kf-nav { visibility: hidden; }
+/* key button = owner's star (approved 2026-11-29): white star, dark plus; on a key green with a minus */
+.kf-btn .key-ico .kd { fill: #f3f4f7 !important; stroke: none !important; }
+.kf-btn.on .key-ico .kd { fill: #34d399 !important; }
