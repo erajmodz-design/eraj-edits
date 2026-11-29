@@ -311,7 +311,8 @@ async function layerElementLoad(l) {
 function mediaSource(el) {
   if (!el) return null;
   if (el.tagName === "IMG") return el.complete && el.naturalWidth ? { img: el, w: el.naturalWidth, h: el.naturalHeight } : null;
-  return el.readyState >= 2 ? { img: el, w: el.videoWidth, h: el.videoHeight } : null;
+  if (el.readyState >= 2) { el._seen = true; return { img: el, w: el.videoWidth, h: el.videoHeight }; }
+  return el._seen && el.videoWidth ? { img: el, w: el.videoWidth, h: el.videoHeight } : null;   // seeking: keep the last picture, no black flash
 }
 
 let snapGuides = null;
@@ -417,7 +418,7 @@ function syncLayerVideos(isPlaying) {
         // the phone may refuse to start a video with sound: then play it muted rather than leave it frozen
         el.play().catch(() => { if (!el.muted) { el.muted = true; el._noSound = true; el.play().catch(() => {}); } });
       }
-      else if (Math.abs(el.currentTime - target) > 0.25) el.currentTime = target;
+      else if (Math.abs(el.currentTime - target) > 0.6 && !el.seeking) el.currentTime = target;
     } else {
       if (!el.paused) el.pause();
       if (Math.abs(el.currentTime - target) > 0.5 / project.fps) { if (el.seeking) el._pendingSeek = target; else el.currentTime = target; }
@@ -489,7 +490,12 @@ async function tick(now) {
     t = hit.start + (el.currentTime - hit.clip.in);
     if (el.currentTime >= hit.clip.out - 0.02 || el.ended) t = hit.start + clipLength(hit.clip) + 1e-4;
   } else if (!hit || hit.clip.kind === "image" || hit.clip.freeze) {
-    t += dt;
+    // a playing video row drives the clock (like the old main track): the picture never fights a separate timer
+    const m = videoMaster();
+    if (m) {
+      const nt = m.l.start + (m.el.currentTime - (m.l.in || 0)) / (m.l.speed || 1);
+      t = nt > t - 0.5 && nt < t + 0.5 ? Math.max(t, nt) : t + dt;   // never jumps back; a stalled video holds the line
+    } else t += dt;
   }
 
   if (t >= end) { t = end; pause(); updateClock(true); draw(); return; }
@@ -497,6 +503,17 @@ async function tick(now) {
   updateClock(true);
   draw();
   requestAnimationFrame(tick);
+}
+
+/** The video row that plays right now and can lead the clock (constant speed, not frozen, picture ready). */
+function videoMaster() {
+  for (let i = project.layers.length - 1; i >= 0; i--) {
+    const l = project.layers[i];
+    if (l.type !== "media" || l.kind !== "video" || l.hidden || l.freeze || l.kf?.speed?.length || !layerActive(l, t)) continue;
+    const el = layerEls.get(l.id);
+    if (el && !el.paused && !el.seeking && el.readyState >= 2) return { l, el };
+  }
+  return null;
 }
 
 /* ---------- timeline ---------- */
