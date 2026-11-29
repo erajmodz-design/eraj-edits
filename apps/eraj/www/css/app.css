@@ -1510,3 +1510,21 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .mus.loading .mus-ico { animation: musPulse .8s ease-in-out infinite alternate; }
 @keyframes musPulse { to { opacity: .45; } }
 .mus { cursor: pointer; }
+/* Медиа like Звук: the grid scrolls down; tile = preview, + in the corner = add */
+.gal-grid { grid-auto-flow: row !important; grid-template-columns: repeat(4, 1fr) !important; grid-template-rows: none !important; grid-auto-rows: max-content !important; grid-auto-columns: unset !important; overflow-x: hidden !important; overflow-y: auto !important; }
+.gal-grid > *, .gal-items > .gal-tile { aspect-ratio: 1 !important; }
+.gal-tile { cursor: pointer; }
+.gal-add { position: absolute; right: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #000000a6; color: #fff; box-shadow: 0 0 0 1px #ffffff40; }
+.gal-add svg { width: 15px; height: 15px; stroke-width: 2.4; }
+.gal-tile > i { bottom: 3px !important; }
+/* the preview player sits over the editor's picture, the + panel stays below */
+.gal-prev { position: absolute; left: 0; right: 0; top: 0; bottom: 272px; z-index: 46; display: flex; flex-direction: column; background: #0b0c10f5; padding-top: var(--safe-top); animation: fade .16s ease-out; }
+.gp-top { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
+.gp-top button { width: 40px; height: 40px; display: grid; place-items: center; color: #fff; }
+.gp-top svg { width: 22px; height: 22px; }
+.gp-name { flex: 1; min-width: 0; font-size: 13px; color: #aeb3bf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 0 12px; }
+.gp-stage video, .gp-stage img { max-width: 100%; max-height: 100%; border-radius: 10px; background: #000; }
+.gp-wait { color: #8a90a2; font-size: 14px; }
+.gp-add { align-self: center; margin: 10px 0 12px; padding: 11px 34px; border-radius: 22px; background: linear-gradient(180deg, #6ee7b7 0%, #34d399 45%, #059669 100%); color: #04261a; font-weight: 700; font-size: 15px; }
+#screen-editor:has(#gal-full:not(.hidden)) .gal-prev { bottom: 0; }

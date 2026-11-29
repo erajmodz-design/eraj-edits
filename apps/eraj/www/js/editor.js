@@ -104,6 +104,7 @@ export function initEditor(api) {
   setupCurves();
   setupGalleryFull();
   setupEaseSheet();
+  setupMediaPreview();
   window.addEventListener("resize", () => { if (project) { fitStage(); renderTimeline(); } });
 }
 
@@ -1693,7 +1694,7 @@ export function openAddPanel(tab) {
   $("#screen-editor").classList.add("panel-open");
   renderAddTab();
 }
-function closeAddPanel() { stopListening?.(); $("#add-panel").classList.add("hidden"); $("#screen-editor").classList.remove("panel-open"); }
+function closeAddPanel() { stopListening?.(); closeMediaPreview?.(); $("#add-panel").classList.add("hidden"); $("#screen-editor").classList.remove("panel-open"); }
 
 let shapeCat = "basic";
 const chunk = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
@@ -1805,7 +1806,7 @@ async function askGallery(kind) {
   return false;
 }
 
-const visualTile = (it, i, src) => `<button class="gal-tile" data-gi="${i}" aria-label="${escapeHtml(it.name || "")}"><img data-tid="${it.id}" alt=""${src ? ` src="${src}"` : ""}>${it.type === "video" ? `<i>${fmtDur(it.duration)}</i>` : ""}</button>`;
+const visualTile = (it, i, src) => `<div class="gal-tile" data-gv="${i}" role="button" aria-label="${escapeHtml(it.name || "")}"><img data-tid="${it.id}" alt=""${src ? ` src="${src}"` : ""}>${it.type === "video" ? `<i>${fmtDur(it.duration)}</i>` : ""}<button class="gal-add" data-gi="${i}" aria-label="Добавить">${svg("plus")}</button></div>`;
 const audioRow = (it, i) => `<div class="mus ${listen?.id === it.id && !listen.audio.paused ? "playing" : ""}" data-ai="${i}"><span class="mus-ico"><i class="mi-wave">${svg("audio")}</i><i class="mi-play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></i><i class="mi-pause"><svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></i></span>
   <span class="mus-t"><b>${escapeHtml(it.title || it.name || "Звук")}</b><small>${escapeHtml(it.artist && it.artist !== "<unknown>" ? it.artist + " · " : "")}${fmtDur(it.duration)}</small></span>
   <button class="mus-add" data-ai-add="${i}" aria-label="Добавить">${svg("plus")}</button></div>`;
@@ -1840,7 +1841,7 @@ async function renderGalleryTab(body, kind) {
   // all files, not only the newest: more load while scrolling (sideways for media, down for music)
   const box = body.querySelector(audio ? ".mus-list" : ".gal-grid");
   box?.addEventListener("scroll", () => {
-    const near = audio ? box.scrollTop + box.clientHeight > box.scrollHeight - 300 : box.scrollLeft + box.clientWidth > box.scrollWidth - 400;
+    const near = box.scrollTop + box.clientHeight > box.scrollHeight - 300;   // both lists scroll down now (owner)
     if (near) galMore(kind, box);
   }, { passive: true });
 }
@@ -1945,6 +1946,8 @@ function setupGalleryFull() {
     }
     const lis = e.target.closest(".mus[data-ai]");
     if (lis && !e.target.closest("[data-ai-add]")) { ui.buzz(); return listenTrack(galFull.items[Number(lis.dataset.ai)], lis); }
+    const pv = e.target.closest("[data-gv]");
+    if (pv && !e.target.closest("[data-gi]")) { ui.buzz(); return openMediaPreview(galFull.items[Number(pv.dataset.gv)]); }
     const t = e.target.closest("[data-gi], [data-ai], [data-ai-add]");
     if (t) { ui.buzz(); stopListening(); const i = Number(t.dataset.gi ?? t.dataset.ai ?? t.dataset.aiAdd); return addFromGallery(galFull.items[i]); }
   });
@@ -1952,6 +1955,42 @@ function setupGalleryFull() {
     const sc = e.currentTarget;
     if (sc.scrollTop + sc.clientHeight > sc.scrollHeight - 400) loadMoreFull();
   }, { passive: true });
+}
+
+/* watch a video / see a photo before adding it (owner): a player over the preview, "Добавить" adds it */
+let mediaPrev = null;
+async function openMediaPreview(it) {
+  if (!it) return;
+  stopListening(); closeMediaPreview(); pause();
+  const box = $("#gal-prev");
+  mediaPrev = it;
+  box.querySelector(".gp-name").textContent = it.name || "";
+  const stage = box.querySelector(".gp-stage");
+  stage.innerHTML = `<div class="gp-wait">Загружаю…</div>`;
+  box.classList.remove("hidden");
+  try {
+    const url = isNative && Gallery ? fileUrl((await Gallery.copy({ uri: it.uri, name: it.name || "media" })).path) : it.uri;
+    if (mediaPrev !== it) return;
+    stage.innerHTML = it.type === "video" ? `<video src="${url}" controls autoplay playsinline loop></video>` : `<img src="${url}" alt="">`;
+  } catch (err) { console.error(err); stage.innerHTML = `<div class="gp-wait">Этот файл не открывается</div>`; }
+}
+function closeMediaPreview() {
+  const box = $("#gal-prev");
+  if (!box || box.classList.contains("hidden")) return false;
+  box.querySelector("video")?.pause();
+  box.querySelector(".gp-stage").innerHTML = "";
+  box.classList.add("hidden");
+  mediaPrev = null;
+  return true;
+}
+function setupMediaPreview() {
+  $("#gal-prev").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-gp]");
+    if (!b) return;
+    ui.buzz();
+    if (b.dataset.gp === "add" && mediaPrev) { const it = mediaPrev; closeMediaPreview(); return addFromGallery(it); }
+    closeMediaPreview();
+  });
 }
 
 /* listen to a track before adding it: tap the row = play / pause, "+" adds (owner) */
@@ -1999,6 +2038,8 @@ async function onGalleryClick(e) {
   }
   const lis = e.target.closest(".mus[data-ai]");
   if (lis && !e.target.closest("[data-ai-add]")) { ui.buzz(); listenTrack(gal.audio?.[Number(lis.dataset.ai)], lis); return true; }
+  const pv = e.target.closest("[data-gv]");
+  if (pv && !e.target.closest("[data-gi]")) { ui.buzz(); openMediaPreview(gal.visual?.[Number(pv.dataset.gv)]); return true; }
   const t = e.target.closest("[data-gi], [data-ai], [data-ai-add]");
   if (t) {
     ui.buzz();
@@ -2673,6 +2714,7 @@ async function stopDrawing(keep) {
 /** Android back inside the editor: closes the drawing or the + panel first. Returns true when handled. */
 export function editorBack() {
   if (drawing) { stopDrawing(false); return true; }
+  if (closeMediaPreview()) return true;
   if (closeGalleryFull()) return true;
   if (closeEaseSheet()) return true;
   if (closeCurves()) return true;
