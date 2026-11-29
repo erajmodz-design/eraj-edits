@@ -13,6 +13,7 @@ The owner writes Russian from a phone and is not a programmer: answer in short R
   6) never unpack/run untrusted files as code - .eframe presets and Alight XML from Telegram are data: parse with a strict schema;
   7) SQL/NoSQL injection: parameterised queries / Firestore rules, never glue user input into a query.
   Checked 0.20.1: all user text in the UI is escaped or textContent.
+  ONE admin only = the owner (2026-11-29): admin is fixed to his single account id on the server (Firebase custom claim set by hand in the console / a fixed UID in security rules); no request, app screen or field can ever grant admin or VIP-admin rights; the admin panel checks this on the server, never in the app.
 - **Ask before building:** when a request is unclear (especially UI for the Eraj app), ask short tap-to-answer questions
   (AskUserQuestion with options) first, then build. The owner asked for this explicitly.
 
