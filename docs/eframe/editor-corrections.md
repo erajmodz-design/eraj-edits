@@ -34,3 +34,16 @@ Status: collected one by one, not built yet. Owner explains, then we design and 
 10. **Фигуры answer:** yes, also simple icon shapes (drop, snowflake, shield, check, flag, like, cloud, play, spiral,
     sparkle, bookmark, pointer, heart, lightning, puzzle, pin, diamond, plane, paper plane, house, laurel, boat,
     magnifier, key, fire, ribbon, sun, man, rocket, umbrella, bomb, envelope, woman, car...).
+
+## Effects to build later (owner 2026-11-29: "write it down, build after the interface is ready")
+From competitors (inspiration only, our own implementation, previews on cube/star/ball):
+- Node Video style: blend modes, layer styles (stroke, shadow, glow), motion blur, lens flare, fractal noise,
+  time remap / slow motion, chroma key, particles (snow, rain, embers/sparks), 8-bit stylize, Minimax blur,
+  audio visualisation layers.
+- Alight Motion browser categories: Цвет и свет, Рисунок и край, Размытие, Искажение/Деформация, Процедурные, 3D,
+  Перемещение/Изменение, Повтор, Виньетка/Маска/Ключ, Прозрачность/Видимость, Текст, Прочие.
+- After Effects plugin ideas: Twixtor-like slow motion (frame blend -> optical flow -> RIFE), Deep Glow-like glow,
+  Saber-like energy lines.
+- Our differentiators (owner agreed direction): smooth on weak phones, Alight-Motion power with VN clarity,
+  free preset files via Telegram, "Колдовать" (eye glow + object tracking + magic), Russian-first for anime editors,
+  basic features like slow motion never behind a paywall.
