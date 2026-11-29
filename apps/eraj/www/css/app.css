@@ -1110,3 +1110,47 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .tpl-grid button i.tpl-none { background: transparent !important; box-shadow: none; border: 1.5px dashed #8a90a2; }
 .cv-empty { font-size: 12.5px !important; line-height: 1.5; color: #a9aebb !important; text-align: left !important; padding: 4px 2px; } .cv-empty b { display: block; margin-bottom: 4px; color: #fff; font-size: 14px; font-weight: 600; }
 [data-cv="close"] { background: linear-gradient(180deg, #6ee7b7 0%, #34d399 45%, #059669 100%) !important; color: #fff !important; box-shadow: inset 0 1px 0 #ffffff80, 0 0 14px #34d39973 !important; }
+
+/* ---------- 0.15.0 editor v2 (approved mockup prototypes/editor-v2-mock.html) ---------- */
+/* slim timeline like Alight Motion */
+.track { top: 34px !important; height: 44px !important; }
+.layer-rows { top: 84px !important; }
+.clip { border-radius: 7px; border: 0; box-shadow: inset 0 0 0 .5px #ffffff1f; margin-right: 2px; }
+.clip .clip-kind { display: none; }
+.clip .clip-len { left: 6px; bottom: 4px; font-size: 10px; background: #000000a8; }
+.clip.sel, .lbar.sel { box-shadow: inset 0 0 0 2px #8b5cf6, 0 0 12px #8b5cf655 !important; border-color: transparent !important; overflow: visible; }
+.clip.sel::before, .clip.sel::after { display: none; }
+.lbar { border: 0; border-radius: 7px; font-size: 11px; }
+.lbar span { background: none; padding: 0; font-weight: 500; }
+/* trim handles */
+.trim-h { position: absolute; top: -2px; bottom: -2px; width: 14px; z-index: 3; touch-action: none; display: grid; place-items: center; background: #fff; }
+.trim-h::after { content: ""; width: 2px; height: 40%; border-radius: 1px; background: #8b5cf6; }
+.trim-h.l { left: -7px; border-radius: 6px 2px 2px 6px; }
+.trim-h.r { right: -7px; border-radius: 2px 6px 6px 2px; }
+#screen-editor.trimming .clip.sel .clip-len { background: #8b5cf6; color: #fff; font-weight: 600; }
+
+/* object panel like the mockup: name row, move pill, tool row without boxes */
+.obj-panel { border-radius: 18px 18px 0 0; }
+.obj-head { padding: 8px 10px 6px 16px; }
+.obj-head b { font-size: 14px; color: #d6d8de; }
+.obj-head button { width: 36px !important; height: 36px !important; }
+.obj-head button svg { width: 20px; height: 20px; }
+.obj-head button:last-child { width: 34px !important; height: 34px !important; }
+.move-pill { height: 36px; border-radius: 12px; margin: 0 12px 8px; background: #1b1e27; box-shadow: inset 0 0 0 .5px #ffffff17; font-size: 13.5px; }
+.move-pill svg:first-child { width: 18px; height: 18px; }
+.obj-grid-tiles { gap: 0 !important; padding: 4px 4px 10px !important; border-top: .5px solid #ffffff12; -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+.obj-grid-tiles button { flex: 0 0 66px !important; min-height: 58px !important; padding: 6px 2px !important; gap: 6px !important; background: none !important; box-shadow: none !important; border-radius: 10px !important; }
+.obj-grid-tiles button:active { background: #ffffff0d !important; }
+.obj-grid-tiles button svg { width: 21px !important; height: 21px !important; stroke-width: 1.6 !important; color: #e6e8ee !important; }
+.obj-grid-tiles button span { font-size: 10.5px !important; color: #aeb3bf !important; }
+.obj-grid-tiles button.soon { opacity: .4; }
+.obj-grid-tiles button i { top: 0 !important; right: 4px !important; }
+.obj-grid-tiles button.magic { background: none !important; box-shadow: none !important; }
+.obj-grid-tiles button.magic img { width: 22px !important; height: 22px !important; filter: drop-shadow(0 0 6px #ffc83d88); }
+.obj-grid-tiles button.magic span { color: #fff !important; }
+
+/* transport: same Lucide weight */
+.transport svg, .obj-head svg { stroke-width: 1.75; }
+
+/* + panel: same height on every tab (owner: Медиа was shorter) */
+.add-panel { height: 40vh !important; min-height: 300px !important; max-height: none !important; }

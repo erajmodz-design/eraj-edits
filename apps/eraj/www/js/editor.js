@@ -30,51 +30,51 @@ const getClip = () => (sel?.type === "clip" ? project.clips.find((c) => c.id ===
 const getLayer = () => (sel?.type === "layer" ? project.layers.find((l) => l.id === sel.id) : null);
 
 const ICON = {
-  done: '<path d="M5 12l5 5L20 7"/>',
-  adjust: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
-  trim: '<path d="M8 4H5v16h3M16 4h3v16h-3"/><path d="M9.5 12h5"/>',
-  clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
-  split: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.5L20 18M8.5 16.5L20 6"/>',
-  fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
-  volume: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 0 1 0 6"/>',
-  left: '<path d="M15 18l-6-6 6-6"/>',
-  right: '<path d="M9 18l6-6-6-6"/>',
-  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
-  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
-  copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
-  del: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-  size: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
-  text: '<path d="M5 6h14M12 6v13"/>',
-  style: '<path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.5 0-1-1-1.2-1-2.2 0-.8.7-1.3 1.5-1.3H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
-  cube: '<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/>',
-  spin: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
-  media: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/>',
-  overlay: '<rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2"/>',
-  subs: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 14h5M13 14h5M6 10h8"/>',
-  filter: '<circle cx="9" cy="9" r="6"/><circle cx="15" cy="9" r="6"/><circle cx="12" cy="15" r="6"/>',
-  anim: '<circle cx="15" cy="12" r="5"/><path d="M3 9h5M2 12h6M3 15h5"/>',
-  drop: '<path d="M12 2s-7 8-7 13a7 7 0 0 0 14 0c0-5-7-13-7-13z"/>',
-  spark: '<path d="M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10z"/>',
-  curve: '<path d="M4 20C11 20 13 4 20 4"/><circle cx="4" cy="20" r="1.6"/><circle cx="20" cy="4" r="1.6"/>',
-  fade: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 19L21 5"/><path d="M14 19l7-6M8 19l13-11" opacity=".55"/>',
-  mirror: '<path d="M12 3v18" stroke-dasharray="2 2.5"/><path d="M9 7L3 17h6zM15 7l6 10h-6z"/>',
-  freeze: '<path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10"/><path d="M9 3.5L12 6l3-2.5M9 20.5L12 18l3 2.5"/>',
-  blend: '<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>',
-  border: '<rect x="3" y="3" width="18" height="18" rx="3"/><rect x="7" y="7" width="10" height="10" rx="1.5"/>',
-  replace: '<path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 3v5h-5M4 21v-5h5"/>',
-  glue: '<rect x="2" y="8" width="8" height="8" rx="1.5"/><rect x="14" y="8" width="8" height="8" rx="1.5"/><path d="M10 12h4M12 5v2M12 17v2"/>',
-  speed: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/><circle cx="12" cy="18" r="1.2"/>',
-  bgcut: '<circle cx="12" cy="8" r="3.5"/><path d="M5 21c0-4 3-7 7-7s7 3 7 7"/><path d="M3 3h3M18 3h3M3 3v3M21 3v3" />',
-  chroma: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 20c0-5 2-8 4-8s4 3 4 8"/><circle cx="12" cy="9" r="2.2"/>',
-  mask: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="5" stroke-dasharray="2.5 2"/>',
-  stab: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M3 9V4h5M21 15v5h-5"/>',
-  reverse: '<path d="M10 7L4 12l6 5V7zM19 7l-6 5 6 5V7z"/>',
-  audio: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
-  denoise: '<path d="M3 12h2l2-5 3 10 3-12 3 9 2-2h3"/>',
-  voice: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
-  autosubs: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 14h5M13 14h5M6 10h4"/><path d="M17 7.5l.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8z"/>',
-  track: '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="8"/>',
-  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  done: '<path d="M20 6 9 17l-5-5" />',
+  adjust: '<line x1="21" x2="14" y1="4" y2="4" /> <line x1="10" x2="3" y1="4" y2="4" /> <line x1="21" x2="12" y1="12" y2="12" /> <line x1="8" x2="3" y1="12" y2="12" /> <line x1="21" x2="16" y1="20" y2="20" /> <line x1="12" x2="3" y1="20" y2="20" /> <line x1="14" x2="14" y1="2" y2="6" /> <line x1="8" x2="8" y1="10" y2="14" /> <line x1="16" x2="16" y1="18" y2="22" />',
+  trim: '<path d="M6 2v14a2 2 0 0 0 2 2h14" /> <path d="M18 22V8a2 2 0 0 0-2-2H2" />',
+  clock: '<line x1="10" x2="14" y1="2" y2="2" /> <line x1="12" x2="15" y1="14" y2="11" /> <circle cx="12" cy="14" r="8" />',
+  split: '<circle cx="6" cy="6" r="3" /> <path d="M8.12 8.12 12 12" /> <path d="M20 4 8.12 15.88" /> <circle cx="6" cy="18" r="3" /> <path d="M14.8 14.8 20 20" />',
+  fit: '<path d="M3 7V5a2 2 0 0 1 2-2h2" /> <path d="M17 3h2a2 2 0 0 1 2 2v2" /> <path d="M21 17v2a2 2 0 0 1-2 2h-2" /> <path d="M7 21H5a2 2 0 0 1-2-2v-2" />',
+  volume: '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" /> <path d="M16 9a5 5 0 0 1 0 6" /> <path d="M19.364 18.364a9 9 0 0 0 0-12.728" />',
+  left: '<path d="m15 18-6-6 6-6" />',
+  right: '<path d="m9 18 6-6-6-6" />',
+  up: '<path d="m5 12 7-7 7 7" /> <path d="M12 19V5" />',
+  down: '<path d="M12 5v14" /> <path d="m19 12-7 7-7-7" />',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />',
+  del: '<path d="M3 6h18" /> <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /> <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" /> <line x1="10" x2="10" y1="11" y2="17" /> <line x1="14" x2="14" y1="11" y2="17" />',
+  size: '<path d="M12 2v20" /> <path d="m15 19-3 3-3-3" /> <path d="m19 9 3 3-3 3" /> <path d="M2 12h20" /> <path d="m5 9-3 3 3 3" /> <path d="m9 5 3-3 3 3" />',
+  text: '<polyline points="4 7 4 4 20 4 20 7" /> <line x1="9" x2="15" y1="20" y2="20" /> <line x1="12" x2="12" y1="4" y2="20" />',
+  style: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor" /> <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" /> <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" /> <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" /> <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />',
+  cube: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /> <path d="m3.3 7 8.7 5 8.7-5" /> <path d="M12 22V12" />',
+  spin: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" />',
+  media: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />',
+  overlay: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" /> <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" /> <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />',
+  subs: '<rect width="18" height="14" x="3" y="5" rx="2" ry="2" /> <path d="M7 15h4M15 15h2M7 11h2M13 11h4" />',
+  filter: '<circle cx="12" cy="12" r="10" /> <path d="m14.31 8 5.74 9.94" /> <path d="M9.69 8h11.48" /> <path d="m7.38 12 5.74-9.94" /> <path d="M9.69 16 3.95 6.06" /> <path d="M14.31 16H2.83" /> <path d="m16.62 12-5.74 9.94" />',
+  anim: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" /> <path d="M20 3v4" /> <path d="M22 5h-4" /> <path d="M4 17v2" /> <path d="M5 18H3" />',
+  drop: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z" />',
+  spark: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />',
+  curve: '<path d="M3 3v16a2 2 0 0 0 2 2h16" /> <path d="M7 16c.5-2 1.5-7 4-7 2 0 2 3 4 3 2.5 0 4.5-5 5-7" />',
+  fade: '<circle cx="12" cy="12" r="4" /> <path d="M12 4h.01" /> <path d="M20 12h.01" /> <path d="M12 20h.01" /> <path d="M4 12h.01" /> <path d="M17.657 6.343h.01" /> <path d="M17.657 17.657h.01" /> <path d="M6.343 17.657h.01" /> <path d="M6.343 6.343h.01" />',
+  mirror: '<path d="m3 7 5 5-5 5V7" /> <path d="m21 7-5 5 5 5V7" /> <path d="M12 20v2" /> <path d="M12 14v2" /> <path d="M12 8v2" /> <path d="M12 2v2" />',
+  freeze: '<line x1="2" x2="22" y1="12" y2="12" /> <line x1="12" x2="12" y1="2" y2="22" /> <path d="m20 16-4-4 4-4" /> <path d="m4 8 4 4-4 4" /> <path d="m16 4-4 4-4-4" /> <path d="m8 20 4-4 4 4" />',
+  blend: '<circle cx="9" cy="9" r="7" /> <circle cx="15" cy="15" r="7" />',
+  border: '<path d="M5 3a2 2 0 0 0-2 2" /> <path d="M19 3a2 2 0 0 1 2 2" /> <path d="M21 19a2 2 0 0 1-2 2" /> <path d="M5 21a2 2 0 0 1-2-2" /> <path d="M9 3h1" /> <path d="M9 21h1" /> <path d="M14 3h1" /> <path d="M14 21h1" /> <path d="M3 9v1" /> <path d="M21 9v1" /> <path d="M3 14v1" /> <path d="M21 14v1" />',
+  replace: '<path d="M14 4a2 2 0 0 1 2-2" /> <path d="M16 10a2 2 0 0 1-2-2" /> <path d="M20 2a2 2 0 0 1 2 2" /> <path d="M22 8a2 2 0 0 1-2 2" /> <path d="m3 7 3 3 3-3" /> <path d="M6 10V5a3 3 0 0 1 3-3h1" /> <rect x="2" y="14" width="8" height="8" rx="2" />',
+  glue: '<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15" /> <path d="m5 8 4 4" /> <path d="m12 15 4 4" />',
+  speed: '<path d="m12 14 4-4" /> <path d="M3.34 19a10 10 0 1 1 17.32 0" />',
+  bgcut: '<path d="M2 21a8 8 0 0 1 11.873-7" /> <circle cx="10" cy="8" r="5" /> <path d="m17 17 5 5" /> <path d="m22 17-5 5" />',
+  chroma: '<path d="m2 22 1-1h3l9-9" /> <path d="M3 21v-3l9-9" /> <path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z" />',
+  mask: '<path d="M10.1 2.182a10 10 0 0 1 3.8 0" /> <path d="M13.9 21.818a10 10 0 0 1-3.8 0" /> <path d="M17.609 3.721a10 10 0 0 1 2.69 2.7" /> <path d="M2.182 13.9a10 10 0 0 1 0-3.8" /> <path d="M20.279 17.609a10 10 0 0 1-2.7 2.69" /> <path d="M21.818 10.1a10 10 0 0 1 0 3.8" /> <path d="M3.721 6.391a10 10 0 0 1 2.7-2.69" /> <path d="M6.391 20.279a10 10 0 0 1-2.69-2.7" />',
+  stab: '<circle cx="12" cy="12" r="3" /> <path d="M3 7V5a2 2 0 0 1 2-2h2" /> <path d="M17 3h2a2 2 0 0 1 2 2v2" /> <path d="M21 17v2a2 2 0 0 1-2 2h-2" /> <path d="M7 21H5a2 2 0 0 1-2-2v-2" />',
+  reverse: '<polygon points="11 19 2 12 11 5 11 19" /> <polygon points="22 19 13 12 22 5 22 19" />',
+  audio: '<path d="M2 10v3" /> <path d="M6 6v11" /> <path d="M10 3v18" /> <path d="M14 8v7" /> <path d="M18 5v13" /> <path d="M22 10v3" />',
+  denoise: '<path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2" />',
+  voice: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <line x1="12" x2="12" y1="19" y2="22" />',
+  autosubs: '<rect width="18" height="14" x="3" y="5" rx="2" ry="2" /> <path d="M7 15h4M15 15h2M7 11h2M13 11h4" />',
+  track: '<circle cx="12" cy="12" r="10" /> <line x1="22" x2="18" y1="12" y2="12" /> <line x1="6" x2="2" y1="12" y2="12" /> <line x1="12" x2="12" y1="6" y2="2" /> <line x1="12" x2="12" y1="22" y2="18" />',
+  eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" />',
 };
 const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 
@@ -86,7 +86,7 @@ export function initEditor(api) {
   $("#layer-rows").addEventListener("click", onLayerRowClick);
   $("#obj-panel").addEventListener("click", onSelTool);
   $("#pick-body").addEventListener("click", onPick);
-  setupPinch();
+  setupPinch(); setupTrim();
   setupStageGestures();
   $("#audio-input").addEventListener("change", onAudioPicked);
   $("#add-panel").addEventListener("click", onAddPanel);
@@ -465,7 +465,7 @@ function renderTimeline() {
     const on = sel?.type === "clip" && sel.id === c.id;
     return `<div class="clip ${on ? "sel" : ""}" data-id="${c.id}" style="width:${Math.max(4, len * pxPerSec - 2)}px;background-image:url(${c.thumb})">
       <span class="clip-kind">${c.kind === "video" ? (c.hasAudio ? "♪ видео" : "видео") : "фото"}</span>
-      <span class="clip-len">${len.toFixed(1)}s</span></div>`;
+      <span class="clip-len">${len.toFixed(1)}s</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>`;
   }).join("");
   const rows = [...project.layers].reverse();
   $("#layer-rows").innerHTML = rows.map((l) => {
@@ -476,9 +476,9 @@ function renderTimeline() {
       : l.type === "audio" ? `♪ ${escapeHtml(l.name || "Звук").slice(0, 26)}`
       : l.drawing ? "✎ Рисунок" : "Наложение";
     const bg = l.type === "media" ? `background-image:url(${l.thumb})` : "";
-    return `<div class="lrow"><div class="lbar ${l.type} ${on ? "sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span></div></div>`;
+    return `<div class="lrow"><div class="lbar ${l.type} ${on ? "sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div></div>`;
   }).join("");
-  $("#tl-inner").style.height = `${110 + rows.length * 34 + 8}px`;
+  $("#tl-inner").style.height = `${84 + rows.length * 34 + 8}px`;
   drawRuler(half, end);
   renderKeyMarks();
   const empty = !project.clips.length && !project.layers.length;
@@ -514,7 +514,53 @@ function onScroll() {
   seek(sc.scrollLeft / pxPerSec, { scroll: false });
 }
 
+/* trim by dragging the edges of the selected item (owner: no "Длина" button, like CapCut) */
+let trimDrag = null, trimEndAt = 0;
+function setupTrim() {
+  const sc = $("#tl-scroll");
+  sc.addEventListener("pointerdown", (e) => {
+    const h = e.target.closest("[data-trim]");
+    if (!h || !project) return;
+    e.preventDefault(); e.stopPropagation();
+    pause();
+    const it = getClip() || getLayer();
+    if (!it) return;
+    trimDrag = { side: h.dataset.trim, x: e.clientX, id: e.pointerId, it, s: structuredClone({ in: it.in, out: it.out, duration: it.duration, start: it.start }) };
+    h.setPointerCapture?.(e.pointerId);
+    $("#screen-editor").classList.add("trimming");
+  }, true);
+  sc.addEventListener("pointermove", (e) => {
+    if (!trimDrag || e.pointerId !== trimDrag.id) return;
+    e.preventDefault();
+    const d = (e.clientX - trimDrag.x) / pxPerSec, { it, s, side } = trimDrag;
+    const isClip = !!project.clips.includes(it);
+    if (isClip && it.kind === "video") {
+      if (side === "l") it.in = Math.max(0, Math.min(s.out - MIN_CLIP, s.in + d));
+      else it.out = Math.max(s.in + MIN_CLIP, Math.min(it.srcDuration || s.out, s.out + d));
+    } else if (isClip) {
+      it.duration = Math.max(MIN_CLIP, Math.min(60, s.duration + (side === "l" ? -d : d)));
+    } else if (side === "l") {
+      const nd = Math.max(MIN_CLIP, Math.min(s.duration + s.start, s.duration - d));
+      it.start = s.start + (s.duration - nd); it.duration = nd;
+      if (it.kind === "video" && s.in != null) it.in = Math.max(0, s.in + (s.duration - nd));
+    } else {
+      const max = it.kind === "video" && it.srcDuration ? it.srcDuration - (it.in || 0) : 600;
+      it.duration = Math.max(MIN_CLIP, Math.min(max, s.duration + d));
+    }
+    renderTimeline(); draw();
+  }, { capture: true, passive: false });
+  const end = (e) => {
+    if (!trimDrag || e.pointerId !== trimDrag.id) return;
+    trimDrag = null; trimEndAt = Date.now();
+    $("#screen-editor").classList.remove("trimming");
+    commit(); renderTimeline(); draw();
+  };
+  sc.addEventListener("pointerup", end, true);
+  sc.addEventListener("pointercancel", end, true);
+}
+
 function onTrackClick(e) {
+  if (Date.now() - trimEndAt < 300 || e.target.closest("[data-trim]")) return;
   const el = e.target.closest(".clip");
   if (!el) return;
   ui.buzz();
@@ -522,6 +568,7 @@ function onTrackClick(e) {
 }
 
 function onLayerRowClick(e) {
+  if (Date.now() - trimEndAt < 300 || e.target.closest("[data-trim]")) return;
   const el = e.target.closest(".lbar");
   if (!el) return;
   ui.buzz();
@@ -557,31 +604,29 @@ function updateSelBar() {
   let tools = [];
   const SOON = (id, ic, name) => [id, ic, name, "soon"];
   if (clip) {
-    $("#obj-name").textContent = clip.name || (clip.kind === "video" ? "Видео" : "Фото");
-    tools = [["split", "split", "Разрезать"], clip.kind === "video" ? ["trim", "trim", "Обрезка"] : ["length", "clock", "Длина"],
-      ["curves", "curve", "Кривые и скорость"], ["anim", "anim", "Анимация"], ["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"],
-      ...(clip.kind === "video" ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
-      ["fade", "fade", "Затемнение"], ["mirror", "mirror", "Отразить"], ["blend", "blend", "Наложение"], ["border", "border", "Граница"],
+    $("#obj-name").textContent = clip.kind === "video" ? "Видео" : "Фото";   // never the file name (owner)
+    tools = [["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["adjust", "adjust", "Настроить"],
+      ["filters", "filter", "Фильтры"], ...(clip.kind === "video" ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
+      ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ["fit", "fit", clip.fit === "cover" ? "Вписать" : "Заполнить"], ["replace", "replace", "Заменить"],
-      ["left", "left", "Влево"], ["right", "right", "Вправо"],
       ["magic", "magic", "Колдовать", "magic"],
       SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), SOON("mask", "mask", "Маска"), SOON("reverse", "reverse", "Реверс"),
       SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), SOON("track", "track", "Захват объекта"),
       ...(clip.kind === "video" ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
       SOON("autosubs", "autosubs", "Автосубтитры")];
   } else if (layer.type === "audio") {
-    $("#obj-name").textContent = layer.name || "Звук";
-    tools = [["time", "clock", "Время"], ["volume", "volume", "Громкость"], ["glue", "glue", "Прилепить"],
+    $("#obj-name").textContent = "Звук";
+    tools = [["volume", "volume", "Громкость"], ["glue", "glue", "Прилепить"],
       SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")];
   } else {
     const names = { text: "Текст", shape: "Фигура", shape3d: "3D-объект", media: layer.drawing ? "Рисунок" : "Наложение" };
-    $("#obj-name").textContent = layer.type === "text" ? layer.text.split("\n")[0] : names[layer.type];
+    $("#obj-name").textContent = names[layer.type];
     const specific = layer.type === "text" ? [["edit-text", "text", "Текст"], ["text-style", "style", "Стиль"], ["color", "drop", "Цвет"]]
       : layer.type === "shape3d" ? [["obj3d", "cube", "Объект"], ["spin", "spin", "Вращение"]]
       : layer.type === "shape" ? [["color", "drop", "Цвет и заливка"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"]]
       : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
-    tools = [...specific, ["curves", "curve", "Кривые и скорость"], ["anim", "anim", "Анимация"], ["time", "clock", "Время"],
-      ["fade", "fade", "Затемнение"], ["mirror", "mirror", "Отразить"], ["blend", "blend", "Наложение"], ["border", "border", "Граница"], ["glue", "glue", "Прилепить"],
+    tools = [...specific, ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"],
+      ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"], ["glue", "glue", "Прилепить"],
       ["up", "up", "Выше"], ["down", "down", "Ниже"], ["magic", "magic", "Колдовать", "magic"], SOON("mask", "mask", "Маска"), SOON("track", "track", "Захват объекта")];
   }
   const move = layer?.type === "audio" ? "" : `<button class="move-pill" data-tool="transform">${svg("size")}<span>Перемещение и изменение</span>${svg("right")}</button>`;

@@ -78,16 +78,16 @@
     </div>
 
     <div class="transport">
-      <button class="tbtn" data-action="undo" id="undo-btn" aria-label="Отменить"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
-      <button class="tbtn" data-action="redo" id="redo-btn" aria-label="Повторить"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
-      <button class="tbtn" data-action="to-start" aria-label="В начало"><svg viewBox="0 0 24 24"><path d="M5 4v16M19 12H9M13 8l-4 4 4 4"/></svg></button>
+      <button class="tbtn" data-action="undo" id="undo-btn" aria-label="Отменить"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></svg></button>
+      <button class="tbtn" data-action="redo" id="redo-btn" aria-label="Повторить"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5" /> <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" /></svg></button>
+      <button class="tbtn" data-action="to-start" aria-label="В начало"><svg viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20" /> <line x1="5" x2="5" y1="19" y2="5" /></svg></button>
       <button id="play-btn" class="play-btn" data-action="play" aria-label="Играть">
         <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
         <svg class="i-pause hidden" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
       </button>
-      <button class="tbtn" data-action="to-end" aria-label="В конец"><svg viewBox="0 0 24 24"><path d="M19 4v16M5 12h10M11 8l4 4-4 4"/></svg></button>
+      <button class="tbtn" data-action="to-end" aria-label="В конец"><svg viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4" /> <line x1="19" x2="19" y1="5" y2="19" /></svg></button>
       <button class="tbtn kf-btn" data-action="keyframe" id="kf-btn" aria-label="Ключевой кадр"><svg viewBox="0 0 24 24"><path class="kf-d" d="M12 4.5l7.5 7.5-7.5 7.5-7.5-7.5z"/><path class="kf-core" d="M12 9l3 3-3 3-3-3z"/></svg></button>
-      <button class="tbtn" data-action="fullscreen" id="fs-btn" aria-label="Большое превью"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button class="tbtn" data-action="fullscreen" id="fs-btn" aria-label="Большое превью"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3" /> <path d="M21 8V5a2 2 0 0 0-2-2h-3" /> <path d="M3 16v3a2 2 0 0 0 2 2h3" /> <path d="M16 21h3a2 2 0 0 0 2-2v-3" /></svg></button>
     </div>
 
     <div class="timeline">
@@ -102,14 +102,14 @@
       <div id="timecode" class="timecode-pill">00:00.00</div>
     </div>
 
-    <button id="fab" class="fab" data-action="add-menu" aria-label="Добавить"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button id="fab" class="fab" data-action="add-menu" aria-label="Добавить"><svg viewBox="0 0 24 24"><path d="M5 12h14" /> <path d="M12 5v14" /></svg></button>
 
     <div id="obj-panel" class="obj-panel hidden">
       <div class="obj-head">
         <b id="obj-name"></b>
-        <button data-tool="copy" aria-label="Копия"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>
-        <button data-tool="delete" aria-label="Удалить"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
-        <button data-tool="close" aria-label="Готово"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></button>
+        <button data-tool="copy" aria-label="Копия"><svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></button>
+        <button data-tool="delete" aria-label="Удалить"><svg viewBox="0 0 24 24"><path d="M3 6h18" /> <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /> <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" /> <line x1="10" x2="10" y1="11" y2="17" /> <line x1="14" x2="14" y1="11" y2="17" /></svg></button>
+        <button data-tool="close" aria-label="Готово"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></svg></button>
       </div>
       <div id="obj-move"></div>
       <div id="toolbar-sel" class="obj-grid-tiles"></div>
