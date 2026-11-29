@@ -7,7 +7,7 @@ import {
 import { getMedia } from "./media.js";
 import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
 import { drawLayer, drawMain, layerActive } from "./layers.js";
-import { srcTime } from "./keyframes.js";
+import { srcTime, getProp } from "./keyframes.js";
 import { isNative, Filesystem, Media, Share } from "./native.js";
 
 const $ = (s) => document.querySelector(s);
@@ -153,7 +153,7 @@ async function mixAudio(p, total, onProgress) {
   const withSound = p.clips.map((c, i) => [c, starts[i]]).filter(([c]) => c.kind === "video" && c.hasAudio && (c.volume ?? 1) > 0);
   // sound of video rows counts like the old main track; hidden rows (eye off) are muted
   // speed with keys (time remap) is silent in the export for now: the sound would have to stretch frame by frame
-  const music = (p.layers || []).filter((l) => !l.hidden && !l.muted && !(l.kf?.speed?.length) && (l.volume ?? 1) > 0 && !l.freeze
+  const music = (p.layers || []).filter((l) => !l.hidden && !l.muted && !(l.kf?.speed?.length) && ((l.volume ?? 1) > 0 || l.kf?.volume) && !l.freeze
     && (l.type === "audio" || (l.type === "media" && l.kind === "video" && l.hasAudio)));
   if (!withSound.length && !music.length) return null;
   for (const l of music) {
@@ -164,6 +164,11 @@ async function mixAudio(p, total, onProgress) {
     const first = await track.getFirstTimestamp();
     const gain = ctx.createGain();
     gain.gain.value = l.volume ?? 1;
+    if (l.kf?.volume?.length) {   // volume with keys: the same curve as in the preview, 50 points a second
+      const n = Math.max(2, Math.ceil(l.duration * 50)), curve = new Float32Array(n);
+      for (let i = 0; i < n; i++) curve[i] = Math.max(0, getProp(l, "volume", (i / (n - 1)) * l.duration));
+      gain.gain.setValueCurveAtTime(curve, l.start, l.duration);
+    }
     gain.connect(ctx.destination);
     const end = Math.min(total, l.start + l.duration);
     const sp = l.speed || 1;   // speed: the source piece plays faster/slower (pitch follows, like a tape)

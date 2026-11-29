@@ -99,9 +99,20 @@ function interp(keys, t) {
 export function getProp(item, prop, local) {
   const keys = item.kf?.[prop];
   if (keys?.length) return interp(keys, local);
+  if (prop.startsWith("adj.")) return item.adjust?.[prop.slice(4)] ?? 0;
+  if (prop === "volume") return item.volume ?? 1;
   const v = holder(item)[prop];
   return v ?? DEFAULTS[prop];
 }
+const writePlain = (item, prop, value) => {
+  if (prop.startsWith("adj.")) { item.adjust ??= {}; item.adjust[prop.slice(4)] = value; }
+  else if (prop === "volume") item.volume = value;
+  else holder(item)[prop] = value;
+};
+/** Settings the quick key (◆ in the panel) remembers besides the transform: colour settings and volume (owner: like CapCut). */
+export const ADJ_KEYS = ["brightness", "contrast", "saturation", "hue", "blur", "bw", "sepia"];
+const baseKeyProps = (item) => [...PROPS(item), ...(item.type === "media" || item.mediaId ? ADJ_KEYS.map((k) => "adj." + k) : []),
+  ...((item.type === "media" && item.kind === "video") || item.type === "audio" ? ["volume"] : [])];
 
 /** All transform values at `local` seconds. */
 export function transformAt(item, local) {
@@ -113,7 +124,10 @@ export function transformAt(item, local) {
 /** A layer copy with keyframed values baked in, for drawing and hit-testing. */
 export function layerAt(l, local) {
   if (!l.kf) return l;
-  return { ...l, ...transformAt(l, local) };
+  const out = { ...l, ...transformAt(l, local) };
+  if (ADJ_KEYS.some((k) => l.kf["adj." + k])) out.adjust = Object.fromEntries(ADJ_KEYS.map((k) => [k, getProp(l, "adj." + k, local)]));
+  if (l.kf.volume) out.volume = getProp(l, "volume", local);
+  return out;
 }
 
 const near = (a, b, fps) => Math.abs(a - b) < 0.5 / fps;
@@ -130,7 +144,7 @@ export function setProp(item, prop, value, local, fps, forceKey = false) {
     const k = list.find((x) => near(x.t, local, fps));
     if (k) k.v = value;
     else { list.push({ t: local, v: value }); list.sort((a, b) => a.t - b.t); }
-  } else holder(item)[prop] = value;
+  } else writePlain(item, prop, value);
 }
 
 /** Times (local) of all keyframes of an item (or of one prop), merged. */
@@ -148,7 +162,7 @@ function removeKeysAt(item, local, fps, props) {
     if (!item.kf?.[p]) continue;
     const v = getProp(item, p, local);
     item.kf[p] = item.kf[p].filter((k) => !near(k.t, local, fps));
-    if (!item.kf[p].length) { delete item.kf[p]; holder(item)[p] = v; }
+    if (!item.kf[p].length) { delete item.kf[p]; writePlain(item, p, v); }
   }
   if (item.kf && !Object.keys(item.kf).length) delete item.kf;
 }
@@ -156,7 +170,7 @@ function removeKeysAt(item, local, fps, props) {
 /** ◆ in the control bar: keys for the main props at `local`, or removes all keys there. */
 export function toggleKey(item, local, fps) {
   if (hasKeyAt(item, local, fps)) { removeKeysAt(item, local, fps, Object.keys(item.kf)); return false; }
-  for (const p of PROPS(item)) setProp(item, p, getProp(item, p, local), local, fps, true);
+  for (const p of baseKeyProps(item)) setProp(item, p, getProp(item, p, local), local, fps, true);
   return true;
 }
 

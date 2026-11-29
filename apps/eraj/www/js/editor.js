@@ -405,7 +405,7 @@ function syncLayerVideos(isPlaying) {
     const el = layerEls.get(l.id);
     if (!el) { if (layerActive(l, t)) layerElement(l); continue; }
     if (!layerActive(l, t)) { if (!el.paused) el.pause(); continue; }
-    const vol = Math.min(1, l.volume ?? 1);
+    const vol = Math.max(0, Math.min(1, getProp(l, "volume", t - l.start)));
     if (isAudio) el.volume = vol;
     else { el.muted = !!el._noSound || !!l.hidden || !!l.muted || !l.hasAudio || vol === 0 || !!l.freeze; el.volume = vol; el.playbackRate = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))); }   // video rows play their own sound
     if (l.hidden && isAudio) el.volume = 0;
@@ -2392,7 +2392,8 @@ async function layerTool(tool, l) {
   if (tool === "color") return openColors(l);
   if (tool === "outline") { l.outline = !l.outline; commit(); return draw(); }
   if (tool === "glow") { l.glow = !l.glow; commit(); return draw(); }
-  if (tool === "volume") return openSlider("Громкость", [{ label: "Громкость", min: 0, max: 100, step: 1, value: Math.round((l.volume ?? 1) * 100), fmt: (v) => `${v}%`, set: (v) => { l.volume = v / 100; } }]);
+  if (tool === "volume") return openSlider("Громкость", [{ label: "Громкость", min: 0, max: 100, step: 1, value: Math.round(getProp(l, "volume", t - l.start) * 100), fmt: (v) => `${v}%`,
+    set: (v) => { setProp(l, "volume", v / 100, t - l.start, project.fps); syncLayerVideos(false); }, preview: () => renderKeyMarks() }]);
   if (tool === "edit-text") {
     const text = await ui.dialog({ title: "Текст", input: l.text.replace(/\n/g, " | "), ok: "Сохранить", text: "Новая строка — символ |" });
     if (text && String(text).trim()) { l.text = String(text).replace(/\s*\|\s*/g, "\n").trim(); commit(); draw(); }
@@ -2440,8 +2441,9 @@ async function layerTool(tool, l) {
 function openAdjust(target) {
   target.adjust ??= {};
   const a = target.adjust;
-  openSlider("Настроить", ADJUST.map((d) => ({ label: d.name, min: d.min, max: d.max, step: 1, value: a[d.key] || 0,
-    fmt: (v) => (v > 0 && d.min < 0 ? `+${v}` : `${v}`), set: (v) => { a[d.key] = v; }, preview: draw })));
+  // through setProp: with the quick key on, a change at another moment makes a new key (owner: like CapCut)
+  openSlider("Настроить", ADJUST.map((d) => ({ label: d.name, min: d.min, max: d.max, step: 1, value: Math.round(getProp(target, "adj." + d.key, localOf(target))),
+    fmt: (v) => (v > 0 && d.min < 0 ? `+${v}` : `${v}`), set: (v) => { setProp(target, "adj." + d.key, v, localOf(target), project.fps); }, preview: () => { draw(); renderKeyMarks(); } })));
 }
 
 function commit() { recordHistory(); ui.save(project); renderTimeline(); }
