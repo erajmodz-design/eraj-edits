@@ -113,6 +113,7 @@ export function openEditor(p) {
   project.clips ??= [];
   project.layers ??= [];
   if (migrateClips(project)) ui.save(project);   // every object on its own row (correction 6)
+  knownRows = new Set(project.layers.map((l) => l.id));
   sel = null;
   t = 0;
   pause();
@@ -543,6 +544,8 @@ function renderTimeline() {
       <span class="clip-len">${len.toFixed(1)}s</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>`;
   }).join("");
   const rows = [...project.layers].reverse();   // top row = drawn on top
+  const fresh = new Set(rows.filter((l) => knownRows && !knownRows.has(l.id)).map((l) => l.id));
+  knownRows = new Set(rows.map((l) => l.id));
   const ICO = { text: "text", shape: "spark", shape3d: "cube", audio: "audio", media: "media" };
   $("#layer-rows").innerHTML = rows.map((l) => {
     const on = sel?.type === "layer" && sel.id === l.id;
@@ -553,7 +556,7 @@ function renderTimeline() {
       : l.drawing ? "Рисунок" : l.fit ? (l.kind === "video" ? "Видео" : "Фото") : "Наложение";
     const bg = l.type === "media" ? `background-image:url(${l.thumb})` : "";
     const thumb = l.type === "media" && l.thumb ? `<i class="lthumb" style="background-image:url(${l.thumb})"></i>` : `<i class="lthumb ico">${svg(ICO[l.type] || "media")}</i>`;
-    return `<div class="lrow ${on ? "cur" : ""} ${l.hidden ? "off" : ""}" data-row="${l.id}">
+    return `<div class="lrow ${on ? "cur" : ""} ${l.hidden ? "off" : ""} ${fresh.has(l.id) ? "row-in" : ""}" data-row="${l.id}">
       <div class="lhead"><button class="leye" data-eye="${l.id}" aria-label="Показать или скрыть">${svg(l.hidden ? "eyeoff" : "eye")}</button>${thumb}</div>
       <div class="lbar ${l.type} ${on ? "sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>
       <button class="lgrip" data-grip="${l.id}" aria-label="Переставить"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 12h16M4 16h16"/></svg></button></div>`;
@@ -568,6 +571,7 @@ function renderTimeline() {
   updateClock(true);
 }
 
+let knownRows = null;   // rows already on screen: only new ones animate in
 const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 function drawRuler(half, end) {
@@ -730,7 +734,13 @@ function updateSelBar() {
   const scr = $("#screen-editor");
   const was = scr.classList.contains("has-sel");
   scr.classList.toggle("has-sel", !!item);
-  $("#obj-panel").classList.toggle("hidden", !item);
+  const panel = $("#obj-panel");
+  if (item) { panel.classList.remove("closing"); clearTimeout(panel._hide); panel.classList.remove("hidden"); }
+  else if (!panel.classList.contains("hidden") && !panel._hiding) {   // slides down, then hides
+    panel._hiding = true;
+    panel.classList.add("closing");
+    panel._hide = setTimeout(() => { panel._hiding = false; panel.classList.remove("closing"); if (!getLayer() && !getClip()) panel.classList.add("hidden"); requestAnimationFrame(() => { fitStage(); renderTimeline(); }); }, 180);
+  }
   if (was !== !!item) requestAnimationFrame(() => { fitStage(); renderTimeline(); });
   if (!item) return;
   let tools = [];
@@ -1190,7 +1200,7 @@ function paintTransform(scroll = true) {
   for (const c of toolChannels(tfTool)) {
     const ch = tfChannel(c), u = ch.get();
     const el = document.querySelector(`#tf-center [data-v="${c}"]`);
-    if (el) el.textContent = `${u}${ch.unit}`;
+    if (el) countTo(el, u, ch.unit);
     const on = ch.keys.slice(0, c === "w" || c === "h" ? 1 : 99).every((p) => hasKeyAt(tfItem, local, fps, p));
     document.querySelector(`#tf-center [data-ch="${c}"]`)?.classList.toggle("keyed", on);
     document.querySelector(`#tf-center [data-pk="${c}"]`)?.classList.toggle("on", on);
@@ -1255,6 +1265,25 @@ function applySpeedMode(l, b) {
 
 const SPD_SLOW = '<svg viewBox="0 0 24 24"><path d="M3 15h1.5a5 5 0 0 1 4.9-4h3.2a5 5 0 0 1 4.9 4H20a1.5 1.5 0 0 0 0-3h-.5"/><path d="M6 15v3M16 15v3"/><path d="M19.5 12a2 2 0 1 0 0-4"/></svg>';
 const SPD_FAST = '<svg viewBox="0 0 24 24"><path d="M13 16a3 3 0 0 1 2.24 5"/><path d="M18 12h.01"/><path d="M18 21h-8a4 4 0 0 1-4-4 7 7 0 0 1 7-7h.2L9.6 6.4a1 1 0 1 1 2.8-2.8L15.8 7h.2c3.3 0 6 2.7 6 6v1a2 2 0 0 1-2 2h-1a3 3 0 0 0-3 3"/><path d="M20 8.54V4a2 2 0 1 0-4 0v3"/></svg>';
+
+/** Number on the transform screen: counts to the new value when it jumps (key / undo), follows at once under a finger. */
+let fingerDown = false;
+document.addEventListener("pointerdown", () => { fingerDown = true; }, true);
+document.addEventListener("pointerup", () => { fingerDown = false; }, true);
+document.addEventListener("pointercancel", () => { fingerDown = false; }, true);
+function countTo(el, to, unit) {
+  const from = Number(el.dataset.n);
+  el.dataset.n = to;
+  cancelAnimationFrame(el._raf);
+  if (fingerDown || !Number.isFinite(from) || from === to) { el.textContent = `${to}${unit}`; return; }
+  const t0 = performance.now(), D = 200, dec = Number.isInteger(to) && Number.isInteger(from) ? 0 : 1;
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - p, 3);
+    el.textContent = p < 1 ? `${(from + (to - from) * e).toFixed(dec)}${unit}` : `${to}${unit}`;
+    if (p < 1) el._raf = requestAnimationFrame(step);
+  };
+  el._raf = requestAnimationFrame(step);
+}
 
 /* curve view inside the screen: types, presets, Bézier graph, segment name with ‹ › */
 const nearT = (a, b) => Math.abs(a - b) < 0.5 / project.fps;
@@ -1365,7 +1394,19 @@ function jumpKey(dir) {
   const k = dir < 0 ? [...ks].reverse().find((x) => x < local - eps) : ks.find((x) => x > local + eps);
   if (k === undefined) return ui.toast(ks.length ? (dir < 0 ? "Это первый ключ" : "Это последний ключ") : "Ключей пока нет — нажми ◆+");
   ui.buzz();
-  seek(start + k);
+  glideTo(start + k);
+}
+/** Moves the line smoothly to `to` (about 0.22 s) instead of jumping. */
+let glideRaf = 0;
+function glideTo(to) {
+  cancelAnimationFrame(glideRaf);
+  const from = t, t0 = performance.now(), D = 220;
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - p, 3);
+    seek(from + (to - from) * e);
+    if (p < 1) glideRaf = requestAnimationFrame(step);
+  };
+  glideRaf = requestAnimationFrame(step);
 }
 
 function setupTransformPanel() {
@@ -1666,8 +1707,8 @@ export function mainAction(a) {
   }
   if (a === "undo") return undo();
   if (a === "redo") return redo();
-  if (a === "to-start") { pause(); return seek(0); }
-  if (a === "to-end") { pause(); return seek(total()); }
+  if (a === "to-start") { pause(); return glideTo(0); }
+  if (a === "to-end") { pause(); return glideTo(total()); }
   if (a === "project-settings") return openProjectSheet();
   if (["adjust", "filters", "anim"].includes(a)) {
     const item = targetItem();
@@ -1711,6 +1752,12 @@ function undo() {
   if (!history.undo.length) return ui.toast("Нечего отменять");
   history.redo.push(history.last);
   restore(history.undo.pop());
+  historyFlash();
+}
+function historyFlash() {
+  const scr = $("#screen-editor");
+  scr.classList.remove("histo"); void scr.offsetWidth; scr.classList.add("histo");
+  setTimeout(() => scr.classList.remove("histo"), 320);
 }
 
 function redo() {
@@ -1718,6 +1765,7 @@ function redo() {
   if (!history.redo.length) return ui.toast("Нечего повторять");
   history.undo.push(history.last);
   restore(history.redo.pop());
+  historyFlash();
 }
 
 function updateUndoButtons() {
@@ -1748,6 +1796,7 @@ function pagesHtml(pages, cls = "") {
 function renderAddTab() {
   document.querySelectorAll("#add-panel [data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === apTab));
   const body = $("#ap-body");
+  body.classList.remove("swap"); void body.offsetWidth; body.classList.add("swap");
   if (apTab === "shape") {
     // all shapes on pages of 6×3, swiped sideways with dots - no category chips (owner: like Alight Motion)
     const shapes = SHAPE_CATS.flatMap((c) => c.ids).map((id) => SHAPES_2D.find((x) => x.id === id)).filter(Boolean);
@@ -2585,7 +2634,14 @@ async function layerTool(tool, l) {
     return ui.toast("Копия добавлена");
   }
   if (tool === "delete") {
-    project.layers.splice(i, 1);
+    const row = document.querySelector(`.lrow[data-row="${l.id}"]`);
+    if (row && !row.classList.contains("row-out")) {   // fold the row away, then delete
+      row.classList.add("row-out");
+      $("#obj-panel").classList.add("closing");
+      return setTimeout(() => layerTool("delete", l), 190);
+    }
+    if (!project.layers.includes(l)) return;
+    project.layers.splice(project.layers.indexOf(l), 1);
     const el = layerEls.get(l.id);
     if (el?.tagName === "VIDEO") el.pause();
     layerEls.delete(l.id);
