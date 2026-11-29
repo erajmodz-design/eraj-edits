@@ -1540,3 +1540,22 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .ease-tiles button i { transition: transform .12s, box-shadow .2s; }
 .ease-bar button { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(180deg, #6ee7b7, #34d399 45%, #059669); color: #fff; box-shadow: 0 0 12px #34d39966; }
 .ease-bar button svg { width: 20px; height: 20px; stroke-width: 2.4; }
+/* curves like CapCut (owner 2026-11-29): grey tiles, thin white curve on dashed guides, white frame on the chosen one,
+   second tap shows "Настроить"; the running ball stays on top in the same quiet style */
+.ease-sheet { background: #1c1d22; }
+.ease-run { background: #26282e; box-shadow: none; height: 40px; }
+.er-track { background: #ffffff26; left: 7%; right: 7%; }
+.er-ball { width: 14px; height: 14px; margin: -7px 0 0 -7px; background: #fff; box-shadow: 0 0 0 4px #ffffff1f; }
+#ease-name { color: #8a8d96; }
+.ease-tiles { gap: 10px; }
+.ease-tiles button { flex: 0 0 72px; }
+.ease-tiles button i { position: relative; width: 72px; height: 62px; border-radius: 10px; background: #2c2e35 !important; box-shadow: none !important; overflow: hidden; }
+.ease-tiles button i svg { width: 60px; height: 44px; }
+.ease-tiles button.on i { box-shadow: inset 0 0 0 2px #fff !important; }
+.ease-tiles button span { color: #8a8d96; font-size: 11.5px; }
+.ease-tiles button.on span { color: #fff; }
+.ease-edit { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-style: normal; font-size: 11px; color: #fff; background: #2c2e35e6; }
+.ease-edit svg { width: 22px !important; height: 22px !important; stroke: #fff; stroke-width: 1.8; fill: none; }
+.ease-tiles button.editing .ease-edit { display: flex; }
+.ease-bar b { color: #c9ccd6; }
+.ease-edit { inset: 2px !important; border-radius: 8px; }
