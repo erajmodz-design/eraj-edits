@@ -1367,3 +1367,14 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .kf-nav svg { width: 17px !important; height: 17px !important; }
 .timeline:has(.kd-info:not(.hidden)) .kf-nav { display: none !important; }
 #dlg-text { white-space: pre-line; }
+/* thinner rows like Alight Motion (owner 2026-11-29: "всё ещё большой, сделай тоньше"), keys easier to see */
+.track { height: 30px !important; }
+.layer-rows { top: 72px !important; }
+.lrow { height: 26px !important; margin-bottom: 4px !important; }
+.lbar { height: 26px !important; }
+#screen-editor.tf-layer .lrow.cur .lbar { height: 30px !important; }
+#screen-editor.tf-layer .layer-rows { top: 36px !important; }
+#screen-editor.tf-mode .timeline { flex-basis: 74px !important; height: 74px !important; min-height: 74px !important; }
+.clip .clip-len { bottom: 2px !important; font-size: 9px !important; }
+.kf-mark { width: 13px !important; height: 13px !important; margin-left: -6.5px !important; margin-top: -6.5px !important; background: #fff !important; border: 2px solid #0b0d12 !important; box-shadow: 0 0 0 1px #ffffffcc, 0 1px 4px #000 !important; }
+.kf-mark.on { background: #34d399 !important; box-shadow: 0 0 0 1px #34d399, 0 0 8px #34d399aa !important; }

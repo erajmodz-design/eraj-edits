@@ -508,7 +508,7 @@ function renderTimeline() {
     const bg = l.type === "media" ? `background-image:url(${l.thumb})` : "";
     return `<div class="lrow ${on ? "cur" : ""}"><div class="lbar ${l.type} ${on ? "sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div></div>`;
   }).join("");
-  $("#tl-inner").style.height = `${84 + rows.length * 34 + 8}px`;
+  $("#tl-inner").style.height = `${72 + rows.length * 30 + 8}px`;
   drawRuler(half, end);
   renderKeyMarks();
   const empty = !project.clips.length && !project.layers.length;
