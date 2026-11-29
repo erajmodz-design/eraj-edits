@@ -16,6 +16,6 @@ Status: collected one by one, not built yet. Owner explains, then we design and 
 5. **Рисунок:** header "← Рисунок" + zoom button; layer bar "Рисунок 1" with eye + one more icon (ask owner);
    brush size slider with a typed value; colour picker (SV square, hue ring with hex + opacity, alpha slider,
    ✓, eyedropper, saved palette); tools: pencil, brush, smudge/stroke (ask), eraser.
-6. **Every object on its own row:** free start time per row; row header = eye (hide/show) + thumbnail;
+6. **Every object on its own row:** free start time per row; row header = eye + thumbnail (the red ring on the owner's screenshot is his own marking). Eye off = the object stays in the project and on its row but is ignored everywhere: not drawn in the preview and NOT exported (and muted);
    ≡ handle on the right to reorder. Replaces the single main track; split piece goes to its own row;
    "Прилепить" works on rows. Old projects must still open.
