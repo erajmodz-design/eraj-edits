@@ -262,6 +262,7 @@ function makeVideo(url) {
   el.src = url;
   el.addEventListener("seeked", () => { if (el._pendingSeek != null) { const v = el._pendingSeek; el._pendingSeek = null; el.currentTime = v; } else draw(); });
   el.addEventListener("loadeddata", () => draw());
+  el.addEventListener("error", () => { if (!el._warned) { el._warned = true; ui.toast("Это видео телефон не может показать. Пришли его мне — разберусь"); } });
   return el;
 }
 
@@ -397,12 +398,16 @@ function syncLayerVideos(isPlaying) {
     if (!layerActive(l, t)) { if (!el.paused) el.pause(); continue; }
     const vol = Math.min(1, l.volume ?? 1);
     if (isAudio) el.volume = vol;
-    else { el.muted = !!l.hidden || !l.hasAudio || vol === 0 || !!l.freeze; el.volume = vol; }   // video rows play their own sound
+    else { el.muted = !!el._noSound || !!l.hidden || !l.hasAudio || vol === 0 || !!l.freeze; el.volume = vol; }   // video rows play their own sound
     if (l.hidden && isAudio) el.volume = 0;
     const target = l.freeze ? l.in : Math.min(l.in + (t - l.start), l.srcDuration - 0.001);
     if (l.freeze) { if (!el.paused) el.pause(); if (Math.abs(el.currentTime - target) > 0.5 / project.fps) el.currentTime = target; continue; }
     if (isPlaying) {
-      if (el.paused) { el.currentTime = target; el.play().catch(() => {}); }
+      if (el.paused) {
+        el.currentTime = target;
+        // the phone may refuse to start a video with sound: then play it muted rather than leave it frozen
+        el.play().catch(() => { if (!el.muted) { el.muted = true; el._noSound = true; el.play().catch(() => {}); } });
+      }
       else if (Math.abs(el.currentTime - target) > 0.25) el.currentTime = target;
     } else {
       if (!el.paused) el.pause();
