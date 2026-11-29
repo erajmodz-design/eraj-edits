@@ -1670,3 +1670,12 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .lbar { will-change: left, width; }
 /* the held key shows whole */
 .lbar.keygrab .kf-clip { overflow: visible; }
+
+/* 0.20.4 smooth cuts: the cut-away part fades and sinks, the cut edge glows once, the split piece glides up */
+.lbar.cut-ghost { pointer-events: none; z-index: 1; animation: cutGhost .32s cubic-bezier(.4,0,.2,1) both; }
+@keyframes cutGhost { to { opacity: 0; transform: translateY(7px) scale(.94); filter: brightness(.6); } }
+.lbar.cut-edge.cut-r { box-shadow: inset -2px 0 0 #fff; }
+.lbar.cut-edge.cut-l { box-shadow: inset 2px 0 0 #fff; }
+.lbar.cut-edge { transition: box-shadow .35s ease; }
+.lbar.cut-new { animation: cutNew .42s ease-out; }
+@keyframes cutNew { from { box-shadow: inset 2px 0 0 #fff, 0 0 0 0 #ffffff55; } 60% { box-shadow: inset 2px 0 0 #fff, 0 0 10px 1px #ffffff33; } }

@@ -153,7 +153,7 @@ async function mixAudio(p, total, onProgress) {
   const withSound = p.clips.map((c, i) => [c, starts[i]]).filter(([c]) => c.kind === "video" && c.hasAudio && (c.volume ?? 1) > 0);
   // sound of video rows counts like the old main track; hidden rows (eye off) are muted
   // speed with keys (time remap) is silent in the export for now: the sound would have to stretch frame by frame
-  const music = (p.layers || []).filter((l) => !l.hidden && !l.muted && !(l.kf?.speed?.length) && ((l.volume ?? 1) > 0 || l.kf?.volume) && !l.freeze
+  const music = (p.layers || []).filter((l) => !l.hidden && !l.muted && !(l.kf?.speed?.length) && ((l.volume ?? 1) > 0 || l.kf?.volume || l.bk?.volume) && !l.freeze
     && (l.type === "audio" || (l.type === "media" && l.kind === "video" && l.hasAudio)));
   if (!withSound.length && !music.length) return null;
   for (const l of music) {
@@ -164,7 +164,7 @@ async function mixAudio(p, total, onProgress) {
     const first = await track.getFirstTimestamp();
     const gain = ctx.createGain();
     gain.gain.value = l.volume ?? 1;
-    if (l.kf?.volume?.length) {   // volume with keys: the same curve as in the preview, 50 points a second
+    if (l.kf?.volume?.length || l.bk?.volume?.length) {   // volume with keys: the same curve as in the preview, 50 points a second
       const n = Math.max(2, Math.ceil(l.duration * 50)), curve = new Float32Array(n);
       for (let i = 0; i < n; i++) curve[i] = Math.max(0, getProp(l, "volume", (i / (n - 1)) * l.duration));
       gain.gain.setValueCurveAtTime(curve, l.start, l.duration);

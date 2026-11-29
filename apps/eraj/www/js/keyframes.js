@@ -97,7 +97,7 @@ function interp(keys, t) {
 
 /** Value of `prop` at `local` seconds into the item, with keyframes applied. */
 export function getProp(item, prop, local) {
-  const keys = item.kf?.[prop];
+  const keys = item.kf?.[prop]?.length ? item.kf[prop] : item.bk?.[prop];   // section keys win over the quick (base) key
   if (keys?.length) return interp(keys, local);
   if (prop.startsWith("adj.")) return item.adjust?.[prop.slice(4)] ?? 0;
   if (prop === "volume") return item.volume ?? 1;
@@ -123,10 +123,11 @@ export function transformAt(item, local) {
 
 /** A layer copy with keyframed values baked in, for drawing and hit-testing. */
 export function layerAt(l, local) {
-  if (!l.kf) return l;
+  if (!l.kf && !l.bk) return l;
   const out = { ...l, ...transformAt(l, local) };
-  if (ADJ_KEYS.some((k) => l.kf["adj." + k])) out.adjust = Object.fromEntries(ADJ_KEYS.map((k) => [k, getProp(l, "adj." + k, local)]));
-  if (l.kf.volume) out.volume = getProp(l, "volume", local);
+  const has = (p) => l.kf?.[p]?.length || l.bk?.[p]?.length;
+  if (ADJ_KEYS.some((k) => has("adj." + k))) out.adjust = Object.fromEntries(ADJ_KEYS.map((k) => [k, getProp(l, "adj." + k, local)]));
+  if (has("volume")) out.volume = getProp(l, "volume", local);
   return out;
 }
 
@@ -138,6 +139,7 @@ const near = (a, b, fps) => Math.abs(a - b) < 0.5 / fps;
  */
 export function setProp(item, prop, value, local, fps, forceKey = false) {
   const keys = item.kf?.[prop];
+  if (!keys?.length && !forceKey && item.bk?.[prop]?.length) return setBase(item, prop, value, local, fps);
   if (keys?.length || forceKey) {
     item.kf ??= {};
     const list = (item.kf[prop] ??= []);
@@ -147,10 +149,22 @@ export function setProp(item, prop, value, local, fps, forceKey = false) {
   } else writePlain(item, prop, value);
 }
 
-/** Times (local) of all keyframes of an item (or of one prop), merged. */
+/** The quick key (star in the panel, like CapCut) lives apart from the section keys: item.bk[prop] (owner: every
+    section has its own keys; Сдвиг keys never show in Поворот, the quick key never shows in any section). */
+function setBase(item, prop, value, local, fps) {
+  item.bk ??= {};
+  const list = (item.bk[prop] ??= []);
+  const k = list.find((x) => near(x.t, local, fps));
+  if (k) k.v = value;
+  else { list.push({ t: local, v: value }); list.sort((a, b) => a.t - b.t); }
+}
+const baseTimes = (item, fps) => keyTimes({ kf: item.bk }, fps);
+export const hasBaseKeyAt = (item, local, fps) => baseTimes(item, fps).some((t) => near(t, local, fps));
+
+/** Times (local) of all keyframes of an item (or of one prop), merged; without `prop` the quick keys count too. */
 export function keyTimes(item, fps, prop) {
   const out = [];
-  const lists = prop ? [item.kf?.[prop] || []] : Object.values(item.kf || {});
+  const lists = prop ? [item.kf?.[prop] || []] : [...Object.values(item.kf || {}), ...Object.values(item.bk || {})];
   for (const list of lists) for (const k of list) if (!out.some((t) => near(t, k.t, fps))) out.push(k.t);
   return out.sort((a, b) => a - b);
 }
@@ -169,9 +183,34 @@ function removeKeysAt(item, local, fps, props) {
 
 /** ◆ in the control bar: keys for the main props at `local`, or removes all keys there. */
 export function toggleKey(item, local, fps) {
-  if (hasKeyAt(item, local, fps)) { removeKeysAt(item, local, fps, Object.keys(item.kf)); return false; }
-  for (const p of baseKeyProps(item)) setProp(item, p, getProp(item, p, local), local, fps, true);
+  if (hasBaseKeyAt(item, local, fps)) {
+    for (const p of Object.keys(item.bk)) {
+      const v = getProp(item, p, local);
+      item.bk[p] = item.bk[p].filter((k) => !near(k.t, local, fps));
+      if (!item.bk[p].length) { delete item.bk[p]; writePlain(item, p, v); }
+    }
+    if (!Object.keys(item.bk).length) delete item.bk;
+    return false;
+  }
+  const vals = baseKeyProps(item).map((p) => [p, getProp(item, p, local)]);
+  for (const [p, v] of vals) setBase(item, p, v, local, fps);
   return true;
+}
+
+/** Old projects kept the quick key inside the section lists: a key time present on every base prop is moved to item.bk. */
+export function splitBaseKeys(item, fps) {
+  if (!item?.kf || item.bk) return;
+  const props = baseKeyProps(item);
+  if (!props.every((p) => item.kf[p]?.length)) return;
+  const times = item.kf[props[0]].map((k) => k.t).filter((t) => props.every((p) => item.kf[p].some((k) => near(k.t, t, fps))));
+  if (!times.length) return;
+  for (const p of props) {
+    const mine = item.kf[p].filter((k) => times.some((t) => near(t, k.t, fps)));
+    item.kf[p] = item.kf[p].filter((k) => !mine.includes(k));
+    if (mine.length) { (item.bk ??= {})[p] = mine; }
+    if (!item.kf[p].length) delete item.kf[p];
+  }
+  if (!Object.keys(item.kf).length) delete item.kf;
 }
 
 /** ♦ next to one parameter: key or un-key just that parameter. */

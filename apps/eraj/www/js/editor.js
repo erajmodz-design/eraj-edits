@@ -6,7 +6,7 @@ import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYL
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
-import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt } from "./keyframes.js";
+import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
 import { isNative, Media, Gallery } from "./native.js";
 
@@ -113,6 +113,8 @@ export function openEditor(p) {
   project.clips ??= [];
   project.layers ??= [];
   if (migrateClips(project)) ui.save(project);   // every object on its own row (correction 6)
+  { const had = project.layers.some((l) => l.bk); project.layers.forEach((l) => splitBaseKeys(l, project.fps));
+    if (!had && project.layers.some((l) => l.bk)) ui.save(project); }   // quick keys apart from section keys
   knownRows = new Set(project.layers.map((l) => l.id));
   sel = null;
   t = 0;
@@ -372,7 +374,7 @@ function draw() {
 /** Thin red trajectory of the selected item while it has position keys (owner: "ниточка" like Alight Motion). */
 function drawMotionPath(ctx, W, H) {
   const it = getLayer() || getClip();
-  if (!it || playing || !(it.kf?.x?.length > 1 || it.kf?.y?.length > 1)) return;
+  if (!it || playing || !(it.kf?.x?.length > 1 || it.kf?.y?.length > 1 || it.bk?.x?.length > 1 || it.bk?.y?.length > 1)) return;
   const len = isClipItem(it) ? clipLength(it) : it.duration;
   ctx.save();
   ctx.strokeStyle = SNAP_RED; ctx.lineWidth = Math.max(1.2, W / 500); ctx.globalAlpha = 0.9;
@@ -648,7 +650,7 @@ function setupTrim() {
     pause();
     const it = getClip() || getLayer();
     if (!it) return;
-    trimDrag = { side: h.dataset.trim, x: e.clientX, id: e.pointerId, it, t0: t, s: structuredClone({ in: it.in, out: it.out, duration: it.duration, start: it.start, kf: it.kf }) };
+    trimDrag = { side: h.dataset.trim, x: e.clientX, id: e.pointerId, it, t0: t, s: structuredClone({ in: it.in, out: it.out, duration: it.duration, start: it.start, kf: it.kf, bk: it.bk }) };
     h.setPointerCapture?.(e.pointerId);
     $("#screen-editor").classList.add("trimming");
   }, true);
@@ -678,6 +680,7 @@ function setupTrim() {
     // left edge: the keys stay where they were in the picture, so they shift inside the item
     const shift = side !== "l" ? 0 : isClip ? (it.kind === "video" ? (it.in || 0) - (s.in || 0) : 0) : it.start - s.start;
     if (s.kf) it.kf = Object.fromEntries(Object.entries(s.kf).map(([p, list]) => [p, list.map((k) => ({ ...k, t: k.t - shift }))]));
+    if (s.bk) it.bk = Object.fromEntries(Object.entries(s.bk).map(([p, list]) => [p, list.map((k) => ({ ...k, t: k.t - shift }))]));
     const start = isClip ? layout(project.clips).starts[project.clips.indexOf(it)] : it.start;
     const len = isClip ? clipLength(it) : it.duration;
     const info = $("#kd-info");
@@ -1276,9 +1279,10 @@ function applySpeedMode(l, b) {
   l.duration = newDur;
   if (tfSpeedMode === "end") l.start = Math.max(0, b.start - grow);
   if (tfSpeedMode === "center") l.start = Math.max(0, b.start - grow / 2);
-  if (l.start !== b.start && l.kf) {   // the edge moved: keys keep their place on the timeline
+  if (l.start !== b.start && (l.kf || l.bk)) {   // the edge moved: keys keep their place on the timeline
     const d = l.start - b.start;
     for (const p of Object.keys(l.kf)) if (p !== "speed") l.kf[p] = l.kf[p].map((k) => ({ ...k, t: k.t - d }));
+    if (l.bk) for (const p of Object.keys(l.bk)) l.bk[p] = l.bk[p].map((k) => ({ ...k, t: k.t - d }));
   }
 }
 
@@ -1687,7 +1691,7 @@ function updateKfButton() {
   const item = getLayer() || getClip();
   const usable = item && item.type !== "audio";
   btn.classList.toggle("off", !usable);
-  btn.classList.toggle("on", !!(usable && hasKeyAt(item, localOf(item), project.fps)));
+  btn.classList.toggle("on", !!(usable && hasBaseKeyAt(item, localOf(item), project.fps)));
   btn.setAttribute("aria-label", btn.classList.contains("on") ? "Удалить ключ" : "Добавить ключ");
 }
 
@@ -2392,10 +2396,9 @@ let easeTarget = null;
 /** The keys whose curve the sheet edits: every keyed prop of the selected item whose segment holds the line. */
 function easeKeys() {
   const it = getLayer() || getClip();
-  if (!it?.kf) return [];
+  if (!it?.kf && !it?.bk) return [];
   const local = localOf(it), out = [];
-  for (const p of Object.keys(it.kf)) {
-    const list = it.kf[p];
+  for (const list of [...Object.values(it.kf || {}), ...Object.values(it.bk || {})]) {
     if (list.length < 2) continue;
     const i = list.findIndex((k, j) => j < list.length - 1 && local >= k.t - 1e-6 && local < list[j + 1].t);
     if (i >= 0) out.push(list[i]);
@@ -2463,23 +2466,72 @@ function setupEaseSheet() {
     draw();
     const it = getLayer() || getClip();   // play the piece so the curve is visible at once
     const seg = easeTarget?.[0];
-    if (it && seg) { const list = Object.values(it.kf).find((l) => l.includes(seg)); const nxt = list[list.indexOf(seg) + 1]; const st = t - localOf(it);
+    if (it && seg) { const list = [...Object.values(it.kf || {}), ...Object.values(it.bk || {})].find((l) => l.includes(seg)); const nxt = list[list.indexOf(seg) + 1]; const st = t - localOf(it);
       seek(st + seg.t).then(() => { play(); setTimeout(() => { if (playing) pause(); }, Math.max(300, (nxt.t - seg.t) * 1000 + 150)); }); }
   });
 }
+
+/* ---------- smooth cuts (owner: the result of the cut buttons jumped) ---------- */
+/** Before a cut: remembers the selected bar and every row's place on screen. */
+function cutSnapshot(l) {
+  const bar = document.querySelector(`.lbar[data-lid="${l.id}"]`);
+  const tops = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
+  return { bar: bar?.cloneNode(true), left: bar?.offsetLeft, width: bar?.offsetWidth, tops };
+}
+/** The cut-away part fades and sinks where it was, the rest stays (trim before/after the line). */
+function cutGhost(snap, l, side, px) {
+  const row = document.querySelector(`.lrow[data-row="${l.id}"]`);
+  if (!snap.bar || !row || reduceMotion()) return;
+  const g = snap.bar;
+  g.querySelectorAll(".trim-h, .kf-clip, .kf-mark").forEach((x) => x.remove());
+  g.classList.remove("sel"); g.classList.add("cut-ghost");
+  g.removeAttribute("data-lid");
+  g.style.left = `${snap.left}px`; g.style.width = `${snap.width}px`;
+  g.style.clipPath = side === "r" ? `inset(0 0 0 ${px}px round 7px)` : `inset(0 ${snap.width - px}px 0 0 round 7px)`;
+  g.style.transformOrigin = side === "r" ? `${px}px 50%` : `${px}px 50%`;
+  row.appendChild(g);
+  g.addEventListener("animationend", () => g.remove(), { once: true });
+  setTimeout(() => g.remove(), 600);
+  const bar = document.querySelector(`.lbar[data-lid="${l.id}"]`);
+  bar?.classList.add("cut-edge", side === "r" ? "cut-r" : "cut-l");
+  setTimeout(() => bar?.classList.remove("cut-edge", "cut-r", "cut-l"), 400);
+}
+/** After a split: the new piece glides up from where it was cut, the rows above slide up to make room. */
+function cutFlip(snap, from, to) {
+  if (reduceMotion()) return;
+  document.querySelectorAll(".lrow[data-row]").forEach((r) => {
+    const id = r.dataset.row;
+    r.classList.remove("row-in");
+    const before = id === to ? snap.tops.get(from) : snap.tops.get(id);
+    if (before == null) return;
+    const dy = before - r.getBoundingClientRect().top;
+    if (!dy) return;
+    r.style.transition = "none"; r.style.transform = `translateY(${dy}px)`;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      r.style.transition = "transform .3s cubic-bezier(.2,.9,.3,1)"; r.style.transform = "";
+      setTimeout(() => { r.style.transition = ""; }, 340);
+    }));
+  });
+  const bar = document.querySelector(`.lbar[data-lid="${to}"]`);
+  bar?.classList.add("cut-new");
+  setTimeout(() => bar?.classList.remove("cut-new"), 450);
+}
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Quick row: cut away before / after the line, mute, speed (0.1×–10×). */
 function quickTool(tool, l) {
   const local = t - l.start, sp = l.speed || 1;
   if (tool === "trimL" || tool === "trimR") {
     if (local <= MIN_CLIP / 2 || local >= l.duration - MIN_CLIP / 2) return ui.toast("Поставь линию внутрь выбранного объекта");
+    const snap = cutSnapshot(l), px = local * pxPerSec;
     if (tool === "trimR") l.duration = local;
     else {
       l.start += local; l.duration -= local;
       if (l.in != null && !l.freeze) l.in = srcTime(l, local);
-      if (l.kf) for (const p of Object.keys(l.kf)) l.kf[p] = l.kf[p].map((k) => ({ ...k, t: k.t - local }));   // keys stay where they were in the picture
+      for (const kf of [l.kf, l.bk]) if (kf) for (const p of Object.keys(kf)) kf[p] = kf[p].map((k) => ({ ...k, t: k.t - local }));   // keys stay where they were in the picture
     }
     commit(); draw();
+    cutGhost(snap, l, tool === "trimR" ? "r" : "l", px);
     return ui.toast(tool === "trimL" ? "Убрано до линии" : "Убрано после линии");
   }
   if (tool === "mute") {
@@ -2500,6 +2552,8 @@ function quickTool(tool, l) {
 function splitKeys(first, second, local) {
   const walk = (kf, fn) => { if (kf && typeof kf === "object") for (const k of Object.keys(kf)) if (Array.isArray(kf[k])) kf[k] = fn(kf[k]); };
   walk(first.kf, (arr) => arr.filter((key) => (key.t ?? key.time ?? 0) <= local + 1e-6));
+  walk(first.bk, (arr) => arr.filter((key) => key.t <= local + 1e-6));
+  walk(second.bk, (arr) => arr.filter((key) => key.t >= local - 1e-6).map((key) => ({ ...key, t: key.t - local })));
   walk(second.kf, (arr) => arr.filter((key) => (key.t ?? key.time ?? 0) >= local - 1e-6).map((key) => ("t" in key ? { ...key, t: key.t - local } : "time" in key ? { ...key, time: key.time - local } : key)));
   second.anim = null; second.fadeIn = 0; first.fadeOut = 0;
 }
@@ -2578,6 +2632,7 @@ async function layerTool(tool, l) {
   const local = t - l.start;
   if (tool === "split") {   // the second piece goes to its own row just above (like Alight Motion)
     if (local < MIN_CLIP || local > l.duration - MIN_CLIP) return ui.toast("Поставь линию внутрь выбранного объекта");
+    const snap = cutSnapshot(l);
     const second = structuredClone(l);
     second.id = ui.uid();
     second.start = l.start + local; second.duration = l.duration - local;
@@ -2586,6 +2641,7 @@ async function layerTool(tool, l) {
     splitKeys(l, second, local);
     project.layers.splice(i + 1, 0, second);
     commit(); select({ type: "layer", id: second.id });
+    cutFlip(snap, l.id, second.id);
     return ui.toast("Разрезано: кусок на новой строке");
   }
   if (tool === "freeze") {   // stop-frame 1 s on its own row at the line; the rest of the video moves 1 s later
@@ -2877,7 +2933,7 @@ export function editorBack() {
 function renderKeyMarks() {
   document.querySelectorAll(".kf-mark, .kf-clip").forEach((m) => m.remove());
   const item = getLayer() || getClip();
-  if (!item?.kf) return;
+  if (!item?.kf && !item?.bk) return;
   const bar = isClipItem(item) ? document.querySelector(`#track .clip[data-id="${item.id}"]`) : document.querySelector(`.lbar[data-lid="${item.id}"]`);
   if (!bar) return;
   const local = localOf(item), eps = 0.5 / project.fps;
@@ -2997,7 +3053,7 @@ function setupKeyDrag() {
     }
     if (!m) return;
     const it = getLayer() || getClip();
-    if (!it?.kf) return;
+    if (!it?.kf && !it?.bk) return;
     e.preventDefault(); e.stopImmediatePropagation();   // the bar must not move together with the key
     m.classList.add("grab");
     m.closest(".lbar")?.classList.add("keygrab");   // the held key is never cut by the bar's edge
@@ -3054,7 +3110,7 @@ function setupKeyDrag() {
     const start = t - localOf(it);
     if (!moved || nt === undefined) { ui.buzz(); return seek(start + t0); }
     const eps = 0.5 / project.fps;
-    const lists = tfItem === it ? toolKeys(tfTool).map((p) => it.kf[p]).filter(Boolean) : Object.values(it.kf);
+    const lists = tfItem === it ? toolKeys(tfTool).map((p) => it.kf[p]).filter(Boolean) : [...Object.values(it.kf || {}), ...Object.values(it.bk || {})];
     for (const list of lists) {
       const k = list.find((x) => Math.abs(x.t - t0) < eps);
       if (!k) continue;
