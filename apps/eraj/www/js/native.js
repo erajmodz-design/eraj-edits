@@ -8,3 +8,4 @@ export const StatusBar = plugin("StatusBar");
 export const Filesystem = plugin("Filesystem");
 export const Share = plugin("Share");
 export const Media = plugin("Media");
+export const Gallery = plugin("Gallery");

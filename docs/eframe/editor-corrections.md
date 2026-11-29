@@ -3,6 +3,7 @@
 Status: collected one by one. Build order (owner 2026-11-29): 7, 2, 6, then the rest; APK + honest done/not-done list after each.
 
 - **7 built in 0.16.0** (not done yet: X/Y/Z scrub by dragging the number itself; on a video clip the other clips stay on the row dimmed until correction 6).
+- **2 built in 0.17.0** (own Android plugin `GalleryPlugin`: recent photos/videos and music right in the + panel, "Все" / "Показать все" = full list with folders). Not done: waveform on music tiles, multi-select, audio preview before adding; never tested on a real phone yet.
 
 1. **Фигуры (+ panel):** pages of 18 (6×3) swiped sideways with dots, no category chips, no vertical scroll.
    Question open: also simple icon shapes (heart, house, rocket, cloud, fire, plane...)?

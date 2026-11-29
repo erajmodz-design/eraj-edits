@@ -8,7 +8,7 @@ import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
 import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
-import { isNative, Media } from "./native.js";
+import { isNative, Media, Gallery } from "./native.js";
 
 const $ = (s) => document.querySelector(s);
 let ui; // { save, toast, buzz, dialog, uid, frameSize, seg, settings, aspectOf }
@@ -74,6 +74,7 @@ const ICON = {
   voice: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <line x1="12" x2="12" y1="19" y2="22" />',
   autosubs: '<rect width="18" height="14" x="3" y="5" rx="2" ry="2" /> <path d="M7 15h4M15 15h2M7 11h2M13 11h4" />',
   track: '<circle cx="12" cy="12" r="10" /> <line x1="22" x2="18" y1="12" y2="12" /> <line x1="6" x2="2" y1="12" y2="12" /> <line x1="12" x2="12" y1="6" y2="2" /> <line x1="12" x2="12" y1="22" y2="18" />',
+  plus: '<path d="M5 12h14" /> <path d="M12 5v14" />',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" />',
 };
 const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
@@ -93,6 +94,7 @@ export function initEditor(api) {
   setupDrawing();
   setupTransformPanel();
   setupCurves();
+  setupGalleryFull();
   window.addEventListener("resize", () => { if (project) { fitStage(); renderTimeline(); } });
 }
 
@@ -106,6 +108,7 @@ export function openEditor(p) {
   history = { undo: [], redo: [], last: snapshot() };
   updateUndoButtons();
   closeAddPanel();
+  gal.visual = gal.audio = null;
   refreshHeader();
   requestAnimationFrame(() => { fitStage(); renderTimeline(); seek(0); });
 }
@@ -113,7 +116,7 @@ export function openEditor(p) {
 export function closeEditor() {
   pause();
   try { if (drawing) stopDrawing(false); } catch {}
-  closeTransform(); closeCurves(); closeAddPanel(); select(null);
+  closeTransform(); closeCurves(); closeAddPanel(); closeGalleryFull(); select(null);
   for (const el of [...elements.values(), ...layerEls.values()]) if (el.tagName === "VIDEO") { el.pause(); el.removeAttribute("src"); el.load(); }
   elements.clear();
   layerEls.clear();
@@ -167,8 +170,9 @@ async function pickMedia(mode) {
   input.click();
 }
 
-async function onFilesPicked(e) {
-  const files = [...e.target.files];
+async function onFilesPicked(e) { await addFiles([...e.target.files]); }
+
+async function addFiles(files) {
   if (!files.length || !project) return;
   ui.toast(files.length > 1 ? `Добавляю ${files.length} файла…` : "Добавляю…");
   const added = [], errors = [];
@@ -1454,10 +1458,7 @@ function renderAddTab() {
     const shapes = SHAPE_CATS.flatMap((c) => c.ids).map((id) => SHAPES_2D.find((x) => x.id === id)).filter(Boolean);
     body.innerHTML = pagesHtml(chunk(shapes, 18).map((p) => p.map((x) => `<button data-shape="${x.id}" aria-label="${x.name}">${shapeSvg(x)}</button>`).join("")));
   }
-  if (apTab === "media") body.innerHTML = `<div class="ap-tiles">
-      <button class="ap-tile" data-ap="main">${svg("media")}<b>Видео / фото</b><small>Основная дорожка</small></button>
-      <button class="ap-tile" data-ap="overlay">${svg("overlay")}<b>Наложение</b><small>Поверх видео</small></button></div>`;
-  if (apTab === "sound") body.innerHTML = `<div class="ap-tiles"><button class="ap-tile" data-ap="music">${svg("volume")}<b>Музыка / звук</b><small>MP3, M4A, WAV</small></button></div>`;
+  if (apTab === "media" || apTab === "sound") renderGalleryTab(body, apTab === "sound" ? "audio" : "visual");
   if (apTab === "3d") {
     const mats = MATERIALS.map((m) => `<button data-mat="${m.id}" class="${m.id === ap3DMat ? "on" : ""}"><i class="sw" style="background:${m.swatch}"></i>${m.name}</button>`).join("");
     const objs = SHAPES.map((x) => `<button class="obj3" data-obj="${x.id}"><img src="${thumb3D(x.id, ap3DMat)}" alt="">${x.name}</button>`);
@@ -1495,6 +1496,7 @@ async function onAddPanel(e) {
     closeAddPanel();
     return addLayer({ type: "shape", shape: shape.dataset.shape, color: "#ff1f3d", outline: false, glow: false, duration: 3, x: 0.5, y: 0.5, scale: 0.35, rotation: 0, opacity: 1 });
   }
+  if (await onGalleryClick(e)) return;
   const ap = e.target.closest("[data-ap]");
   if (ap) {
     ui.buzz();
@@ -1523,6 +1525,179 @@ async function onAddPanel(e) {
   }
 }
 
+/* ---------- phone gallery inside the + panel (owner's correction 2: no jump to the system gallery) ---------- */
+let apDest = "main";   // Медиа tab: to the main track or as an overlay
+const gal = { visual: null, audio: null };   // recent items, cached while the editor is open
+const galFull = { kind: "visual", bucket: null, items: [], done: false, loading: false };
+const fmtDur = (s) => { s = Math.round(s || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const fileUrl = (path) => window.Capacitor?.convertFileSrc?.(path) || path;
+const permAlias = (kind) => (androidVersion() >= 13 ? (kind === "audio" ? "audio" : "visual") : "storage");
+
+async function galleryState(kind) {
+  if (!isNative || !Gallery) return "web";
+  try {
+    const st = await Gallery.checkPermissions();
+    const v = st[permAlias(kind)];
+    return v === "granted" || v === "limited" ? "ok" : "ask";
+  } catch { return "web"; }
+}
+async function askGallery(kind) {
+  try {
+    const res = await Gallery.requestPermissions({ permissions: [permAlias(kind)] });
+    const v = res[permAlias(kind)];
+    if (v === "granted" || v === "limited") return true;
+  } catch (err) { console.error(err); }
+  await ui.dialog({ title: "Нет доступа", ok: "Понятно",
+    text: `Открой Настройки → Приложения → Eframe → Разрешения → «${kind === "audio" ? "Музыка и аудио" : "Фото и видео"}» → Разрешить.` });
+  return false;
+}
+
+const visualTile = (it, i, src) => `<button class="gal-tile" data-gi="${i}" aria-label="${escapeHtml(it.name || "")}"><img data-tid="${it.id}" alt=""${src ? ` src="${src}"` : ""}>${it.type === "video" ? `<i>${fmtDur(it.duration)}</i>` : ""}</button>`;
+const audioRow = (it, i) => `<div class="mus" data-ai="${i}"><span class="mus-ico">${svg("audio")}</span>
+  <span class="mus-t"><b>${escapeHtml(it.title || it.name || "Звук")}</b><small>${escapeHtml(it.artist && it.artist !== "<unknown>" ? it.artist + " · " : "")}${fmtDur(it.duration)}</small></span>
+  <button class="mus-add" data-ai-add="${i}" aria-label="Добавить">${svg("plus")}</button></div>`;
+
+async function renderGalleryTab(body, kind) {
+  const audio = kind === "audio";
+  const head = audio ? "" : `<div class="gal-dest"><button data-dest="main" class="${apDest === "main" ? "on" : ""}">На дорожку</button><button data-dest="overlay" class="${apDest === "overlay" ? "on" : ""}">Наложением</button></div>`;
+  const allBtn = audio ? `<button class="mus-all" data-gal="all">${svg("audio")}<span>Показать все</span>${svg("right")}</button>`
+    : `<button class="gal-all" data-gal="all">${svg("media")}<span>Все</span></button>`;
+  const state = await galleryState(kind);
+  if (apTab !== (audio ? "sound" : "media")) return;
+  if (state === "web") {   // browser preview: no phone gallery, the system picker opens instead
+    body.innerHTML = head + (audio ? `<div class="mus-list">${allBtn}</div>` : `<div class="gal-grid">${allBtn}</div>`);
+    return;
+  }
+  if (state === "ask") {
+    body.innerHTML = head + `<div class="gal-perm"><b>${audio ? "Музыка с телефона" : "Фото и видео с телефона"}</b><small>Покажем последние файлы прямо здесь. Они остаются на телефоне.</small><button data-gal="perm">Разрешить доступ</button></div>`;
+    return;
+  }
+  if (!gal[kind]) {
+    body.innerHTML = head + `<div class="gal-loading">Загружаю…</div>`;
+    try { gal[kind] = (await Gallery.list({ kind, limit: audio ? 30 : 47 })).items; } catch (err) { gal[kind] = []; console.error(err); }
+    if (apTab !== (audio ? "sound" : "media")) return;
+  }
+  const items = gal[kind];
+  if (audio) body.innerHTML = `<div class="mus-list">${allBtn}${items.map(audioRow).join("") || `<p class="gal-none">На телефоне нет музыки</p>`}</div>`;
+  else {
+    body.innerHTML = head + `<div class="gal-grid">${allBtn}${items.map((it, i) => visualTile(it, i)).join("")}</div>`;
+    loadThumbs(items, body);
+  }
+}
+
+const thumbCache = new Map();
+async function loadThumbs(items, root) {
+  const need = items.filter((it) => !thumbCache.has(it.id));
+  const paint = () => root.querySelectorAll("img[data-tid]").forEach((img) => { const p = thumbCache.get(Number(img.dataset.tid)); if (p && !img.src) img.src = p; });
+  paint();
+  for (let i = 0; i < need.length; i += 12) {
+    try {
+      const { paths } = await Gallery.thumbs({ items: need.slice(i, i + 12).map((it) => ({ id: it.id, type: it.type })) });
+      for (const [id, p] of Object.entries(paths)) thumbCache.set(Number(id), fileUrl(p));
+    } catch (err) { console.error(err); }
+    paint();
+  }
+}
+
+/** Copies the phone file into the app and adds it like a picked file. */
+async function addFromGallery(it) {
+  ui.toast("Добавляю…");
+  let file;
+  try {
+    const { path } = await Gallery.copy({ uri: it.uri, name: it.name || "media" });
+    const blob = await (await fetch(fileUrl(path))).blob();
+    file = new File([blob], it.name || "media", { type: it.mime || blob.type });
+  } catch (err) {
+    return ui.dialog({ title: "Файл не открылся", text: err.message || String(err), ok: "Понятно" });
+  }
+  closeAddPanel(); closeGalleryFull();
+  if (it.type === "audio") return addAudioFile(file);
+  pickMode = apDest;
+  return addFiles([file]);
+}
+
+/* full list with folders ("Все" / "Показать все") */
+async function openGalleryFull(kind) {
+  if (!isNative || !Gallery) { closeAddPanel(); return kind === "audio" ? pickAudio() : pickMedia(apDest); }
+  Object.assign(galFull, { kind, bucket: null, items: [], done: false, loading: false });
+  const el = $("#gal-full");
+  el.classList.toggle("audio", kind === "audio");
+  $("#gal-title").textContent = kind === "audio" ? "Музыка" : "Фото и видео";
+  $("#gal-items").innerHTML = "";
+  $("#gal-folders").innerHTML = "";
+  el.classList.remove("hidden");
+  try {
+    const { buckets } = await Gallery.buckets({ kind });
+    $("#gal-folders").innerHTML = `<button data-bucket="" class="on">Все</button>` + buckets.map((b) => `<button data-bucket="${escapeHtml(b.name)}">${escapeHtml(b.name)} <small>${b.count}</small></button>`).join("");
+  } catch (err) { console.error(err); }
+  loadMoreFull();
+}
+function closeGalleryFull() {
+  const el = $("#gal-full");
+  if (!el || el.classList.contains("hidden")) return false;
+  el.classList.add("hidden");
+  return true;
+}
+async function loadMoreFull() {
+  if (galFull.loading || galFull.done) return;
+  galFull.loading = true;
+  const audio = galFull.kind === "audio";
+  try {
+    const { items } = await Gallery.list({ kind: galFull.kind, limit: 60, offset: galFull.items.length, ...(galFull.bucket ? { bucket: galFull.bucket } : {}) });
+    const from = galFull.items.length;
+    galFull.items.push(...items);
+    if (items.length < 60) galFull.done = true;
+    const box = $("#gal-items");
+    box.insertAdjacentHTML("beforeend", items.map((it, i) => (audio ? audioRow(it, from + i) : visualTile(it, from + i, thumbCache.get(it.id)))).join(""));
+    if (!galFull.items.length) box.innerHTML = `<p class="gal-none">Здесь пусто</p>`;
+    if (!audio) loadThumbs(items, box);
+  } catch (err) { console.error(err); galFull.done = true; }
+  galFull.loading = false;
+}
+function setupGalleryFull() {
+  const el = $("#gal-full");
+  el.addEventListener("click", async (e) => {
+    if (e.target.closest("[data-galx]")) { ui.buzz(); return closeGalleryFull(); }
+    const b = e.target.closest("[data-bucket]");
+    if (b) {
+      ui.buzz();
+      el.querySelectorAll("[data-bucket]").forEach((x) => x.classList.toggle("on", x === b));
+      Object.assign(galFull, { bucket: b.dataset.bucket || null, items: [], done: false });
+      $("#gal-items").innerHTML = "";
+      $("#gal-items").scrollTop = 0;
+      return loadMoreFull();
+    }
+    const t = e.target.closest("[data-gi], [data-ai], [data-ai-add]");
+    if (t) { ui.buzz(); const i = Number(t.dataset.gi ?? t.dataset.ai ?? t.dataset.aiAdd); return addFromGallery(galFull.items[i]); }
+  });
+  $("#gal-items").addEventListener("scroll", (e) => {
+    const sc = e.currentTarget;
+    if (sc.scrollTop + sc.clientHeight > sc.scrollHeight - 400) loadMoreFull();
+  }, { passive: true });
+}
+
+/** Clicks inside the Медиа / Звук tabs. Returns true when handled. */
+async function onGalleryClick(e) {
+  const d = e.target.closest("[data-dest]");
+  if (d) { ui.buzz(); apDest = d.dataset.dest; document.querySelectorAll("#ap-body [data-dest]").forEach((x) => x.classList.toggle("on", x === d)); return true; }
+  const g = e.target.closest("[data-gal]");
+  if (g) {
+    ui.buzz();
+    const kind = apTab === "sound" ? "audio" : "visual";
+    if (g.dataset.gal === "perm") { if (await askGallery(kind)) { gal[kind] = null; renderAddTab(); } return true; }
+    if (g.dataset.gal === "all") { openGalleryFull(kind); return true; }
+  }
+  const t = e.target.closest("[data-gi], [data-ai], [data-ai-add]");
+  if (t) {
+    ui.buzz();
+    const kind = t.dataset.gi != null ? "visual" : "audio";
+    const it = gal[kind]?.[Number(t.dataset.gi ?? t.dataset.ai ?? t.dataset.aiAdd)];
+    if (it) addFromGallery(it);
+    return true;
+  }
+  return false;
+}
+
 /** Plays the first second of an item so the new animation is visible right away. */
 function previewAnim(item) {
   const start = item.start ?? layout(project.clips).starts[project.clips.indexOf(item)] ?? 0;
@@ -1538,8 +1713,9 @@ function pickAudio() {
   input.click();
 }
 
-async function onAudioPicked(e) {
-  const file = e.target.files[0];
+async function onAudioPicked(e) { await addAudioFile(e.target.files[0]); }
+
+async function addAudioFile(file) {
   if (!file || !project) return;
   ui.toast("Добавляю звук…");
   try {
@@ -2053,6 +2229,7 @@ async function stopDrawing(keep) {
 /** Android back inside the editor: closes the drawing or the + panel first. Returns true when handled. */
 export function editorBack() {
   if (drawing) { stopDrawing(false); return true; }
+  if (closeGalleryFull()) return true;
   if (closeCurves()) return true;
   if (closeTransform()) return true;
   if (!$("#add-panel").classList.contains("hidden")) { closeAddPanel(); return true; }
