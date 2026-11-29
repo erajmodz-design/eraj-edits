@@ -40,3 +40,4 @@ button{background:none;border:0;color:inherit;font:inherit;padding:0}
 .tl{flex:0 0 200px;overflow:hidden;padding-bottom:0}.op{position:relative;z-index:5}
 .ph{z-index:1}
 .pv{overflow:hidden}.frame{width:auto;height:calc(100% - 28px)}.frame .mk{width:52%;height:auto}
+.pv{position:relative;display:block}.frame{position:absolute;top:14px;bottom:14px;left:50%;transform:translateX(-50%);height:auto;width:auto}
