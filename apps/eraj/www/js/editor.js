@@ -343,7 +343,7 @@ function draw() {
     ctx.stroke(); ctx.restore();
   }
   drawMotionPath(ctx, W, H);
-  if (selLayer && selLayer.type !== "audio" && layerActive(selLayer, t)) {
+  if (false && selLayer && selLayer.type !== "audio" && layerActive(selLayer, t)) {   // no dashed outline around the selected object (owner 2026-11-29)
     const cur = layerAt(selLayer, t - selLayer.start);
     const box = layerBox(ctx, cur, W, H);
     ctx.save();
