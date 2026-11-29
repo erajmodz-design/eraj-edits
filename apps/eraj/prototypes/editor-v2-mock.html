@@ -1,0 +1,178 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Eframe editor mock</title><style>:root{--bg:#0b0c10;--s1:#14161d;--s2:#1b1e27;--s3:#252935;--line:#ffffff12;--tx:#f2f3f6;--mu:#8a90a2;--ac:#8b5cf6;--ac2:#0ea5e9;--ok:#34d399;--del:#ff4d5e}
+*{box-sizing:border-box;margin:0}body{background:#2a2a30;font-family:Roboto,system-ui,sans-serif;color:var(--tx);padding:20px}
+.row2{display:flex;gap:28px}.phone{width:393px;height:852px;border-radius:28px;overflow:hidden;background:var(--bg);box-shadow:0 0 0 8px #000}
+.scr{position:relative;height:100%;display:flex;flex-direction:column}
+.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+button{background:none;border:0;color:inherit;font:inherit;padding:0}
+.ib{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;color:var(--tx)}.ib.dim{color:#ffffff40}
+.top{display:flex;align-items:center;gap:6px;height:52px;padding:0 10px 0 4px}.ttl{flex:1;min-width:0}.ttl b{display:block;font-size:15px;font-weight:600}.ttl small{font-size:11.5px;color:var(--mu)}
+.exp{height:32px;padding:0 14px;border-radius:16px;font-size:13.5px;font-weight:600;background:linear-gradient(135deg,var(--ac),#6d5cf6 60%,var(--ac2))}
+.pv{flex:1;display:grid;place-items:center;background:#08090c;min-height:0}.frame{width:240px;aspect-ratio:9/16;background:#0f1116;display:grid;place-items:center;align-content:center;gap:6px;box-shadow:0 0 0 .5px #ffffff1f}
+.frame .mk{width:130px;height:130px}.frame p{font-weight:700;font-size:26px}
+.tr{display:flex;justify-content:space-around;align-items:center;height:48px;padding:0 6px;border-top:.5px solid var(--line)}
+.play{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--s3)}.play .i{width:18px;height:18px;fill:currentColor}
+.ru{position:relative;height:24px;border-top:.5px solid var(--line);border-bottom:.5px solid var(--line);font-size:10px;color:var(--mu)}
+.ru i{position:absolute;bottom:0;width:1px;height:7px;background:#ffffff40}.ru em{position:absolute;top:3px;margin-left:3px;font-style:normal}
+.tc{position:absolute;left:50%;top:2px;transform:translateX(-50%);padding:1px 8px;border-radius:6px;background:var(--s3);color:var(--tx);font-size:11px;font-variant-numeric:tabular-nums;z-index:2}
+.tl{position:relative;padding:6px 0 90px}.ph{position:absolute;left:calc(64px + (100% - 92px)*.38);top:0;bottom:0;width:1.5px;background:#fff;z-index:3}
+.row{display:flex;align-items:center;height:38px;gap:6px;padding-right:4px}.row.off .bar{opacity:.35}
+.rh{display:flex;align-items:center;gap:4px;width:64px;padding-left:6px;flex-shrink:0}
+.eye{width:24px;height:24px;display:grid;place-items:center;color:var(--mu)}.eye .i{width:16px;height:16px}
+.th{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;background:var(--s3);overflow:hidden}.th .i{width:14px;height:14px}
+.th.img{background:linear-gradient(135deg,#1e2a5e,#0f1116)}.th.txt{color:#93c5fd}.th.shape{color:#fbbf24}.th.aud{color:#6ee7b7}
+.lane{position:relative;flex:1;height:30px}
+.bar{position:absolute;top:0;height:30px;border-radius:7px;display:flex;align-items:center;padding:0 8px;font-size:11px;font-weight:500;overflow:hidden;white-space:nowrap}
+.bar.img{background:repeating-linear-gradient(90deg,#26304f 0 26px,#1d2540 26px 27px)}.bar.txt{background:#1e3a5f}.bar.shape{background:#4a3712}
+.bar.aud{background:linear-gradient(#11332a,#11332a);background-image:repeating-linear-gradient(90deg,#34d39940 0 2px,transparent 2px 5px);background-color:#123128}
+.bar.sel{box-shadow:inset 0 0 0 2px var(--ac),0 0 12px #8b5cf655}
+.kf{position:absolute;bottom:3px;width:7px;height:7px;background:#fff;transform:rotate(45deg)}
+.grip{color:#ffffff30;display:grid}.grip .i{width:16px;height:16px}
+.fab{position:absolute;right:16px;bottom:22px;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--ac),var(--ac2));box-shadow:0 8px 20px #6d4bff55}.fab .i{width:24px;height:24px;stroke-width:2.2}
+.op{position:absolute;left:0;right:0;bottom:0;background:var(--s1);border-radius:18px 18px 0 0;box-shadow:0 -10px 30px #0009,inset 0 .5px 0 #ffffff1f;padding:8px 0 14px}
+.oh{display:flex;align-items:center;gap:2px;padding:0 10px 6px 16px}.oh b{flex:1;font-size:14px;font-weight:600}
+.ok{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;margin-left:4px;background:linear-gradient(180deg,#6ee7b7,#059669);box-shadow:0 0 12px #34d39966}.ok .i{stroke-width:2.4}
+.move{display:flex;align-items:center;gap:10px;margin:0 12px 10px;width:calc(100% - 24px);height:38px;padding:0 12px;border-radius:12px;background:var(--s2);box-shadow:inset 0 0 0 .5px #ffffff17;font-size:13.5px}
+.move .i{color:#a78bfa;width:18px;height:18px}.move span{flex:1;text-align:left}.move .chev{color:var(--mu);width:16px;height:16px}
+.tiles{display:flex;gap:6px;overflow:hidden;padding:0 12px}
+.tile{flex:0 0 58px;height:58px;border-radius:12px;background:var(--s2);box-shadow:inset 0 0 0 .5px #ffffff14;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+.tile span{font-size:10px;color:#cfd2da}.tile .i{width:19px;height:19px}.tile.soon{opacity:.45}
+.tile.magic{background:linear-gradient(180deg,#3b2d66,#221a40)}.tile.magic .mk{width:22px;height:22px}
+.tl{flex:0 0 200px;overflow:hidden;padding-bottom:0}.op{position:relative;z-index:5}
+.ph{z-index:1}
+.pv{overflow:hidden}.frame{width:auto;height:calc(100% - 28px)}.frame .mk{width:52%;height:auto}
+</style></head><body><div class="row2"><div class="phone"><div class="scr"><header class="top"><button class="ib"><svg class="i " viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" />
+  <path d="M19 12H5" /></svg></button><div class="ttl"><b>Эдит 11</b><small>720×1280 · 30 fps</small></div><button class="ib"><svg class="i " viewBox="0 0 24 24"><path d="M20 7h-9" />
+  <path d="M14 17H5" />
+  <circle cx="17" cy="17" r="3" />
+  <circle cx="7" cy="7" r="3" /></svg></button><button class="exp">Экспорт</button></header><div class="pv"><div class="frame"><svg viewBox="0 0 512 512" class="mk"><defs><radialGradient id="glow"><stop offset="0" stop-color="#FFD966" stop-opacity=".85"/><stop offset=".35" stop-color="#FFB703" stop-opacity=".3"/><stop offset="1" stop-color="#FFB703" stop-opacity="0"/></radialGradient><clipPath id="r"><rect width="512" height="512" rx="112"/></clipPath></defs><g><circle cx="412" cy="106" r="78" fill="url(#glow)"/><path d="M412.0 60.0 L415.9 96.7 L432.2 85.8 L421.3 102.1 L458.0 106.0 L421.3 109.9 L432.2 126.2 L415.9 115.3 L412.0 152.0 L408.1 115.3 L391.8 126.2 L402.7 109.9 L366.0 106.0 L402.7 102.1 L391.8 85.8 L408.1 96.7Z" fill="#FFC83D"/><path d="M412.0 87.1 L413.9 101.3 L420.3 97.7 L416.7 104.1 L430.9 106.0 L416.7 107.9 L420.3 114.3 L413.9 110.7 L412.0 124.9 L410.1 110.7 L403.7 114.3 L407.3 107.9 L393.1 106.0 L407.3 104.1 L403.7 97.7 L410.1 101.3Z" fill="#FFF4D1"/><linearGradient id="wg" gradientUnits="userSpaceOnUse" x1="272.3" y1="186.2" x2="382.1" y2="123.2"><stop offset="0" stop-color="#B8913A"/><stop offset=".55" stop-color="#F2D58A"/><stop offset="1" stop-color="#FFF4D1"/></linearGradient><path d="M272.3 186.2 L382.1 123.2" stroke="url(#wg)" stroke-width="10" stroke-linecap="round"/><circle cx="382.1" cy="123.2" r="6" fill="#FFFBEA"/><path d="M184.2 296.9 L165.3 377.1 L148.8 445.6 L170.0 455.0" fill="none" stroke="#F5F6F8" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M184.2 296.9 L214.9 374.8 L236.1 450.3 L259.7 452.7" fill="none" stroke="#F5F6F8" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M184.2 296.9 L197.2 162.4" fill="none" stroke="#F5F6F8" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M192.5 207.2 L151.2 240.3 L125.2 278.0" fill="none" stroke="#F5F6F8" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M192.5 207.2 L245.6 223.7 L281.0 181.3" fill="none" stroke="#F5F6F8" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round"/><circle cx="198.4" cy="151.8" r="36.6" fill="#F5F6F8"/></g></svg>
+<p>Eframe</p></div></div><div class="tr"><button class="ib dim"><svg class="i " viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" />
+  <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></svg></button><button class="ib dim"><svg class="i " viewBox="0 0 24 24"><path d="m15 14 5-5-5-5" />
+  <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" /></svg></button><button class="ib"><svg class="i " viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20" />
+  <line x1="5" x2="5" y1="19" y2="5" /></svg></button><button class="play"><svg class="i " viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3" /></svg></button><button class="ib"><svg class="i " viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4" />
+  <line x1="19" x2="19" y1="5" y2="19" /></svg></button><button class="ib"><svg class="i " viewBox="0 0 24 24"><path d="M2.7 10.3a2.41 2.41 0 0 0 0 3.41l7.59 7.59a2.41 2.41 0 0 0 3.41 0l7.59-7.59a2.41 2.41 0 0 0 0-3.41l-7.59-7.59a2.41 2.41 0 0 0-3.41 0Z" /></svg></button><button class="ib"><svg class="i " viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3" />
+  <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+  <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+  <path d="M16 21h3a2 2 0 0 0 2-2v-3" /></svg></button></div><div class="ru"><span class="tc">00:01.10</span><i style="left:8%"></i><em style="left:8%">0s</em><i style="left:38%"></i><em style="left:38%">1s</em><i style="left:68%"></i><em style="left:68%">2s</em><i style="left:98%"></i></div><div class="tl"><div class="ph"></div><div class="row"><div class="rh"><button class="eye"><svg class="i " viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+  <circle cx="12" cy="12" r="3" /></svg></button><span class="th txt"><svg class="i " viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7" />
+  <line x1="9" x2="15" y1="20" y2="20" />
+  <line x1="12" x2="12" y1="4" y2="20" /></svg></span></div><div class="lane"><div class="bar txt" style="left:30%;width:40%"><span>Eframe</span></div></div><span class="grip"><svg class="i " viewBox="0 0 24 24"><circle cx="9" cy="12" r="1" />
+  <circle cx="9" cy="5" r="1" />
+  <circle cx="9" cy="19" r="1" />
+  <circle cx="15" cy="12" r="1" />
+  <circle cx="15" cy="5" r="1" />
+  <circle cx="15" cy="19" r="1" /></svg></span></div><div class="row off"><div class="rh"><button class="eye"><svg class="i " viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" />
+  <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
+  <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
+  <path d="m2 2 20 20" /></svg></button><span class="th shape"><svg class="i " viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" /></svg></span></div><div class="lane"><div class="bar shape" style="left:45%;width:30%"><span>Звезда</span></div></div><span class="grip"><svg class="i " viewBox="0 0 24 24"><circle cx="9" cy="12" r="1" />
+  <circle cx="9" cy="5" r="1" />
+  <circle cx="9" cy="19" r="1" />
+  <circle cx="15" cy="12" r="1" />
+  <circle cx="15" cy="5" r="1" />
+  <circle cx="15" cy="19" r="1" /></svg></span></div><div class="row"><div class="rh"><button class="eye"><svg class="i " viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+  <circle cx="12" cy="12" r="3" /></svg></button><span class="th img"></span></div><div class="lane"><div class="bar img" style="left:8%;width:60%"><span>22778.jpg</span></div></div><span class="grip"><svg class="i " viewBox="0 0 24 24"><circle cx="9" cy="12" r="1" />
+  <circle cx="9" cy="5" r="1" />
+  <circle cx="9" cy="19" r="1" />
+  <circle cx="15" cy="12" r="1" />
+  <circle cx="15" cy="5" r="1" />
+  <circle cx="15" cy="19" r="1" /></svg></span></div><div class="row"><div class="rh"><button class="eye"><svg class="i " viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+  <circle cx="12" cy="12" r="3" /></svg></button><span class="th aud"><svg class="i " viewBox="0 0 24 24"><path d="M9 18V5l12-2v13" />
+  <circle cx="6" cy="18" r="3" />
+  <circle cx="18" cy="16" r="3" /></svg></span></div><div class="lane"><div class="bar aud" style="left:8%;width:90%"><span>Фонк.mp3</span></div></div><span class="grip"><svg class="i " viewBox="0 0 24 24"><circle cx="9" cy="12" r="1" />
+  <circle cx="9" cy="5" r="1" />
+  <circle cx="9" cy="19" r="1" />
+  <circle cx="15" cy="12" r="1" />
+  <circle cx="15" cy="5" r="1" />
+  <circle cx="15" cy="19" r="1" /></svg></span></div></div><button class="fab"><svg class="i " viewBox="0 0 24 24"><path d="M5 12h14" />
+  <path d="M12 5v14" /></svg></button></div></div><div class="phone"><div class="scr"><header class="top"><button class="ib"><svg class="i " viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" />
+  <path d="M19 12H5" /></svg></button><div class="ttl"><b>Эдит 11</b><small>720×1280 · 30 fps</small></div><button class="ib"><svg class="i " viewBox="0 0 24 24"><path d="M20 7h-9" />
+  <path d="M14 17H5" />
+  <circle cx="17" cy="17" r="3" />
+  <circle cx="7" cy="7" r="3" /></svg></button><button class="exp">Экспорт</button></header><div class="pv"><div class="frame"><svg viewBox="0 0 512 512" class="mk"><defs><radialGradient id="glow"><stop offset="0" stop-color="#FFD966" stop-opacity=".85"/><stop offset=".35" stop-color="#FFB703" stop-opacity=".3"/><stop offset="1" stop-color="#FFB703" stop-opacity="0"/></radialGradient><clipPath id="r"><rect width="512" height="512" rx="112"/></clipPath></defs><g><circle cx="412" cy="106" r="78" fill="url(#glow)"/><path d="M412.0 60.0 L415.9 96.7 L432.2 85.8 L421.3 102.1 L458.0 106.0 L421.3 109.9 L432.2 126.2 L415.9 115.3 L412.0 152.0 L408.1 115.3 L391.8 126.2 L402.7 109.9 L366.0 106.0 L402.7 102.1 L391.8 85.8 L408.1 96.7Z" fill="#FFC83D"/><path d="M412.0 87.1 L413.9 101.3 L420.3 97.7 L416.7 104.1 L430.9 106.0 L416.7 107.9 L420.3 114.3 L413.9 110.7 L412.0 124.9 L410.1 110.7 L403.7 114.3 L407.3 107.9 L393.1 106.0 L407.3 104.1 L403.7 97.7 L410.1 101.3Z" fill="#FFF4D1"/><linearGradient id="wg" gradientUnits="userSpaceOnUse" x1="272.3" y1="186.2" x2="382.1" y2="123.2"><stop offset="0" stop-color="#B8913A"/><stop offset=".55" stop-color="#F2D58A"/><stop offset="1" stop-color="#FFF4D1"/></linearGradient><path d="M272.3 186.2 L382.1 123.2" stroke="url(#wg)" stroke-width="10" stroke-linecap="round"/><circle cx="382.1" cy="123.2" r="6" fill="#FFFBEA"/><path d="M184.2 296.9 L165.3 377.1 L148.8 445.6 L170.0 455.0" fill="none" stroke="#F5F6F8" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M184.2 296.9 L214.9 374.8 L236.1 450.3 L259.7 452.7" fill="none" stroke="#F5F6F8" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M184.2 296.9 L197.2 162.4" fill="none" stroke="#F5F6F8" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M192.5 207.2 L151.2 240.3 L125.2 278.0" fill="none" stroke="#F5F6F8" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M192.5 207.2 L245.6 223.7 L281.0 181.3" fill="none" stroke="#F5F6F8" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round"/><circle cx="198.4" cy="151.8" r="36.6" fill="#F5F6F8"/></g></svg>
+<p>Eframe</p></div></div><div class="tr"><button class="ib dim"><svg class="i " viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" />
+  <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></svg></button><button class="ib dim"><svg class="i " viewBox="0 0 24 24"><path d="m15 14 5-5-5-5" />
+  <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" /></svg></button><button class="ib"><svg class="i " viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20" />
+  <line x1="5" x2="5" y1="19" y2="5" /></svg></button><button class="play"><svg class="i " viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3" /></svg></button><button class="ib"><svg class="i " viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4" />
+  <line x1="19" x2="19" y1="5" y2="19" /></svg></button><button class="ib"><svg class="i " viewBox="0 0 24 24"><path d="M2.7 10.3a2.41 2.41 0 0 0 0 3.41l7.59 7.59a2.41 2.41 0 0 0 3.41 0l7.59-7.59a2.41 2.41 0 0 0 0-3.41l-7.59-7.59a2.41 2.41 0 0 0-3.41 0Z" /></svg></button><button class="ib"><svg class="i " viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3" />
+  <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+  <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+  <path d="M16 21h3a2 2 0 0 0 2-2v-3" /></svg></button></div><div class="ru"><span class="tc">00:01.10</span><i style="left:8%"></i><em style="left:8%">0s</em><i style="left:38%"></i><em style="left:38%">1s</em><i style="left:68%"></i><em style="left:68%">2s</em><i style="left:98%"></i></div><div class="tl"><div class="ph"></div><div class="row"><div class="rh"><button class="eye"><svg class="i " viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+  <circle cx="12" cy="12" r="3" /></svg></button><span class="th txt"><svg class="i " viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7" />
+  <line x1="9" x2="15" y1="20" y2="20" />
+  <line x1="12" x2="12" y1="4" y2="20" /></svg></span></div><div class="lane"><div class="bar txt" style="left:30%;width:40%"><span>Eframe</span></div></div><span class="grip"><svg class="i " viewBox="0 0 24 24"><circle cx="9" cy="12" r="1" />
+  <circle cx="9" cy="5" r="1" />
+  <circle cx="9" cy="19" r="1" />
+  <circle cx="15" cy="12" r="1" />
+  <circle cx="15" cy="5" r="1" />
+  <circle cx="15" cy="19" r="1" /></svg></span></div><div class="row off"><div class="rh"><button class="eye"><svg class="i " viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" />
+  <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
+  <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
+  <path d="m2 2 20 20" /></svg></button><span class="th shape"><svg class="i " viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" /></svg></span></div><div class="lane"><div class="bar shape" style="left:45%;width:30%"><span>Звезда</span></div></div><span class="grip"><svg class="i " viewBox="0 0 24 24"><circle cx="9" cy="12" r="1" />
+  <circle cx="9" cy="5" r="1" />
+  <circle cx="9" cy="19" r="1" />
+  <circle cx="15" cy="12" r="1" />
+  <circle cx="15" cy="5" r="1" />
+  <circle cx="15" cy="19" r="1" /></svg></span></div><div class="row"><div class="rh"><button class="eye"><svg class="i " viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+  <circle cx="12" cy="12" r="3" /></svg></button><span class="th img"></span></div><div class="lane"><div class="bar img sel" style="left:8%;width:60%"><span>22778.jpg</span><b class="kf" style="left:20%"></b><b class="kf" style="left:70%"></b></div></div><span class="grip"><svg class="i " viewBox="0 0 24 24"><circle cx="9" cy="12" r="1" />
+  <circle cx="9" cy="5" r="1" />
+  <circle cx="9" cy="19" r="1" />
+  <circle cx="15" cy="12" r="1" />
+  <circle cx="15" cy="5" r="1" />
+  <circle cx="15" cy="19" r="1" /></svg></span></div><div class="row"><div class="rh"><button class="eye"><svg class="i " viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+  <circle cx="12" cy="12" r="3" /></svg></button><span class="th aud"><svg class="i " viewBox="0 0 24 24"><path d="M9 18V5l12-2v13" />
+  <circle cx="6" cy="18" r="3" />
+  <circle cx="18" cy="16" r="3" /></svg></span></div><div class="lane"><div class="bar aud" style="left:8%;width:90%"><span>Фонк.mp3</span></div></div><span class="grip"><svg class="i " viewBox="0 0 24 24"><circle cx="9" cy="12" r="1" />
+  <circle cx="9" cy="5" r="1" />
+  <circle cx="9" cy="19" r="1" />
+  <circle cx="15" cy="12" r="1" />
+  <circle cx="15" cy="5" r="1" />
+  <circle cx="15" cy="19" r="1" /></svg></span></div></div><div class="op"><div class="oh"><b>22778.jpg</b><button class="ib"><svg class="i " viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></button><button class="ib"><svg class="i " viewBox="0 0 24 24"><path d="M3 6h18" />
+  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+  <line x1="10" x2="10" y1="11" y2="17" />
+  <line x1="14" x2="14" y1="11" y2="17" /></svg></button><button class="ok"><svg class="i " viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></svg></button></div><button class="move"><svg class="i " viewBox="0 0 24 24"><path d="M12 2v20" />
+  <path d="m15 19-3 3-3-3" />
+  <path d="m19 9 3 3-3 3" />
+  <path d="M2 12h20" />
+  <path d="m5 9-3 3 3 3" />
+  <path d="m9 5 3-3 3 3" /></svg><span>Перемещение и изменение</span><svg class="i chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg></button><div class="tiles"><button class="tile"><svg class="i " viewBox="0 0 24 24"><circle cx="6" cy="6" r="3" />
+  <path d="M8.12 8.12 12 12" />
+  <path d="M20 4 8.12 15.88" />
+  <circle cx="6" cy="18" r="3" />
+  <path d="M14.8 14.8 20 20" /></svg><span>Разрезать</span></button><button class="tile"><svg class="i " viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2" />
+  <line x1="12" x2="15" y1="14" y2="11" />
+  <circle cx="12" cy="14" r="8" /></svg><span>Длина</span></button><button class="tile"><svg class="i " viewBox="0 0 24 24"><circle cx="19" cy="5" r="2" />
+  <circle cx="5" cy="19" r="2" />
+  <path d="M5 17A12 12 0 0 1 17 5" /></svg><span>Кривые</span></button><button class="tile"><svg class="i " viewBox="0 0 24 24"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />
+  <path d="M20 3v4" />
+  <path d="M22 5h-4" />
+  <path d="M4 17v2" />
+  <path d="M5 18H3" /></svg><span>Анимация</span></button><button class="tile"><svg class="i " viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4" />
+  <line x1="10" x2="3" y1="4" y2="4" />
+  <line x1="21" x2="12" y1="12" y2="12" />
+  <line x1="8" x2="3" y1="12" y2="12" />
+  <line x1="21" x2="16" y1="20" y2="20" />
+  <line x1="12" x2="3" y1="20" y2="20" />
+  <line x1="14" x2="14" y1="2" y2="6" />
+  <line x1="8" x2="8" y1="10" y2="14" />
+  <line x1="16" x2="16" y1="18" y2="22" /></svg><span>Настроить</span></button><button class="tile"><svg class="i " viewBox="0 0 24 24"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72" />
+  <path d="m14 7 3 3" />
+  <path d="M5 6v4" />
+  <path d="M19 14v4" />
+  <path d="M10 2v2" />
+  <path d="M7 8H3" />
+  <path d="M21 16h-4" />
+  <path d="M11 3H9" /></svg><span>Эффекты</span></button><button class="tile"><svg class="i " viewBox="0 0 24 24"><circle cx="9" cy="9" r="7" />
+  <circle cx="15" cy="15" r="7" /></svg><span>Наложение</span></button><button class="tile magic"><svg viewBox="0 0 512 512" class="mk"><defs><radialGradient id="glow"><stop offset="0" stop-color="#FFD966" stop-opacity=".85"/><stop offset=".35" stop-color="#FFB703" stop-opacity=".3"/><stop offset="1" stop-color="#FFB703" stop-opacity="0"/></radialGradient><clipPath id="r"><rect width="512" height="512" rx="112"/></clipPath></defs><g><circle cx="412" cy="106" r="78" fill="url(#glow)"/><path d="M412.0 60.0 L415.9 96.7 L432.2 85.8 L421.3 102.1 L458.0 106.0 L421.3 109.9 L432.2 126.2 L415.9 115.3 L412.0 152.0 L408.1 115.3 L391.8 126.2 L402.7 109.9 L366.0 106.0 L402.7 102.1 L391.8 85.8 L408.1 96.7Z" fill="#FFC83D"/><path d="M412.0 87.1 L413.9 101.3 L420.3 97.7 L416.7 104.1 L430.9 106.0 L416.7 107.9 L420.3 114.3 L413.9 110.7 L412.0 124.9 L410.1 110.7 L403.7 114.3 L407.3 107.9 L393.1 106.0 L407.3 104.1 L403.7 97.7 L410.1 101.3Z" fill="#FFF4D1"/><linearGradient id="wg" gradientUnits="userSpaceOnUse" x1="272.3" y1="186.2" x2="382.1" y2="123.2"><stop offset="0" stop-color="#B8913A"/><stop offset=".55" stop-color="#F2D58A"/><stop offset="1" stop-color="#FFF4D1"/></linearGradient><path d="M272.3 186.2 L382.1 123.2" stroke="url(#wg)" stroke-width="10" stroke-linecap="round"/><circle cx="382.1" cy="123.2" r="6" fill="#FFFBEA"/><path d="M184.2 296.9 L165.3 377.1 L148.8 445.6 L170.0 455.0" fill="none" stroke="#F5F6F8" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M184.2 296.9 L214.9 374.8 L236.1 450.3 L259.7 452.7" fill="none" stroke="#F5F6F8" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M184.2 296.9 L197.2 162.4" fill="none" stroke="#F5F6F8" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M192.5 207.2 L151.2 240.3 L125.2 278.0" fill="none" stroke="#F5F6F8" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M192.5 207.2 L245.6 223.7 L281.0 181.3" fill="none" stroke="#F5F6F8" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round"/><circle cx="198.4" cy="151.8" r="36.6" fill="#F5F6F8"/></g></svg>
+<span>Колдовать</span></button><button class="tile soon"><svg class="i " viewBox="0 0 24 24"><path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M21 19a2 2 0 0 1-2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h1" />
+  <path d="M14 3h1" />
+  <path d="M14 21h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v1" />
+  <path d="M3 14v1" />
+  <path d="M21 14v1" /></svg><span>Маска</span></button></div></div></div></div></div></body></html>
