@@ -19,3 +19,18 @@ Status: collected one by one, not built yet. Owner explains, then we design and 
 6. **Every object on its own row:** free start time per row; row header = eye + thumbnail (the red ring on the owner's screenshot is his own marking). Eye off = the object stays in the project and on its row but is ignored everywhere: not drawn in the preview and NOT exported (and muted);
    ≡ handle on the right to reorder. Replaces the single main track; split piece goes to its own row;
    "Прилепить" works on rows. Old projects must still open.
+7. **Перемещение и изменение (own screen):** header "← Перемещение и изменение" + zoom button; the timeline shows only
+   the selected object's row with ‹ › to jump between its keys. Left column: back, ◆+ key, curve, •••. Right column
+   tools: Move (X/Y fields, green when keyed, Z, touchpad "Проведите здесь…"), Rotate (round dial with degrees),
+   Scale (width/height + link toggle + ruler), Skew (X and Y rulers). Red centre guides when snapping.
+   Curve view: Bézier graph with presets (linear, ease in, ease out, ease in-out), curve types (Bézier, bounce /
+   elastic, steps), segment name at the bottom with ‹ › between key segments.
+8. **Эффекты (own screen per object):** "+ Добавить эффект" opens a full-screen "Браузер эффектов": search, recent
+   effects on top, categories: Цвет и свет, Рисунок и край, Размытие, Искажение/Деформация, Процедурные, 3D,
+   Перемещение/Изменение, Повтор, Виньетка/Маска/Ключ, Прозрачность/Видимость, Текст, Прочие. Our previews use a
+   simple object (cube/star/ball), not photos (owner's rule). Selected object shows a frame with handles.
+9. **View panel on the preview** (opened from the transport's frame button): side column with safe-area, grid
+   (green when on), layers, camera, zoom + / 100 % / −.
+10. **Фигуры answer:** yes, also simple icon shapes (drop, snowflake, shield, check, flag, like, cloud, play, spiral,
+    sparkle, bookmark, pointer, heart, lightning, puzzle, pin, diamond, plane, paper plane, house, laurel, boat,
+    magnifier, key, fire, ribbon, sun, man, rocket, umbrella, bomb, envelope, woman, car...).
