@@ -1580,3 +1580,41 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .ease-bar button { width: 36px; height: 36px; border-radius: 0 !important; background: none !important; box-shadow: none !important; color: #f2f2f2; }
 .ease-bar button svg { width: 26px; height: 26px; stroke-width: 2; }
 .ease-tiles button i svg { width: 54px !important; height: 50px !important; }
+
+/* ---------- smoothness pass (owner 2026-11-29: "плавность на каждой детали") ---------- */
+/* keys: spring when the line reaches them, a green ring ripples out; picked up = grows, dropped = settles */
+.kf-mark { width: 11px !important; height: 11px !important; margin-left: -5.5px !important; margin-top: -5.5px !important;
+  transform: rotate(45deg) scale(1) !important; transition: transform .32s cubic-bezier(.34,1.56,.64,1), background-color .2s, border-color .2s, box-shadow .25s !important; }
+.kf-mark.on { width: 11px !important; height: 11px !important; margin-left: -5.5px !important; margin-top: -5.5px !important; transform: rotate(45deg) scale(1.45) !important; border-width: 1.6px !important; }
+.kf-mark.hit::after { content: ""; position: absolute; inset: -3px; border-radius: 2px; border: 2px solid #34d399; animation: kfRing .55s ease-out forwards; pointer-events: none; }
+@keyframes kfRing { from { opacity: .9; transform: scale(.8); } to { opacity: 0; transform: scale(2.4); } }
+.kf-mark.grab { transform: rotate(45deg) scale(1.8) !important; background: #fff !important; box-shadow: 0 4px 14px #000c, 0 0 0 3px #ffffff33 !important; }
+.kf-mark.drop { animation: kfDrop .32s cubic-bezier(.34,1.56,.64,1); }
+@keyframes kfDrop { from { transform: rotate(45deg) scale(1.8); } }
+/* bars: edges fade in, the bar lifts a little while it is moved, hidden rows fade */
+.lbar { transition: opacity .22s ease, box-shadow .2s ease, filter .2s ease; }
+.lbar.moving { box-shadow: 0 8px 20px #000b !important; filter: brightness(1.12); }
+.trim-h { animation: trimIn .2s cubic-bezier(.2,.9,.3,1); transition: background-color .15s, transform .15s; }
+@keyframes trimIn { from { opacity: 0; transform: scaleX(.4); } }
+#screen-editor.trimming .trim-h { transform: scaleY(1.12); }
+.lrow { transition: opacity .2s; }
+.leye svg, .lthumb { transition: opacity .2s, transform .2s; }
+.leye:active svg { transform: scale(.8); }
+/* panels and buttons */
+.obj-quick button, .tf-right button, .tf-left button, .spd-modes button, .ease-tiles button i, .gal-tile, .mus { transition: transform .14s ease, background-color .18s, color .18s, box-shadow .2s; }
+.obj-quick button:active, .tf-right button:active, .tf-left button:active, .spd-modes button:active { transform: scale(.88); }
+.gal-tile:active, .mus:active { transform: scale(.96); }
+.obj-panel:not(.hidden) #obj-quick > *, .obj-panel:not(.hidden) .obj-grid-tiles > * { animation: toolIn .28s cubic-bezier(.2,.9,.3,1) both; }
+.obj-panel:not(.hidden) #obj-quick > :nth-child(2), .obj-panel:not(.hidden) .obj-grid-tiles > :nth-child(2) { animation-delay: .02s; }
+.obj-panel:not(.hidden) #obj-quick > :nth-child(3), .obj-panel:not(.hidden) .obj-grid-tiles > :nth-child(3) { animation-delay: .04s; }
+.obj-panel:not(.hidden) #obj-quick > :nth-child(4), .obj-panel:not(.hidden) .obj-grid-tiles > :nth-child(4) { animation-delay: .06s; }
+.obj-panel:not(.hidden) #obj-quick > :nth-child(5), .obj-panel:not(.hidden) .obj-grid-tiles > :nth-child(5) { animation-delay: .08s; }
+.obj-panel:not(.hidden) #obj-quick > :nth-child(n+6), .obj-panel:not(.hidden) .obj-grid-tiles > :nth-child(n+6) { animation-delay: .1s; }
+@keyframes toolIn { from { opacity: 0; transform: translateY(8px); } }
+.tf-center > *, .tfc-main, .spd { animation: fadeUp .22s cubic-bezier(.2,.9,.3,1); }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } }
+.kd-info:not(.hidden) { animation: fade .12s ease-out; }
+.kd-float:not(.hidden) { animation: floatIn .18s cubic-bezier(.34,1.56,.64,1); }
+@keyframes floatIn { from { transform: rotate(45deg) scale(.3); opacity: 0; } }
+.ease-sheet:not(.hidden), .gal-prev:not(.hidden) { animation: up .24s cubic-bezier(.2,.9,.3,1); }
+@media (prefers-reduced-motion: reduce) { .kf-mark, .lbar, .trim-h, .obj-quick button, .tf-center > * { animation: none !important; transition: none !important; } }

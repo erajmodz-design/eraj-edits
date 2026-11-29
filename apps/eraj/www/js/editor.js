@@ -430,7 +430,14 @@ function syncLayerVideos(isPlaying) {
 function updateClock(scroll) {
   updateKfButton();
   const lc = (getLayer() || getClip()) && localOf(getLayer() || getClip());
-  document.querySelectorAll(".kf-mark").forEach((m) => m.classList.toggle("on", Math.abs(Number(m.dataset.kt) - lc) < 0.5 / project.fps));
+  document.querySelectorAll(".kf-mark").forEach((m) => {
+    const on = Math.abs(Number(m.dataset.kt) - lc) < 0.5 / project.fps;
+    if (on && !m.classList.contains("on")) {   // the line has just reached this key
+      m.classList.remove("hit"); void m.offsetWidth; m.classList.add("hit");
+      if (!playing && navigator.vibrate && ui.settings().haptics) navigator.vibrate(4);
+    }
+    m.classList.toggle("on", on);
+  });
   if (tfItem) paintTransform(true);
   if (cvItem) { const from = currentSeg()?.from || null; if (from !== updateClock._seg) { updateClock._seg = from; renderCurves(); } }
   $("#timecode").textContent = `${fmtTime(t, project.fps)} / ${fmtTime(total(), project.fps)}`;
@@ -587,6 +594,34 @@ function onScroll() {
   seek(sc.scrollLeft / pxPerSec, { scroll: false });
 }
 
+/** Moves just the selected bar (and its keys) while a finger drags; the full timeline is rebuilt when the finger lets go. */
+let geomRaf = 0;
+function updateBarGeom(it) {
+  if (geomRaf) return;
+  geomRaf = requestAnimationFrame(() => {
+    geomRaf = 0;
+    const bar = document.querySelector(`.lbar[data-lid="${it.id}"]`);
+    if (!bar) return renderTimeline();
+    const half = $("#tl-scroll").clientWidth / 2;
+    bar.style.left = `${half + it.start * pxPerSec}px`;
+    bar.style.width = `${Math.max(24, it.duration * pxPerSec)}px`;
+    const end = total(), inner = $("#tl-inner");
+    const need = half * 2 + end * pxPerSec;
+    if (parseFloat(inner.style.width) < need) inner.style.width = `${need}px`;
+    renderKeyMarks();
+    draw();
+  });
+}
+/** Snaps a time to the line and to the edges of other rows (8 px), with a light tick. */
+function snapTime(v, it, state) {
+  const pts = [0, t, ...project.layers.filter((x) => x !== it).flatMap((x) => [x.start, x.start + x.duration])];
+  let hit = null;
+  for (const p of pts) if (Math.abs(v - p) * pxPerSec < 8) { hit = p; break; }
+  if (hit !== null && state.snap !== hit && navigator.vibrate && ui.settings().haptics) navigator.vibrate(6);
+  state.snap = hit;
+  return hit ?? v;
+}
+
 /* trim by dragging the edges of the selected item (owner: no "Длина" button, like CapCut) */
 let trimDrag = null, trimEndAt = 0;
 function setupTrim() {
@@ -605,7 +640,12 @@ function setupTrim() {
   sc.addEventListener("pointermove", (e) => {
     if (!trimDrag || e.pointerId !== trimDrag.id) return;
     e.preventDefault();
-    const d = (e.clientX - trimDrag.x) / pxPerSec, { it, s, side } = trimDrag;
+    let d = (e.clientX - trimDrag.x) / pxPerSec;
+    const { it, s, side } = trimDrag;
+    if (!project.clips.includes(it)) {   // the moving edge sticks to the line / other rows
+      const edge = side === "l" ? s.start + d : s.start + s.duration + d;
+      d += snapTime(edge, it, trimDrag) - edge;
+    }
     const isClip = !!project.clips.includes(it);
     if (isClip && it.kind === "video") {
       if (side === "l") it.in = Math.max(0, Math.min(s.out - MIN_CLIP, s.in + d));
@@ -628,7 +668,8 @@ function setupTrim() {
     const info = $("#kd-info");
     info.innerHTML = `<span><small>Начало</small> ${fmtTime(start, project.fps)}</span><span><small>Конец</small> ${fmtTime(start + len, project.fps)}</span><span><small>Длина</small> ${fmtTime(len, project.fps)}</span>`;
     info.classList.remove("hidden");
-    renderTimeline(); draw();
+    $("#screen-editor").classList.add("trimming");
+    updateBarGeom(it);
   }, { capture: true, passive: false });
   const end = (e) => {
     if (!trimDrag || e.pointerId !== trimDrag.id) return;
@@ -2803,7 +2844,8 @@ function setupRowDrag() {
       const info = $("#kd-info");
       info.innerHTML = `<span><small>Начало</small> ${fmtTime(l.start, project.fps)}</span><span><small>Конец</small> ${fmtTime(l.start + l.duration, project.fps)}</span>`;
       info.classList.remove("hidden");
-      renderTimeline(); draw();
+      document.querySelector(`.lbar[data-lid="${l.id}"]`)?.classList.add("moving");
+      updateBarGeom(l);
     } else {
       // rows are shown top = last; moving the finger down moves the row down (towards the bottom of the stack)
       const n = project.layers.length;
@@ -2811,10 +2853,17 @@ function setupRowDrag() {
       const disp = Math.max(0, Math.min(n - 1, disp0 + Math.round(dy / 30)));
       const to = n - 1 - disp, from = project.layers.indexOf(l);
       if (to !== from) {
+        const before = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
         project.layers.splice(from, 1);
         project.layers.splice(to, 0, l);
         if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(4);
         renderTimeline(); draw();
+        document.querySelectorAll(".lrow[data-row]").forEach((r) => {   // rows glide to their new place
+          const dy = (before.get(r.dataset.row) ?? 0) - r.getBoundingClientRect().top;
+          if (!dy || r.dataset.row === l.id) return;
+          r.style.transition = "none"; r.style.transform = `translateY(${dy}px)`;
+          requestAnimationFrame(() => { r.style.transition = "transform .2s cubic-bezier(.2,.9,.3,1)"; r.style.transform = ""; });
+        });
       }
       document.querySelector(`.lrow[data-row="${l.id}"]`)?.classList.add("lifting");
     }
@@ -2848,11 +2897,21 @@ let keyDrag = null;
 function setupKeyDrag() {
   const sc = $("#tl-scroll");
   sc.addEventListener("pointerdown", (e) => {
-    const m = e.target.closest(".kf-mark");
-    if (!m || !project) return;
+    if (!project || e.target.closest("[data-trim]")) return;
+    let m = e.target.closest(".kf-mark");
+    if (!m && e.target.closest(".lbar.sel")) {   // a finger is wide: the nearest key within 22 px is caught too
+      let best = 22;
+      document.querySelectorAll(".lbar.sel .kf-mark").forEach((k) => {
+        const r = k.getBoundingClientRect(), dist = Math.abs(r.left + r.width / 2 - e.clientX);
+        if (dist < best) { best = dist; m = k; }
+      });
+    }
+    if (!m) return;
     const it = getLayer() || getClip();
     if (!it?.kf) return;
-    e.preventDefault(); e.stopPropagation();
+    e.preventDefault(); e.stopImmediatePropagation();   // the bar must not move together with the key
+    m.classList.add("grab");
+    if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(8);
     pause();
     m.setPointerCapture?.(e.pointerId);
     keyDrag = { m, it, id: e.pointerId, x: e.clientX, t0: Number(m.dataset.kt), moved: false };
@@ -2865,7 +2924,20 @@ function setupKeyDrag() {
     keyDrag.moved = true;
     const len = isClipItem(keyDrag.it) ? clipLength(keyDrag.it) : keyDrag.it.duration;
     const step = 1 / project.fps;
-    const nt = Math.round(Math.max(0, Math.min(len, keyDrag.t0 + dx / pxPerSec)) / step) * step;
+    let nt = Math.round(Math.max(0, Math.min(len, keyDrag.t0 + dx / pxPerSec + (keyDrag.scrolled || 0))) / step) * step;
+    const startT = t - localOf(keyDrag.it);
+    const others = sectionKeyTimes(keyDrag.it).filter((k) => Math.abs(k - keyDrag.t0) > 1e-6);
+    for (const p of [t - startT, ...others]) if (Math.abs(nt - p) * pxPerSec < 8) { if (keyDrag.snap !== p && navigator.vibrate && ui.settings().haptics) navigator.vibrate(5); keyDrag.snap = p; nt = p; break; }
+    const W = sc.clientWidth, er = sc.getBoundingClientRect();   // near an edge the timeline scrolls by itself
+    keyDrag.edge = e.clientX < er.left + 36 ? -1 : e.clientX > er.left + W - 36 ? 1 : 0;
+    if (keyDrag.edge && !keyDrag.auto) {
+      const tickScroll = () => {
+        if (!keyDrag?.edge) { if (keyDrag) keyDrag.auto = 0; return; }
+        sc.scrollLeft += keyDrag.edge * 5; keyDrag.scrolled = (keyDrag.scrolled || 0) + (keyDrag.edge * 5) / pxPerSec;
+        keyDrag.auto = requestAnimationFrame(tickScroll);
+      };
+      keyDrag.auto = requestAnimationFrame(tickScroll);
+    }
     keyDrag.nt = nt;
     keyDrag.m.classList.add("drag");
     keyDrag.m.style.left = `${keyX(nt)}px`;
@@ -2879,7 +2951,10 @@ function setupKeyDrag() {
   }, { capture: true, passive: false });
   const end = (e) => {
     if (!keyDrag || e.pointerId !== keyDrag.id) return;
-    const { it, t0, nt, moved } = keyDrag;
+    const { it, t0, nt, moved, m: km } = keyDrag;
+    cancelAnimationFrame(keyDrag.auto || 0);
+    km?.classList.remove("grab", "drag");
+    if (km) { km.classList.add("drop"); setTimeout(() => km.classList.remove("drop"), 320); }
     keyDrag = null;
     $("#kd-info").classList.add("hidden");
     $("#kd-float").classList.add("hidden");
