@@ -4,6 +4,15 @@ Workshop of the channel **ERAJ EDITZ** (TikTok `@eraj_editz`): anime edits, meme
 The owner writes Russian from a phone and is not a programmer: answer in short Russian, deliver files with SendUserFile.
 - **Brainstorm first (owner, 2026-11-28, angry that I built without asking about smoothness/transitions/animations):** before any Eframe UI or feature work, use the project skill `brainstorming` (obra/superpowers, MIT, most installed ask-first skill) - no code until the owner approves a short design. Always ask about motion: how screens open/close, transitions, press feedback.
 - **Never build an APK without asking (owner, 2026-11-29, angry):** after a change, show a screenshot/picture first and ask "собрать APK?"; build only after his yes. Owner 2026-11-29: he lists several errors first, I fix them one by one (picture each), and build ONE APK when he says so. Format tiles shaped like Alight: approved.
+- **Security rules (owner 2026-11-29, from a reel about 7 holes; apply to Eframe, its future server/admin panel and any site):**
+  1) data leaks: send/return only the fields the screen needs, never secrets/tokens in logs or the APK;
+  2) mass assignment: never copy a whole request into an account (a "role=admin" field must be ignored) - allow-list fields;
+  3) XSS: user text (names, titles, file names, presets) goes into the page only escaped or as textContent, never raw innerHTML;
+  4) IDOR/BOLA: on every request check the object belongs to this user (order 101 vs 102);
+  5) login: second factor, limit login attempts, old sessions expire;
+  6) never unpack/run untrusted files as code - .eframe presets and Alight XML from Telegram are data: parse with a strict schema;
+  7) SQL/NoSQL injection: parameterised queries / Firestore rules, never glue user input into a query.
+  Checked 0.20.1: all user text in the UI is escaped or textContent.
 - **Ask before building:** when a request is unclear (especially UI for the Eraj app), ask short tap-to-answer questions
   (AskUserQuestion with options) first, then build. The owner asked for this explicitly.
 
