@@ -1347,3 +1347,14 @@ body { font-family: Roboto, system-ui, sans-serif; }
 :is(#sheet-new, #sheet-project) .pf-frame svg { width: 18px; height: 18px; }
 :is(#sheet-new, #sheet-project) .pf-frame.on i { background: linear-gradient(180deg, #6ee7b7 0%, #34d399 50%, #059669 100%); box-shadow: 0 0 14px #34d39999; }
 :is(#sheet-new, #sheet-project) .pf-frame.on span { color: #04261a; font-weight: 700; }
+/* selected clip/layer like Alight Motion (owner 2026-11-29: our white handles were too big): flat bar, thin light edge,
+   small grey caps with ‹ › just outside both ends, small diamonds */
+.clip.sel, .lbar.sel { box-shadow: inset 0 0 0 1.5px #c4b5fd !important; }
+.trim-h { top: 0 !important; bottom: 0 !important; width: 16px !important; background: #3a3f4d !important; color: #c9ccd6; display: grid; place-items: center; }
+.trim-h.l { left: -17px !important; border-radius: 8px 0 0 8px !important; }
+.trim-h.r { right: -17px !important; border-radius: 0 8px 8px 0 !important; }
+.trim-h::after { content: "" !important; width: 6px !important; height: 6px !important; border-radius: 0 !important; background: none !important; border-left: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; }
+.trim-h.l::after { transform: translateX(1px) rotate(45deg); }
+.trim-h.r::after { transform: translateX(-1px) rotate(-135deg); }
+#screen-editor.trimming .trim-h { background: #8b5cf6 !important; color: #fff; }
+.kf-mark { width: 11px !important; height: 11px !important; margin-left: -5.5px !important; margin-top: -5.5px !important; border-width: 1.5px !important; }
