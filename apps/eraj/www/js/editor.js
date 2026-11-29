@@ -2763,11 +2763,12 @@ function setupKeyDrag() {
     keyDrag.nt = nt;
     keyDrag.m.classList.add("drag");
     keyDrag.m.style.left = `${keyX(nt)}px`;
-    const fl = $("#kd-float"), tr = $(".timeline").getBoundingClientRect();   // big diamond "in the air" over the ruler (Alight)
-    fl.style.left = `${e.clientX - tr.left}px`;
+    const fl = $("#kd-float"), tr = $(".timeline").getBoundingClientRect();   // big diamond rides on the ruler (Alight)
+    fl.style.left = `${Math.max(14, Math.min(tr.width - 14, e.clientX - tr.left))}px`;
+    $("#screen-editor").classList.add("keydrag");
     fl.classList.remove("hidden");
     const d = nt - keyDrag.t0, info = $("#kd-info");
-    info.innerHTML = `<span>◆ ${fmtTime(nt, project.fps)} <small>(${Math.round((nt / (len || 1)) * 1000) / 10}%)</small></span><span>⇄ ${d >= 0 ? "+" : "−"}${fmtTime(Math.abs(d), project.fps)}</span>`;
+    info.innerHTML = `<span><svg viewBox="0 0 24 24" class="kd-dia"><path d="M12 3.5 20.5 12 12 20.5 3.5 12z"/></svg> ${fmtTime(nt, project.fps)} <small>(${Math.round((nt / (len || 1)) * 1000) / 10}%)</small></span><span><svg viewBox="0 0 24 24" class="kd-dia"><path d="M4 8h15l-3-3M20 16H5l3 3"/></svg> ${d >= 0 ? "+" : "−"}${fmtTime(Math.abs(d), project.fps)}</span>`;
     info.classList.remove("hidden");
   }, { capture: true, passive: false });
   const end = (e) => {
@@ -2776,6 +2777,7 @@ function setupKeyDrag() {
     keyDrag = null;
     $("#kd-info").classList.add("hidden");
     $("#kd-float").classList.add("hidden");
+    $("#screen-editor").classList.remove("keydrag");
     trimEndAt = Date.now();
     const start = t - localOf(it);
     if (!moved || nt === undefined) { ui.buzz(); return seek(start + t0); }

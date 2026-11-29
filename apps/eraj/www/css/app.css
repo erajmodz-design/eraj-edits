@@ -1484,3 +1484,14 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .spd-modes button { flex: 1; height: 38px; border-radius: 8px; display: grid; place-items: center; color: #8a90a2; background: #1b1e27; }
 .spd-modes button svg { width: 32px; height: 24px; }
 .spd-modes button.on { color: #fff; background: #2e3342; box-shadow: inset 0 0 0 1px #ffffff24; }
+/* dragging a key / an edge like Alight Motion: the info takes the transport row, the big diamond rides on the ruler,
+   the key on the bar is an outline */
+.transport { position: relative; }
+.transport .kd-info { position: absolute; inset: 0; z-index: 3; height: auto; background: #1d2029; gap: 28px; font-size: 15px; }
+.transport .kd-info small { font-size: 12px; }
+.transport:has(.kd-info:not(.hidden)) > :not(.kd-info) { visibility: hidden; }
+.kd-dia { width: 18px; height: 18px; vertical-align: -3px; margin-right: 4px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.kd-float { top: 2px !important; width: 24px !important; height: 24px !important; margin-left: -12px !important; border-radius: 3px; }
+#screen-editor.keydrag .timecode-pill { visibility: hidden; }
+.kf-mark.drag { background: transparent !important; border: 2px solid #fff !important; box-shadow: none !important; transform: rotate(45deg) !important; }
+#screen-editor.keydrag .kf-nav { visibility: hidden; }
