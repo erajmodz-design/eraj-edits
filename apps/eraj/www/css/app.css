@@ -1362,3 +1362,7 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .kd-info { position: absolute; top: 0; left: 0; right: 0; z-index: 6; height: 30px; display: flex; justify-content: center; align-items: center; gap: 22px; background: #171a22; font-size: 13px; color: #fff; pointer-events: none; font-variant-numeric: tabular-nums; }
 .kd-info small { color: #aeb3bf; }
 .tfc-graph { background: #232838; }
+/* ‹ › key jumps sit on the ruler, so they never cover the clip's trim caps */
+.kf-nav { top: 1px !important; bottom: auto !important; width: 34px !important; height: 28px !important; border-radius: 8px !important; z-index: 7 !important; }
+.kf-nav svg { width: 17px !important; height: 17px !important; }
+.timeline:has(.kd-info:not(.hidden)) .kf-nav { display: none !important; }

@@ -555,7 +555,7 @@ function setupTrim() {
     pause();
     const it = getClip() || getLayer();
     if (!it) return;
-    trimDrag = { side: h.dataset.trim, x: e.clientX, id: e.pointerId, it, s: structuredClone({ in: it.in, out: it.out, duration: it.duration, start: it.start }) };
+    trimDrag = { side: h.dataset.trim, x: e.clientX, id: e.pointerId, it, s: structuredClone({ in: it.in, out: it.out, duration: it.duration, start: it.start, kf: it.kf }) };
     h.setPointerCapture?.(e.pointerId);
     $("#screen-editor").classList.add("trimming");
   }, true);
@@ -577,11 +577,20 @@ function setupTrim() {
       const max = it.kind === "video" && it.srcDuration ? it.srcDuration - (it.in || 0) : 600;
       it.duration = Math.max(MIN_CLIP, Math.min(max, s.duration + d));
     }
+    // left edge: the keys stay where they were in the picture, so they shift inside the item
+    const shift = side !== "l" ? 0 : isClip ? (it.kind === "video" ? (it.in || 0) - (s.in || 0) : 0) : it.start - s.start;
+    if (s.kf) it.kf = Object.fromEntries(Object.entries(s.kf).map(([p, list]) => [p, list.map((k) => ({ ...k, t: k.t - shift }))]));
+    const start = isClip ? layout(project.clips).starts[project.clips.indexOf(it)] : it.start;
+    const len = isClip ? clipLength(it) : it.duration;
+    const info = $("#kd-info");
+    info.innerHTML = `<span><small>Начало</small> ${fmtTime(start, project.fps)}</span><span><small>Конец</small> ${fmtTime(start + len, project.fps)}</span><span><small>Длина</small> ${fmtTime(len, project.fps)}</span>`;
+    info.classList.remove("hidden");
     renderTimeline(); draw();
   }, { capture: true, passive: false });
   const end = (e) => {
     if (!trimDrag || e.pointerId !== trimDrag.id) return;
     trimDrag = null; trimEndAt = Date.now();
+    $("#kd-info").classList.add("hidden");
     $("#screen-editor").classList.remove("trimming");
     commit(); renderTimeline(); draw();
   };
@@ -2318,7 +2327,9 @@ function renderKeyMarks() {
   const bar = isClipItem(item) ? document.querySelector(`#track .clip[data-id="${item.id}"]`) : document.querySelector(`.lbar[data-lid="${item.id}"]`);
   if (!bar) return;
   const local = localOf(item), eps = 0.5 / project.fps;
+  const len = isClipItem(item) ? clipLength(item) : item.duration;
   for (const k of keyTimes(item, project.fps)) {
+    if (k < -eps || k > len + eps) continue;   // cut off by trimming: hidden (owner, like Alight Motion)
     const m = document.createElement("i");
     m.className = `kf-mark${Math.abs(k - local) < eps ? " on" : ""}`;
     m.dataset.kt = k;
