@@ -1454,3 +1454,10 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .ease-bar span { display: none; }
 .ease-bar { justify-content: flex-end; position: relative; }
 .obj-quick #kf-btn svg { width: 24px; height: 24px; }
+/* key = owner's 4-point star with curved sides and a plus (outline); on a key: filled green with a minus */
+.kf-btn .key-ico .kd { fill: none !important; stroke: #f3f4f7 !important; stroke-width: 1.7 !important; stroke-linejoin: round; }
+.kf-btn .key-ico path.kp, .kf-btn .key-ico path.km { stroke: #f3f4f7 !important; stroke-width: 1.9 !important; }
+.kf-btn.on .key-ico .kd { fill: #34d399 !important; stroke: #34d399 !important; }
+.kf-btn.on .key-ico path.km { stroke: #06281b !important; }
+#tf-key.on svg path:first-child { fill: #34d399 !important; }
+#tf-key svg { width: 26px !important; height: 26px !important; }

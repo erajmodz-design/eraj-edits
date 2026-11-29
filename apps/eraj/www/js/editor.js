@@ -83,7 +83,8 @@ const ICON = {
   mute: '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" />',
 };
-const KEY_SVG = '<svg viewBox="0 0 24 24" class="key-ico"><path class="kd" d="M12 2.6 21.4 12 12 21.4 2.6 12z"/><path class="kp" d="M12 8.2v7.6M8.2 12h7.6"/><path class="km" d="M8.2 12h7.6"/></svg>';
+const KEY_STAR = "M12 1.6Q15.4 8.6 22.4 12Q15.4 15.4 12 22.4Q8.6 15.4 1.6 12Q8.6 8.6 12 1.6Z";   // owner's drawing: 4-point star, curved sides
+const KEY_SVG = `<svg viewBox="0 0 24 24" class="key-ico"><path class="kd" d="${KEY_STAR}"/><path class="kp" d="M12 9.3v5.4M9.3 12h5.4"/><path class="km" d="M9.3 12h5.4"/></svg>`;
 const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 
 export function initEditor(api) {
