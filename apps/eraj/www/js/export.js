@@ -7,6 +7,7 @@ import {
 import { getMedia } from "./media.js";
 import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
 import { drawLayer, drawMain, layerActive } from "./layers.js";
+import { srcTime } from "./keyframes.js";
 import { isNative, Filesystem, Media, Share } from "./native.js";
 
 const $ = (s) => document.querySelector(s);
@@ -151,7 +152,8 @@ async function mixAudio(p, total, onProgress) {
   const { starts } = layout(p.clips);
   const withSound = p.clips.map((c, i) => [c, starts[i]]).filter(([c]) => c.kind === "video" && c.hasAudio && (c.volume ?? 1) > 0);
   // sound of video rows counts like the old main track; hidden rows (eye off) are muted
-  const music = (p.layers || []).filter((l) => !l.hidden && !l.muted && (l.volume ?? 1) > 0 && !l.freeze
+  // speed with keys (time remap) is silent in the export for now: the sound would have to stretch frame by frame
+  const music = (p.layers || []).filter((l) => !l.hidden && !l.muted && !(l.kf?.speed?.length) && (l.volume ?? 1) > 0 && !l.freeze
     && (l.type === "audio" || (l.type === "media" && l.kind === "video" && l.hasAudio)));
   if (!withSound.length && !music.length) return null;
   for (const l of music) {
@@ -362,7 +364,7 @@ async function render(p, o, onProgress) {
         if (l.type === "media" && l.kind === "video") {
           if (!layerStreams.has(l.id)) {
             const times = [];
-            for (let g = f; g < frames && g / fps < l.start + l.duration; g++) times.push(l.freeze ? l.in : Math.min(l.in + (g / fps - l.start) * (l.speed || 1), l.srcDuration - 0.001));
+            for (let g = f; g < frames && g / fps < l.start + l.duration; g++) times.push(l.freeze ? l.in : Math.min(srcTime(l, g / fps - l.start), l.srcDuration - 0.001));
             layerStreams.set(l.id, await frameStream(l.mediaId, times));
           }
           src = await layerStreams.get(l.id).next();

@@ -1461,3 +1461,22 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .kf-btn.on .key-ico path.km { stroke: #06281b !important; }
 #tf-key.on svg path:first-child { fill: #34d399 !important; }
 #tf-key svg { width: 26px !important; height: 26px !important; }
+/* speed screen (Alight's time remap): turtle ⇠ slider ⇢ rabbit, log scale 0.1×–10×, keys and curve like other sections */
+#tf-panel.speed .tf-right { display: none; }
+.spd { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.spd > b { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; color: #fff; }
+.spd-row { width: 100%; display: flex; align-items: center; gap: 8px; }
+.spd-ico svg { width: 24px; height: 24px; color: #8a90a2; stroke: currentColor; fill: none; stroke-width: 1.6; }
+.spd-track { position: relative; flex: 1; height: 54px; }
+.spd-track input { position: absolute; left: 0; right: 0; top: 10px; width: 100%; margin: 0; height: 30px; background: none; -webkit-appearance: none; appearance: none; z-index: 2; }
+.spd-track input::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: #6f7484; }
+.spd-track input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -11.5px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px #000a; }
+.spd-ticks i { position: absolute; top: 8px; width: 1.5px; height: 34px; margin-left: -.75px; background: linear-gradient(#ffffff60 0 9px, transparent 9px 25px, #ffffff60 25px); font-style: normal; }
+.spd-ticks em { position: absolute; top: 36px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 9.5px; color: #6f7484; white-space: nowrap; }
+.spd > small { font-size: 11.5px; color: #8a90a2; }
+/* key: normal Alight diamond, solid white with a dark plus; on a key green with a minus */
+.kf-btn .key-ico .kd { fill: #f3f4f7 !important; stroke: none !important; }
+.kf-btn .key-ico path.kp, .kf-btn .key-ico path.km { stroke: #14161d !important; stroke-width: 2.2 !important; }
+.kf-btn.on .key-ico .kd { fill: #34d399 !important; }
+/* the dragged key floats big over the ruler */
+.kd-float { position: absolute; top: 22px; z-index: 8; width: 22px; height: 22px; margin-left: -11px; background: #fff; transform: rotate(45deg); border-radius: 2px; box-shadow: 0 4px 12px #000b; pointer-events: none; }

@@ -20,7 +20,7 @@ const holder = (item) => {
   return item;
 };
 
-const DEFAULTS = { x: 0.5, y: 0.5, scale: 1, size: 0.1, rotation: 0, opacity: 1, z: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, sx: 1, sy: 1 };
+const DEFAULTS = { x: 0.5, y: 0.5, scale: 1, size: 0.1, rotation: 0, opacity: 1, z: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, sx: 1, sy: 1, speed: 1 };
 export const SMOOTH = [0.65, 0, 0.35, 1];
 
 export const CURVE_PRESETS = [
@@ -185,3 +185,24 @@ export function resetTransform(item) {
   if (isClipItem(item)) item.tf = { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1 };
   else { item.x = 0.5; item.y = 0.5; item.rotation = 0; item.opacity = 1; for (const p of EXTRA) delete item[p]; }
 }
+
+/* ---------- time remap: speed with keys (owner: like Alight Motion's "Ремаппинг времени") ---------- */
+const remapCache = new WeakMap();
+const STEP = 1 / 120;
+/** Seconds into the source file at `local` seconds into the item: in + the integral of speed over time. */
+export function srcTime(l, local) {
+  const keys = l.kf?.speed;
+  if (!keys || keys.length < 1) return (l.in || 0) + local * (l.speed || 1);
+  const sig = JSON.stringify(keys) + "|" + l.duration;
+  let c = remapCache.get(l);
+  if (!c || c.sig !== sig) {
+    const n = Math.ceil(((l.duration || 0) + 1) / STEP) + 1, acc = new Float64Array(n);
+    for (let i = 1; i < n; i++) acc[i] = acc[i - 1] + STEP * Math.max(0.01, getProp(l, "speed", (i - 0.5) * STEP));
+    c = { sig, acc };
+    remapCache.set(l, c);
+  }
+  const x = Math.max(0, local) / STEP, i = Math.min(c.acc.length - 2, Math.floor(x)), f = x - i;
+  return (l.in || 0) + c.acc[i] + (c.acc[i + 1] - c.acc[i]) * f;
+}
+/** Speed at `local` (with keys). */
+export const speedAt = (l, local) => getProp(l, "speed", local) || 1;

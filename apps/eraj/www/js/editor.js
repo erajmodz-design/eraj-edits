@@ -6,7 +6,7 @@ import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYL
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
-import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform } from "./keyframes.js";
+import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
 import { isNative, Media, Gallery } from "./native.js";
 
@@ -83,7 +83,7 @@ const ICON = {
   mute: '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" />',
 };
-const KEY_STAR = "M12 1.6Q15.4 8.6 22.4 12Q15.4 15.4 12 22.4Q8.6 15.4 1.6 12Q8.6 8.6 12 1.6Z";   // owner's drawing: 4-point star, curved sides
+const KEY_STAR = "M12 2.2 21.8 12 12 21.8 2.2 12z";   // owner's drawing: 4-point star, curved sides
 const KEY_SVG = `<svg viewBox="0 0 24 24" class="key-ico"><path class="kd" d="${KEY_STAR}"/><path class="kp" d="M12 9.3v5.4M9.3 12h5.4"/><path class="km" d="M9.3 12h5.4"/></svg>`;
 const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 
@@ -406,10 +406,10 @@ function syncLayerVideos(isPlaying) {
     if (!layerActive(l, t)) { if (!el.paused) el.pause(); continue; }
     const vol = Math.min(1, l.volume ?? 1);
     if (isAudio) el.volume = vol;
-    else { el.muted = !!el._noSound || !!l.hidden || !!l.muted || !l.hasAudio || vol === 0 || !!l.freeze; el.volume = vol; el.playbackRate = l.speed || 1; }   // video rows play their own sound
+    else { el.muted = !!el._noSound || !!l.hidden || !!l.muted || !l.hasAudio || vol === 0 || !!l.freeze; el.volume = vol; el.playbackRate = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))); }   // video rows play their own sound
     if (l.hidden && isAudio) el.volume = 0;
-    if (isAudio) { el.muted = !!l.muted || !!l.hidden; el.playbackRate = l.speed || 1; }
-    const target = l.freeze ? l.in : Math.min(l.in + (t - l.start) * (l.speed || 1), l.srcDuration - 0.001);
+    if (isAudio) { el.muted = !!l.muted || !!l.hidden; el.playbackRate = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))); }
+    const target = l.freeze ? l.in : Math.min(srcTime(l, t - l.start), l.srcDuration - 0.001);
     if (l.freeze) { if (!el.paused) el.pause(); if (Math.abs(el.currentTime - target) > 0.5 / project.fps) el.currentTime = target; continue; }
     if (isPlaying) {
       if (el.paused) {
@@ -841,7 +841,7 @@ const TF_PRESETS = [
   { id: "out", name: "Плавный стоп", e: [0, 0, 0.58, 1] },
   { id: "inout", name: "Плавно", e: SMOOTH },
 ];
-const TOOL_NAMES = { move: "Положение", rotate: "Поворот", scale: "Размер", skew: "Наклон", tilt: "3D-поворот", opacity: "Прозрачность" };
+const TOOL_NAMES = { speed: "Скорость", move: "Положение", rotate: "Поворот", scale: "Размер", skew: "Наклон", tilt: "3D-поворот", opacity: "Прозрачность" };
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** Parameter definitions: how a stored value shows in the panel. */
@@ -861,6 +861,7 @@ function propDefs(item) {
     rotX: { label: "3D X", unit: "°", min: -85, max: 85, per: 6, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
     rotY: { label: "3D Y", unit: "°", min: -85, max: 85, per: 6, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
     opacity: { label: "Видимость", unit: "%", min: 0, max: 100, per: 6, toUi: (v) => Math.round(v * 100), fromUi: (u) => u / 100 },
+    speed: { label: "Скорость", unit: "×", min: 0.1, max: 10, per: 1, toUi: (v) => Math.round(v * 100) / 100, fromUi: (u) => u },
   };
 }
 
@@ -896,6 +897,7 @@ const TF_TOOLS = {
   skew: { fields: [], view: "rulers", rows: ["skewX", "skewY"] },
   tilt: { fields: ["rotY", "rotX"], view: "pad", pad: ["rotY", "rotX"], hint: "Проведите здесь — 3D-поворот" },
   opacity: { fields: ["opacity"], view: "ruler" },
+  speed: { fields: [], rows: ["speed"], view: "speed" },
 };
 const toolChannels = (tool) => { const d = TF_TOOLS[tool]; return [...d.fields, ...(d.rows || [])]; };
 function toolKeys(tool, item) {
@@ -928,6 +930,7 @@ function closeTransform() {
   $("#tf-menu").classList.add("hidden");
   $("#screen-editor").classList.remove("tf-mode", "tf-clip", "tf-layer");
   setTfZoom(1);
+  if (tfTool === "speed") tfTool = "move";
   tfItem = null;
   commit();
   requestAnimationFrame(() => { if (project) { fitStage(); renderTimeline(); } });
@@ -963,6 +966,8 @@ const LINK_ICON = (on) => on
 
 function renderTransform() {
   if (!tfItem) return;
+  $("#tf-top b").textContent = tfTool === "speed" ? "Скорость" : "Перемещение и изменение";
+  $("#tf-panel").classList.toggle("speed", tfTool === "speed");
   document.querySelectorAll("#tf-panel [data-tool2]").forEach((b) => b.classList.toggle("on", b.dataset.tool2 === tfTool));
   $("#tf-more").classList.toggle("on", tfTool === "tilt" || tfTool === "opacity");
   $("#tf-curve").classList.toggle("on", tfCurve);
@@ -977,6 +982,9 @@ function renderTransform() {
     html += `<div class="tf-values">${fields.join("")}</div>`;
   }
   if (def.view === "pad") html += `<div id="tf-pad" class="tf-pad"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span>${def.hint}</span></div>`;
+  if (def.view === "speed") html += `<div class="spd"><b id="spd-v"></b><div class="spd-row"><i class="spd-ico">${SPD_SLOW}</i>
+    <div class="spd-track"><input type="range" id="spd-r" min="-1" max="1" step="0.005"><div class="spd-ticks">${[0.1, 0.25, 0.5, 1, 2, 4, 10].map((v) => `<i style="left:${((Math.log10(v) + 1) / 2) * 100}%"><em>${v}×</em></i>`).join("")}</div></div>
+    <i class="spd-ico">${SPD_FAST}</i></div><small id="spd-len"></small></div>`;
   if (def.view === "dial") html += `<div class="rot-wrap"><svg id="tf-rot" class="rot-dial" viewBox="0 0 120 120"></svg></div>`;
   if (def.view === "ruler") html += `<div class="tf-rulers">${rulerHtml(rulerChannel())}</div>`;
   if (def.view === "rulers") html += `<div class="tf-rulers rows">${def.rows.map((c) => `<div class="ruler-row">${fieldHtml(c)}${rulerHtml(c)}</div>`).join("")}</div>`;
@@ -1004,6 +1012,24 @@ function bindTfControls() {
   });
   const pad = $("#tf-pad");
   if (pad) setupPad(pad);
+  const spd = $("#spd-r");
+  if (spd) {
+    spd.addEventListener("input", () => {
+      let v = Math.pow(10, Number(spd.value));
+      if (Math.abs(v - 1) < 0.04) v = 1;   // sticks to normal speed
+      v = Math.round(v * 100) / 100;
+      const it = tfItem, local = localOf(it);
+      if (it.kf?.speed?.length) setProp(it, "speed", v, local, project.fps);
+      else {   // one speed for the whole piece: the same part of the video, so the length changes
+        const span = it.duration * (it.speed || 1);
+        it.speed = v; it.duration = Math.max(MIN_CLIP, span / v);
+        if (v === 1) delete it.speed;
+        renderTimeline();
+      }
+      paintTransform(false); draw();
+    });
+    spd.addEventListener("change", () => commit());
+  }
   const rot = $("#tf-rot");
   if (rot) setupRotDial(rot);
 }
@@ -1115,9 +1141,18 @@ function paintTransform(scroll = true) {
     const ch = tfChannel(sc.dataset.dial); sc._programmatic = true; sc.scrollLeft = (ch.get() - ch.min) * ch.per;
   });
   if (tfTool === "rotate" && !tfCurve) paintRotDial(tfChannel("rotation").get());
+  if (tfTool === "speed" && !tfCurve && $("#spd-r")) {
+    const v = speedAt(tfItem, local);
+    $("#spd-v").textContent = `${v.toFixed(2)}×`;
+    if (scroll) $("#spd-r").value = Math.log10(v);
+    $("#spd-len").textContent = tfItem.kf?.speed?.length ? "Скорость меняется по ключам" : `Длина ${tfItem.duration.toFixed(2)} с`;
+  }
   const keys = toolKeys(tfTool);
   $("#tf-key").classList.toggle("on", keys.every((p) => hasKeyAt(tfItem, local, fps, p)));
 }
+
+const SPD_SLOW = '<svg viewBox="0 0 24 24"><path d="M3 15h1.5a5 5 0 0 1 4.9-4h3.2a5 5 0 0 1 4.9 4H20a1.5 1.5 0 0 0 0-3h-.5"/><path d="M6 15v3M16 15v3"/><path d="M19.5 12a2 2 0 1 0 0-4"/></svg>';
+const SPD_FAST = '<svg viewBox="0 0 24 24"><path d="M13 16a3 3 0 0 1 2.24 5"/><path d="M18 12h.01"/><path d="M18 21h-8a4 4 0 0 1-4-4 7 7 0 0 1 7-7h.2L9.6 6.4a1 1 0 1 1 2.8-2.8L15.8 7h.2c3.3 0 6 2.7 6 6v1a2 2 0 0 1-2 2h-1a3 3 0 0 0-3 3"/><path d="M20 8.54V4a2 2 0 1 0-4 0v3"/></svg>';
 
 /* curve view inside the screen: types, presets, Bézier graph, segment name with ‹ › */
 const nearT = (a, b) => Math.abs(a - b) < 0.5 / project.fps;
@@ -2153,7 +2188,7 @@ function quickTool(tool, l) {
     if (tool === "trimR") l.duration = local;
     else {
       l.start += local; l.duration -= local;
-      if (l.in != null && !l.freeze) l.in = (l.in || 0) + local * sp;
+      if (l.in != null && !l.freeze) l.in = srcTime(l, local);
       if (l.kf) for (const p of Object.keys(l.kf)) l.kf[p] = l.kf[p].map((k) => ({ ...k, t: k.t - local }));   // keys stay where they were in the picture
     }
     commit(); draw();
@@ -2164,7 +2199,8 @@ function quickTool(tool, l) {
     commit(); syncLayerVideos(false); updateSelBar();
     return ui.toast(l.muted ? "Звук выключен" : "Звук включён");
   }
-  if (tool === "speed") {
+  if (tool === "speed") { tfTool = "speed"; return openTransform(l); }
+  if (tool === "speed-old") {
     const span = l.duration * sp;   // the piece of the source stays the same, its length on the timeline changes
     return openSlider("Скорость", [{ label: "Скорость", min: 0.1, max: 10, step: 0.1, value: sp, fmt: (v) => `${v.toFixed(1)}× · ${(span / v).toFixed(2)} с`,
       set: (v) => { l.speed = v; l.duration = Math.max(MIN_CLIP, span / v); if (Math.abs(v - 1) < 1e-6) delete l.speed; }, preview: () => { renderTimeline(); draw(); } }]);
@@ -2257,7 +2293,7 @@ async function layerTool(tool, l) {
     const second = structuredClone(l);
     second.id = ui.uid();
     second.start = l.start + local; second.duration = l.duration - local;
-    if (l.in != null) second.in = (l.in || 0) + (l.freeze ? 0 : local * (l.speed || 1));
+    if (l.in != null) second.in = l.freeze ? l.in : srcTime(l, local);
     l.duration = local;
     splitKeys(l, second, local);
     project.layers.splice(i + 1, 0, second);
@@ -2662,6 +2698,9 @@ function setupKeyDrag() {
     keyDrag.nt = nt;
     keyDrag.m.classList.add("drag");
     keyDrag.m.style.left = `${keyX(nt)}px`;
+    const fl = $("#kd-float"), tr = $(".timeline").getBoundingClientRect();   // big diamond "in the air" over the ruler (Alight)
+    fl.style.left = `${e.clientX - tr.left}px`;
+    fl.classList.remove("hidden");
     const d = nt - keyDrag.t0, info = $("#kd-info");
     info.innerHTML = `<span>◆ ${fmtTime(nt, project.fps)} <small>(${Math.round((nt / (len || 1)) * 1000) / 10}%)</small></span><span>⇄ ${d >= 0 ? "+" : "−"}${fmtTime(Math.abs(d), project.fps)}</span>`;
     info.classList.remove("hidden");
@@ -2671,6 +2710,7 @@ function setupKeyDrag() {
     const { it, t0, nt, moved } = keyDrag;
     keyDrag = null;
     $("#kd-info").classList.add("hidden");
+    $("#kd-float").classList.add("hidden");
     trimEndAt = Date.now();
     const start = t - localOf(it);
     if (!moved || nt === undefined) { ui.buzz(); return seek(start + t0); }
