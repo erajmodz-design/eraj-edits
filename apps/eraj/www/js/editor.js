@@ -6,7 +6,7 @@ import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYL
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
-import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, SMOOTH } from "./keyframes.js";
+import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
 import { isNative, Media } from "./native.js";
 
@@ -321,7 +321,7 @@ function draw() {
     drawLayer(ctx, l, W, H, t, src);
   }
   if (snapGuides && (snapGuides.v || snapGuides.h)) {
-    ctx.save(); ctx.strokeStyle = "#8b5cf6"; ctx.lineWidth = Math.max(1.5, W / 400);
+    ctx.save(); ctx.strokeStyle = SNAP_RED; ctx.lineWidth = Math.max(1.5, W / 400);
     ctx.beginPath();
     if (snapGuides.v) { ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); }
     if (snapGuides.h) { ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); }
@@ -334,7 +334,8 @@ function draw() {
     ctx.translate(cur.x * W, cur.y * H);
     ctx.rotate(((cur.rotation || 0) * Math.PI) / 180);
     ctx.strokeStyle = "#8b5cf6"; ctx.lineWidth = Math.max(2, W / 300); ctx.setLineDash([W / 60, W / 90]);
-    ctx.strokeRect(-box.w / 2, -box.h / 2, box.w, box.h);
+    const bw = box.w * (cur.sx ?? 1), bh = box.h * (cur.sy ?? 1);
+    ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
     ctx.restore();
   }
 }
@@ -380,7 +381,7 @@ function syncLayerVideos(isPlaying) {
 
 function updateClock(scroll) {
   updateKfButton();
-  if (tfItem?.kf) paintTransform(true);
+  if (tfItem) paintTransform(true);
   if (cvItem) { const from = currentSeg()?.from || null; if (from !== updateClock._seg) { updateClock._seg = from; renderCurves(); } }
   $("#timecode").textContent = `${fmtTime(t, project.fps)} / ${fmtTime(total(), project.fps)}`;
   if (scroll) {
@@ -476,7 +477,7 @@ function renderTimeline() {
       : l.type === "audio" ? `♪ ${escapeHtml(l.name || "Звук").slice(0, 26)}`
       : l.drawing ? "✎ Рисунок" : "Наложение";
     const bg = l.type === "media" ? `background-image:url(${l.thumb})` : "";
-    return `<div class="lrow"><div class="lbar ${l.type} ${on ? "sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div></div>`;
+    return `<div class="lrow ${on ? "cur" : ""}"><div class="lbar ${l.type} ${on ? "sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div></div>`;
   }).join("");
   $("#tl-inner").style.height = `${84 + rows.length * 34 + 8}px`;
   drawRuler(half, end);
@@ -738,147 +739,190 @@ function setupStageGestures() {
   stage.addEventListener("pointercancel", up);
 }
 
-/* ---------- transform panel: tools column, values with ♦, touchpad (or rulers) ---------- */
-let tfItem = null, tfTool = "move", tfDials = false;
+/* ---------- Перемещение и изменение: own screen (owner's correction 7, like Alight Motion) ----------
+   Header "← Перемещение и изменение" + zoom, only the selected row on the timeline with ‹ › between keys,
+   left column (back, ◆+, curve, •••), right column tools (move, rotate, scale, skew); 3D and opacity in •••. */
+let tfItem = null, tfTool = "move", tfCurve = false, tfZoom = 1, tfLink = true, tfActive = "w";
+const SNAP_RED = "#ff3b30";
+const TF_ZOOMS = [1, 1.5, 2, 3];
+const TF_PRESETS = [
+  { id: "linear", name: "Линейно", e: [0, 0, 1, 1] },
+  { id: "in", name: "Плавный старт", e: [0.42, 0, 1, 1] },
+  { id: "out", name: "Плавный стоп", e: [0, 0, 0.58, 1] },
+  { id: "inout", name: "Плавно", e: SMOOTH },
+];
+const TOOL_NAMES = { move: "Положение", rotate: "Поворот", scale: "Размер", skew: "Наклон", tilt: "3D-поворот", opacity: "Прозрачность" };
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 
-/** Parameter definitions: how a stored value shows in the panel and how the touchpad moves it. */
+/** Parameter definitions: how a stored value shows in the panel. */
 function propDefs(item) {
   const W = project.width, H = project.height, sk = scaleKey(item);
   const isText = sk === "size";
   return {
-    x: { label: "X", unit: "", min: -W, max: W, per: 1, pad: 1, toUi: (v) => Math.round((v - 0.5) * W), fromUi: (u) => 0.5 + u / W },
-    y: { label: "Y", unit: "", min: -H, max: H, per: 1, pad: 1, toUi: (v) => Math.round((0.5 - v) * H), fromUi: (u) => 0.5 - u / H },
-    z: { label: "Z", unit: "", min: -2000, max: 2000, per: 1, pad: 2, toUi: (v) => Math.round(v), fromUi: (u) => u },
-    rotation: { label: "Угол", unit: "°", min: -720, max: 720, per: 4, pad: 0.5, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
+    x: { label: "X", unit: "", min: -W * 3, max: W * 3, per: 1, toUi: (v) => Math.round((v - 0.5) * W), fromUi: (u) => 0.5 + u / W },
+    y: { label: "Y", unit: "", min: -H * 3, max: H * 3, per: 1, toUi: (v) => Math.round((0.5 - v) * H), fromUi: (u) => 0.5 - u / H },
+    z: { label: "Z", unit: "", min: -2000, max: 2000, per: 1, toUi: (v) => Math.round(v), fromUi: (u) => u },
+    rotation: { label: "Угол", unit: "°", min: -3600, max: 3600, per: 4, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
     [sk]: isText
-      ? { label: "Размер", unit: "", min: 5, max: 400, per: 4, pad: 0.5, toUi: (v) => Math.round(v * 1000), fromUi: (u) => u / 1000 }
-      : { label: "Масштаб", unit: "%", min: 3, max: 800, per: 4, pad: 0.5, toUi: (v) => Math.round(v * 100), fromUi: (u) => u / 100 },
-    skewX: { label: "Наклон X", unit: "°", min: -70, max: 70, per: 6, pad: 0.25, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
-    skewY: { label: "Наклон Y", unit: "°", min: -70, max: 70, per: 6, pad: 0.25, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
-    rotX: { label: "3D X", unit: "°", min: -85, max: 85, per: 6, pad: 0.35, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
-    rotY: { label: "3D Y", unit: "°", min: -85, max: 85, per: 6, pad: 0.35, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
-    opacity: { label: "Видимость", unit: "%", min: 0, max: 100, per: 6, pad: 0.3, toUi: (v) => Math.round(v * 100), fromUi: (u) => u / 100 },
+      ? { label: "Размер", unit: "", min: 5, max: 400, per: 4, toUi: (v) => Math.round(v * 1000), fromUi: (u) => u / 1000 }
+      : { label: "Масштаб", unit: "%", min: 1, max: 1000, per: 4, toUi: (v) => Math.round(v * 100), fromUi: (u) => u / 100 },
+    skewX: { label: "Наклон X", unit: "°", min: -70, max: 70, per: 6, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
+    skewY: { label: "Наклон Y", unit: "°", min: -70, max: 70, per: 6, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
+    rotX: { label: "3D X", unit: "°", min: -85, max: 85, per: 6, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
+    rotY: { label: "3D Y", unit: "°", min: -85, max: 85, per: 6, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
+    opacity: { label: "Видимость", unit: "%", min: 0, max: 100, per: 6, toUi: (v) => Math.round(v * 100), fromUi: (u) => u / 100 },
   };
 }
 
-/** Which props each tool edits; the first two follow the finger's X and Y on the touchpad. */
-const TOOL_PROPS = (item) => ({
-  move: ["x", "y", "z"], rotate: ["rotation"], scale: [scaleKey(item)], skew: ["skewX", "skewY"], tilt: ["rotY", "rotX"], opacity: ["opacity"],
-});
-const PAD_LABEL = { move: "Проведи здесь, чтобы двигать", rotate: "Влево-вправо — поворот", scale: "Влево-вправо — размер",
-  skew: "Веди пальцем — наклон", tilt: "Веди пальцем — 3D-поворот", opacity: "Влево-вправо — прозрачность" };
+/** Channels = what a field, ruler or touchpad edits, in panel units. Ширина/Высота combine the size with sx/sy. */
+function tfChannel(id) {
+  const it = tfItem, defs = propDefs(it), sk = scaleKey(it), fps = project.fps;
+  if (id === "w" || id === "h") {
+    const d = defs[sk], axis = id === "w" ? "sx" : "sy", other = id === "w" ? "sy" : "sx";
+    const base = () => d.toUi(getProp(it, sk, localOf(it)));
+    return {
+      label: id === "w" ? "Ширина" : "Высота", unit: d.unit, min: d.min, max: d.max * 2, per: d.per, keys: [sk, "sx", "sy"],
+      get: () => Math.round(base() * getProp(it, axis, localOf(it))),
+      set: (u) => {
+        u = clampN(u, 1, d.max * 2);
+        const local = localOf(it);
+        if (tfLink) setProp(it, sk, d.fromUi(clampN(u / getProp(it, axis, local), d.min, d.max)), local, fps);
+        else setProp(it, axis, Math.max(0.01, u / Math.max(1e-6, base())), local, fps);
+        void other;
+      },
+    };
+  }
+  const d = defs[id];
+  return { label: d.label, unit: d.unit, min: d.min, max: d.max, per: d.per, keys: [id],
+    get: () => d.toUi(getProp(it, id, localOf(it))),
+    set: (u) => setProp(it, id, d.fromUi(clampN(u, d.min, d.max)), localOf(it), fps) };
+}
+
+/** What each tool shows: value fields, and the control under them. */
+const TF_TOOLS = {
+  move: { fields: ["x", "y", "z"], view: "pad", pad: ["x", "y"], hint: "Проведите здесь, чтобы двигать" },
+  rotate: { fields: ["rotation"], view: "dial" },
+  scale: { fields: ["w", "h"], view: "ruler", link: true },
+  skew: { fields: [], view: "rulers", rows: ["skewX", "skewY"] },
+  tilt: { fields: ["rotY", "rotX"], view: "pad", pad: ["rotY", "rotX"], hint: "Проведите здесь — 3D-поворот" },
+  opacity: { fields: ["opacity"], view: "ruler" },
+};
+const toolChannels = (tool) => { const d = TF_TOOLS[tool]; return [...d.fields, ...(d.rows || [])]; };
+const toolKeys = (tool) => [...new Set(toolChannels(tool).flatMap((c) => tfChannel(c).keys))];
+const rulerChannel = () => (tfTool === "scale" ? tfActive : TF_TOOLS[tfTool].fields[0]);
 
 function openTransform(item) {
   pause();
-  tfItem = item;
+  tfItem = item; tfCurve = false;
+  if (!TF_TOOLS[tfTool]) tfTool = "move";
   closeAddPanel();
   closeCurves();
+  const scr = $("#screen-editor");
+  scr.classList.add("tf-mode");
+  scr.classList.toggle("tf-clip", !!isClipItem(item));
+  scr.classList.toggle("tf-layer", !isClipItem(item));
   $("#tf-panel").classList.remove("hidden");
+  $("#tf-top").classList.remove("hidden");
   renderTransform();
+  requestAnimationFrame(() => { fitStage(); renderTimeline(); });
 }
 
 function closeTransform() {
   if ($("#tf-panel").classList.contains("hidden")) return false;
   $("#tf-panel").classList.add("hidden");
+  $("#tf-top").classList.add("hidden");
+  $("#tf-menu").classList.add("hidden");
+  $("#screen-editor").classList.remove("tf-mode", "tf-clip", "tf-layer");
+  setTfZoom(1);
   tfItem = null;
   commit();
+  requestAnimationFrame(() => { if (project) { fitStage(); renderTimeline(); } });
   return true;
 }
 
+function setTfZoom(z) {
+  tfZoom = z;
+  const st = $("#stage");
+  if (z === 1) { st.style.transform = ""; st.style.transformOrigin = ""; }
+  else {
+    const it = tfItem, local = it ? localOf(it) : 0;
+    const ox = it ? clampN(getProp(it, "x", local), 0, 1) : 0.5, oy = it ? clampN(getProp(it, "y", local), 0, 1) : 0.5;
+    st.style.transformOrigin = `${ox * 100}% ${oy * 100}%`;
+    st.style.transform = `scale(${z})`;
+  }
+  $("#tf-zoom-v").textContent = z === 1 ? "" : `×${z}`;
+  $("#tf-zoom")?.classList.toggle("on", z !== 1);
+}
+
+const fieldHtml = (c) => {
+  const ch = tfChannel(c);
+  return `<div class="tf-val ${tfTool === "scale" && c === tfActive && !tfLink ? "act" : ""}" data-ch="${c}"><button class="num" data-num="${c}"><small>${ch.label}</small><b data-v="${c}"></b></button>
+    <button class="pk" data-pk="${c}" aria-label="Ключ"><svg viewBox="0 0 24 24"><path d="M12 4l7 8-7 8-7-8z"/></svg></button></div>`;
+};
+const rulerHtml = (c) => {
+  const ch = tfChannel(c), span = (ch.max - ch.min) * ch.per;
+  return `<div class="dial"><div class="dial-scroll" data-dial="${c}"><div class="dial-strip" style="width:calc(100% + ${span}px);--minor:${ch.per * (ch.per >= 4 ? 1 : 10)}px;--major:${ch.per * (ch.per >= 4 ? 10 : 100)}px;background-position-x:calc(50% - ${span / 2}px)"></div></div><i class="dial-needle"></i></div>`;
+};
+const LINK_ICON = (on) => on
+  ? '<svg viewBox="0 0 24 24"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/></svg>'
+  : '<svg viewBox="0 0 24 24"><path d="M9 17H7A5 5 0 0 1 7 7"/><path d="M15 7h2a5 5 0 0 1 4 8"/><line x1="8" x2="12" y1="12" y2="12"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
+
 function renderTransform() {
+  if (!tfItem) return;
   document.querySelectorAll("#tf-panel [data-tool2]").forEach((b) => b.classList.toggle("on", b.dataset.tool2 === tfTool));
-  const props = TOOL_PROPS(tfItem)[tfTool], defs = propDefs(tfItem);
-  $("#tf-values").innerHTML = props.map((p) => `<div class="tf-val"><button class="num" data-num="${p}"><b data-v="${p}"></b><small>${defs[p].label}</small></button>
-    <button class="pk" data-pk="${p}" aria-label="Ключ"><svg viewBox="0 0 24 24"><path d="M12 4l7 8-7 8-7-8z"/></svg></button></div>`).join("");
-  $("#tf-pad-label").textContent = PAD_LABEL[tfTool];
-  $("#tf-pad").classList.toggle("hidden", tfDials);
-  $("#tf-dials").classList.toggle("hidden", !tfDials);
-  $("#tf-mode").classList.toggle("on", tfDials);
-  if (tfDials) renderDials(props, defs);
+  $("#tf-more").classList.toggle("on", tfTool === "tilt" || tfTool === "opacity");
+  $("#tf-curve").classList.toggle("on", tfCurve);
+  const box = $("#tf-center");
+  box.classList.toggle("curve", tfCurve);
+  if (tfCurve) { renderTfCurve(); return; }
+  const def = TF_TOOLS[tfTool];
+  let html = "";
+  if (def.fields.length) {
+    const fields = def.fields.map(fieldHtml);
+    if (def.link) fields.splice(1, 0, `<button class="tf-link ${tfLink ? "on" : ""}" data-tf="link" aria-label="Связать ширину и высоту">${LINK_ICON(tfLink)}</button>`);
+    html += `<div class="tf-values">${fields.join("")}</div>`;
+  }
+  if (def.view === "pad") html += `<div id="tf-pad" class="tf-pad"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span>${def.hint}</span></div>`;
+  if (def.view === "dial") html += `<div class="rot-wrap"><svg id="tf-rot" class="rot-dial" viewBox="0 0 120 120"></svg></div>`;
+  if (def.view === "ruler") html += `<div class="tf-rulers">${rulerHtml(rulerChannel())}</div>`;
+  if (def.view === "rulers") html += `<div class="tf-rulers rows">${def.rows.map((c) => `<div class="ruler-row">${fieldHtml(c)}${rulerHtml(c)}</div>`).join("")}</div>`;
+  box.innerHTML = html;
+  bindTfControls();
   paintTransform(true);
 }
 
-function renderDials(props, defs) {
-  const box = $("#tf-dials");
-  box.innerHTML = props.map((p) => {
-    const d = defs[p], span = (d.max - d.min) * d.per;
-    return `<div class="dial-row"><span>${d.label}</span><div class="dial"><div class="dial-scroll" data-dial="${p}"><div class="dial-strip" style="width:calc(100% + ${span}px);--minor:${d.per * (d.per >= 4 ? 1 : 10)}px;--major:${d.per * (d.per >= 4 ? 10 : 100)}px;background-position-x:calc(50% - ${span / 2}px)"></div></div><i class="dial-needle"></i></div></div>`;
-  }).join("");
+/** Wires the ruler strips, touchpad and rotation dial that renderTransform just drew. */
+function bindTfControls() {
+  const box = $("#tf-center");
   box.querySelectorAll("[data-dial]").forEach((sc) => {
-    const p = sc.dataset.dial, d = defs[p];
+    const ch = tfChannel(sc.dataset.dial);
     let lastTick = null;
     sc.addEventListener("scroll", () => {
       if (sc._programmatic) { sc._programmatic = false; return; }
-      const u = Math.max(d.min, Math.min(d.max, Math.round(d.min + sc.scrollLeft / d.per)));
-      setProp(tfItem, p, d.fromUi(u), localOf(tfItem), project.fps);
+      const u = clampN(Math.round(ch.min + sc.scrollLeft / ch.per), ch.min, ch.max);
+      ch.set(u);
       const tick = Math.round(u / 10);
       if (tick !== lastTick) { lastTick = tick; if (ui.settings().haptics && navigator.vibrate) navigator.vibrate(2); }
       paintTransform(false); draw();
     }, { passive: true });
+    sc.addEventListener("pointerup", () => commit());
+    sc.addEventListener("touchend", () => setTimeout(commit, 400), { passive: true });
   });
-}
-
-/** Updates numbers, ♦ states and (when `scroll`) the ruler positions from the item's current values. */
-function paintTransform(scroll = true) {
-  if (!tfItem) return;
-  const local = localOf(tfItem), defs = propDefs(tfItem);
-  for (const p of TOOL_PROPS(tfItem)[tfTool]) {
-    const d = defs[p], u = d.toUi(getProp(tfItem, p, local));
-    const el = document.querySelector(`#tf-values [data-v="${p}"]`);
-    if (el) el.textContent = `${u}${d.unit}`;
-    document.querySelector(`#tf-values [data-pk="${p}"]`)?.classList.toggle("on", hasKeyAt(tfItem, local, project.fps, p));
-    const sc = document.querySelector(`#tf-dials [data-dial="${p}"]`);
-    if (sc && scroll) { sc._programmatic = true; sc.scrollLeft = (u - d.min) * d.per; }
-  }
-  const props = TOOL_PROPS(tfItem)[tfTool];
-  $("#tf-key").classList.toggle("on", props.every((p) => hasKeyAt(tfItem, local, project.fps, p)));
-}
-
-function setupTransformPanel() {
-  const panel = $("#tf-panel");
-  panel.addEventListener("click", async (e) => {
-    const tool = e.target.closest("[data-tool2]");
-    if (tool) { ui.buzz(); tfTool = tool.dataset.tool2; return renderTransform(); }
-    const pk = e.target.closest("[data-pk]");
-    if (pk) {
-      ui.buzz();
-      const added = toggleKeyProp(tfItem, pk.dataset.pk, localOf(tfItem), project.fps);
-      commit(); draw(); paintTransform(true);
-      return ui.toast(added ? "♦ Ключ" : "Ключ удалён");
-    }
-    const num = e.target.closest("[data-num]");
-    if (num) {
-      const p = num.dataset.num, d = propDefs(tfItem)[p];
-      const cur = d.toUi(getProp(tfItem, p, localOf(tfItem)));
-      const v = await ui.dialog({ title: d.label, input: String(cur), ok: "OK", text: `${d.min} … ${d.max}` });
-      const n = Number(String(v).replace(",", "."));
-      if (v !== null && Number.isFinite(n)) { setProp(tfItem, p, d.fromUi(Math.max(d.min, Math.min(d.max, n))), localOf(tfItem), project.fps); commit(); draw(); paintTransform(true); }
-      return;
-    }
-    const b = e.target.closest("[data-tf]");
-    if (!b) return;
-    ui.buzz();
-    const v = b.dataset.tf;
-    if (v === "done") return closeTransform();
-    if (v === "mode") { tfDials = !tfDials; return renderTransform(); }
-    if (v === "curves") return openCurves(tfItem);
-    if (v === "key") {
-      const local = localOf(tfItem), props = TOOL_PROPS(tfItem)[tfTool];
-      const all = props.every((p) => hasKeyAt(tfItem, local, project.fps, p));
-      for (const p of props) if (all === hasKeyAt(tfItem, local, project.fps, p)) toggleKeyProp(tfItem, p, local, project.fps);
-      commit(); draw(); paintTransform(true);
-      return ui.toast(all ? "Ключи удалены" : "♦ Ключ");
-    }
-  });
-  // touchpad: one finger moves values, two fingers = precise mode (10× slower)
   const pad = $("#tf-pad");
+  if (pad) setupPad(pad);
+  const rot = $("#tf-rot");
+  if (rot) setupRotDial(rot);
+}
+
+function setupPad(pad) {
   const pts = new Map();
-  let last = null;
+  let last = null, raw = null;
   pad.addEventListener("pointerdown", (e) => {
-    if (!tfItem) return;
     pad.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     last = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    const [a, b] = TF_TOOLS[tfTool].pad;
+    raw = { a: tfChannel(a).get(), b: tfChannel(b).get() };
     pad.classList.add("active");
     pad.classList.toggle("fine", pts.size >= 2);
   });
@@ -887,27 +931,277 @@ function setupTransformPanel() {
     const fine = pts.size >= 2 ? 0.1 : 1;
     const dx = (e.clientX - last.x) * fine, dy = (e.clientY - last.y) * fine;
     last = { x: e.clientX, y: e.clientY, id: e.pointerId };
-    const props = TOOL_PROPS(tfItem)[tfTool], defs = propDefs(tfItem), local = localOf(tfItem);
-    const k = project.width / (canvas().getBoundingClientRect().width || 1);
-    const apply = (p, delta) => {
-      const d = defs[p];
-      const u = d.toUi(getProp(tfItem, p, local)) + delta;
-      setProp(tfItem, p, d.fromUi(Math.max(d.min, Math.min(d.max, u))), local, project.fps);
-    };
-    if (tfTool === "move") { apply("x", dx * k * 0.6); apply("y", -dy * k * 0.6); }
-    else if (props.length === 1) apply(props[0], dx * defs[props[0]].pad);
-    else { apply(props[0], dx * defs[props[0]].pad); apply(props[1], (tfTool === "tilt" ? -dy : dy) * defs[props[1]].pad); }
+    const [a, b] = TF_TOOLS[tfTool].pad, ca = tfChannel(a), cb = tfChannel(b);
+    if (tfTool === "move") {
+      const k = project.width / (canvas().getBoundingClientRect().width || 1) * 0.6;
+      raw.a += dx * k; raw.b -= dy * k;
+      // snap to the centre lines; red guides while snapped
+      const tol = project.width * 0.015;
+      snapGuides = { v: Math.abs(raw.a) < tol, h: Math.abs(raw.b) < tol };
+      if (snapGuides.v && navigator.vibrate && !pad._snapV) navigator.vibrate(4);
+      pad._snapV = snapGuides.v;
+      ca.set(snapGuides.v ? 0 : raw.a); cb.set(snapGuides.h ? 0 : raw.b);
+    } else {
+      raw.a += dx * 0.35; raw.b -= dy * 0.35;
+      ca.set(raw.a); cb.set(raw.b);
+    }
     paintTransform(true);
     draw();
   });
   const up = (e) => {
     pts.delete(e.pointerId);
     pad.classList.toggle("fine", pts.size >= 2);
-    if (!pts.size) { pad.classList.remove("active"); last = null; commit(); }
+    if (!pts.size) { pad.classList.remove("active"); last = null; snapGuides = null; draw(); commit(); }
     else { const [id, p] = [...pts.entries()][0]; last = { x: p.x, y: p.y, id }; }
   };
   pad.addEventListener("pointerup", up);
   pad.addEventListener("pointercancel", up);
+}
+
+/** Round rotation dial: drag around the centre; turns add up past 360°. */
+function setupRotDial(svgEl) {
+  let drag = null;
+  const ang = (e) => { const r = svgEl.getBoundingClientRect(); return (Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180) / Math.PI; };
+  svgEl.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("[data-num]")) return;
+    svgEl.setPointerCapture(e.pointerId);
+    drag = { a: ang(e), v: tfChannel("rotation").get(), tick: null };
+  });
+  svgEl.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const a = ang(e);
+    let d = a - drag.a;
+    if (d > 180) d -= 360; if (d < -180) d += 360;
+    drag.a = a; drag.v += d;
+    let v = Math.round(drag.v * 10) / 10;
+    const near45 = Math.round(v / 45) * 45;
+    if (Math.abs(v - near45) < 1.5) v = near45;   // light snap to 0/45/90…
+    tfChannel("rotation").set(v);
+    const tick = Math.round(v / 15);
+    if (tick !== drag.tick) { drag.tick = tick; if (ui.settings().haptics && navigator.vibrate) navigator.vibrate(2); }
+    paintTransform(false); draw();
+  });
+  const end = () => { if (drag) { drag = null; commit(); } };
+  svgEl.addEventListener("pointerup", end);
+  svgEl.addEventListener("pointercancel", end);
+}
+
+function paintRotDial(v) {
+  const svgEl = $("#tf-rot");
+  if (!svgEl) return;
+  let ticks = "";
+  for (let i = 0; i < 72; i++) {
+    const a = (i * 5 * Math.PI) / 180, long = i % 9 === 0, r1 = long ? 47 : 50;
+    ticks += `<line x1="${60 + Math.cos(a) * r1}" y1="${60 + Math.sin(a) * r1}" x2="${60 + Math.cos(a) * 54}" y2="${60 + Math.sin(a) * 54}" stroke="${long ? "#c9ccd6" : "#ffffff40"}" stroke-width="${long ? 1.4 : 0.8}"/>`;
+  }
+  const a = ((v - 90) * Math.PI) / 180;
+  const kx = 60 + Math.cos(a) * 40, ky = 60 + Math.sin(a) * 40;
+  const turns = Math.trunc(v / 360);
+  svgEl.innerHTML = `<circle cx="60" cy="60" r="44" fill="#ffffff08" stroke="#ffffff1c"/>${ticks}
+    <line x1="${60 + Math.cos(a) * 20}" y1="${60 + Math.sin(a) * 20}" x2="${kx}" y2="${ky}" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="${kx}" cy="${ky}" r="7" fill="#fff" stroke="#8b5cf6" stroke-width="2.5"/>
+    <text x="60" y="64" text-anchor="middle" fill="#fff" font-size="13" font-weight="600">${v}°</text>
+    ${turns ? `<text x="60" y="78" text-anchor="middle" fill="#8e8f99" font-size="8">${turns > 0 ? "+" : ""}${turns} об.</text>` : ""}`;
+}
+
+/** Updates numbers, green "keyed" states, ♦ and (when `scroll`) ruler positions from the item's current values. */
+function paintTransform(scroll = true) {
+  if (!tfItem) return;
+  const local = localOf(tfItem), fps = project.fps;
+  if (tfCurve) { const s = tfSeg(); const sig = s ? `${s.prop}:${s.index}` : ""; if (sig !== paintTransform._seg) { paintTransform._seg = sig; renderTfCurve(); } }
+  for (const c of toolChannels(tfTool)) {
+    const ch = tfChannel(c), u = ch.get();
+    const el = document.querySelector(`#tf-center [data-v="${c}"]`);
+    if (el) el.textContent = `${u}${ch.unit}`;
+    const on = ch.keys.slice(0, c === "w" || c === "h" ? 1 : 99).every((p) => hasKeyAt(tfItem, local, fps, p));
+    document.querySelector(`#tf-center [data-ch="${c}"]`)?.classList.toggle("keyed", on);
+    document.querySelector(`#tf-center [data-pk="${c}"]`)?.classList.toggle("on", on);
+  }
+  if (scroll) document.querySelectorAll("#tf-center [data-dial]").forEach((sc) => {
+    const ch = tfChannel(sc.dataset.dial); sc._programmatic = true; sc.scrollLeft = (ch.get() - ch.min) * ch.per;
+  });
+  if (tfTool === "rotate" && !tfCurve) paintRotDial(tfChannel("rotation").get());
+  const keys = toolKeys(tfTool);
+  $("#tf-key").classList.toggle("on", keys.every((p) => hasKeyAt(tfItem, local, fps, p)));
+}
+
+/* curve view inside the screen: types, presets, Bézier graph, segment name with ‹ › */
+const nearT = (a, b) => Math.abs(a - b) < 0.5 / project.fps;
+function tfSeg() {
+  const props = toolKeys(tfTool).filter((p) => tfItem.kf?.[p]?.length >= 2);
+  if (!props.length) return null;
+  const s = segmentAt(tfItem, props[0], localOf(tfItem));
+  return s && { ...s, prop: props[0], props, keys: tfItem.kf[props[0]] };
+}
+/** Applies `fn(key)` to the segment start key of every keyed prop of the tool at the same time. */
+function eachSegKey(s, fn) {
+  for (const p of s.props) {
+    const list = tfItem.kf[p], i = list.findIndex((k) => nearT(k.t, s.from.t));
+    if (i >= 0 && i < list.length - 1) fn(list[i]);
+  }
+}
+function renderTfCurve() {
+  const box = $("#tf-center"), s = tfSeg();
+  if (!s) {
+    box.innerHTML = `<div class="tfc-empty"><b>Нужно 2 ключа ◆</b>Поставь ключ (◆+ слева), передвинь линию времени, измени объект — между ключами появится кривая.</div>`;
+    return;
+  }
+  const c = s.from.c || "bezier", e = s.from.e || SMOOTH;
+  const side = c === "bezier"
+    ? TF_PRESETS.map((p) => `<button data-tfpre="${p.id}" class="${JSON.stringify(p.e) === JSON.stringify(e) ? "on" : ""}">${presetIcon(p.e)}<span>${p.name}</span></button>`).join("")
+    : c === "steps" ? `<div class="tfc-steps"><small>Шагов</small><div><button data-tf="steps-">−</button><b>${Math.max(2, s.from.n || 4)}</b><button data-tf="steps+">+</button></div></div>` : "";
+  box.innerHTML = `<div class="tfc-types">${CURVE_TYPES.map((t) => `<button data-tfc="${t.id}" class="${t.id === c ? "on" : ""}">${t.name}</button>`).join("")}</div>
+    <div class="tfc-main"><div class="tfc-graph" id="tfc-graph"><svg viewBox="-10 -40 120 180" preserveAspectRatio="none" id="tfc-svg"></svg></div>${side ? `<div class="tfc-side">${side}</div>` : ""}</div>
+    <div class="tfc-seg"><button data-tf="sprev" aria-label="Прошлый отрезок" ${s.index > 0 ? "" : "disabled"}>${svg("left")}</button>
+      <span><b>${TOOL_NAMES[tfTool]}</b> · ключ ${s.index + 1} → ${s.index + 2} <small>${s.from.t.toFixed(2)}–${s.to.t.toFixed(2)} с</small></span>
+      <button data-tf="snext" aria-label="Следующий отрезок" ${s.index < s.keys.length - 2 ? "" : "disabled"}>${svg("right")}</button></div>`;
+  drawTfCurve(s);
+  setupTfGraph();
+}
+function drawTfCurve(s) {
+  const svgEl = $("#tfc-svg");
+  if (!svgEl) return;
+  const X = (v) => v * 100, Y = (v) => 100 - v * 100;
+  const grid = [0, 25, 50, 75, 100].map((g) => `<path d="M${g} -40V140M-10 ${g}H110" stroke="#ffffff10" stroke-width=".6" vector-effect="non-scaling-stroke"/>`).join("");
+  const c = s.from.c || "bezier";
+  let body;
+  if (c === "bezier") {
+    const e = s.from.e || SMOOTH;
+    body = `<path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#8b5cf699" stroke-width="1" vector-effect="non-scaling-stroke"/>
+      <path d="M0 100C${X(e[0])} ${Y(e[1])} ${X(e[2])} ${Y(e[3])} 100 0" fill="none" stroke="#8b5cf6" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+      <ellipse cx="${X(e[0])}" cy="${Y(e[1])}" rx="5" ry="3.4" fill="#8b5cf6" stroke="#fff" stroke-width="1.2" vector-effect="non-scaling-stroke"/>
+      <ellipse cx="${X(e[2])}" cy="${Y(e[3])}" rx="5" ry="3.4" fill="#8b5cf6" stroke="#fff" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`;
+  } else {
+    let d = "";
+    for (let i = 0; i <= 120; i++) { const p = i / 120; d += `${i ? "L" : "M"}${X(p).toFixed(2)} ${Y(easeOf(s.from, p)).toFixed(2)}`; }
+    body = `<path d="${d}" fill="none" stroke="#8b5cf6" stroke-width="2.4" vector-effect="non-scaling-stroke"/>`;
+  }
+  svgEl.innerHTML = `${grid}<rect x="0" y="0" width="100" height="100" fill="none" stroke="#ffffff22" stroke-width=".8" vector-effect="non-scaling-stroke"/>${body}
+    <ellipse cx="0" cy="100" rx="3" ry="2" fill="#fff"/><ellipse cx="100" cy="0" rx="3" ry="2" fill="#fff"/>`;
+}
+function setupTfGraph() {
+  const graph = $("#tfc-graph");
+  if (!graph) return;
+  let drag = null;
+  graph.addEventListener("pointerdown", (ev) => {
+    const s = tfSeg();
+    if (!s || (s.from.c || "bezier") !== "bezier") return;
+    const r = graph.getBoundingClientRect();
+    const toBox = (cx, cy) => [(((cx - r.left) / r.width) * 120 - 10) / 100, 1 - (((cy - r.top) / r.height) * 180 - 40) / 100];
+    const [px, py] = toBox(ev.clientX, ev.clientY);
+    const e = s.from.e || SMOOTH;
+    drag = { h: Math.hypot(px - e[0], py - e[1]) <= Math.hypot(px - e[2], py - e[3]) ? 1 : 2, s, toBox };
+    graph.setPointerCapture(ev.pointerId);
+  });
+  graph.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const [x, y] = drag.toBox(ev.clientX, ev.clientY);
+    const e = [...(drag.s.from.e || SMOOTH)];
+    const cx = clampN(x, 0, 1), cy = clampN(y, -0.6, 1.6);
+    if (drag.h === 1) { e[0] = cx; e[1] = cy; } else { e[2] = cx; e[3] = cy; }
+    const ee = e.map((v) => Math.round(v * 1000) / 1000);
+    eachSegKey(drag.s, (k) => { k.e = [...ee]; delete k.c; });
+    drawTfCurve(drag.s); draw();
+  });
+  const end = () => { if (drag) { drag = null; commit(); renderTfCurve(); } };
+  graph.addEventListener("pointerup", end);
+  graph.addEventListener("pointercancel", end);
+}
+
+/** Jumps the playhead to the previous/next keyframe of the item (any parameter). */
+function jumpKey(dir) {
+  const it = tfItem || getLayer() || getClip();
+  if (!it) return;
+  pause();
+  const local = localOf(it), start = t - local, eps = 0.5 / project.fps;
+  const ks = keyTimes(it, project.fps);
+  const k = dir < 0 ? [...ks].reverse().find((x) => x < local - eps) : ks.find((x) => x > local + eps);
+  if (k === undefined) return ui.toast(ks.length ? (dir < 0 ? "Это первый ключ" : "Это последний ключ") : "Ключей пока нет — нажми ◆+");
+  ui.buzz();
+  seek(start + k);
+}
+
+function setupTransformPanel() {
+  const onClick = async (e) => {
+    const tool = e.target.closest("[data-tool2]");
+    if (tool) { ui.buzz(); tfTool = tool.dataset.tool2; tfCurve = false; $("#tf-menu").classList.add("hidden"); return renderTransform(); }
+    const m = e.target.closest("[data-tfm]");
+    if (m) {
+      ui.buzz(); $("#tf-menu").classList.add("hidden");
+      if (m.dataset.tfm === "reset") {
+        const ok = await ui.dialog({ title: "Сбросить всё?", text: "Положение, размер, поворот, наклон и их ключи вернутся к началу.", ok: "Сбросить", danger: true });
+        if (ok) { resetTransform(tfItem); commit(); draw(); renderTransform(); renderKeyMarks(); }
+        return;
+      }
+      tfTool = m.dataset.tfm; tfCurve = false; return renderTransform();
+    }
+    const pk = e.target.closest("[data-pk]");
+    if (pk) {
+      ui.buzz();
+      const local = localOf(tfItem), keys = tfChannel(pk.dataset.pk).keys;
+      const all = keys.slice(0, 1).every((p) => hasKeyAt(tfItem, local, project.fps, p));
+      for (const p of keys) if (all === hasKeyAt(tfItem, local, project.fps, p)) toggleKeyProp(tfItem, p, local, project.fps);
+      commit(); draw(); paintTransform(true); renderKeyMarks();
+      return ui.toast(all ? "Ключ удалён" : "◆ Ключ");
+    }
+    const num = e.target.closest("[data-num]");
+    if (num) {
+      const c = num.dataset.num, ch = tfChannel(c);
+      if (tfTool === "scale" && !tfLink && tfActive !== c) { ui.buzz(); tfActive = c; return renderTransform(); }
+      const v = await ui.dialog({ title: ch.label, input: String(ch.get()), ok: "OK", text: `${ch.min} … ${ch.max}` });
+      const n = Number(String(v).replace(",", "."));
+      if (v !== null && v !== true && Number.isFinite(n)) { ch.set(n); commit(); draw(); paintTransform(true); }
+      return;
+    }
+    const tc = e.target.closest("[data-tfc]");
+    if (tc) {
+      const s = tfSeg(); if (!s) return;
+      ui.buzz();
+      eachSegKey(s, (k) => { if (tc.dataset.tfc === "bezier") delete k.c; else k.c = tc.dataset.tfc; });
+      commit(); draw(); return renderTfCurve();
+    }
+    const pre = e.target.closest("[data-tfpre]");
+    if (pre) {
+      const s = tfSeg(); if (!s) return;
+      ui.buzz();
+      const ee = TF_PRESETS.find((p) => p.id === pre.dataset.tfpre).e;
+      eachSegKey(s, (k) => { k.e = [...ee]; delete k.c; });
+      commit(); draw(); return renderTfCurve();
+    }
+    const b = e.target.closest("[data-tf]");
+    if (!b || !tfItem) return;
+    ui.buzz();
+    const v = b.dataset.tf;
+    if (v === "done") return closeTransform();
+    if (v === "zoom") return setTfZoom(TF_ZOOMS[(TF_ZOOMS.indexOf(tfZoom) + 1) % TF_ZOOMS.length]);
+    if (v === "more") return $("#tf-menu").classList.toggle("hidden");
+    if (v === "curves") { tfCurve = !tfCurve; paintTransform._seg = null; return renderTransform(); }
+    if (v === "link") { tfLink = !tfLink; tfActive = "w"; return renderTransform(); }
+    if (v === "kprev" || v === "knext") return jumpKey(v === "kprev" ? -1 : 1);
+    if (v === "sprev" || v === "snext") {
+      const s = tfSeg(); if (!s) return;
+      const i = s.index + (v === "sprev" ? -1 : 1);
+      if (i < 0 || i > s.keys.length - 2) return;
+      pause();
+      return seek(t - localOf(tfItem) + s.keys[i].t + 1e-3);
+    }
+    if (v === "steps-" || v === "steps+") {
+      const s = tfSeg(); if (!s) return;
+      const n = clampN(Math.max(2, s.from.n || 4) + (v === "steps+" ? 1 : -1), 2, 30);
+      eachSegKey(s, (k) => { k.n = n; });
+      commit(); draw(); return renderTfCurve();
+    }
+    if (v === "key") {
+      const local = localOf(tfItem), props = toolKeys(tfTool);
+      const all = props.every((p) => hasKeyAt(tfItem, local, project.fps, p));
+      for (const p of props) if (all === hasKeyAt(tfItem, local, project.fps, p)) toggleKeyProp(tfItem, p, local, project.fps);
+      commit(); draw(); paintTransform(true); renderKeyMarks();
+      return ui.toast(all ? "Ключи удалены" : "◆ Ключ");
+    }
+  };
+  $("#tf-panel").addEventListener("click", onClick);
+  $("#tf-top").addEventListener("click", onClick);
+  document.querySelectorAll(".kf-nav").forEach((b) => b.addEventListener("click", onClick));
 }
 
 /* ---------- curves: parameters on the left, a small Bézier graph on the right ---------- */

@@ -141,7 +141,7 @@ export function drawTransformed(ctx, w, h, t, W, paint) {
   if (t.blend) ctx.globalCompositeOperation = t.blend;
   ctx.translate(t.x, t.y);
   ctx.rotate((t.rotation || 0) * DEG);
-  ctx.scale(t.scale * zk, t.scale * zk);
+  ctx.scale(t.scale * zk * (t.sx ?? 1), t.scale * zk * (t.sy ?? 1));
   if (t.skewX || t.skewY) ctx.transform(1, Math.tan((t.skewY || 0) * DEG), Math.tan((t.skewX || 0) * DEG), 1, 0, 0);
   if (t.flipX || t.flipY) ctx.scale(t.flipX ? -1 : 1, t.flipY ? -1 : 1);
   const inner = paint;
@@ -198,7 +198,7 @@ export function drawMain(ctx, clip, src, local, W, H) {
   const filter = filterOf(clip.adjust, W);
   drawTransformed(ctx, dw, dh, {
     x: tf.x * W + st.dx * W, y: tf.y * H + st.dy * H, rotation: tf.rotation + st.rot, scale: tf.scale * st.scale,
-    skewX: tf.skewX, skewY: tf.skewY, rotX: tf.rotX, rotY: tf.rotY, z: tf.z,
+    skewX: tf.skewX, skewY: tf.skewY, rotX: tf.rotX, rotY: tf.rotY, z: tf.z, sx: tf.sx, sy: tf.sy,
     alpha: st.alpha * tf.opacity * fadeK(clip, local, clip.kind === "video" ? clip.out - clip.in : clip.duration), ...look(clip),
   }, W, (c) => { c.filter = filter; c.drawImage(src.img, -dw / 2, -dh / 2, dw, dh); c.filter = "none"; });
   flashOver(ctx, st, W, H);
@@ -216,7 +216,7 @@ export function drawLayer(ctx, l, W, H, t, source) {
   if (l.type === "media" && !source?.img) return box;
   drawTransformed(ctx, box.w, box.h, {
     x: l.x * W + st.dx * W, y: l.y * H + st.dy * H, rotation: (l.rotation || 0) + st.rot, scale: st.scale,
-    skewX: l.skewX, skewY: l.skewY, rotX: l.rotX, rotY: l.rotY, z: l.z, alpha: (l.opacity ?? 1) * st.alpha * fadeK(l, t - l.start, l.duration), ...look(l),
+    skewX: l.skewX, skewY: l.skewY, rotX: l.rotX, rotY: l.rotY, z: l.z, sx: l.sx, sy: l.sy, alpha: (l.opacity ?? 1) * st.alpha * fadeK(l, t - l.start, l.duration), ...look(l),
   }, W, (c) => {
     if (l.type === "text") drawText(c, l, W, box);
     else if (l.type === "shape") drawShape(c, l, box.w, box.h);
@@ -233,5 +233,5 @@ export function hitLayer(ctx, l, W, H, px, py) {
   const a = (-(l.rotation || 0) * Math.PI) / 180;
   const dx = px - l.x * W, dy = py - l.y * H;
   const rx = dx * Math.cos(a) - dy * Math.sin(a), ry = dx * Math.sin(a) + dy * Math.cos(a);
-  return Math.abs(rx) <= box.w / 2 && Math.abs(ry) <= box.h / 2;
+  return Math.abs(rx) <= (box.w * (l.sx ?? 1)) / 2 && Math.abs(ry) <= (box.h * (l.sy ?? 1)) / 2;
 }

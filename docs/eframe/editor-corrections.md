@@ -1,6 +1,8 @@
 # Eframe editor: owner's corrections from Alight Motion screenshots (2026-11-28)
 
-Status: collected one by one, not built yet. Owner explains, then we design and build.
+Status: collected one by one. Build order (owner 2026-11-29): 7, 2, 6, then the rest; APK + honest done/not-done list after each.
+
+- **7 built in 0.16.0** (not done yet: X/Y/Z scrub by dragging the number itself; on a video clip the other clips stay on the row dimmed until correction 6).
 
 1. **Фигуры (+ panel):** pages of 18 (6×3) swiped sideways with dots, no category chips, no vertical scroll.
    Question open: also simple icon shapes (heart, house, rocket, cloud, fire, plane...)?

@@ -1162,3 +1162,93 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .dots { display: flex; justify-content: center; gap: 6px; margin-top: 8px; }
 .dots i { width: 6px; height: 6px; border-radius: 50%; background: #ffffff2e; transition: background .2s, width .2s; }
 .dots i.on { width: 16px; border-radius: 3px; background: #8b5cf6; }
+
+/* ---------- 0.16.0 correction 7: "Перемещение и изменение" is its own screen ---------- */
+.tf-top { display: flex; align-items: center; gap: 4px; padding: 0 6px; border-bottom: 1px solid var(--line); animation: fade .18s ease-out; }
+.tf-top b { flex: 1; font-size: 15.5px; font-weight: 600; }
+.tf-top #tf-zoom { position: relative; width: auto; min-width: 44px; padding: 0 8px; gap: 2px; display: flex; align-items: center; justify-content: center; }
+.tf-top #tf-zoom.on { color: #a78bfa; }
+.tf-top #tf-zoom small { font-size: 12px; font-weight: 600; }
+#screen-editor.tf-mode .editor-top, #screen-editor.tf-mode .obj-panel, #screen-editor.tf-mode .fab { display: none !important; }
+#screen-editor.tf-mode .stage-wrap { overflow: hidden; }
+#stage { transition: transform .24s cubic-bezier(.2,.9,.3,1); }
+/* timeline: only the selected object's row, ‹ › jump between its keys */
+#screen-editor.tf-mode .timeline { flex: 0 0 86px !important; height: 86px !important; min-height: 86px !important; }
+#screen-editor.tf-layer .track { display: none; }
+#screen-editor.tf-layer .lrow:not(.cur) { display: none; }
+#screen-editor.tf-layer .layer-rows { top: 36px !important; }
+#screen-editor.tf-layer .lrow.cur .lbar { height: 40px; }
+#screen-editor.tf-layer .lrow.cur .lbar .kf-mark { bottom: 14px; }
+#screen-editor.tf-clip .layer-rows { display: none; }
+#screen-editor.tf-clip .clip:not(.sel) { opacity: .22; }
+.kf-nav { display: none; position: absolute; bottom: 8px; z-index: 4; width: 34px; height: 40px; place-items: center; border-radius: 10px; background: #1b1e27f2; color: #e6e8ee; box-shadow: 0 0 0 .5px #ffffff1f, 0 4px 12px #0008; }
+.kf-nav svg { width: 20px; height: 20px; }
+.kf-nav.prev { left: 6px; }
+.kf-nav.next { right: 6px; }
+#screen-editor.tf-mode .kf-nav { display: grid; }
+/* the panel is part of the screen now, not a sheet over the timeline */
+#screen-editor.tf-mode .tf-panel { position: relative; inset: auto; flex: 0 0 auto; height: 236px !important; min-height: 0 !important; border-radius: 0; box-shadow: none; border-top: 1px solid var(--line); }
+.tf-left, .tf-right { width: 54px; gap: 2px; padding: 6px 0; }
+.tf-left button, .tf-right button { width: 44px; height: 44px; border-radius: 12px; }
+.tf-left button:first-child { background: none !important; color: var(--text) !important; box-shadow: none !important; }
+.tf-left button svg, .tf-right button svg { width: 21px; height: 21px; }
+.tf-left button.on { background: var(--card-2); color: #a78bfa; }
+#tf-key.on { color: #34d399; }
+#tf-key.on svg path:first-child { fill: #34d39933; }
+.tf-right button { height: 52px; display: flex; flex-direction: column; gap: 2px; justify-content: center; }
+.tf-right button span { font-size: 9.5px; color: #aeb3bf; }
+.tf-right button.on { background: var(--card-2); color: #a78bfa; }
+.tf-right button.on span { color: #fff; }
+.tf-center { padding: 8px 6px; gap: 8px; }
+.tf-values { gap: 6px; align-items: stretch; }
+.tf-val { padding: 3px 2px 3px 9px; border-radius: 10px; background: #1b1e27 !important; box-shadow: inset 0 0 0 .5px #ffffff17 !important; }
+.tf-val .num { display: flex; flex-direction: column; gap: 0; }
+.tf-val .num small { font-size: 10.5px; color: #8a90a2; }
+.tf-val .num b { font-family: Roboto, system-ui, sans-serif; font-weight: 600; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.tf-val.keyed .num b, .tf-val.keyed .num small { color: #34d399; }
+.tf-val .pk.on, .tf-val.keyed .pk { color: #34d399; }
+.tf-val .pk.on svg path { fill: #34d399; }
+.tf-val.act { box-shadow: inset 0 0 0 1.5px #8b5cf6 !important; }
+.tf-link { flex: 0 0 34px; display: grid; place-items: center; border-radius: 10px; color: #8a90a2; }
+.tf-link.on { color: #a78bfa; background: #8b5cf61f; }
+.tf-link svg { width: 18px; height: 18px; }
+.tf-pad span { font-size: 13px; color: #8a90a2; }
+.rot-wrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.rot-dial { width: 150px; height: 150px; flex-shrink: 0; touch-action: none; }
+.tf-rulers { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.tf-rulers .dial { flex: 0 0 52px; background: #1b1e27; }
+.tf-rulers .dial::before { background: linear-gradient(90deg, #1b1e27, transparent); }
+.tf-rulers .dial::after { background: linear-gradient(-90deg, #1b1e27, transparent); }
+.tf-rulers.rows { justify-content: flex-start; gap: 10px; }
+.ruler-row { display: flex; align-items: center; gap: 6px; }
+.ruler-row .tf-val { flex: 0 0 104px; }
+.ruler-row .dial { flex: 1; height: 46px; }
+.tf-menu { position: absolute; left: 58px; bottom: 10px; z-index: 5; min-width: 170px; padding: 6px; border-radius: 14px; background: #232633; box-shadow: 0 0 0 .5px #ffffff1f, 0 14px 30px #000c; animation: up .16s ease-out; }
+.tf-menu button { display: block; width: 100%; text-align: left; padding: 11px 12px; border-radius: 9px; font-size: 14px; }
+.tf-menu button:active { background: #ffffff10; }
+.tf-menu button[data-tfm="reset"] { color: #ff6b7a; }
+/* curve view */
+.tf-center.curve { gap: 6px; }
+.tfc-types { display: flex; gap: 4px; }
+.tfc-types button { flex: 1; padding: 6px 0; border-radius: 9px; font-size: 12px; color: #aeb3bf; background: #1b1e27; }
+.tfc-types button.on { color: #fff; box-shadow: inset 0 0 0 1.5px #8b5cf6; }
+.tfc-main { flex: 1; min-height: 0; display: flex; gap: 6px; }
+.tfc-graph { flex: 1; min-width: 0; border-radius: 10px; background: #1b1e27; overflow: hidden; touch-action: none; }
+.tfc-graph svg { display: block; width: 100%; height: 100%; }
+.tfc-side { width: 96px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; scrollbar-width: none; }
+.tfc-side button { display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 2px; border-radius: 9px; background: #1b1e27; font-size: 10.5px; color: #aeb3bf; text-align: left; line-height: 1.1; }
+.tfc-side button.on { color: #fff; box-shadow: inset 0 0 0 1.5px #8b5cf6; }
+.tfc-side svg { width: 20px; height: 20px; flex-shrink: 0; stroke-width: 2.2; }
+.tfc-steps { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 10px; color: #aeb3bf; font-size: 12px; }
+.tfc-steps div { display: flex; align-items: center; gap: 6px; }
+.tfc-steps button { width: 30px; height: 30px; border-radius: 9px; background: #1b1e27; font-size: 18px; }
+.tfc-steps b { min-width: 20px; text-align: center; color: #fff; }
+.tfc-seg { display: flex; align-items: center; gap: 4px; height: 30px; }
+.tfc-seg span { flex: 1; text-align: center; font-size: 12px; color: #aeb3bf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tfc-seg span b { color: #fff; font-weight: 600; }
+.tfc-seg span small { color: #6f7484; margin-left: 4px; }
+.tfc-seg button { width: 34px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: #1b1e27; }
+.tfc-seg button svg { width: 18px; height: 18px; }
+.tfc-seg button:disabled { opacity: .3; }
+.tfc-empty { margin: auto 0; padding: 0 8px; color: #a9aebb; font-size: 12.5px; line-height: 1.5; }
+.tfc-empty b { display: block; margin-bottom: 4px; color: #fff; font-size: 14px; }

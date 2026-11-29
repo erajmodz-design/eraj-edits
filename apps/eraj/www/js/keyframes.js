@@ -9,7 +9,7 @@ export const isClipItem = (item) => !!item && item.mediaId && !("start" in item)
 export const scaleKey = (item) => (item.type === "text" ? "size" : "scale");
 /** Props the transport ◆ keys at once. */
 export const PROPS = (item) => ["x", "y", scaleKey(item), "rotation", "opacity"];
-export const EXTRA = ["z", "skewX", "skewY", "rotX", "rotY"];
+export const EXTRA = ["z", "skewX", "skewY", "rotX", "rotY", "sx", "sy"];
 export const ALL_PROPS = (item) => [...PROPS(item), ...EXTRA];
 
 const holder = (item) => {
@@ -20,7 +20,7 @@ const holder = (item) => {
   return item;
 };
 
-const DEFAULTS = { x: 0.5, y: 0.5, scale: 1, size: 0.1, rotation: 0, opacity: 1, z: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0 };
+const DEFAULTS = { x: 0.5, y: 0.5, scale: 1, size: 0.1, rotation: 0, opacity: 1, z: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, sx: 1, sy: 1 };
 export const SMOOTH = [0.65, 0, 0.35, 1];
 
 export const CURVE_PRESETS = [
@@ -50,13 +50,32 @@ export function bezier(e, x) {
   return by(t);
 }
 
+/** Curve types for the way from a key to the next (key.c): Bézier (default, key.e), bounce, elastic, steps (key.n). */
+export const CURVE_TYPES = [
+  { id: "bezier", name: "Безье" }, { id: "bounce", name: "Отскок" }, { id: "elastic", name: "Упругость" }, { id: "steps", name: "Ступени" },
+];
+function bounceOut(p) {
+  const n = 7.5625, d = 2.75;
+  if (p < 1 / d) return n * p * p;
+  if (p < 2 / d) return n * (p -= 1.5 / d) * p + 0.75;
+  if (p < 2.5 / d) return n * (p -= 2.25 / d) * p + 0.9375;
+  return n * (p -= 2.625 / d) * p + 0.984375;
+}
+/** Eased progress 0..1 (may overshoot) of the segment that starts at key `k`, at linear progress p. */
+export function easeOf(k, p) {
+  if (k.c === "steps") { const n = Math.max(2, k.n || 4); return p >= 1 ? 1 : Math.floor(p * n) / n; }
+  if (k.c === "bounce") return bounceOut(p);
+  if (k.c === "elastic") return p <= 0 ? 0 : p >= 1 ? 1 : Math.pow(2, -10 * p) * Math.sin((p * 10 - 0.75) * (2 * Math.PI / 3)) + 1;
+  return bezier(k.e || SMOOTH, p);
+}
+
 function interp(keys, t) {
   if (t <= keys[0].t) return keys[0].v;
   const last = keys[keys.length - 1];
   if (t >= last.t) return last.v;
   for (let i = 0; i < keys.length - 1; i++) {
     const a = keys[i], b = keys[i + 1];
-    if (t >= a.t && t <= b.t) return a.v + (b.v - a.v) * bezier(a.e || SMOOTH, (t - a.t) / (b.t - a.t || 1));
+    if (t >= a.t && t <= b.t) return a.v + (b.v - a.v) * easeOf(a, (t - a.t) / (b.t - a.t || 1));
   }
   return last.v;
 }
