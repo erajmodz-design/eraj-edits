@@ -317,6 +317,16 @@ function mediaSource(el) {
   return el._seen && el.videoWidth ? { img: el, w: el.videoWidth, h: el.videoHeight } : null;   // seeking: keep the last picture, no black flash
 }
 
+/** Picture of another row with the same file (the other half after a cut), used until a new row's own video is ready. */
+function twinSource(l) {
+  for (const o of project.layers) {
+    if (o === l || o.mediaId !== l.mediaId) continue;
+    const src = mediaSource(layerEls.get(o.id));
+    if (src) return src;
+  }
+  return null;
+}
+
 let snapGuides = null;
 function draw() {
   if (!project) return;
@@ -333,7 +343,8 @@ function draw() {
   const selLayer = getLayer();
   for (const l of project.layers) {
     if (l.type === "audio" || l.hidden || !layerActive(l, t)) continue;
-    const src = l.type === "media" ? mediaSource(layerEls.get(l.id)) : null;
+    let src = l.type === "media" ? mediaSource(layerEls.get(l.id)) : null;
+    if (l.type === "media" && !src) src = twinSource(l);   // split/copy: borrow the twin's picture while its own video loads
     if (l.type === "media" && !src) { layerElement(l); continue; }
     drawLayer(ctx, l, W, H, t, src);
   }
@@ -637,7 +648,7 @@ function setupTrim() {
     pause();
     const it = getClip() || getLayer();
     if (!it) return;
-    trimDrag = { side: h.dataset.trim, x: e.clientX, id: e.pointerId, it, s: structuredClone({ in: it.in, out: it.out, duration: it.duration, start: it.start, kf: it.kf }) };
+    trimDrag = { side: h.dataset.trim, x: e.clientX, id: e.pointerId, it, t0: t, s: structuredClone({ in: it.in, out: it.out, duration: it.duration, start: it.start, kf: it.kf }) };
     h.setPointerCapture?.(e.pointerId);
     $("#screen-editor").classList.add("trimming");
   }, true);
@@ -674,10 +685,18 @@ function setupTrim() {
     info.classList.remove("hidden");
     $("#screen-editor").classList.add("trimming");
     updateBarGeom(it);
+    if (!project.clips.includes(it)) {   // show the frame at the edge being dragged, never a black picture
+      const edgeT = side === "l" ? it.start + 0.001 : it.start + it.duration - 1 / project.fps;
+      clearTimeout(trimDrag.seekT);
+      trimDrag.seekT = setTimeout(() => seek(edgeT, { scroll: false }), 30);
+    }
   }, { capture: true, passive: false });
   const end = (e) => {
     if (!trimDrag || e.pointerId !== trimDrag.id) return;
+    const back = trimDrag.t0;
+    clearTimeout(trimDrag.seekT);
     trimDrag = null; trimEndAt = Date.now();
+    setTimeout(() => seek(Math.min(back, total()), { scroll: false }), 40);   // the line returns where it was
     $("#kd-info").classList.add("hidden");
     $("#screen-editor").classList.remove("trimming");
     commit(); renderTimeline(); draw();
