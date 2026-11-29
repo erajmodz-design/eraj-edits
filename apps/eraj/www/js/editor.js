@@ -1228,7 +1228,10 @@ function setupTransformPanel() {
     if (v === "done") return closeTransform();
     if (v === "zoom") return setTfZoom(TF_ZOOMS[(TF_ZOOMS.indexOf(tfZoom) + 1) % TF_ZOOMS.length]);
     if (v === "more") return $("#tf-menu").classList.toggle("hidden");
-    if (v === "curves") { tfCurve = !tfCurve; paintTransform._seg = null; return renderTransform(); }
+    if (v === "curves") {
+      if (!tfCurve && !tfSeg()) return needKeysDialog();   // like Alight Motion: a window instead of an empty graph
+      tfCurve = !tfCurve; paintTransform._seg = null; return renderTransform();
+    }
     if (v === "link") { tfLink = !tfLink; tfActive = "w"; return renderTransform(); }
     if (v === "kprev" || v === "knext") return jumpKey(v === "kprev" ? -1 : 1);
     if (v === "sprev" || v === "snext") {
@@ -1263,12 +1266,15 @@ const PROP_NAMES = { x: "Положение X", y: "Положение Y", z: "�
   opacity: "Прозрачность", skewX: "Наклон X", skewY: "Наклон Y", rotX: "3D X", rotY: "3D Y" };
 const presetIcon = (e) => `<svg viewBox="-2 -6 28 36"><path d="M0 24C${e[0] * 24} ${24 - e[1] * 24} ${e[2] * 24} ${24 - e[3] * 24} 24 0" fill="none" stroke="currentColor"/></svg>`;
 
+/** Same words as Alight Motion when there is no curve yet. */
+const needKeysDialog = () => ui.dialog({ title: "Требуются ключевые кадры", ok: "OK", single: true,
+  text: "Перед настройкой замедления анимации нужно сначала создать как минимум два ключевых кадра ◆.\n\nЕсли ключевые кадры уже есть в другом свойстве (Поворот, Размер, Наклон), выбери это свойство справа перед настройкой замедления." });
+
 /** "Кривые" tool: needs two keys (Alight Motion asks the same), then opens the curve view of the transform screen. */
 function openCurvesTool(item) {
   pause();
   const keyed = Object.keys(TF_TOOLS).find((tool) => toolKeys.call(null, tool, item).some((p) => item.kf?.[p]?.length >= 2));
-  if (!keyed) return ui.dialog({ title: "Нужны ключевые кадры", ok: "Понятно",
-    text: "Чтобы настроить скорость движения, сначала поставь минимум два ключа ◆: в начале и в конце движения. Потом здесь появится график." });
+  if (!keyed) return needKeysDialog();
   tfTool = keyed;
   openTransform(item);
   tfCurve = true; paintTransform._seg = null;

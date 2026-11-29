@@ -369,7 +369,8 @@ async function projectAction(kind) {
 
 /* ---------- dialog ---------- */
 let dialogResolve = null;
-function dialog({ title, text = "", input = null, ok = "OK", danger = false }) {
+function dialog({ title, text = "", input = null, ok = "OK", danger = false, single = false }) {
+  $("#dlg-cancel").classList.toggle("hidden", single);   // single = one OK button (info windows)
   $("#dlg-ok").classList.toggle("danger-btn", danger);
   $("#dlg-title").textContent = title;
   $("#dlg-text").textContent = text;

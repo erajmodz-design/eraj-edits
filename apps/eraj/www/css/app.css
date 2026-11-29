@@ -1366,3 +1366,4 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .kf-nav { top: 1px !important; bottom: auto !important; width: 34px !important; height: 28px !important; border-radius: 8px !important; z-index: 7 !important; }
 .kf-nav svg { width: 17px !important; height: 17px !important; }
 .timeline:has(.kd-info:not(.hidden)) .kf-nav { display: none !important; }
+#dlg-text { white-space: pre-line; }
