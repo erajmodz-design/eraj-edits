@@ -1396,3 +1396,6 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .lrow.lifting .lbar { box-shadow: 0 8px 18px #000c, inset 0 0 0 1.5px #c4b5fd !important; }
 .lbar.sel { touch-action: none; }
 #screen-editor.tf-layer .lrow.cur .lbar { height: 26px !important; }
+/* keys without the outline (owner 2026-11-29) */
+.kf-mark { border: 0 !important; box-shadow: 0 1px 3px #0009 !important; }
+.kf-mark.on { box-shadow: 0 0 8px #34d399aa !important; }
