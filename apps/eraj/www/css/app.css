@@ -1358,3 +1358,7 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .trim-h.r::after { transform: translateX(-1px) rotate(-135deg); }
 #screen-editor.trimming .trim-h { background: #8b5cf6 !important; color: #fff; }
 .kf-mark { width: 11px !important; height: 11px !important; margin-left: -5.5px !important; margin-top: -5.5px !important; border-width: 1.5px !important; }
+/* while a key is dragged: its time, share of the clip and the shift (like Alight Motion) */
+.kd-info { position: absolute; top: 0; left: 0; right: 0; z-index: 6; height: 30px; display: flex; justify-content: center; align-items: center; gap: 22px; background: #171a22; font-size: 13px; color: #fff; pointer-events: none; font-variant-numeric: tabular-nums; }
+.kd-info small { color: #aeb3bf; }
+.tfc-graph { background: #232838; }

@@ -1091,26 +1091,36 @@ function renderTfCurve() {
   drawTfCurve(s);
   setupTfGraph();
 }
+/* graph in real pixels so the handles are round; everything stays inside the box (owner: "у кривой есть пределы") */
+const TFC_PAD = 16;
+function tfcGeom() {
+  const g = $("#tfc-graph"), r = g.getBoundingClientRect();
+  const w = Math.max(60, r.width), h = Math.max(60, r.height);
+  return { r, w, h, X: (v) => TFC_PAD + v * (w - 2 * TFC_PAD), Y: (v) => h - TFC_PAD - v * (h - 2 * TFC_PAD),
+    inv: (cx, cy) => [(cx - r.left - TFC_PAD) / (w - 2 * TFC_PAD), (h - TFC_PAD - (cy - r.top)) / (h - 2 * TFC_PAD)] };
+}
 function drawTfCurve(s) {
   const svgEl = $("#tfc-svg");
   if (!svgEl) return;
-  const X = (v) => v * 100, Y = (v) => 100 - v * 100;
-  const grid = [0, 25, 50, 75, 100].map((g) => `<path d="M${g} -40V140M-10 ${g}H110" stroke="#ffffff10" stroke-width=".6" vector-effect="non-scaling-stroke"/>`).join("");
+  const { w, h, X, Y } = tfcGeom();
+  svgEl.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svgEl.setAttribute("preserveAspectRatio", "none");
+  let grid = "";
+  for (let i = 0; i <= 8; i++) { const gx = X(i / 8), gy = Y(i / 8); grid += `<path d="M${gx} ${Y(0)}V${Y(1)}M${X(0)} ${gy}H${X(1)}" stroke="#ffffff${i % 4 ? "0c" : "1c"}" stroke-width="1"/>`; }
   const c = s.from.c || "bezier";
   let body;
   if (c === "bezier") {
     const e = s.from.e || SMOOTH;
-    body = `<path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#8b5cf699" stroke-width="1" vector-effect="non-scaling-stroke"/>
-      <path d="M0 100C${X(e[0])} ${Y(e[1])} ${X(e[2])} ${Y(e[3])} 100 0" fill="none" stroke="#8b5cf6" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
-      <ellipse cx="${X(e[0])}" cy="${Y(e[1])}" rx="5" ry="3.4" fill="#8b5cf6" stroke="#fff" stroke-width="1.2" vector-effect="non-scaling-stroke"/>
-      <ellipse cx="${X(e[2])}" cy="${Y(e[3])}" rx="5" ry="3.4" fill="#8b5cf6" stroke="#fff" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`;
+    body = `<path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#fff" stroke-width="1.6"/>
+      <path d="M${X(0)} ${Y(0)}C${X(e[0])} ${Y(e[1])} ${X(e[2])} ${Y(e[3])} ${X(1)} ${Y(1)}" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="${X(e[0])}" cy="${Y(e[1])}" r="11" fill="#fff"/><circle cx="${X(e[2])}" cy="${Y(e[3])}" r="11" fill="#fff"/>`;
   } else {
     let d = "";
-    for (let i = 0; i <= 120; i++) { const p = i / 120; d += `${i ? "L" : "M"}${X(p).toFixed(2)} ${Y(easeOf(s.from, p)).toFixed(2)}`; }
-    body = `<path d="${d}" fill="none" stroke="#8b5cf6" stroke-width="2.4" vector-effect="non-scaling-stroke"/>`;
+    for (let i = 0; i <= 120; i++) { const p = i / 120; d += `${i ? "L" : "M"}${X(p).toFixed(1)} ${Y(Math.max(-0.1, Math.min(1.1, easeOf(s.from, p)))).toFixed(1)}`; }
+    body = `<path d="${d}" fill="none" stroke="#34d399" stroke-width="3" stroke-linejoin="round"/>`;
   }
-  svgEl.innerHTML = `${grid}<rect x="0" y="0" width="100" height="100" fill="none" stroke="#ffffff22" stroke-width=".8" vector-effect="non-scaling-stroke"/>${body}
-    <ellipse cx="0" cy="100" rx="3" ry="2" fill="#fff"/><ellipse cx="100" cy="0" rx="3" ry="2" fill="#fff"/>`;
+  svgEl.innerHTML = `<rect x="${X(0)}" y="${Y(1)}" width="${X(1) - X(0)}" height="${Y(0) - Y(1)}" fill="#ffffff06" stroke="#ffffff38" stroke-dasharray="3 3"/>${grid}${body}
+    <circle cx="${X(0)}" cy="${Y(0)}" r="5" fill="#34d399"/><circle cx="${X(1)}" cy="${Y(1)}" r="5" fill="#34d399"/>`;
 }
 function setupTfGraph() {
   const graph = $("#tfc-graph");
@@ -1119,18 +1129,19 @@ function setupTfGraph() {
   graph.addEventListener("pointerdown", (ev) => {
     const s = tfSeg();
     if (!s || (s.from.c || "bezier") !== "bezier") return;
-    const r = graph.getBoundingClientRect();
-    const toBox = (cx, cy) => [(((cx - r.left) / r.width) * 120 - 10) / 100, 1 - (((cy - r.top) / r.height) * 180 - 40) / 100];
-    const [px, py] = toBox(ev.clientX, ev.clientY);
+    const geo = tfcGeom();
+    const [px, py] = geo.inv(ev.clientX, ev.clientY);
     const e = s.from.e || SMOOTH;
-    drag = { h: Math.hypot(px - e[0], py - e[1]) <= Math.hypot(px - e[2], py - e[3]) ? 1 : 2, s, toBox };
+    const h = Math.hypot(px - e[0], py - e[1]) <= Math.hypot(px - e[2], py - e[3]) ? 1 : 2;
+    const hx = e[h === 1 ? 0 : 2], hy = e[h === 1 ? 1 : 3];
+    drag = { h, s, geo, ox: hx - px, oy: hy - py };   // the handle keeps its distance to the finger (no jump)
     graph.setPointerCapture(ev.pointerId);
   });
   graph.addEventListener("pointermove", (ev) => {
     if (!drag) return;
-    const [x, y] = drag.toBox(ev.clientX, ev.clientY);
+    const [x, y] = drag.geo.inv(ev.clientX, ev.clientY);
     const e = [...(drag.s.from.e || SMOOTH)];
-    const cx = clampN(x, 0, 1), cy = clampN(y, -0.6, 1.6);
+    const cx = clampN(x + drag.ox, 0, 1), cy = clampN(y + drag.oy, 0, 1);   // handles stay inside the box
     if (drag.h === 1) { e[0] = cx; e[1] = cy; } else { e[2] = cx; e[3] = cy; }
     const ee = e.map((v) => Math.round(v * 1000) / 1000);
     eachSegKey(drag.s, (k) => { k.e = [...ee]; delete k.c; });
@@ -2341,11 +2352,15 @@ function setupKeyDrag() {
     keyDrag.nt = nt;
     keyDrag.m.classList.add("drag");
     keyDrag.m.style.left = `${nt * pxPerSec}px`;
+    const d = nt - keyDrag.t0, info = $("#kd-info");
+    info.innerHTML = `<span>◆ ${fmtTime(nt, project.fps)} <small>(${Math.round((nt / (len || 1)) * 1000) / 10}%)</small></span><span>⇄ ${d >= 0 ? "+" : "−"}${fmtTime(Math.abs(d), project.fps)}</span>`;
+    info.classList.remove("hidden");
   }, { capture: true, passive: false });
   const end = (e) => {
     if (!keyDrag || e.pointerId !== keyDrag.id) return;
     const { it, t0, nt, moved } = keyDrag;
     keyDrag = null;
+    $("#kd-info").classList.add("hidden");
     trimEndAt = Date.now();
     const start = t - localOf(it);
     if (!moved || nt === undefined) { ui.buzz(); return seek(start + t0); }
