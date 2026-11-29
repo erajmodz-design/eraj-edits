@@ -1618,3 +1618,10 @@ body { font-family: Roboto, system-ui, sans-serif; }
 @keyframes floatIn { from { transform: rotate(45deg) scale(.3); opacity: 0; } }
 .ease-sheet:not(.hidden), .gal-prev:not(.hidden) { animation: up .24s cubic-bezier(.2,.9,.3,1); }
 @media (prefers-reduced-motion: reduce) { .kf-mark, .lbar, .trim-h, .obj-quick button, .tf-center > * { animation: none !important; transition: none !important; } }
+/* watch-before-adding sits in the picture area only */
+.gal-prev:not(.full) { padding-top: 0; background: #1d2029; }
+.gal-prev:not(.full) .gp-top { position: absolute; left: 0; right: 0; top: 0; z-index: 2; padding: 4px 6px; }
+.gal-prev:not(.full) .gp-stage { padding: 8px 40px 0; }
+.gal-prev:not(.full) .gp-stage video, .gal-prev:not(.full) .gp-stage img { max-height: 100%; max-width: 100%; border-radius: 8px; }
+.gal-prev:not(.full) .gp-add { margin: 6px 0 6px; padding: 8px 26px; font-size: 14px; }
+.gal-prev.full { top: 0 !important; bottom: 0 !important; height: auto !important; }

@@ -2006,6 +2006,12 @@ async function openMediaPreview(it) {
   const box = $("#gal-prev");
   mediaPrev = it;
   box.querySelector(".gp-name").textContent = it.name || "";
+  // only over the editor's picture, the size of the preview (owner: not the whole screen)
+  const full = !$("#gal-full").classList.contains("hidden");
+  const sw = $(".stage-wrap").getBoundingClientRect(), sc = $("#screen-editor").getBoundingClientRect();
+  box.classList.toggle("full", full);
+  if (!full) { box.style.top = `${sw.top - sc.top}px`; box.style.height = `${sw.height + $(".transport").offsetHeight}px`; box.style.bottom = "auto"; }
+  else { box.style.top = ""; box.style.height = ""; box.style.bottom = ""; }
   const stage = box.querySelector(".gp-stage");
   stage.innerHTML = `<div class="gp-wait">Загружаю…</div>`;
   box.classList.remove("hidden");
@@ -2829,6 +2835,8 @@ function setupRowDrag() {
     if (!rowDrag || e.pointerId !== rowDrag.id) return;
     const dx = e.clientX - rowDrag.x, dy = e.clientY - rowDrag.y;
     if (!rowDrag.moved && Math.hypot(dx, dy) < 7) return;
+    // the bar itself: sideways = time, up/down = another row (like Alight Motion); decided by the first move
+    if (!rowDrag.moved && rowDrag.kind === "time" && Math.abs(dy) > Math.abs(dx) * 1.3) rowDrag.kind = "order";
     rowDrag.moved = true;
     e.preventDefault();
     const { l } = rowDrag;
