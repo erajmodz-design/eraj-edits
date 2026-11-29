@@ -982,7 +982,8 @@ function renderTransform() {
     html += `<div class="tf-values">${fields.join("")}</div>`;
   }
   if (def.view === "pad") html += `<div id="tf-pad" class="tf-pad"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span>${def.hint}</span></div>`;
-  if (def.view === "speed") html += `<div class="spd"><b id="spd-v"></b><div class="spd-row"><i class="spd-ico">${SPD_SLOW}</i>
+  if (def.view === "speed") html += `<div class="spd-modes">${SPD_MODES.map(([id, name, ic]) => `<button data-spm="${id}" class="${id === tfSpeedMode ? "on" : ""}" aria-label="${name}">${ic}</button>`).join("")}</div>
+    <div class="spd"><b id="spd-v"></b><div class="spd-row"><i class="spd-ico">${SPD_SLOW}</i>
     <div class="spd-track"><input type="range" id="spd-r" min="-1" max="1" step="0.005"><div class="spd-ticks">${[0.1, 0.25, 0.5, 1, 2, 4, 10].map((v) => `<i style="left:${((Math.log10(v) + 1) / 2) * 100}%"><em>${v}×</em></i>`).join("")}</div></div>
     <i class="spd-ico">${SPD_FAST}</i></div><small id="spd-len"></small></div>`;
   if (def.view === "dial") html += `<div class="rot-wrap"><svg id="tf-rot" class="rot-dial" viewBox="0 0 120 120"></svg></div>`;
@@ -1019,16 +1020,13 @@ function bindTfControls() {
       if (Math.abs(v - 1) < 0.04) v = 1;   // sticks to normal speed
       v = Math.round(v * 100) / 100;
       const it = tfItem, local = localOf(it);
+      spdBefore ??= remapSnapshot(it);
       if (it.kf?.speed?.length) setProp(it, "speed", v, local, project.fps);
-      else {   // one speed for the whole piece: the same part of the video, so the length changes
-        const span = it.duration * (it.speed || 1);
-        it.speed = v; it.duration = Math.max(MIN_CLIP, span / v);
-        if (v === 1) delete it.speed;
-        renderTimeline();
-      }
+      else { it.speed = v; if (v === 1) delete it.speed; }   // length is set when the finger lets go (applySpeedMode)
       paintTransform(false); draw();
     });
-    spd.addEventListener("change", () => commit());
+    spd.addEventListener("pointerdown", () => { spdBefore = remapSnapshot(tfItem); });
+    spd.addEventListener("change", () => { if (spdBefore) applySpeedMode(tfItem, spdBefore); spdBefore = null; commit(); renderKeyMarks(); renderTimeline(); paintTransform(true); draw(); });
   }
   const rot = $("#tf-rot");
   if (rot) setupRotDial(rot);
@@ -1149,6 +1147,50 @@ function paintTransform(scroll = true) {
   }
   const keys = toolKeys(tfTool);
   $("#tf-key").classList.toggle("on", keys.every((p) => hasKeyAt(tfItem, local, fps, p)));
+}
+
+/* the 4 buttons above the speed slider (Alight's time remap): what stays in place when the speed changes */
+let tfSpeedMode = "center", spdBefore = null;
+const spIco = (p) => `<svg viewBox="0 0 32 24"><path d="${p}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const SPD_MODES = [
+  ["start", "Начало на месте, ключи справа сдвигаются", spIco("M4 4v16M18 8l4 4-4 4-4-4zM12 12H7M9 9.5 6.5 12 9 14.5")],
+  ["center", "Ключ на месте, соседи раздвигаются", spIco("M16 4v16M23 8l4 4-4 4-4-4zM9 8l4 4-4 4-4-4z")],
+  ["end", "Конец на месте, ключи слева сдвигаются", spIco("M28 4v16M14 8l4 4-4 4-4-4zM20 12h5M23 9.5 25.5 12 23 14.5")],
+  ["none", "Ничего не сдвигается, длина та же", spIco("M4 4v16M28 4v16M16 8l4 4-4 4-4-4z")],
+];
+/** What the picture is at each speed key and at the end, before the change. */
+function remapSnapshot(l) {
+  const keys = l.kf?.speed || [];
+  return { start: l.start, duration: l.duration, speed: l.speed || 1, src: keys.map((k) => srcTime(l, k.t)), end: srcTime(l, l.duration), keys: keys.map((k) => k) };
+}
+/** After a speed change: moves the other speed keys / edges so the chosen side stays (owner: like Alight Motion). */
+function applySpeedMode(l, b) {
+  if (tfSpeedMode === "none") return;
+  const keys = l.kf?.speed || [];
+  const solve = (target, lo) => {   // timeline time where the picture reaches `target`
+    const keep = l.duration; l.duration = Math.max(keep, b.duration) * 12 + 20;
+    let a = lo, z = l.duration;
+    for (let i = 0; i < 40; i++) { const m = (a + z) / 2; if (srcTime(l, m) < target) a = m; else z = m; }
+    l.duration = keep;
+    return (a + z) / 2;
+  };
+  if (keys.length) {   // keep the picture under every key after the one that changed
+    const local = localOf(l);
+    let prev = 0;
+    keys.forEach((k, i) => {
+      if (k.t > local + 0.5 / project.fps && b.src[b.keys.indexOf(k)] != null) k.t = solve(b.src[b.keys.indexOf(k)], prev);
+      prev = k.t;
+    });
+  }
+  const newDur = Math.max(MIN_CLIP, solve(b.end, 0));
+  const grow = newDur - b.duration;
+  l.duration = newDur;
+  if (tfSpeedMode === "end") l.start = Math.max(0, b.start - grow);
+  if (tfSpeedMode === "center") l.start = Math.max(0, b.start - grow / 2);
+  if (l.start !== b.start && l.kf) {   // the edge moved: keys keep their place on the timeline
+    const d = l.start - b.start;
+    for (const p of Object.keys(l.kf)) if (p !== "speed") l.kf[p] = l.kf[p].map((k) => ({ ...k, t: k.t - d }));
+  }
 }
 
 const SPD_SLOW = '<svg viewBox="0 0 24 24"><path d="M3 15h1.5a5 5 0 0 1 4.9-4h3.2a5 5 0 0 1 4.9 4H20a1.5 1.5 0 0 0 0-3h-.5"/><path d="M6 15v3M16 15v3"/><path d="M19.5 12a2 2 0 1 0 0-4"/></svg>';
@@ -1316,6 +1358,12 @@ function setupTransformPanel() {
       const n = Number(String(v).replace(",", "."));
       if (v !== null && v !== true && Number.isFinite(n)) { ch.set(n); commit(); draw(); paintTransform(true); }
       return;
+    }
+    const spm = e.target.closest("[data-spm]");
+    if (spm) {
+      ui.buzz(); tfSpeedMode = spm.dataset.spm;
+      document.querySelectorAll("#tf-center [data-spm]").forEach((x) => x.classList.toggle("on", x === spm));
+      return ui.toast(SPD_MODES.find((m) => m[0] === tfSpeedMode)[1]);
     }
     const tc = e.target.closest("[data-tfc]");
     if (tc) {

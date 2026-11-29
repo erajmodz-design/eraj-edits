@@ -1480,3 +1480,7 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .kf-btn.on .key-ico .kd { fill: #34d399 !important; }
 /* the dragged key floats big over the ruler */
 .kd-float { position: absolute; top: 22px; z-index: 8; width: 22px; height: 22px; margin-left: -11px; background: #fff; transform: rotate(45deg); border-radius: 2px; box-shadow: 0 4px 12px #000b; pointer-events: none; }
+.spd-modes { display: flex; gap: 2px; padding: 0 4px; }
+.spd-modes button { flex: 1; height: 38px; border-radius: 8px; display: grid; place-items: center; color: #8a90a2; background: #1b1e27; }
+.spd-modes button svg { width: 32px; height: 24px; }
+.spd-modes button.on { color: #fff; background: #2e3342; box-shadow: inset 0 0 0 1px #ffffff24; }
