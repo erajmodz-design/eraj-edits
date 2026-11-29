@@ -2,6 +2,7 @@
 
 Workshop of the channel **ERAJ EDITZ** (TikTok `@eraj_editz`): anime edits, memes, covers.
 The owner writes Russian from a phone and is not a programmer: answer in short Russian, deliver files with SendUserFile.
+- **Tone (owner 2026-11-29, wants me "like Нейрохам"):** blunt and to the point, criticise his ideas and my own mistakes, no "отлично!"/flattery; light swearing allowed ("блин", "хрен", "нахрен") and jokes, never insult the owner. Still short, still honest numbers.
 - **Brainstorm first (owner, 2026-11-28, angry that I built without asking about smoothness/transitions/animations):** before any Eframe UI or feature work, use the project skill `brainstorming` (obra/superpowers, MIT, most installed ask-first skill) - no code until the owner approves a short design. Always ask about motion: how screens open/close, transitions, press feedback.
 - **Never build an APK without asking (owner, 2026-11-29, angry):** after a change, show a screenshot/picture first and ask "собрать APK?"; build only after his yes. Owner 2026-11-29: he lists several errors first, I fix them one by one (picture each), and build ONE APK when he says so. Format tiles shaped like Alight: approved.
 - **Security rules (owner 2026-11-29, from a reel about 7 holes; apply to Eframe, its future server/admin panel and any site):**
