@@ -779,7 +779,7 @@ function updateSelBar() {
     ...(isVid ? [["mute", "mute", it.muted ? "Включить звук" : "Без звука"]] : [])];
   $("#obj-quick").innerHTML = q.map(([id, ic, name]) => `<button data-tool="${id}" class="${id === "mute" && it.muted ? "on" : ""}" aria-label="${name}">${svg(ic)}</button>`).join("")
     + (it.type === "audio" ? "" : `<button data-tool="key" id="kf-btn" class="kf-btn" aria-label="Ключ">${KEY_SVG}</button>`);
-  tools = tools.filter((x) => x[0] !== "split");   // Разрезать lives in the quick row now
+  tools = tools.filter((x) => x[0] !== "split" && x[0] !== "curves");   // Разрезать is in the quick row; Кривые removed (owner: the transport button + Перемещение cover it)
   const move = layer?.type === "audio" ? "" : `<button class="move-pill" data-tool="transform">${svg("size")}<span>Перемещение и изменение</span>${svg("right")}</button>`;
   $("#obj-move").innerHTML = move;
   bar.innerHTML = tools.map(([id, ic, name, kind]) => kind === "magic"
