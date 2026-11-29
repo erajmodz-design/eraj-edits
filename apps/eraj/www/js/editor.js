@@ -2421,20 +2421,23 @@ export function editorBack() {
 
 /** Big diamonds on the selected item's row, one per keyframe; drag along time, tap = jump (like Alight Motion). */
 function renderKeyMarks() {
-  document.querySelectorAll(".kf-mark").forEach((m) => m.remove());
+  document.querySelectorAll(".kf-mark, .kf-clip").forEach((m) => m.remove());
   const item = getLayer() || getClip();
   if (!item?.kf) return;
   const bar = isClipItem(item) ? document.querySelector(`#track .clip[data-id="${item.id}"]`) : document.querySelector(`.lbar[data-lid="${item.id}"]`);
   if (!bar) return;
   const local = localOf(item), eps = 0.5 / project.fps;
   const len = isClipItem(item) ? clipLength(item) : item.duration;
+  const box = document.createElement("div");   // clips the diamonds to the bar (the trim caps stay outside)
+  box.className = "kf-clip";
+  bar.appendChild(box);
   for (const k of sectionKeyTimes(item)) {
     if (k < -eps || k > len + eps) continue;   // cut off by trimming: hidden (owner, like Alight Motion)
     const m = document.createElement("i");
     m.className = `kf-mark${Math.abs(k - local) < eps ? " on" : ""}`;
     m.dataset.kt = k;
-    m.style.left = `${keyX(k, len)}px`;
-    bar.appendChild(m);
+    m.style.left = `${keyX(k)}px`;
+    box.appendChild(m);
   }
 }
 
@@ -2502,7 +2505,7 @@ function setupRowDrag() {
 }
 
 /** Diamond position on the bar: keys on the very edges are pushed inside so they never stick out (owner). */
-const keyX = (k, len) => Math.max(9, Math.min(Math.max(9, len * pxPerSec - 9), k * pxPerSec));
+const keyX = (k) => k * pxPerSec;   // real place; the bar's edge cuts the diamond like Alight Motion
 
 /** Key times shown on the row: on the transform screen only the open section's (Сдвиг / Поворот / ...), like Alight Motion. */
 function sectionKeyTimes(item) {
@@ -2538,7 +2541,7 @@ function setupKeyDrag() {
     const nt = Math.round(Math.max(0, Math.min(len, keyDrag.t0 + dx / pxPerSec)) / step) * step;
     keyDrag.nt = nt;
     keyDrag.m.classList.add("drag");
-    keyDrag.m.style.left = `${keyX(nt, len)}px`;
+    keyDrag.m.style.left = `${keyX(nt)}px`;
     const d = nt - keyDrag.t0, info = $("#kd-info");
     info.innerHTML = `<span>◆ ${fmtTime(nt, project.fps)} <small>(${Math.round((nt / (len || 1)) * 1000) / 10}%)</small></span><span>⇄ ${d >= 0 ? "+" : "−"}${fmtTime(Math.abs(d), project.fps)}</span>`;
     info.classList.remove("hidden");

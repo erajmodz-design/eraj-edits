@@ -1407,3 +1407,7 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .tfc-types::-webkit-scrollbar { display: none; }
 .tfc-types button { flex: 0 0 auto; padding: 6px 10px; }
 .tf-menu button.on { color: #34d399; }
+/* the bar's edge cuts the key diamonds (owner, like Alight Motion) */
+.kf-clip { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; z-index: 4; }
+.kf-clip .kf-mark { pointer-events: auto; }
+.trim-h { z-index: 7 !important; }
