@@ -1378,3 +1378,21 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .clip .clip-len { bottom: 2px !important; font-size: 9px !important; }
 .kf-mark { width: 13px !important; height: 13px !important; margin-left: -6.5px !important; margin-top: -6.5px !important; background: #fff !important; border: 2px solid #0b0d12 !important; box-shadow: 0 0 0 1px #ffffffcc, 0 1px 4px #000 !important; }
 .kf-mark.on { background: #34d399 !important; box-shadow: 0 0 0 1px #34d399, 0 0 8px #34d399aa !important; }
+
+/* ---------- 0.19.0 correction 6: every object on its own row (like Alight Motion) ---------- */
+#track { display: none !important; }
+.layer-rows { top: 36px !important; }
+.lrow { display: flex !important; justify-content: space-between; align-items: center; height: 28px !important; margin-bottom: 3px !important; }
+.lbar { top: 1px !important; height: 26px !important; }
+.lhead { position: sticky; left: 0; z-index: 5; display: flex; align-items: center; gap: 3px; height: 28px; padding: 0 7px 0 2px; border-radius: 0 14px 14px 0; background: #262a36; box-shadow: 4px 0 10px #0006; }
+.leye { width: 28px; height: 28px; display: grid; place-items: center; color: #d6d8de; }
+.leye svg { width: 17px; height: 17px; }
+.lthumb { width: 26px; height: 18px; border-radius: 3px; background: #333847 center / cover no-repeat; display: grid; place-items: center; font-style: normal; }
+.lthumb.ico svg { width: 12px; height: 12px; color: #c9ccd6; }
+.lgrip { position: sticky; right: 0; z-index: 5; width: 34px; height: 28px; display: grid; place-items: center; color: #8a90a2; touch-action: none; background: linear-gradient(90deg, #171a2200, #171a22 45%); }
+.lgrip svg { width: 16px; height: 16px; }
+.lrow.off .lbar { opacity: .3; }
+.lrow.off .leye { color: #6f7484; }
+.lrow.lifting .lbar { box-shadow: 0 8px 18px #000c, inset 0 0 0 1.5px #c4b5fd !important; }
+.lbar.sel { touch-action: none; }
+#screen-editor.tf-layer .lrow.cur .lbar { height: 26px !important; }

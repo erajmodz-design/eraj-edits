@@ -1,7 +1,7 @@
 /* Editor: gallery import (with permission), preview player, timeline (main track + layer rows),
    clip and layer tools, + menu, 3D objects, text/subtitles, adjustments, project settings. */
 import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
-import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration } from "./timeline.js";
+import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
 import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES } from "./layers.js";
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
@@ -75,6 +75,7 @@ const ICON = {
   autosubs: '<rect width="18" height="14" x="3" y="5" rx="2" ry="2" /> <path d="M7 15h4M15 15h2M7 11h2M13 11h4" />',
   track: '<circle cx="12" cy="12" r="10" /> <line x1="22" x2="18" y1="12" y2="12" /> <line x1="6" x2="2" y1="12" y2="12" /> <line x1="12" x2="12" y1="6" y2="2" /> <line x1="12" x2="12" y1="22" y2="18" />',
   plus: '<path d="M5 12h14" /> <path d="M12 5v14" />',
+  eyeoff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" />',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" />',
 };
 const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
@@ -87,7 +88,7 @@ export function initEditor(api) {
   $("#layer-rows").addEventListener("click", onLayerRowClick);
   $("#obj-panel").addEventListener("click", onSelTool);
   $("#pick-body").addEventListener("click", onPick);
-  setupPinch(); setupTrim(); setupKeyDrag();
+  setupPinch(); setupTrim(); setupKeyDrag(); setupRowDrag();
   setupStageGestures();
   $("#audio-input").addEventListener("change", onAudioPicked);
   $("#add-panel").addEventListener("click", onAddPanel);
@@ -102,6 +103,7 @@ export function openEditor(p) {
   project = p;
   project.clips ??= [];
   project.layers ??= [];
+  if (migrateClips(project)) ui.save(project);   // every object on its own row (correction 6)
   sel = null;
   t = 0;
   pause();
@@ -184,14 +186,16 @@ async function addFiles(files) {
       errors.push(err.message || String(err));
     }
   }
-  if (pickMode === "replace" && added[0]) {   // new media, same place and length on the timeline
-    const c = project.clips.find((x) => x.id === replaceTarget);
+  if (pickMode === "replace" && added[0]) {   // new media, same row, place and length
+    const c = project.layers.find((x) => x.id === replaceTarget);
     if (c) {
       const { mediaId, info } = added[0];
-      const len = clipLength(c);
-      Object.assign(c, { mediaId, kind: info.kind, name: info.name, w: info.width, h: info.height, thumb: info.thumb, srcDuration: info.srcDuration, freeze: false });
-      if (info.kind === "video") { c.in = 0; c.out = Math.min(info.srcDuration, len); } else c.duration = len;
-      commit(); select({ type: "clip", id: c.id }); draw();
+      const old = layerEls.get(c.id);
+      if (old?.tagName === "VIDEO") old.pause();
+      layerEls.delete(c.id);
+      Object.assign(c, { mediaId, kind: info.kind, name: info.name, w: info.width, h: info.height, thumb: info.thumb, srcDuration: info.srcDuration, hasAudio: info.hasAudio, freeze: false, in: 0 });
+      if (info.kind === "video") c.duration = Math.min(info.srcDuration, c.duration);
+      commit(); select({ type: "layer", id: c.id }); draw();
       return ui.toast("Заменено");
     }
   }
@@ -200,18 +204,15 @@ async function addFiles(files) {
     const len = info.kind === "video" ? Math.min(info.srcDuration, 5) : 3;
     addLayer({ type: "media", mediaId, kind: info.kind, name: info.name, w: info.width, h: info.height, thumb: info.thumb,
       srcDuration: info.srcDuration, in: 0, duration: len, x: 0.5, y: 0.5, scale: 0.55, rotation: 0, opacity: 1 });
-  } else if (added.length) {
-    const c = getClip();
-    const insertAt = c ? project.clips.indexOf(c) + 1 : project.clips.length;
-    const clips = added.map(({ mediaId, info }) => {
-      const clip = { id: ui.uid(), mediaId, ...info, fit: "contain", volume: 1 };
-      if (info.kind === "video") { clip.in = 0; clip.out = info.srcDuration; } else clip.duration = 3;
-      return clip;
-    });
-    project.clips.splice(insertAt, 0, ...clips);
+  } else if (added.length) {   // full-frame pictures, each on its own row, starting at the line (owner's choice)
+    const start = project.layers.length ? Math.min(t, total()) : 0;
+    const rows = added.map(({ mediaId, info }) => ({ id: ui.uid(), type: "media", mediaId, kind: info.kind, name: info.name, w: info.width, h: info.height,
+      thumb: info.thumb, srcDuration: info.srcDuration, hasAudio: info.hasAudio, in: 0, duration: info.kind === "video" ? info.srcDuration : 3,
+      start, fit: "contain", volume: 1, x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1 }));
+    project.layers.push(...rows);
     commit();
-    select({ type: "clip", id: clips[0].id });
-    seek(layout(project.clips).starts[insertAt]);
+    select({ type: "layer", id: rows[rows.length - 1].id });
+    seek(start + 0.01);
   }
   if (errors.length) await ui.dialog({ title: "Не всё добавилось", text: errors.join("\n"), ok: "Понятно" });
   else if (added.length) ui.toast(`Добавлено: ${added.length}`);
@@ -319,7 +320,7 @@ function draw() {
   }
   const selLayer = getLayer();
   for (const l of project.layers) {
-    if (l.type === "audio" || !layerActive(l, t)) continue;
+    if (l.type === "audio" || l.hidden || !layerActive(l, t)) continue;
     const src = l.type === "media" ? mediaSource(layerEls.get(l.id)) : null;
     if (l.type === "media" && !src) { layerElement(l); continue; }
     drawLayer(ctx, l, W, H, t, src);
@@ -334,7 +335,7 @@ function draw() {
   drawMotionPath(ctx, W, H);
   if (selLayer && selLayer.type !== "audio" && layerActive(selLayer, t)) {
     const cur = layerAt(selLayer, t - selLayer.start);
-    const box = layerBox(ctx, cur, W);
+    const box = layerBox(ctx, cur, W, H);
     ctx.save();
     ctx.translate(cur.x * W, cur.y * H);
     ctx.rotate(((cur.rotation || 0) * Math.PI) / 180);
@@ -394,8 +395,12 @@ function syncLayerVideos(isPlaying) {
     const el = layerEls.get(l.id);
     if (!el) { if (layerActive(l, t)) layerElement(l); continue; }
     if (!layerActive(l, t)) { if (!el.paused) el.pause(); continue; }
-    if (isAudio) el.volume = Math.min(1, l.volume ?? 1);
-    const target = Math.min(l.in + (t - l.start), l.srcDuration - 0.001);
+    const vol = Math.min(1, l.volume ?? 1);
+    if (isAudio) el.volume = vol;
+    else { el.muted = !!l.hidden || !l.hasAudio || vol === 0 || !!l.freeze; el.volume = vol; }   // video rows play their own sound
+    if (l.hidden && isAudio) el.volume = 0;
+    const target = l.freeze ? l.in : Math.min(l.in + (t - l.start), l.srcDuration - 0.001);
+    if (l.freeze) { if (!el.paused) el.pause(); if (Math.abs(el.currentTime - target) > 0.5 / project.fps) el.currentTime = target; continue; }
     if (isPlaying) {
       if (el.paused) { el.currentTime = target; el.play().catch(() => {}); }
       else if (Math.abs(el.currentTime - target) > 0.25) el.currentTime = target;
@@ -497,18 +502,23 @@ function renderTimeline() {
       <span class="clip-kind">${c.kind === "video" ? (c.hasAudio ? "♪ видео" : "видео") : "фото"}</span>
       <span class="clip-len">${len.toFixed(1)}s</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>`;
   }).join("");
-  const rows = [...project.layers].reverse();
+  const rows = [...project.layers].reverse();   // top row = drawn on top
+  const ICO = { text: "text", shape: "spark", shape3d: "cube", audio: "audio", media: "media" };
   $("#layer-rows").innerHTML = rows.map((l) => {
     const on = sel?.type === "layer" && sel.id === l.id;
-    const label = l.type === "text" ? `T ${escapeHtml(l.text.split("\n")[0]).slice(0, 24)}`
+    const label = l.type === "text" ? escapeHtml(l.text.split("\n")[0]).slice(0, 24)
       : l.type === "shape3d" ? `3D ${SHAPES.find((s) => s.id === l.obj.shape)?.name || ""}`
-      : l.type === "shape" ? `◆ ${SHAPES_2D.find((s) => s.id === l.shape)?.name || ""}`
-      : l.type === "audio" ? `♪ ${escapeHtml(l.name || "Звук").slice(0, 26)}`
-      : l.drawing ? "✎ Рисунок" : "Наложение";
+      : l.type === "shape" ? (SHAPES_2D.find((s) => s.id === l.shape)?.name || "Фигура")
+      : l.type === "audio" ? escapeHtml(l.name || "Звук").slice(0, 26)
+      : l.drawing ? "Рисунок" : l.fit ? (l.kind === "video" ? "Видео" : "Фото") : "Наложение";
     const bg = l.type === "media" ? `background-image:url(${l.thumb})` : "";
-    return `<div class="lrow ${on ? "cur" : ""}"><div class="lbar ${l.type} ${on ? "sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div></div>`;
+    const thumb = l.type === "media" && l.thumb ? `<i class="lthumb" style="background-image:url(${l.thumb})"></i>` : `<i class="lthumb ico">${svg(ICO[l.type] || "media")}</i>`;
+    return `<div class="lrow ${on ? "cur" : ""} ${l.hidden ? "off" : ""}" data-row="${l.id}">
+      <div class="lhead"><button class="leye" data-eye="${l.id}" aria-label="Показать или скрыть">${svg(l.hidden ? "eyeoff" : "eye")}</button>${thumb}</div>
+      <div class="lbar ${l.type} ${on ? "sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>
+      <button class="lgrip" data-grip="${l.id}" aria-label="Переставить"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 12h16M4 16h16"/></svg></button></div>`;
   }).join("");
-  $("#tl-inner").style.height = `${72 + rows.length * 30 + 8}px`;
+  $("#tl-inner").style.height = `${36 + rows.length * 30 + 70}px`;
   drawRuler(half, end);
   renderKeyMarks();
   const empty = !project.clips.length && !project.layers.length;
@@ -607,8 +617,17 @@ function onTrackClick(e) {
 }
 
 function onLayerRowClick(e) {
-  if (Date.now() - trimEndAt < 300 || e.target.closest("[data-trim]")) return;
-  const el = e.target.closest(".lbar");
+  if (Date.now() - trimEndAt < 300 || e.target.closest("[data-trim]") || e.target.closest("[data-grip]")) return;
+  const eye = e.target.closest("[data-eye]");
+  if (eye) {   // eye off: stays on its row, but not drawn, not exported, muted (correction 6)
+    ui.buzz();
+    const l = project.layers.find((x) => x.id === eye.dataset.eye);
+    l.hidden = !l.hidden;
+    if (!l.hidden) delete l.hidden;
+    commit(); syncLayerVideos(false); draw();
+    return ui.toast(l.hidden ? "Скрыто: не видно и не попадёт в видео" : "Снова видно");
+  }
+  const el = e.target.closest(".lbar") || e.target.closest(".lrow")?.querySelector(".lbar");
   if (!el) return;
   ui.buzz();
   const id = el.dataset.lid;
@@ -655,8 +674,20 @@ function updateSelBar() {
       SOON("autosubs", "autosubs", "Автосубтитры")];
   } else if (layer.type === "audio") {
     $("#obj-name").textContent = "Звук";
-    tools = [["volume", "volume", "Громкость"], ["glue", "glue", "Прилепить"],
+    tools = [["split", "split", "Разрезать"], ["volume", "volume", "Громкость"], ["glue", "glue", "Прилепить"],
       SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")];
+  } else if (layer.type === "media" && !layer.drawing) {   // video/photo rows: everything the old main track had
+    const v = layer.kind === "video";
+    $("#obj-name").textContent = layer.fit ? (v ? "Видео" : "Фото") : "Наложение";
+    tools = [["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["adjust", "adjust", "Настроить"],
+      ["filters", "filter", "Фильтры"], ...(v ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
+      ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
+      ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"], ["glue", "glue", "Прилепить"],
+      ["magic", "magic", "Колдовать", "magic"],
+      SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), SOON("mask", "mask", "Маска"), SOON("reverse", "reverse", "Реверс"),
+      SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), SOON("track", "track", "Захват объекта"),
+      ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
+      SOON("autosubs", "autosubs", "Автосубтитры")];
   } else {
     const names = { text: "Текст", shape: "Фигура", shape3d: "3D-объект", media: layer.drawing ? "Рисунок" : "Наложение" };
     $("#obj-name").textContent = names[layer.type];
@@ -664,7 +695,7 @@ function updateSelBar() {
       : layer.type === "shape3d" ? [["obj3d", "cube", "Объект"], ["spin", "spin", "Вращение"]]
       : layer.type === "shape" ? [["color", "drop", "Цвет и заливка"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"]]
       : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
-    tools = [...specific, ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"],
+    tools = [...specific, ["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"],
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"], ["glue", "glue", "Прилепить"],
       ["up", "up", "Выше"], ["down", "down", "Ниже"], ["magic", "magic", "Колдовать", "magic"], SOON("mask", "mask", "Маска"), SOON("track", "track", "Захват объекта")];
   }
@@ -1415,11 +1446,10 @@ function stagger(el) {
 function targetItem() {
   const sel_ = getLayer() || getClip();
   if (sel_) return sel_;
-  const main = layout(project.clips).total;
-  if (!project.clips.length) return null;
-  const hit = locate(project.clips, Math.min(t, main - 1e-4));
-  select({ type: "clip", id: hit.clip.id });
-  return hit.clip;
+  const hit = [...project.layers].reverse().find((l) => l.type !== "audio" && !l.hidden && layerActive(l, t));
+  if (!hit) return null;
+  select({ type: "layer", id: hit.id });
+  return hit;
 }
 
 export function mainAction(a) {
@@ -2065,6 +2095,33 @@ function lookTool(tool, it) {
 
 async function layerTool(tool, l) {
   const i = project.layers.indexOf(l);
+  const local = t - l.start;
+  if (tool === "split") {   // the second piece goes to its own row just above (like Alight Motion)
+    if (local < MIN_CLIP || local > l.duration - MIN_CLIP) return ui.toast("Поставь линию внутрь выбранного объекта");
+    const second = structuredClone(l);
+    second.id = ui.uid();
+    second.start = l.start + local; second.duration = l.duration - local;
+    if (l.in != null) second.in = (l.in || 0) + (l.freeze ? 0 : local);
+    l.duration = local;
+    splitKeys(l, second, local);
+    project.layers.splice(i + 1, 0, second);
+    commit(); select({ type: "layer", id: second.id });
+    return ui.toast("Разрезано: кусок на новой строке");
+  }
+  if (tool === "freeze") {   // stop-frame 1 s on its own row at the line; the rest of the video moves 1 s later
+    if (l.kind !== "video" || local < 0 || local > l.duration) return;
+    const at = (l.in || 0) + local;
+    const still = { ...structuredClone(l), id: ui.uid(), freeze: true, in: at, start: t, duration: 1, anim: null, kf: undefined, fadeIn: 0, fadeOut: 0 };
+    if (local > MIN_CLIP && local < l.duration - MIN_CLIP) {
+      const second = structuredClone(l); second.id = ui.uid(); second.in = at; second.start = t + 1; second.duration = l.duration - local;
+      l.duration = local; splitKeys(l, second, local);
+      project.layers.splice(i + 1, 0, still, second);
+    } else project.layers.splice(i + 1, 0, still);
+    commit(); select({ type: "layer", id: still.id });
+    return ui.toast("Стоп-кадр 1 с добавлен");
+  }
+  if (tool === "fit" && l.fit) { l.fit = l.fit === "cover" ? "contain" : "cover"; commit(); draw(); updateSelBar(); return ui.toast(l.fit === "cover" ? "Заполняет кадр" : "Видно целиком"); }
+  if (tool === "replace") { replaceTarget = l.id; return pickMedia("replace"); }
   if (tool === "glue") {   // stick right after the piece that ends last before it (owner's "прилепить")
     const ends = project.layers.filter((x) => x !== l && x.start <= l.start).map((x) => x.start + x.duration);
     const to = ends.length ? Math.max(...ends) : 0;
@@ -2342,6 +2399,69 @@ function renderKeyMarks() {
     m.style.left = `${k * pxPerSec}px`;
     bar.appendChild(m);
   }
+}
+
+/* ---------- rows: drag the selected bar along time, ≡ moves a row up/down (correction 6, like Alight Motion) ---------- */
+let rowDrag = null;
+function setupRowDrag() {
+  const sc = $("#tl-scroll");
+  sc.addEventListener("pointerdown", (e) => {
+    if (!project || e.target.closest("[data-trim], .kf-mark")) return;
+    const grip = e.target.closest("[data-grip]");
+    const bar = e.target.closest(".lbar.sel");
+    if (!grip && !bar) return;
+    const l = project.layers.find((x) => x.id === (grip ? grip.dataset.grip : bar.dataset.lid));
+    if (!l) return;
+    if (grip) e.preventDefault();
+    pause();
+    rowDrag = { kind: grip ? "order" : "time", l, id: e.pointerId, x: e.clientX, y: e.clientY, start0: l.start,
+      index0: project.layers.indexOf(l), moved: false };
+  }, true);
+  const move = (e) => {
+    if (!rowDrag || e.pointerId !== rowDrag.id) return;
+    const dx = e.clientX - rowDrag.x, dy = e.clientY - rowDrag.y;
+    if (!rowDrag.moved && Math.hypot(dx, dy) < 7) return;
+    rowDrag.moved = true;
+    e.preventDefault();
+    const { l } = rowDrag;
+    if (rowDrag.kind === "time") {
+      let st = Math.max(0, rowDrag.start0 + dx / pxPerSec);
+      // snap to 0, the line and the ends of other rows (8 px)
+      const snaps = [0, t, ...project.layers.filter((x) => x !== l).flatMap((x) => [x.start, x.start + x.duration])];
+      for (const sp of snaps) {
+        if (Math.abs(st - sp) * pxPerSec < 8) { st = sp; break; }
+        if (Math.abs(st + l.duration - sp) * pxPerSec < 8) { st = sp - l.duration; break; }
+      }
+      l.start = Math.max(0, Math.round(st * project.fps) / project.fps);
+      const info = $("#kd-info");
+      info.innerHTML = `<span><small>Начало</small> ${fmtTime(l.start, project.fps)}</span><span><small>Конец</small> ${fmtTime(l.start + l.duration, project.fps)}</span>`;
+      info.classList.remove("hidden");
+      renderTimeline(); draw();
+    } else {
+      // rows are shown top = last; moving the finger down moves the row down (towards the bottom of the stack)
+      const n = project.layers.length;
+      const disp0 = n - 1 - rowDrag.index0;
+      const disp = Math.max(0, Math.min(n - 1, disp0 + Math.round(dy / 30)));
+      const to = n - 1 - disp, from = project.layers.indexOf(l);
+      if (to !== from) {
+        project.layers.splice(from, 1);
+        project.layers.splice(to, 0, l);
+        if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(4);
+        renderTimeline(); draw();
+      }
+      document.querySelector(`.lrow[data-row="${l.id}"]`)?.classList.add("lifting");
+    }
+  };
+  const end = (e) => {
+    if (!rowDrag || e.pointerId !== rowDrag.id) return;
+    const moved = rowDrag.moved;
+    rowDrag = null;
+    $("#kd-info").classList.add("hidden");
+    if (moved) { trimEndAt = Date.now(); ui.buzz(); commit(); draw(); }
+  };
+  window.addEventListener("pointermove", move, { passive: false });
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
 }
 
 let keyDrag = null;

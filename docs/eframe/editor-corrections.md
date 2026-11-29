@@ -3,6 +3,7 @@
 Status: collected one by one. Build order (owner 2026-11-29): 7, 2, 6, then the rest; APK + honest done/not-done list after each.
 
 - **7 built in 0.16.0** (not done yet: X/Y/Z scrub by dragging the number itself; on a video clip the other clips stay on the row dimmed until correction 6).
+- **6 built for 0.19.0 (2026-11-29, not on the phone yet):** the single main track is gone; old projects' clips become full-frame media rows (`migrateClips` in timeline.js, `fit` contain/cover, start = where they played). Row = eye + thumb on the left (sticky), ≡ on the right (drag up/down), drag the selected bar along time (snaps to 0, the line, other rows' edges), eye off = hidden in preview/export and muted, video rows play and export their own sound, Разрезать/Стоп-кадр put pieces on new rows, new media start at the line, each on its own row. Not done: «Прилепить» still works by time only; no groups yet.
 - **2 built in 0.17.0** (own Android plugin `GalleryPlugin`: recent photos/videos and music right in the + panel, "Все" / "Показать все" = full list with folders). Not done: waveform on music tiles, multi-select, audio preview before adding; never tested on a real phone yet.
 
 1. **Фигуры (+ panel):** pages of 18 (6×3) swiped sideways with dots, no category chips, no vertical scroll.

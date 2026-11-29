@@ -42,7 +42,11 @@ export function filterOf(a, frameW) {
 export const layerActive = (l, t) => t >= l.start && t < l.start + l.duration;
 
 /** Size of the layer's box in frame pixels (before rotation). */
-export function layerBox(ctx, l, W) {
+export function layerBox(ctx, l, W, H = W) {
+  if (l.type === "media" && l.fit && l.w && l.h) {   // full-frame picture (old main track): fit, then scale
+    const k = (l.fit === "cover" ? Math.max(W / l.w, H / l.h) : Math.min(W / l.w, H / l.h)) * (l.scale ?? 1);
+    return { w: l.w * k, h: l.h * k };
+  }
   if (l.type === "text") {
     setFont(ctx, l, W);
     const lines = l.text.split("\n");
@@ -209,9 +213,9 @@ export function drawMain(ctx, clip, src, local, W, H) {
  * ({ img, w, h }), ignored for text, shapes and 3D.
  */
 export function drawLayer(ctx, l, W, H, t, source) {
-  if (l.type === "audio") return null;
+  if (l.type === "audio" || l.hidden) return null;   // eye off: not drawn, not exported
   l = layerAt(l, t - l.start);
-  const box = layerBox(ctx, l, W);
+  const box = layerBox(ctx, l, W, H);
   const st = animState(l.anim, t - l.start);
   if (l.type === "media" && !source?.img) return box;
   drawTransformed(ctx, box.w, box.h, {
@@ -229,7 +233,8 @@ export function drawLayer(ctx, l, W, H, t, source) {
 
 /** True if frame point (px, py) is inside the rotated layer box. */
 export function hitLayer(ctx, l, W, H, px, py) {
-  const box = layerBox(ctx, l, W);
+  if (l.hidden) return false;
+  const box = layerBox(ctx, l, W, H);
   const a = (-(l.rotation || 0) * Math.PI) / 180;
   const dx = px - l.x * W, dy = py - l.y * H;
   const rx = dx * Math.cos(a) - dy * Math.sin(a), ry = dx * Math.sin(a) + dy * Math.cos(a);

@@ -5,7 +5,7 @@ import {
   canEncodeVideo, canEncodeAudio,
 } from "mediabunny";
 import { getMedia } from "./media.js";
-import { clipLength, layout, locate, drawFit, projectDuration } from "./timeline.js";
+import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
 import { drawLayer, drawMain, layerActive } from "./layers.js";
 import { isNative, Filesystem, Media, Share } from "./native.js";
 
@@ -37,6 +37,7 @@ function autoBitrate() {
 
 export function openExport(p) {
   project = p;
+  migrateClips(project);
   if (!project.clips?.length && !project.layers?.length) return ui.toast("Добавь хотя бы один клип");
   opts = { quality: project.quality, fps: project.fps, autoBitrate: true, bitrate: 0, audio: true, ...(project.export || {}) };
   if (opts.autoBitrate) opts.bitrate = autoBitrate();
@@ -51,7 +52,7 @@ export function openExport(p) {
 function paint() {
   const { width, height } = ui.frameSize(project.aspect, opts.quality);
   const total = projectDuration(project);
-  const hasAudio = project.clips.some((c) => c.kind === "video" && c.hasAudio) || (project.layers || []).some((l) => l.type === "audio");
+  const hasAudio = project.clips.some((c) => c.kind === "video" && c.hasAudio) || (project.layers || []).some((l) => !l.hidden && (l.type === "audio" || (l.type === "media" && l.kind === "video" && l.hasAudio)));
   const mb = ((opts.bitrate * 1e6 + (opts.audio && hasAudio ? AUDIO_BITRATE : 0)) * total) / 8 / 1e6;
   const r = $("#ex-bitrate");
   r.value = opts.bitrate;
@@ -149,13 +150,15 @@ async function mixAudio(p, total, onProgress) {
   const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(total * rate)), rate);
   const { starts } = layout(p.clips);
   const withSound = p.clips.map((c, i) => [c, starts[i]]).filter(([c]) => c.kind === "video" && c.hasAudio && (c.volume ?? 1) > 0);
-  const music = (p.layers || []).filter((l) => l.type === "audio" && (l.volume ?? 1) > 0);
+  // sound of video rows counts like the old main track; hidden rows (eye off) are muted
+  const music = (p.layers || []).filter((l) => !l.hidden && (l.volume ?? 1) > 0 && !l.freeze
+    && (l.type === "audio" || (l.type === "media" && l.kind === "video" && l.hasAudio)));
   if (!withSound.length && !music.length) return null;
   for (const l of music) {
     if (cancelled) throw new Error("cancel");
-    const input = await inputFor(l.mediaId);
-    const track = await input.getPrimaryAudioTrack();
-    if (!track) continue;
+    let track = null;
+    try { track = await (await inputFor(l.mediaId)).getPrimaryAudioTrack(); } catch { track = null; }
+    if (!track || !(await track.canDecode().catch(() => false))) continue;
     const first = await track.getFirstTimestamp();
     const gain = ctx.createGain();
     gain.gain.value = l.volume ?? 1;
@@ -348,7 +351,7 @@ async function render(p, o, onProgress) {
 
       // layers, bottom to top
       for (const l of layers) {
-        if (l.type === "audio") continue;
+        if (l.type === "audio" || l.hidden) continue;
         if (!layerActive(l, t)) {
           if (layerStreams.has(l.id)) { layerStreams.get(l.id).close(); layerStreams.delete(l.id); }
           continue;
@@ -357,7 +360,7 @@ async function render(p, o, onProgress) {
         if (l.type === "media" && l.kind === "video") {
           if (!layerStreams.has(l.id)) {
             const times = [];
-            for (let g = f; g < frames && g / fps < l.start + l.duration; g++) times.push(Math.min(l.in + (g / fps - l.start), l.srcDuration - 0.001));
+            for (let g = f; g < frames && g / fps < l.start + l.duration; g++) times.push(l.freeze ? l.in : Math.min(l.in + (g / fps - l.start), l.srcDuration - 0.001));
             layerStreams.set(l.id, await frameStream(l.mediaId, times));
           }
           src = await layerStreams.get(l.id).next();

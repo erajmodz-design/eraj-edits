@@ -198,7 +198,7 @@ function pushAnim(under, over, reverse, fromX = 0, done) {
 /* ---------- home ---------- */
 function thumbFrame(p) {
   const a = aspectOf(p.aspect);
-  const thumb = p.clips?.[0]?.thumb;
+  const thumb = p.clips?.[0]?.thumb || p.layers?.find((l) => l.thumb)?.thumb;
   if (thumb) return `<div class="thumb-frame" style="background-image:url(${thumb});background-position:center;"></div>`;
   const k = 70 / Math.max(a.w, a.h);
   return `<div class="thumb-frame blank" style="background-color:${p.background};"></div><i class="thumb-shape" style="width:${a.w * k}%;height:${a.h * k}%"></i>`;
