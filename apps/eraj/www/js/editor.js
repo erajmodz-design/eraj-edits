@@ -87,7 +87,7 @@ export function initEditor(api) {
   $("#layer-rows").addEventListener("click", onLayerRowClick);
   $("#obj-panel").addEventListener("click", onSelTool);
   $("#pick-body").addEventListener("click", onPick);
-  setupPinch(); setupTrim();
+  setupPinch(); setupTrim(); setupKeyDrag();
   setupStageGestures();
   $("#audio-input").addEventListener("change", onAudioPicked);
   $("#add-panel").addEventListener("click", onAddPanel);
@@ -331,6 +331,7 @@ function draw() {
     if (snapGuides.h) { ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); }
     ctx.stroke(); ctx.restore();
   }
+  drawMotionPath(ctx, W, H);
   if (selLayer && selLayer.type !== "audio" && layerActive(selLayer, t)) {
     const cur = layerAt(selLayer, t - selLayer.start);
     const box = layerBox(ctx, cur, W);
@@ -342,6 +343,28 @@ function draw() {
     ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
     ctx.restore();
   }
+}
+
+/** Thin red trajectory of the selected item while it has position keys (owner: "ниточка" like Alight Motion). */
+function drawMotionPath(ctx, W, H) {
+  const it = getLayer() || getClip();
+  if (!it || playing || !(it.kf?.x?.length > 1 || it.kf?.y?.length > 1)) return;
+  const len = isClipItem(it) ? clipLength(it) : it.duration;
+  ctx.save();
+  ctx.strokeStyle = SNAP_RED; ctx.lineWidth = Math.max(1.2, W / 500); ctx.globalAlpha = 0.9;
+  ctx.beginPath();
+  const N = Math.min(240, Math.max(30, Math.round(len * 30)));
+  for (let i = 0; i <= N; i++) {
+    const l = (len * i) / N, x = getProp(it, "x", l) * W, y = getProp(it, "y", l) * H;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.stroke();
+  ctx.fillStyle = "#fff";
+  for (const k of keyTimes(it, project.fps)) {
+    const x = getProp(it, "x", k) * W, y = getProp(it, "y", k) * H, r = Math.max(3, W / 160);
+    ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
 }
 
 /** Jump to time `to` (seconds) while paused. */
@@ -385,6 +408,8 @@ function syncLayerVideos(isPlaying) {
 
 function updateClock(scroll) {
   updateKfButton();
+  const lc = (getLayer() || getClip()) && localOf(getLayer() || getClip());
+  document.querySelectorAll(".kf-mark").forEach((m) => m.classList.toggle("on", Math.abs(Number(m.dataset.kt) - lc) < 0.5 / project.fps));
   if (tfItem) paintTransform(true);
   if (cvItem) { const from = currentSeg()?.from || null; if (from !== updateClock._seg) { updateClock._seg = from; renderCurves(); } }
   $("#timecode").textContent = `${fmtTime(t, project.fps)} / ${fmtTime(total(), project.fps)}`;
@@ -812,7 +837,11 @@ const TF_TOOLS = {
   opacity: { fields: ["opacity"], view: "ruler" },
 };
 const toolChannels = (tool) => { const d = TF_TOOLS[tool]; return [...d.fields, ...(d.rows || [])]; };
-const toolKeys = (tool) => [...new Set(toolChannels(tool).flatMap((c) => tfChannel(c).keys))];
+function toolKeys(tool, item) {
+  const keep = tfItem;
+  if (item) tfItem = item;
+  try { return [...new Set(toolChannels(tool).flatMap((c) => tfChannel(c).keys))]; } finally { tfItem = keep; }
+}
 const rulerChannel = () => (tfTool === "scale" ? tfActive : TF_TOOLS[tfTool].fields[0]);
 
 function openTransform(item) {
@@ -1214,6 +1243,18 @@ const PROP_NAMES = { x: "Положение X", y: "Положение Y", z: "�
   opacity: "Прозрачность", skewX: "Наклон X", skewY: "Наклон Y", rotX: "3D X", rotY: "3D Y" };
 const presetIcon = (e) => `<svg viewBox="-2 -6 28 36"><path d="M0 24C${e[0] * 24} ${24 - e[1] * 24} ${e[2] * 24} ${24 - e[3] * 24} 24 0" fill="none" stroke="currentColor"/></svg>`;
 
+/** "Кривые" tool: needs two keys (Alight Motion asks the same), then opens the curve view of the transform screen. */
+function openCurvesTool(item) {
+  pause();
+  const keyed = Object.keys(TF_TOOLS).find((tool) => toolKeys.call(null, tool, item).some((p) => item.kf?.[p]?.length >= 2));
+  if (!keyed) return ui.dialog({ title: "Нужны ключевые кадры", ok: "Понятно",
+    text: "Чтобы настроить скорость движения, сначала поставь минимум два ключа ◆: в начале и в конце движения. Потом здесь появится график." });
+  tfTool = keyed;
+  openTransform(item);
+  tfCurve = true; paintTransform._seg = null;
+  renderTransform();
+}
+
 function openCurves(item) {
   cvItem = item;
   const props = curvedProps(item);
@@ -1574,7 +1615,8 @@ async function renderGalleryTab(body, kind) {
   }
   if (!gal[kind]) {
     body.innerHTML = head + `<div class="gal-loading">Загружаю…</div>`;
-    try { gal[kind] = (await Gallery.list({ kind, limit: audio ? 30 : 47 })).items; } catch (err) { gal[kind] = []; console.error(err); }
+    try { gal[kind] = (await Gallery.list({ kind, limit: 60 })).items; } catch (err) { gal[kind] = []; console.error(err); }
+    galDone[kind] = gal[kind].length < 60;
     if (apTab !== (audio ? "sound" : "media")) return;
   }
   const items = gal[kind];
@@ -1583,6 +1625,27 @@ async function renderGalleryTab(body, kind) {
     body.innerHTML = head + `<div class="gal-grid">${allBtn}${items.map((it, i) => visualTile(it, i)).join("")}</div>`;
     loadThumbs(items, body);
   }
+  // all files, not only the newest: more load while scrolling (sideways for media, down for music)
+  const box = body.querySelector(audio ? ".mus-list" : ".gal-grid");
+  box?.addEventListener("scroll", () => {
+    const near = audio ? box.scrollTop + box.clientHeight > box.scrollHeight - 300 : box.scrollLeft + box.clientWidth > box.scrollWidth - 400;
+    if (near) galMore(kind, box);
+  }, { passive: true });
+}
+
+const galDone = { visual: false, audio: false }, galBusy = { visual: false, audio: false };
+async function galMore(kind, box) {
+  if (galDone[kind] || galBusy[kind] || !gal[kind]) return;
+  galBusy[kind] = true;
+  try {
+    const from = gal[kind].length;
+    const { items } = await Gallery.list({ kind, limit: 60, offset: from });
+    if (items.length < 60) galDone[kind] = true;
+    gal[kind].push(...items);
+    box.insertAdjacentHTML("beforeend", items.map((it, i) => (kind === "audio" ? audioRow(it, from + i) : visualTile(it, from + i, thumbCache.get(it.id)))).join(""));
+    if (kind !== "audio") loadThumbs(items, box);
+  } catch (err) { console.error(err); galDone[kind] = true; }
+  galBusy[kind] = false;
 }
 
 const thumbCache = new Map();
@@ -1912,7 +1975,7 @@ function clipTool(tool, clip) {
   if (tool === "filters") return openFilters(clip);
   if (tool === "anim") return openAnims(clip);
   if (tool === "transform") return openTransform(clip);
-  if (tool === "curves") return openCurves(clip);
+  if (tool === "curves") return openCurvesTool(clip);
   if (tool === "fit") { clip.fit = clip.fit === "cover" ? "contain" : "cover"; commit(); draw(); return ui.toast(clip.fit === "cover" ? "Заполняет кадр" : "Видно целиком"); }
   if (tool === "left" && i > 0) { [project.clips[i - 1], project.clips[i]] = [clip, project.clips[i - 1]]; commit(); return seek(layout(project.clips).starts[i - 1]); }
   if (tool === "right" && i < project.clips.length - 1) { [project.clips[i + 1], project.clips[i]] = [clip, project.clips[i + 1]]; commit(); return seek(layout(project.clips).starts[i + 1]); }
@@ -2014,7 +2077,7 @@ async function layerTool(tool, l) {
     return openSlider("Время", sliders);
   }
   if (tool === "transform") return openTransform(l);
-  if (tool === "curves") return openCurves(l);
+  if (tool === "curves") return openCurvesTool(l);
   if (tool === "up" && i < project.layers.length - 1) { [project.layers[i], project.layers[i + 1]] = [project.layers[i + 1], l]; commit(); return draw(); }
   if (tool === "down" && i > 0) { [project.layers[i], project.layers[i - 1]] = [project.layers[i - 1], l]; commit(); return draw(); }
   if (tool === "copy") {
@@ -2236,17 +2299,68 @@ export function editorBack() {
   return false;
 }
 
-/** Small white diamonds on the selected item's bar, one per keyframe. */
+/** Big diamonds on the selected item's row, one per keyframe; drag along time, tap = jump (like Alight Motion). */
 function renderKeyMarks() {
   document.querySelectorAll(".kf-mark").forEach((m) => m.remove());
   const item = getLayer() || getClip();
   if (!item?.kf) return;
   const bar = isClipItem(item) ? document.querySelector(`#track .clip[data-id="${item.id}"]`) : document.querySelector(`.lbar[data-lid="${item.id}"]`);
   if (!bar) return;
+  const local = localOf(item), eps = 0.5 / project.fps;
   for (const k of keyTimes(item, project.fps)) {
     const m = document.createElement("i");
-    m.className = "kf-mark";
+    m.className = `kf-mark${Math.abs(k - local) < eps ? " on" : ""}`;
+    m.dataset.kt = k;
     m.style.left = `${k * pxPerSec}px`;
     bar.appendChild(m);
   }
+}
+
+let keyDrag = null;
+function setupKeyDrag() {
+  const sc = $("#tl-scroll");
+  sc.addEventListener("pointerdown", (e) => {
+    const m = e.target.closest(".kf-mark");
+    if (!m || !project) return;
+    const it = getLayer() || getClip();
+    if (!it?.kf) return;
+    e.preventDefault(); e.stopPropagation();
+    pause();
+    m.setPointerCapture?.(e.pointerId);
+    keyDrag = { m, it, id: e.pointerId, x: e.clientX, t0: Number(m.dataset.kt), moved: false };
+  }, true);
+  sc.addEventListener("pointermove", (e) => {
+    if (!keyDrag || e.pointerId !== keyDrag.id) return;
+    e.preventDefault();
+    const dx = e.clientX - keyDrag.x;
+    if (!keyDrag.moved && Math.abs(dx) < 6) return;
+    keyDrag.moved = true;
+    const len = isClipItem(keyDrag.it) ? clipLength(keyDrag.it) : keyDrag.it.duration;
+    const step = 1 / project.fps;
+    const nt = Math.round(Math.max(0, Math.min(len, keyDrag.t0 + dx / pxPerSec)) / step) * step;
+    keyDrag.nt = nt;
+    keyDrag.m.classList.add("drag");
+    keyDrag.m.style.left = `${nt * pxPerSec}px`;
+  }, { capture: true, passive: false });
+  const end = (e) => {
+    if (!keyDrag || e.pointerId !== keyDrag.id) return;
+    const { it, t0, nt, moved } = keyDrag;
+    keyDrag = null;
+    trimEndAt = Date.now();
+    const start = t - localOf(it);
+    if (!moved || nt === undefined) { ui.buzz(); return seek(start + t0); }
+    const eps = 0.5 / project.fps;
+    for (const list of Object.values(it.kf)) {
+      const k = list.find((x) => Math.abs(x.t - t0) < eps);
+      if (!k) continue;
+      if (list.some((x) => x !== k && Math.abs(x.t - nt) < eps)) continue;   // another key already there
+      k.t = nt;
+      list.sort((a, b) => a.t - b.t);
+    }
+    ui.buzz();
+    commit(); draw();
+    seek(start + nt);
+  };
+  sc.addEventListener("pointerup", end, true);
+  sc.addEventListener("pointercancel", end, true);
 }

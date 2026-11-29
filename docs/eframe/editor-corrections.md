@@ -78,3 +78,13 @@ From competitors (inspiration only, our own implementation, previews on cube/sta
 - Our differentiators (owner agreed direction): smooth on weak phones, Alight-Motion power with VN clarity,
   free preset files via Telegram, "Колдовать" (eye glow + object tracking + magic), Russian-first for anime editors,
   basic features like slow motion never behind a paywall.
+
+## Owner's screen recording 2026-11-29 (XRecorder, 13 min, Eframe 0.17.0 next to Alight Motion)
+Fixed in 0.18.0: default name "Проект N" (not "Эдит N"); format row fades at the sides; preview like Alight (flat navy
+around the frame, no grid/dashed border, thin flat transport icons, plain play); no "Нажми +" hint; gear instead of the
+1080p chip opens the project window (format/resolution/fps/background live); Медиа = 2 rows swiped sideways, all files load
+while scrolling; Звук = all music; big keyframe diamonds on the row, drag along time, tap = jump; red motion path of the
+position; bigger trim grab area and ♦ buttons; "Кривые" tool = dialog "Нужны ключевые кадры" or the curve view of the
+transform screen (old panel with how-to text and preset strip no longer opens).
+Still open from the video: Настроить like CapCut (item 11), filters look poor, interface overloaded, every object on its
+own row (item 6).

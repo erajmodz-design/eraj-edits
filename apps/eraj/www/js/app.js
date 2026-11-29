@@ -7,7 +7,7 @@ import { App, StatusBar, isNative } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
-const VERSION = "0.17.0";
+const VERSION = "0.18.0";
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },
@@ -78,7 +78,7 @@ function fmtDate(ts) {
 
 function nextName() {
   const used = new Set(projects.map((p) => p.name));
-  for (let i = projects.length + 1; ; i++) if (!used.has(`Эдит ${i}`)) return `Эдит ${i}`;
+  for (let i = projects.length + 1; ; i++) if (!used.has(`Проект ${i}`)) return `Проект ${i}`;
 }
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);

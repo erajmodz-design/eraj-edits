@@ -1300,3 +1300,37 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .gal-items .gal-tile { aspect-ratio: 1; }
 .gal-items { grid-auto-rows: max-content; }
 .gal-full .topbar { justify-content: flex-start; }
+
+/* ---------- 0.18.0 owner's video review 2026-11-29 ---------- */
+/* project form: the format row fades out at the sides instead of a hard cut */
+:is(#sheet-new, #sheet-project) .pf-frames { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%); padding-left: 14px; padding-right: 14px; }
+/* preview like Alight Motion: flat dark navy around the frame, no grid, no dashed border, frame uses the width */
+#screen-editor .stage-wrap { background: #1d2029; padding: 8px 0; }
+#screen-editor .stage { box-shadow: none; }
+#screen-editor .stage-safe { display: none !important; }
+/* transport: flat row of thin icons, plain play triangle */
+#screen-editor .transport { background: #1d2029; border-top: 0; padding: 2px 4px; }
+#screen-editor .tbtn { width: 44px; height: 40px; color: #c9ccd6; }
+#screen-editor .tbtn svg { width: 22px; height: 22px; }
+#screen-editor .play-btn { width: 48px; height: 40px; border-radius: 10px; background: none; color: #fff; }
+#screen-editor .play-btn svg { width: 26px; height: 26px; }
+#screen-editor .timeline { border-top: 0; background: #171a22; }
+#screen-editor.empty-project .tl-scroll::before { content: none !important; }
+/* gear instead of the 1080p chip (opens the project window like Alight) */
+.proj-gear { width: 40px; height: 40px; color: #c9ccd6; }
+.proj-gear svg { width: 22px; height: 22px; }
+/* keyframes: big diamonds on the row, drag them along time, tap = jump */
+.kf-mark { width: 16px !important; height: 16px !important; margin-left: -8px !important; bottom: auto !important; top: 50% !important; margin-top: -8px; background: #fff !important; border: 2px solid #1d2029 !important; border-radius: 2px; pointer-events: auto !important; touch-action: none; z-index: 4 !important; box-shadow: 0 1px 4px #000a; }
+.kf-mark::before { content: ""; position: absolute; inset: -12px; }
+.kf-mark.on { background: #34d399 !important; }
+.kf-mark.drag { background: #a78bfa !important; transform: rotate(45deg) scale(1.25) !important; }
+/* trim handles: easier to grab */
+.trim-h::before { content: ""; position: absolute; top: -8px; bottom: -8px; left: -10px; right: -10px; }
+/* bigger ♦ next to values on the transform screen */
+.tf-val .pk { width: 36px !important; height: 36px !important; }
+.tf-val .pk svg { width: 20px !important; height: 20px !important; }
+/* curve graph: clear frame and big handles */
+.tfc-graph { box-shadow: inset 0 0 0 1px #ffffff2e; }
+/* Медиа tab: two rows of previews swiped sideways (Alight), Звук: all music, loads more while scrolling */
+.gal-grid { grid-auto-flow: column; grid-template-columns: none !important; grid-template-rows: repeat(2, 1fr); grid-auto-columns: calc((100% - 9px) / 3.4); grid-auto-rows: unset !important; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
+.gal-grid > * { aspect-ratio: auto !important; }
