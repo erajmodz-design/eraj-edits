@@ -47,6 +47,18 @@ Status: collected one by one, not built yet. Owner explains, then we design and 
 13. **Quick transform row:** Повернуть (90° steps), Отразить, Расширенные -> Расположение / Масштаб / Повернуть with
     X/Y rulers, Сброс, ✓.
 
+14. **Icons (owner on 0.14.0):** unclear and old-fashioned. Use one modern, free icon set (e.g. Lucide / Phosphor /
+    Material Symbols, permissive licences) everywhere, same size and stroke; no home-made icons.
+15. **Remove "Влево / Вправо"** (they only swap the clip with its neighbour; owner did not understand them). Order
+    changes by dragging, as in Alight Motion.
+16. **+ panel keeps one height** on every tab (Медиа was shorter than Фигура, the panel jumped).
+17. **Timeline items too tall** (owner marked the clip): slim rows like Alight Motion (~40 px), thumbnails inside.
+18. **All buttons too big, no design system:** smaller tiles, one spacing/size scale, calmer colour pairing
+    (one accent + neutrals, green only for confirm/selected).
+19. **Curves panel unclear:** must show which object, which parameter, where the keys are (diamonds on a mini
+    timeline), which segment is selected and the playhead position; empty state replaced by this view.
+20. Owner asked "Биты?" - beat markers on music are not built yet (in the wish list); confirm what he meant.
+
 ## Effects to build later (owner 2026-11-29: "write it down, build after the interface is ready")
 From competitors (inspiration only, our own implementation, previews on cube/star/ball):
 - Node Video style: blend modes, layer styles (stroke, shadow, glow), motion blur, lens flare, fractal noise,
