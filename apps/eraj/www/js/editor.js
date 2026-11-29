@@ -2428,7 +2428,7 @@ function renderKeyMarks() {
     const m = document.createElement("i");
     m.className = `kf-mark${Math.abs(k - local) < eps ? " on" : ""}`;
     m.dataset.kt = k;
-    m.style.left = `${k * pxPerSec}px`;
+    m.style.left = `${keyX(k, len)}px`;
     bar.appendChild(m);
   }
 }
@@ -2496,6 +2496,9 @@ function setupRowDrag() {
   window.addEventListener("pointercancel", end);
 }
 
+/** Diamond position on the bar: keys on the very edges are pushed inside so they never stick out (owner). */
+const keyX = (k, len) => Math.max(9, Math.min(Math.max(9, len * pxPerSec - 9), k * pxPerSec));
+
 /** Key times shown on the row: on the transform screen only the open section's (Сдвиг / Поворот / ...), like Alight Motion. */
 function sectionKeyTimes(item) {
   if (tfItem === item) {
@@ -2530,7 +2533,7 @@ function setupKeyDrag() {
     const nt = Math.round(Math.max(0, Math.min(len, keyDrag.t0 + dx / pxPerSec)) / step) * step;
     keyDrag.nt = nt;
     keyDrag.m.classList.add("drag");
-    keyDrag.m.style.left = `${nt * pxPerSec}px`;
+    keyDrag.m.style.left = `${keyX(nt, len)}px`;
     const d = nt - keyDrag.t0, info = $("#kd-info");
     info.innerHTML = `<span>◆ ${fmtTime(nt, project.fps)} <small>(${Math.round((nt / (len || 1)) * 1000) / 10}%)</small></span><span>⇄ ${d >= 0 ? "+" : "−"}${fmtTime(Math.abs(d), project.fps)}</span>`;
     info.classList.remove("hidden");
