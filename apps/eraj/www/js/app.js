@@ -474,7 +474,7 @@ document.addEventListener("click", async (e) => {
   else if (a === "open-settings") { renderSettings(); go("settings"); }
   else if (a === "back") back();
   else if (a === "soon") toast(el.dataset.soon || "Скоро");
-  else if (["add-menu", "overlay", "add-3d", "subtitles", "add-text", "adjust", "project-settings", "music", "filters", "anim", "undo", "redo", "to-start", "to-end", "keyframe", "fullscreen"].includes(a)) mainAction(a);
+  else if (["add-menu", "overlay", "add-3d", "subtitles", "add-text", "adjust", "project-settings", "music", "filters", "anim", "undo", "redo", "to-start", "to-end", "keyframe", "fullscreen", "curves-sheet"].includes(a)) mainAction(a);
   else if (a === "clear-name") { $("#np-name").value = ""; $("#np-name").focus(); }
   else if (a === "close-project-settings") $("#sheet-project").classList.add("hidden");
   else if (a === "play") togglePlay();

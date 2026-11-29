@@ -76,8 +76,14 @@ const ICON = {
   track: '<circle cx="12" cy="12" r="10" /> <line x1="22" x2="18" y1="12" y2="12" /> <line x1="6" x2="2" y1="12" y2="12" /> <line x1="12" x2="12" y1="6" y2="2" /> <line x1="12" x2="12" y1="22" y2="18" />',
   plus: '<path d="M5 12h14" /> <path d="M12 5v14" />',
   eyeoff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" />',
+  speedo: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  trimL: '<path d="M14 4v16"/><path d="M18 7h3v10h-3"/><path d="M3 7h7v10H3" stroke-dasharray="2.5 2.5"/>',
+  cut: '<path d="M12 3v18"/><path d="M3 7h6v10H3"/><path d="M21 7h-6v10h6"/>',
+  trimR: '<path d="M10 4v16"/><path d="M6 7H3v10h3"/><path d="M21 7h-7v10h7" stroke-dasharray="2.5 2.5"/>',
+  mute: '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" />',
 };
+const KEY_SVG = '<svg viewBox="0 0 24 24" class="key-ico"><path class="kd" d="M12 2.6 21.4 12 12 21.4 2.6 12z"/><path class="kp" d="M12 8.2v7.6M8.2 12h7.6"/><path class="km" d="M8.2 12h7.6"/></svg>';
 const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 
 export function initEditor(api) {
@@ -96,6 +102,7 @@ export function initEditor(api) {
   setupTransformPanel();
   setupCurves();
   setupGalleryFull();
+  setupEaseSheet();
   window.addEventListener("resize", () => { if (project) { fitStage(); renderTimeline(); } });
 }
 
@@ -398,9 +405,10 @@ function syncLayerVideos(isPlaying) {
     if (!layerActive(l, t)) { if (!el.paused) el.pause(); continue; }
     const vol = Math.min(1, l.volume ?? 1);
     if (isAudio) el.volume = vol;
-    else { el.muted = !!el._noSound || !!l.hidden || !l.hasAudio || vol === 0 || !!l.freeze; el.volume = vol; }   // video rows play their own sound
+    else { el.muted = !!el._noSound || !!l.hidden || !!l.muted || !l.hasAudio || vol === 0 || !!l.freeze; el.volume = vol; el.playbackRate = l.speed || 1; }   // video rows play their own sound
     if (l.hidden && isAudio) el.volume = 0;
-    const target = l.freeze ? l.in : Math.min(l.in + (t - l.start), l.srcDuration - 0.001);
+    if (isAudio) { el.muted = !!l.muted || !!l.hidden; el.playbackRate = l.speed || 1; }
+    const target = l.freeze ? l.in : Math.min(l.in + (t - l.start) * (l.speed || 1), l.srcDuration - 0.001);
     if (l.freeze) { if (!el.paused) el.pause(); if (Math.abs(el.currentTime - target) > 0.5 / project.fps) el.currentTime = target; continue; }
     if (isPlaying) {
       if (el.paused) {
@@ -587,9 +595,9 @@ function setupTrim() {
     } else if (side === "l") {
       const nd = Math.max(MIN_CLIP, Math.min(s.duration + s.start, s.duration - d));
       it.start = s.start + (s.duration - nd); it.duration = nd;
-      if (it.kind === "video" && s.in != null) it.in = Math.max(0, s.in + (s.duration - nd));
+      if (it.kind === "video" && s.in != null) it.in = Math.max(0, s.in + (s.duration - nd) * (it.speed || 1));
     } else {
-      const max = it.kind === "video" && it.srcDuration ? it.srcDuration - (it.in || 0) : 600;
+      const max = (it.kind === "video" || it.type === "audio") && it.srcDuration ? (it.srcDuration - (it.in || 0)) / (it.speed || 1) : 600;
       it.duration = Math.max(MIN_CLIP, Math.min(max, s.duration + d));
     }
     // left edge: the keys stay where they were in the picture, so they shift inside the item
@@ -704,6 +712,13 @@ function updateSelBar() {
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"], ["glue", "glue", "Прилепить"],
       ["up", "up", "Выше"], ["down", "down", "Ниже"], ["magic", "magic", "Колдовать", "magic"], SOON("mask", "mask", "Маска"), SOON("track", "track", "Захват объекта")];
   }
+  // quick row like Alight Motion: speed, cut before / cut / cut after the line, mute, ◆ key
+  const it = clip || layer, isVid = it.kind === "video" || it.type === "audio";
+  const q = [...(isVid ? [["speed", "speedo", "Скорость"]] : []), ["trimL", "trimL", "Убрать до линии"], ["split", "cut", "Разрезать"], ["trimR", "trimR", "Убрать после линии"],
+    ...(isVid ? [["mute", "mute", it.muted ? "Включить звук" : "Без звука"]] : [])];
+  $("#obj-quick").innerHTML = q.map(([id, ic, name]) => `<button data-tool="${id}" class="${id === "mute" && it.muted ? "on" : ""}" aria-label="${name}">${svg(ic)}</button>`).join("")
+    + (it.type === "audio" ? "" : `<button data-tool="key" id="kf-btn" class="kf-btn" aria-label="Ключ">${KEY_SVG}</button>`);
+  tools = tools.filter((x) => x[0] !== "split");   // Разрезать lives in the quick row now
   const move = layer?.type === "audio" ? "" : `<button class="move-pill" data-tool="transform">${svg("size")}<span>Перемещение и изменение</span>${svg("right")}</button>`;
   $("#obj-move").innerHTML = move;
   bar.innerHTML = tools.map(([id, ic, name, kind]) => kind === "magic"
@@ -1469,6 +1484,7 @@ function updateKfButton() {
   const usable = item && item.type !== "audio";
   btn.classList.toggle("off", !usable);
   btn.classList.toggle("on", !!(usable && hasKeyAt(item, localOf(item), project.fps)));
+  btn.setAttribute("aria-label", btn.classList.contains("on") ? "Удалить ключ" : "Добавить ключ");
 }
 
 /** Gives children of `el` an index so they fade in one after another (0.04 s apart). */
@@ -1491,6 +1507,7 @@ function targetItem() {
 
 export function mainAction(a) {
   if (!project) return;
+  if (a === "curves-sheet") return openEaseSheet();
   if (a === "add-menu") return openAddPanel();
   if (a === "overlay") return pickMedia("overlay");
   if (a === "add-3d") return openAddPanel("3d");
@@ -2044,12 +2061,113 @@ async function onSelTool(e) {
   if (tool === "close") return select(null);
   if (b.classList.contains("soon")) return ui.toast(`«${b.querySelector("span").textContent}» — скоро`);
   if (tool === "magic") return ui.toast("Колдовать: свечение глаз и магия — скоро");
+  if (tool === "key") return keyframeAction();
+  const qt = getLayer();
+  if (qt && ["trimL", "trimR", "mute", "speed"].includes(tool)) return quickTool(tool, qt);
   const target = getLayer() || getClip();
   if (target && ["fade", "mirror", "blend", "border"].includes(tool)) return lookTool(tool, target);
   const layer = getLayer();
   if (layer) return layerTool(tool, layer);
   const clip = getClip();
   if (clip) return clipTool(tool, clip);
+}
+
+/* ---------- "Кривые": ready curves for the keys around the line (owner: like CapCut, clear and professional) ---------- */
+const EASES = [
+  { id: "none", name: "Нет", k: { e: [0, 0, 1, 1] } },
+  { id: "linear", name: "Прямая", k: { e: [0, 0, 1, 1] } },
+  { id: "smooth", name: "Плавный", k: { e: SMOOTH } },
+  { id: "quadin", name: "Квадрат вход", k: { e: [0.55, 0.085, 0.68, 0.53] } },
+  { id: "cubicin", name: "Вход-куб", k: { e: [0.55, 0.055, 0.675, 0.19] } },
+  { id: "out", name: "Наружу", k: { e: [0.25, 0.46, 0.45, 0.94] } },
+  { id: "cubicout", name: "Наружу-куб", k: { e: [0.215, 0.61, 0.355, 1] } },
+  { id: "expo", name: "Экспо", k: { e: [0.95, 0.05, 0.05, 0.95] } },
+  { id: "back", name: "Замах", k: { e: [0.68, -0.55, 0.265, 1.55], o: true } },
+  { id: "bounce", name: "Отскок", k: { c: "bounce" } },
+  { id: "elastic", name: "Упругость", k: { c: "elastic" } },
+  { id: "steps", name: "Ступени", k: { c: "steps", n: 4 } },
+];
+let easeTarget = null;
+/** The keys whose curve the sheet edits: every keyed prop of the selected item whose segment holds the line. */
+function easeKeys() {
+  const it = getLayer() || getClip();
+  if (!it?.kf) return [];
+  const local = localOf(it), out = [];
+  for (const p of Object.keys(it.kf)) {
+    const list = it.kf[p];
+    if (list.length < 2) continue;
+    const i = list.findIndex((k, j) => j < list.length - 1 && local >= k.t - 1e-6 && local < list[j + 1].t);
+    if (i >= 0) out.push(list[i]);
+  }
+  return out;
+}
+const easeIcon = (k) => {
+  const W = 56, H = 40, pad = 8, X = (v) => pad + v * (W - 2 * pad), Y = (v) => H - pad - v * (H - 2 * pad);
+  let d = "";
+  for (let i = 0; i <= 40; i++) { const p = i / 40; d += `${i ? "L" : "M"}${X(p).toFixed(1)} ${Y(Math.max(-0.25, Math.min(1.25, easeOf({ t: 0, ...k }, p)))).toFixed(1)}`; }
+  return `<svg viewBox="0 0 ${W} ${H}"><path d="M0 ${Y(0)}H${W}M0 ${Y(1)}H${W}" stroke="#ffffff2e" stroke-dasharray="3 3"/><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+};
+const easeMatch = (key, e) => (e.k.c || "bezier") === (key.c || "bezier") && (e.k.c ? true : JSON.stringify(e.k.e) === JSON.stringify(key.e || SMOOTH));
+function openEaseSheet() {
+  pause();
+  const keys = easeKeys();
+  if (!keys.length) return needKeysDialog();
+  easeTarget = keys;
+  const cur = keys[0];
+  $("#ease-tiles").innerHTML = EASES.map((e) => `<button data-ease="${e.id}" class="${e.id !== "none" && easeMatch(cur, e) ? "on" : ""}">
+    <i>${e.id === "none" ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m6.5 6.5 11 11"/></svg>' : easeIcon(e.k)}</i><span>${e.name}</span></button>`).join("")
+    + `<button data-ease="custom"><i><svg viewBox="0 0 24 24"><path d="M4 20C11 20 13 4 20 4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/></svg></i><span>Настроить</span></button>`;
+  $("#ease-hint").textContent = `${keys.length > 1 ? keys.length + " свойства" : "1 свойство"} · отрезок у линии`;
+  $("#ease-sheet").classList.remove("hidden");
+}
+function closeEaseSheet() {
+  if ($("#ease-sheet").classList.contains("hidden")) return false;
+  $("#ease-sheet").classList.add("hidden"); easeTarget = null; commit();
+  return true;
+}
+function setupEaseSheet() {
+  $("#ease-sheet").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-ease]");
+    if (!b) return;
+    ui.buzz();
+    const id = b.dataset.ease;
+    if (id === "done") return closeEaseSheet();
+    if (id === "custom") { const it = getLayer() || getClip(); closeEaseSheet(); return openCurvesTool(it); }
+    const ease = EASES.find((x) => x.id === id);
+    for (const k of easeTarget || []) { for (const f of ["c", "e", "n", "o"]) delete k[f]; if (ease.id !== "none" && ease.id !== "linear") Object.assign(k, structuredClone(ease.k)); else k.e = [0, 0, 1, 1]; }
+    document.querySelectorAll("#ease-tiles [data-ease]").forEach((x) => x.classList.toggle("on", x === b && id !== "none"));
+    draw();
+    const it = getLayer() || getClip();   // play the piece so the curve is visible at once
+    const seg = easeTarget?.[0];
+    if (it && seg) { const list = Object.values(it.kf).find((l) => l.includes(seg)); const nxt = list[list.indexOf(seg) + 1]; const st = t - localOf(it);
+      seek(st + seg.t).then(() => { play(); setTimeout(() => { if (playing) pause(); }, Math.max(300, (nxt.t - seg.t) * 1000 + 150)); }); }
+  });
+}
+
+/** Quick row: cut away before / after the line, mute, speed (0.1×–10×). */
+function quickTool(tool, l) {
+  const local = t - l.start, sp = l.speed || 1;
+  if (tool === "trimL" || tool === "trimR") {
+    if (local <= MIN_CLIP / 2 || local >= l.duration - MIN_CLIP / 2) return ui.toast("Поставь линию внутрь выбранного объекта");
+    if (tool === "trimR") l.duration = local;
+    else {
+      l.start += local; l.duration -= local;
+      if (l.in != null && !l.freeze) l.in = (l.in || 0) + local * sp;
+      if (l.kf) for (const p of Object.keys(l.kf)) l.kf[p] = l.kf[p].map((k) => ({ ...k, t: k.t - local }));   // keys stay where they were in the picture
+    }
+    commit(); draw();
+    return ui.toast(tool === "trimL" ? "Убрано до линии" : "Убрано после линии");
+  }
+  if (tool === "mute") {
+    l.muted = !l.muted; if (!l.muted) delete l.muted;
+    commit(); syncLayerVideos(false); updateSelBar();
+    return ui.toast(l.muted ? "Звук выключен" : "Звук включён");
+  }
+  if (tool === "speed") {
+    const span = l.duration * sp;   // the piece of the source stays the same, its length on the timeline changes
+    return openSlider("Скорость", [{ label: "Скорость", min: 0.1, max: 10, step: 0.1, value: sp, fmt: (v) => `${v.toFixed(1)}× · ${(span / v).toFixed(2)} с`,
+      set: (v) => { l.speed = v; l.duration = Math.max(MIN_CLIP, span / v); if (Math.abs(v - 1) < 1e-6) delete l.speed; }, preview: () => { renderTimeline(); draw(); } }]);
+  }
 }
 
 /* after a cut: each half keeps only its own keys (second half shifted to its new start), the appear animation and
@@ -2138,7 +2256,7 @@ async function layerTool(tool, l) {
     const second = structuredClone(l);
     second.id = ui.uid();
     second.start = l.start + local; second.duration = l.duration - local;
-    if (l.in != null) second.in = (l.in || 0) + (l.freeze ? 0 : local);
+    if (l.in != null) second.in = (l.in || 0) + (l.freeze ? 0 : local * (l.speed || 1));
     l.duration = local;
     splitKeys(l, second, local);
     project.layers.splice(i + 1, 0, second);
@@ -2413,6 +2531,7 @@ async function stopDrawing(keep) {
 export function editorBack() {
   if (drawing) { stopDrawing(false); return true; }
   if (closeGalleryFull()) return true;
+  if (closeEaseSheet()) return true;
   if (closeCurves()) return true;
   if (closeTransform()) return true;
   if (!$("#add-panel").classList.contains("hidden")) { closeAddPanel(); return true; }

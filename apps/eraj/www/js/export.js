@@ -151,7 +151,7 @@ async function mixAudio(p, total, onProgress) {
   const { starts } = layout(p.clips);
   const withSound = p.clips.map((c, i) => [c, starts[i]]).filter(([c]) => c.kind === "video" && c.hasAudio && (c.volume ?? 1) > 0);
   // sound of video rows counts like the old main track; hidden rows (eye off) are muted
-  const music = (p.layers || []).filter((l) => !l.hidden && (l.volume ?? 1) > 0 && !l.freeze
+  const music = (p.layers || []).filter((l) => !l.hidden && !l.muted && (l.volume ?? 1) > 0 && !l.freeze
     && (l.type === "audio" || (l.type === "media" && l.kind === "video" && l.hasAudio)));
   if (!withSound.length && !music.length) return null;
   for (const l of music) {
@@ -164,14 +164,16 @@ async function mixAudio(p, total, onProgress) {
     gain.gain.value = l.volume ?? 1;
     gain.connect(ctx.destination);
     const end = Math.min(total, l.start + l.duration);
-    for await (const { buffer, timestamp } of new AudioBufferSink(track).buffers(first + l.in, first + l.in + l.duration)) {
-      const when = l.start + (timestamp - first - l.in);
+    const sp = l.speed || 1;   // speed: the source piece plays faster/slower (pitch follows, like a tape)
+    for await (const { buffer, timestamp } of new AudioBufferSink(track).buffers(first + l.in, first + l.in + l.duration * sp)) {
+      const when = l.start + (timestamp - first - l.in) / sp;
       const offset = Math.max(0, l.start - when);
-      if (offset >= buffer.duration || when >= end) continue;
+      if (offset * sp >= buffer.duration || when >= end) continue;
       const src = ctx.createBufferSource();
       src.buffer = buffer;
+      src.playbackRate.value = sp;
       src.connect(gain);
-      src.start(Math.max(when, l.start), offset);
+      src.start(Math.max(when, l.start), offset * sp);
       src.stop(end);
     }
   }
@@ -360,7 +362,7 @@ async function render(p, o, onProgress) {
         if (l.type === "media" && l.kind === "video") {
           if (!layerStreams.has(l.id)) {
             const times = [];
-            for (let g = f; g < frames && g / fps < l.start + l.duration; g++) times.push(l.freeze ? l.in : Math.min(l.in + (g / fps - l.start), l.srcDuration - 0.001));
+            for (let g = f; g < frames && g / fps < l.start + l.duration; g++) times.push(l.freeze ? l.in : Math.min(l.in + (g / fps - l.start) * (l.speed || 1), l.srcDuration - 0.001));
             layerStreams.set(l.id, await frameStream(l.mediaId, times));
           }
           src = await layerStreams.get(l.id).next();

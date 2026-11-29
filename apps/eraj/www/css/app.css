@@ -1413,3 +1413,44 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .trim-h { z-index: 7 !important; }
 /* selected bar without an outline (owner 2026-11-29) */
 .clip.sel, .lbar.sel { box-shadow: none !important; border-color: transparent !important; }
+
+/* ---------- quick row in the panel head (Alight Motion), key, ready curves (CapCut) ---------- */
+.obj-head { display: flex; align-items: center; gap: 2px; }
+.obj-quick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0; overflow-x: auto; scrollbar-width: none; }
+.obj-quick::-webkit-scrollbar { display: none; }
+.obj-quick button { flex: 0 0 auto; width: 40px !important; height: 38px !important; border-radius: 10px !important; display: grid; place-items: center; color: #e6e8ee; background: none !important; }
+.obj-quick button:active { background: #ffffff10 !important; }
+.obj-quick button svg { width: 22px; height: 22px; }
+.obj-quick button.on { color: #ff6b7a; }
+/* key: solid white diamond with a cut-out plus; on a key: green with a minus (like Alight Motion) */
+.key-ico .kd { fill: #f3f4f7; stroke: none; }
+.key-ico .kp, .key-ico .km { stroke: #14161d; stroke-width: 2.2; stroke-linecap: round; fill: none; }
+.key-ico .km { display: none; }
+.kf-btn.on .key-ico .kd { fill: #34d399; }
+.kf-btn.on .key-ico .kp { display: none; }
+.kf-btn.on .key-ico .km { display: block; }
+.kf-btn.off { opacity: .35; }
+#tf-key.on svg path:first-child { fill: #34d399 !important; }
+/* ready curves sheet like CapCut: tiles with two dashed guide lines and the curve */
+.ease-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 25; background: #14161d; border-radius: 18px 18px 0 0; box-shadow: 0 -12px 30px #000b; padding: 14px 0 calc(6px + var(--safe-bottom)); animation: up .2s var(--ease-out, ease-out); }
+.ease-tiles { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 12px 12px; }
+.ease-tiles::-webkit-scrollbar { display: none; }
+.ease-tiles button { flex: 0 0 68px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: #e6e8ee; }
+.ease-tiles button i { width: 68px; height: 56px; border-radius: 12px; background: #23262f; display: grid; place-items: center; box-shadow: inset 0 0 0 .5px #ffffff14; transition: box-shadow .15s; }
+.ease-tiles button i svg { width: 56px; height: 40px; }
+.ease-tiles button[data-ease="none"] i svg, .ease-tiles button[data-ease="custom"] i svg { width: 26px; height: 26px; stroke: currentColor; stroke-width: 1.8; fill: none; }
+.ease-tiles button span { font-size: 11px; color: #9aa0ae; white-space: nowrap; max-width: 72px; overflow: hidden; text-overflow: ellipsis; }
+.ease-tiles button.on i { box-shadow: inset 0 0 0 2px #fff; }
+.ease-tiles button.on span { color: #fff; }
+.ease-bar { display: flex; align-items: center; padding: 8px 14px 4px; border-top: .5px solid #ffffff14; }
+.ease-bar span { flex: 1; font-size: 11px; color: #6f7484; }
+.ease-bar b { position: absolute; left: 50%; transform: translateX(-50%); font-size: 15px; font-weight: 600; color: #d6d8de; }
+.ease-bar button { width: 40px; height: 36px; display: grid; place-items: center; color: #fff; }
+.ease-bar button svg { width: 24px; height: 24px; }
+.kf-btn .key-ico .kd { fill: #f3f4f7 !important; }
+.kf-btn.on .key-ico .kd { fill: #34d399 !important; }
+.kf-btn .key-ico path.kp, .kf-btn .key-ico path.km { fill: none !important; stroke: #14161d !important; }
+.kf-btn.on { color: inherit !important; }
+.ease-bar span { display: none; }
+.ease-bar { justify-content: flex-end; position: relative; }
+.obj-quick #kf-btn svg { width: 24px; height: 24px; }
