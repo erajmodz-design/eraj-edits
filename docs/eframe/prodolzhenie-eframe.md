@@ -8,7 +8,7 @@ The owner reads Russian; this note is for the next Claude session.
   brightness/contrast/saturation/hue/blur/bw/sepia, own WebGL shader `js/glfx.js` for vibrance, sharpen, clarity, highlights,
   shadows, whites, blacks, temp, tint, fade, vignette, grain; preview + export), Сброс, Применить ко всем (same kind),
   sheet without dimming. Кривые DONE (RGB + R/G/B, monotone cubic LUT in glfx.js, not keyable),
-  compact sheet with ✓ on top (owner: buttons were too big, wanted a close tick). NEXT: HSL (8 colours), then Умная ретушь.
+  compact sheet with ✓ on top (owner: buttons were too big, wanted a close tick). HSL DONE (8 colours x hue/sat/light, weights normalised in the shader). NEXT: Умная ретушь (auto).
   Careful: id `cv-graph` belongs to the transform curve panel; the adjust graph is `adj-graph`.
 - **After 0.20.7 (in code, not built yet):** + panel tabs are built once into their own panes and only shown/hidden
   (owner: switching Медиа/Звук redrew the whole gallery); text and shapes got Фильтры + Настроить (filterOf in drawLayer).

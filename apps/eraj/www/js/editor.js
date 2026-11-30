@@ -3,7 +3,7 @@
 import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
 import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES } from "./layers.js";
-import { curveFn, CURVE_CH } from "./glfx.js";
+import { curveFn, CURVE_CH, HSL_COLORS } from "./glfx.js";
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
@@ -2946,18 +2946,37 @@ function openAdjust(target) {
     <input type="range" class="range adj-range" id="adj-range" step="1"></div>
     <div class="adj-curve hidden" id="adj-curve"><div class="cv-ch">${CURVE_CH.map((k) => `<button data-cvch="${k}" class="c-${k}" aria-label="${k}"></button>`).join("")}
       <small>Нажми на линию — новая точка. Утащи точку вниз за край — удалить.</small></div><canvas id="adj-graph"></canvas></div>
+    <div class="adj-hsl hidden" id="adj-hsl"><div class="hsl-dots">${HSL_COLORS.map(([k, , col]) => `<button data-hslc="${k}" style="--c:${col}" aria-label="${k}"></button>`).join("")}</div>
+      ${["Тон", "Насыщенность", "Яркость"].map((n, i) => `<div class="hsl-line"><span>${n}</span><input type="range" class="range adj-range" data-hsli="${i}" min="-100" max="100" step="1"><b id="hsl-v${i}"></b></div>`).join("")}</div>
     <div class="adj-row" id="adj-row">${ADJUST.map((d) => `<button data-adj="${d.key}"><i><svg viewBox="0 0 24 24">${ADJ_IC[d.ic] || ""}</svg></i><span>${d.name}</span></button>`).join("")}
-      <button class="soon"><i><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="4"/><circle cx="16" cy="9" r="4"/><circle cx="12" cy="16" r="4"/></svg></i><span>HSL</span><em>скоро</em></button>
+      <button data-adj="hsl"><i><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="4"/><circle cx="16" cy="9" r="4"/><circle cx="12" cy="16" r="4"/></svg></i><span>HSL</span></button>
       <button data-adj="curves"><i><svg viewBox="0 0 24 24"><path d="M4 20C10 20 9 4 20 4"/><path d="M4 4v16h16"/></svg></i><span>Кривые</span></button></div>`;
   const range = $("#adj-range");
-  const isCurve = () => adjPick === "curves";
+  const isCurve = () => adjPick === "curves", isHsl = () => adjPick === "hsl";
+  let hslC = "red";
+  const hslVals = () => { target.adjust.hsl ??= {}; return (target.adjust.hsl[hslC] ??= [0, 0, 0]); };
+  const hslSet = () => Object.values(target.adjust.hsl || {}).some((v) => v.some((x) => x));
+  const paintHsl = () => {
+    body.querySelectorAll("[data-hslc]").forEach((b) => { b.classList.toggle("on", b.dataset.hslc === hslC); b.classList.toggle("set", (target.adjust.hsl?.[b.dataset.hslc] || []).some((x) => x)); });
+    const v = hslVals(), col = HSL_COLORS.find(([k]) => k === hslC)[2];
+    body.querySelectorAll("[data-hsli]").forEach((r) => {
+      const i = Number(r.dataset.hsli), x = v[i]; r.value = x;
+      const p = (x + 100) / 2; r.style.setProperty("--a", `${Math.min(p, 50)}%`); r.style.setProperty("--b", `${Math.max(p, 50)}%`); r.style.setProperty("--fill", col);
+      $(`#hsl-v${i}`).textContent = x > 0 ? `+${x}` : `${x}`;
+    });
+  };
   const curveSet = () => CURVE_CH.some((k) => (target.adjust.curves?.[k] || []).some(([x, y]) => Math.abs(x - y) > 0.002));
   const paint = () => {
-    $("#adj-sl").classList.toggle("hidden", isCurve());
+    $("#adj-sl").classList.toggle("hidden", isCurve() || isHsl());
     $("#adj-curve").classList.toggle("hidden", !isCurve());
+    $("#adj-hsl").classList.toggle("hidden", !isHsl());
+    body.querySelector('[data-adj="hsl"]').classList.toggle("on", isHsl());
+    body.querySelector('[data-adj="hsl"]').classList.toggle("set", hslSet());
     body.querySelector('[data-adj="curves"]').classList.toggle("on", isCurve());
     body.querySelector('[data-adj="curves"]').classList.toggle("set", curveSet());
-    if (isCurve()) { body.querySelectorAll("[data-adj]:not([data-adj=curves])").forEach((b) => { b.classList.remove("on"); b.classList.toggle("set", val(ADJUST.find((x) => x.key === b.dataset.adj)) !== 0); }); return paintCurve(); }
+    const others = () => body.querySelectorAll("[data-adj]:not([data-adj=curves]):not([data-adj=hsl])");
+    if (isHsl()) { others().forEach((b) => { b.classList.remove("on"); b.classList.toggle("set", val(ADJUST.find((x) => x.key === b.dataset.adj)) !== 0); }); return paintHsl(); }
+    if (isCurve()) { others().forEach((b) => { b.classList.remove("on"); b.classList.toggle("set", val(ADJUST.find((x) => x.key === b.dataset.adj)) !== 0); }); return paintCurve(); }
     const d = ADJUST.find((x) => x.key === adjPick) || ADJUST[0];
     const v = val(d);
     $("#adj-name").textContent = d.name;
@@ -2966,7 +2985,7 @@ function openAdjust(target) {
     const p = (x) => ((x - d.min) / (d.max - d.min)) * 100;   // bipolar settings fill from the middle
     range.style.setProperty("--a", `${Math.min(p(v), p(Math.max(d.min, 0)))}%`);
     range.style.setProperty("--b", `${Math.max(p(v), p(Math.max(d.min, 0)))}%`);
-    body.querySelectorAll("[data-adj]:not([data-adj=curves])").forEach((b) => {
+    body.querySelectorAll("[data-adj]:not([data-adj=curves]):not([data-adj=hsl])").forEach((b) => {
       const dd = ADJUST.find((x) => x.key === b.dataset.adj);
       b.classList.toggle("on", b.dataset.adj === d.key);
       b.classList.toggle("set", val(dd) !== 0);
@@ -3034,10 +3053,16 @@ function openAdjust(target) {
     if (cvDrag.out) { pts().splice(cvDrag.i, 1); ui.buzz(); }
     cvDrag = null; graph.style.opacity = ""; paint(); draw();
   };
+  body.querySelectorAll("[data-hsli]").forEach((r) => {
+    r.oninput = () => { hslVals()[Number(r.dataset.hsli)] = Number(r.value); paintHsl(); draw();
+      body.querySelector('[data-adj="hsl"]').classList.toggle("set", hslSet()); };
+  });
   range.ondblclick = () => { setProp(target, "adj." + adjPick, 0, localOf(target), project.fps); paint(); draw(); };
   body.onclick = (e) => {
     const b = e.target.closest("[data-adj]");
     if (b) { ui.buzz(); adjPick = b.dataset.adj; paint(); return; }
+    const hc = e.target.closest("[data-hslc]");
+    if (hc) { ui.buzz(); hslC = hc.dataset.hslc; paintHsl(); return; }
     const ch = e.target.closest("[data-cvch]");
     if (ch) { ui.buzz(); cvCh = ch.dataset.cvch; paintCurve(); return; }
     const act = e.target.closest("[data-adjact]")?.dataset.adjact;
@@ -3052,7 +3077,7 @@ function openAdjust(target) {
       const kindOf = (x) => (isClipItem(x) || x.type === "media" ? "media" : x.type);
       const all = [...project.clips, ...project.layers].filter((x) => x !== target && x.type !== "audio" && kindOf(x) === kindOf(target));
       const values = Object.fromEntries(ADJUST.map((d) => [d.key, val(d)]).filter(([, v]) => v));
-      all.forEach((x) => { x.adjust = { ...values, ...(target.adjust.curves ? { curves: structuredClone(target.adjust.curves) } : {}) }; x.filter = target.filter; });
+      all.forEach((x) => { x.adjust = { ...values, ...(target.adjust.curves ? { curves: structuredClone(target.adjust.curves) } : {}), ...(target.adjust.hsl ? { hsl: structuredClone(target.adjust.hsl) } : {}) }; x.filter = target.filter; });
       commit(); draw();
       return ui.toast(all.length ? `Применено к ${all.length}` : "Других таких объектов нет");
     }

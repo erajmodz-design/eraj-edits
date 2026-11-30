@@ -7,7 +7,11 @@ export const GL_KEYS = ["vibrance", "sharpen", "clarity", "highlights", "shadows
 export const CURVE_CH = ["rgb", "r", "g", "b"];
 const curveOn = (pts) => Array.isArray(pts) && pts.some(([x, y]) => Math.abs(x - y) > 0.002);
 export const curvesOn = (cv) => !!cv && CURVE_CH.some((k) => curveOn(cv[k]));
-export const needsGL = (a) => !!a && (GL_KEYS.some((k) => a[k]) || curvesOn(a.curves));
+/* HSL: 8 colours (hue centres in degrees), each [тон, насыщенность, яркость] in -100..100, like CapCut. */
+export const HSL_COLORS = [["red", 0, "#d4574e"], ["orange", 30, "#d9894a"], ["yellow", 58, "#d8c35a"], ["green", 120, "#8fb36b"],
+  ["cyan", 180, "#6fb5b5"], ["blue", 225, "#6f8fc4"], ["purple", 275, "#9a7cc4"], ["magenta", 320, "#c27aa8"]];
+export const hslOn = (h) => !!h && Object.values(h).some((v) => v && v.some((x) => x));
+export const needsGL = (a) => !!a && (GL_KEYS.some((k) => a[k]) || curvesOn(a.curves) || hslOn(a.hsl));
 
 /** Smooth curve through the points that never overshoots (monotone cubic), sampled at x (0..1). */
 export function curveFn(pts) {
@@ -48,7 +52,12 @@ function lutOf(cv) {
 const VS = `attribute vec2 p; varying vec2 uv; void main() { uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }`;
 const FS = `precision mediump float;
 varying vec2 uv; uniform sampler2D tx; uniform sampler2D lut; uniform vec2 px;
-uniform float vib, shp, clr, hi, sh, wh, bl, tmp, tnt, fad, vig, grn, seed, useLut;
+uniform float vib, shp, clr, hi, sh, wh, bl, tmp, tnt, fad, vig, grn, seed, useLut, useHsl;
+uniform vec3 hsl[8]; uniform float hc[8];
+vec3 rgb2hsv(vec3 c) { vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0); vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r)); float d = q.x - min(q.w, q.y); float e = 1.0e-10;
+  return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x); }
+vec3 hsv2rgb(vec3 c) { vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0); return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y); }
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 void main() {
   vec4 s = texture2D(tx, uv);
@@ -83,6 +92,17 @@ void main() {
   if (vig != 0.0) { float d = distance(uv, vec2(0.5)) * 1.414; c *= 1.0 - vig * 0.8 * smoothstep(0.5, 1.15, d); }
   if (grn != 0.0) { float n = fract(sin(dot(uv * 1000.0 + seed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; c += n * grn * 0.22; }
   c = clamp(c, 0.0, 1.0);
+  if (useHsl > 0.5) {
+    vec3 v = rgb2hsv(c); vec3 acc = vec3(0.0);
+    float gate = smoothstep(0.04, 0.22, v.y);   // greys and whites stay as they are
+    float ws = 0.0;   // weights add up to 1: every hue fully belongs to its nearest colours
+    for (int i = 0; i < 8; i++) { float d = abs(v.x - hc[i]); d = min(d, 1.0 - d); float w = max(0.0, 1.0 - d / 0.14); w *= w; acc += hsl[i] * w; ws += w; }
+    acc = acc / max(ws, 1e-4) * gate;
+    v.x = fract(v.x + acc.x * 0.083);
+    v.y = clamp(v.y * (1.0 + acc.y), 0.0, 1.0);
+    v.z = clamp(v.z * (1.0 + acc.z * 0.6), 0.0, 1.0);
+    c = hsv2rgb(v);
+  }
   if (useLut > 0.5) c = vec3(texture2D(lut, vec2(c.r * 0.996 + 0.002, 0.5)).r, texture2D(lut, vec2(c.g * 0.996 + 0.002, 0.5)).g, texture2D(lut, vec2(c.b * 0.996 + 0.002, 0.5)).b);
   gl_FragColor = vec4(c, s.a);
 }`;
@@ -115,7 +135,9 @@ function init() {
     gl.texParameteri(gl.TEXTURE_2D, k, v);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.uniform1i(gl.getUniformLocation(prog, "tx"), 0); gl.uniform1i(gl.getUniformLocation(prog, "lut"), 1);
-  for (const n of ["useLut", "px", "vib", "shp", "clr", "hi", "sh", "wh", "bl", "tmp", "tnt", "fad", "vig", "grn", "seed"]) U[n] = gl.getUniformLocation(prog, n);
+  U.hsl = gl.getUniformLocation(prog, "hsl"); U.hc = gl.getUniformLocation(prog, "hc");
+  gl.uniform1fv(U.hc, new Float32Array(HSL_COLORS.map(([, deg]) => deg / 360)));
+  for (const n of ["useHsl", "useLut", "px", "vib", "shp", "clr", "hi", "sh", "wh", "bl", "tmp", "tnt", "fad", "vig", "grn", "seed"]) U[n] = gl.getUniformLocation(prog, n);
 }
 
 /** Runs the colour shader on `src` (image, video, canvas) at w×h; returns the GL canvas, or null if WebGL is missing. */
@@ -133,6 +155,9 @@ export function applyGL(src, w, h, a, seed = 0) {
     gl.uniform1f(U.vib, v("vibrance")); gl.uniform1f(U.shp, v("sharpen")); gl.uniform1f(U.clr, v("clarity"));
     gl.uniform1f(U.hi, v("highlights")); gl.uniform1f(U.sh, v("shadows")); gl.uniform1f(U.wh, v("whites")); gl.uniform1f(U.bl, v("blacks"));
     gl.uniform1f(U.tmp, v("temp")); gl.uniform1f(U.tnt, v("tint")); gl.uniform1f(U.fad, v("fade"));
+    const hOn = hslOn(a.hsl);
+    gl.uniform1f(U.useHsl, hOn ? 1 : 0);
+    if (hOn) gl.uniform3fv(U.hsl, new Float32Array(HSL_COLORS.flatMap(([k]) => (a.hsl[k] || [0, 0, 0]).map((x) => x / 100))));
     const lutOn = curvesOn(a.curves);
     gl.uniform1f(U.useLut, lutOn ? 1 : 0);
     if (lutOn) {
