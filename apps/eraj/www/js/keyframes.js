@@ -140,6 +140,20 @@ const near = (a, b, fps) => Math.abs(a - b) < 0.5 / fps;
 export function setProp(item, prop, value, local, fps, forceKey = false) {
   const keys = item.kf?.[prop];
   if (!keys?.length && !forceKey && item.bk?.[prop]?.length) return setBase(item, prop, value, local, fps);
+  // the line stands on a key and this setting has no keys yet: the change belongs to that key only (owner, like
+  // CapCut): the setting gets keys at every key time with its old value, then this key takes the new value, so the
+  // picture changes towards this key and comes back after it. Off a key, an unkeyed setting changes the whole video.
+  if (!keys?.length && !forceKey && prop !== "speed") {
+    const all = keyTimes(item, fps), here = all.find((x) => near(x, local, fps));
+    if (here !== undefined) {
+      const old = getProp(item, prop, local);
+      const baseHere = baseTimes(item, fps).some((x) => near(x, local, fps)) && !keyTimes({ kf: item.kf }, fps).some((x) => near(x, local, fps));
+      const times = baseHere ? baseTimes(item, fps) : all;
+      const store = baseHere ? (item.bk ??= {}) : (item.kf ??= {});
+      store[prop] = times.map((x) => ({ t: x, v: near(x, here, fps) ? value : old }));
+      return;
+    }
+  }
   if (keys?.length || forceKey) {
     item.kf ??= {};
     const list = (item.kf[prop] ??= []);
