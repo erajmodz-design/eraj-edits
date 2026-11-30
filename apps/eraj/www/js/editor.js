@@ -609,6 +609,26 @@ function onScroll() {
   lastScrollSet = -1;
   if (playing) pause();
   seek(sc.scrollLeft / pxPerSec, { scroll: false });
+  // key zone (owner): when the line stops near a key of the selected object, it slides onto the key, so every
+  // change made now lands on that key
+  clearTimeout(keyCatchT);
+  keyCatchT = setTimeout(catchKey, 130);
+}
+let keyCatchT = 0;
+const KEY_ZONE_PX = 14;
+function catchKey() {
+  if (playing || keyDrag || trimDrag || !project) return;
+  const it = getLayer() || getClip();
+  if (!it) return;
+  const start = t - localOf(it);
+  let best = null;
+  for (const k of sectionKeyTimes(it)) {
+    const d = Math.abs(start + k - t) * pxPerSec;
+    if (d > 0.5 && d < KEY_ZONE_PX && (!best || d < best.d)) best = { d, at: start + k };
+  }
+  if (!best) return;
+  if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(5);
+  glideTo(best.at);
 }
 
 /** Moves just the selected bar (and its keys) while a finger drags; the full timeline is rebuilt when the finger lets go. */
