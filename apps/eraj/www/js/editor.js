@@ -971,7 +971,7 @@ function setupStageGestures() {
    Header "← Перемещение и изменение" + zoom, only the selected row on the timeline with ‹ › between keys,
    left column (back, ◆+, curve, •••), right column tools (move, rotate, scale, skew); 3D and opacity in •••. */
 let tfItem = null, tfTool = "move", tfCurve = false, tfZoom = 1, tfLink = true, tfActive = "w", tfClip = null;
-const SNAP_RED = "#ff3b30";
+const SNAP_RED = "#c96a5b";   // guides: muted brick from the owner's red chart, still visible over video
 const TF_ZOOMS = [1, 1.5, 2, 3];
 const TF_PRESETS = [
   { id: "linear", name: "Линейно", e: [0, 0, 1, 1] },
