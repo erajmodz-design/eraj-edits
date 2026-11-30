@@ -3,6 +3,11 @@
 Read this first in a new chat about Eframe, together with `CLAUDE.md` (memory) and `docs/eframe/editor-corrections.md`.
 The owner reads Russian; this note is for the next Claude session.
 
+## SAY THIS FIRST in the next chat (owner 2026-11-30, before sleeping)
+**«Не забудь про ключик на всех»** - the owner asked to be reminded first thing; he will explain what he means
+(probably the key ◆ on every setting / every object). Ask him to explain before building anything.
+Waiting too: his «да» for APK 0.20.9 (adjust row restyle, no pause on tool taps, clean ✓ close).
+
 ## Where we are
 - **Настроить like CapCut (in code, not built):** step 1 done - 19 settings in a round-icon row with one slider (css filter for
   brightness/contrast/saturation/hue/blur/bw/sepia, own WebGL shader `js/glfx.js` for vibrance, sharpen, clarity, highlights,
