@@ -1422,9 +1422,8 @@ function drawTfCurve(s) {
     <linearGradient id="tfcA" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#8b5cf6" stop-opacity=".28"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></linearGradient></defs>`;
   const area = `<path d="${d}L${X(1)} ${Y(0)}L${X(0)} ${Y(0)}Z" fill="url(#tfcA)" stroke="none"/>`;
   let body = `${area}<path d="${d}" fill="none" stroke="url(#tfcG)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`;
-  if (c === "bezier") body += `<path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#ffffff66" stroke-width="1.5" stroke-dasharray="3 3"/>
-      <circle cx="${X(e[0])}" cy="${Y(e[1])}" r="11" fill="#0e0f12" stroke="#a78bfa" stroke-width="3"/><circle cx="${X(e[0])}" cy="${Y(e[1])}" r="3" fill="#fff" stroke="none"/>
-      <circle cx="${X(e[2])}" cy="${Y(e[3])}" r="11" fill="#0e0f12" stroke="#22d3ee" stroke-width="3"/><circle cx="${X(e[2])}" cy="${Y(e[3])}" r="3" fill="#fff" stroke="none"/>`;
+  if (c === "bezier") body += `<path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="${X(e[0])}" cy="${Y(e[1])}" r="13" fill="#fff" stroke="none"/><circle cx="${X(e[2])}" cy="${Y(e[3])}" r="13" fill="#fff" stroke="none"/>`;   // handles as before (owner)
   const dia = (x, y) => `<path d="M${x} ${y - 7}L${x + 7} ${y}L${x} ${y + 7}L${x - 7} ${y}Z" fill="#fff" stroke="#0e0f12" stroke-width="2"/>`;
   const pos = (localOf(tfItem) - s.from.t) / ((s.to.t - s.from.t) || 1);
   const now = pos > 0 && pos < 1 ? `<circle cx="${X(pos)}" cy="${Y(val(pos))}" r="8" fill="#22d3ee33" stroke="none"/><circle cx="${X(pos)}" cy="${Y(val(pos))}" r="4" fill="#22d3ee" stroke="none"/>` : "";
