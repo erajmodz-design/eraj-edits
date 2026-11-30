@@ -2948,9 +2948,9 @@ function openAdjust(target) {
       <small>Нажми на линию — новая точка. Утащи точку вниз за край — удалить.</small></div><canvas id="adj-graph"></canvas></div>
     <div class="adj-hsl hidden" id="adj-hsl"><div class="hsl-dots">${HSL_COLORS.map(([k, , col]) => `<button data-hslc="${k}" style="--c:${col}" aria-label="${k}"></button>`).join("")}</div>
       ${["Тон", "Насыщенность", "Яркость"].map((n, i) => `<div class="hsl-line"><span>${n}</span><input type="range" class="range adj-range" data-hsli="${i}" min="-100" max="100" step="1"><b id="hsl-v${i}"></b></div>`).join("")}</div>
-    <div class="adj-row" id="adj-row">${ADJUST.map((d) => `<button data-adj="${d.key}"><i><svg viewBox="0 0 24 24">${ADJ_IC[d.ic] || ""}</svg></i><span>${d.name}</span></button>`).join("")}
-      <button data-adj="hsl"><i><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="4"/><circle cx="16" cy="9" r="4"/><circle cx="12" cy="16" r="4"/></svg></i><span>HSL</span></button>
-      <button data-adj="curves"><i><svg viewBox="0 0 24 24"><path d="M4 20C10 20 9 4 20 4"/><path d="M4 4v16h16"/></svg></i><span>Кривые</span></button></div>`;
+    <div class="adj-row" id="adj-row">${ADJUST.map((d) => `<button data-adj="${d.key}"><i><svg viewBox="0 0 24 24">${ADJ_IC[d.ic] || ""}</svg></i><span>${d.short || d.name}</span><b class="v"></b></button>`).join("")}
+      <button data-adj="hsl"><i><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="4"/><circle cx="16" cy="9" r="4"/><circle cx="12" cy="16" r="4"/></svg></i><span>HSL</span><b class="v"></b></button>
+      <button data-adj="curves"><i><svg viewBox="0 0 24 24"><path d="M4 20C10 20 9 4 20 4"/><path d="M4 4v16h16"/></svg></i><span>Кривые</span><b class="v"></b></button></div>`;
   const range = $("#adj-range");
   const isCurve = () => adjPick === "curves", isHsl = () => adjPick === "hsl";
   let hslC = "red";
@@ -2966,7 +2966,12 @@ function openAdjust(target) {
     });
   };
   const curveSet = () => CURVE_CH.some((k) => (target.adjust.curves?.[k] || []).some(([x, y]) => Math.abs(x - y) > 0.002));
-  const paint = () => {
+  const showVals = () => body.querySelectorAll("[data-adj]").forEach((b) => {   // the number instead of a dot (owner: looked childish)
+    const d = ADJUST.find((x) => x.key === b.dataset.adj), v = d ? val(d) : 0;
+    b.querySelector(".v").textContent = d ? (v ? fmt(d, v) : "") : (b.classList.contains("set") ? "вкл" : "");
+  });
+  const paint = () => { paintInner(); showVals(); };
+  const paintInner = () => {
     $("#adj-sl").classList.toggle("hidden", isCurve() || isHsl());
     $("#adj-curve").classList.toggle("hidden", !isCurve());
     $("#adj-hsl").classList.toggle("hidden", !isHsl());

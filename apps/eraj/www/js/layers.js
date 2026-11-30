@@ -21,7 +21,7 @@ export const ADJUST = [
   { key: "brightness", name: "Яркость", min: -100, max: 100, ic: "sun" },
   { key: "contrast", name: "Контраст", min: -100, max: 100, ic: "contrast" },
   { key: "saturation", name: "Насыщенность", min: -100, max: 100, ic: "drop" },
-  { key: "vibrance", name: "Чистота цвета", min: -100, max: 100, ic: "vib" },
+  { key: "vibrance", name: "Чистота цвета", short: "Чистота", min: -100, max: 100, ic: "vib" },
   { key: "sharpen", name: "Резкость", min: 0, max: 100, ic: "sharp" },
   { key: "clarity", name: "Чёткость", min: 0, max: 100, ic: "clarity" },
   { key: "highlights", name: "Света", min: -100, max: 100, ic: "hi" },
