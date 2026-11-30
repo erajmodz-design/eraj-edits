@@ -853,6 +853,8 @@ function setupStageGestures() {
     const local = localOf(item);
     drag = { item, local, sx: e.clientX, sy: e.clientY, x0: getProp(item, "x", local), y0: getProp(item, "y", local), moved: false };
   };
+  let raf = 0;   // one redraw per screen frame, not per finger event (pinch stutter on the phone)
+  const redraw = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); if (!$("#tf-panel").classList.contains("hidden")) paintTransform(); }); };
   stage.addEventListener("pointerdown", (e) => {
     if (!project || drawing) return;
     stage.setPointerCapture(e.pointerId);
@@ -899,15 +901,19 @@ function setupStageGestures() {
     } else if (pts.size === 2 && drag.pinch) {
       const [a, b] = [...pts.values()];
       const k = Math.hypot(a.x - b.x, a.y - b.y) / drag.pinch.d0;
-      const ang = ((Math.atan2(b.y - a.y, b.x - a.x) - drag.pinch.a0) * 180) / Math.PI;
-      const sk = scaleKey(item);
-      const v = sk === "size" ? Math.max(0.015, Math.min(0.4, drag.pinch.scale0 * k)) : Math.max(0.03, Math.min(5, drag.pinch.scale0 * k));
+      let ang = ((Math.atan2(b.y - a.y, b.x - a.x) - drag.pinch.a0) * 180) / Math.PI;
+      ang = ((ang + 540) % 360) - 180;
+      // zooming must not twist it (owner): rotation starts only after a clear 12° turn, then follows without a jump
+      if (!drag.pinch.rotOn && Math.abs(ang) > 12) drag.pinch.rotOn = Math.sign(ang) * 12;
+      // finger tremble: scale follows a smoothed distance, so it does not shake back and forth
+      drag.pinch.k = drag.pinch.k == null ? k : drag.pinch.k + (k - drag.pinch.k) * 0.5;
+      const sk = scaleKey(item), kk = drag.pinch.k;
+      const v = sk === "size" ? Math.max(0.015, Math.min(0.4, drag.pinch.scale0 * kk)) : Math.max(0.03, Math.min(5, drag.pinch.scale0 * kk));
       setProp(item, sk, v, local, project.fps);
-      setProp(item, "rotation", Math.round(drag.pinch.rot0 + ang), local, project.fps);
+      if (drag.pinch.rotOn) setProp(item, "rotation", Math.round((drag.pinch.rot0 + ang - drag.pinch.rotOn) * 10) / 10, local, project.fps);
     }
     drag.moved = true;
-    draw();
-    if (!$("#tf-panel").classList.contains("hidden")) paintTransform();
+    redraw();
   });
   const up = (e) => {
     pts.delete(e.pointerId);
