@@ -13,7 +13,7 @@ The owner reads Russian; this note is for the next Claude session.
 - **After 0.20.7 (in code, not built yet):** + panel tabs are built once into their own panes and only shown/hidden
   (owner: switching Медиа/Звук redrew the whole gallery); text and shapes got Фильтры + Настроить (filterOf in drawLayer).
   Owner confused shape tools with video tools: shapes have 15 buttons, video 23; nothing was removed.
-- **0.20.7 (versionCode 66) built 2026-11-30 and sent:** delete fix, pinch fix (4th error), colour roles (`css/palette.css`,
+- **0.20.8 (versionCode 67) built 2026-11-30 and sent:** + panel panes, filters/adjust for text+shapes, Настроить (19 + Кривые + HSL), no-redraw fixes, + menu icons all brand sand. Before it **0.20.7 (66):** delete fix, pinch fix (4th error), colour roles (`css/palette.css`,
   linked after app.css, owner said «ставь все цвета»). Waiting for his phone test; next he wants FILTERS (Фильтры) set up.
 - Last APK: **0.20.6** (versionCode 65), built 2026-11-30 and sent to the owner. Branch `claude/eframe-editor-corrections-np1lr5`
   in `erajmodz-design/eraj-edits`; everything is committed and pushed.

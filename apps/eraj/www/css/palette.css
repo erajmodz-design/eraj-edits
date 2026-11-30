@@ -10,9 +10,8 @@
 /* home: dock + and the + menu */
 .nav-plus { color: var(--add-ink); background: radial-gradient(circle at 30% 25%, #c3d4a2, var(--add) 50%, #98ae6d 100%);
   box-shadow: 0 0 0 4px #0b0c10, 0 0 0 5px #ffffff17, 0 10px 22px #00000066, inset 0 1px 1px #ffffff66; }
-.plus-menu svg { background: #aac07f24; color: var(--add); box-shadow: inset 0 0 0 1px #aac07f33; }
-.plus-menu [data-plus="tpl"] svg { background: #8ea6bf24; color: var(--info); box-shadow: inset 0 0 0 1px #8ea6bf33; }
-.plus-menu [data-plus="xml"] svg { background: #c47a5524; color: var(--magic); box-shadow: inset 0 0 0 1px #c47a5533; }
+/* + menu: all four icons in one brand colour, sand (owner 2026-11-30: «единый, наш фирменный») */
+.plus-menu svg { background: #d8bd8a1f; color: #d8bd8a; box-shadow: inset 0 0 0 1px #d8bd8a33; }
 .tool-badge { background: var(--magic) !important; color: #1b1310 !important; box-shadow: none !important; }
 
 /* new project: Создать проект */
