@@ -3085,10 +3085,14 @@ function setupKeyDrag() {
     if (fine !== !!keyDrag.fine) { keyDrag.fine = fine; if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(6); }
     keyDrag.pos = Math.max(0, Math.min(len, keyDrag.pos + ((e.clientX - keyDrag.lastX) / pxPerSec) * (fine ? 0.2 : 1)));
     keyDrag.lastX = e.clientX;
-    let nt = Math.round(Math.min(len, keyDrag.pos + (keyDrag.scrolled || 0)) / step) * step;
+    const raw = Math.max(0, Math.min(len, keyDrag.pos + (keyDrag.scrolled || 0)));
+    let nt = Math.round(raw / step) * step;
+    let shown = raw;   // track phase is 1:1 with the finger (Emil's gestures rule); the frame grid applies on release
     const startT = t - localOf(keyDrag.it);
     const others = sectionKeyTimes(keyDrag.it).filter((k) => Math.abs(k - keyDrag.t0) > 1e-6);
-    for (const p of [t - startT, ...others]) if (Math.abs(nt - p) * pxPerSec < 8) { if (keyDrag.snap !== p && navigator.vibrate && ui.settings().haptics) navigator.vibrate(5); keyDrag.snap = p; nt = p; break; }
+    keyDrag.snap = null;
+    for (const p of [t - startT, ...others]) if (Math.abs(raw - p) * pxPerSec < 8) { if (keyDrag.lastSnap !== p && navigator.vibrate && ui.settings().haptics) navigator.vibrate(5); keyDrag.snap = p; nt = p; shown = p; break; }
+    keyDrag.lastSnap = keyDrag.snap;
     const W = sc.clientWidth, er = sc.getBoundingClientRect();   // near an edge the timeline scrolls by itself
     keyDrag.edge = e.clientX < er.left + 36 ? -1 : e.clientX > er.left + W - 36 ? 1 : 0;
     if (keyDrag.edge && !keyDrag.auto) {
@@ -3101,7 +3105,7 @@ function setupKeyDrag() {
     }
     keyDrag.nt = nt;
     keyDrag.m.classList.add("drag");
-    keyDrag.m.style.left = `${keyX(nt)}px`;
+    keyDrag.m.style.left = `${keyX(shown)}px`;
     keyDrag.m.classList.toggle("fine", fine);
     const fl = $("#kd-float"), tr = $(".timeline").getBoundingClientRect();   // big diamond rides on the ruler (Alight)
     fl.style.left = `${Math.max(14, Math.min(tr.width - 14, e.clientX - tr.left))}px`;
@@ -3118,7 +3122,9 @@ function setupKeyDrag() {
     if (ghost) { ghost.classList.add("gone"); setTimeout(() => ghost.remove(), 200); }
     km?.classList.remove("grab", "drag", "fine");
     km?.closest(".lbar")?.classList.remove("keygrab");
-    if (km) { km.classList.add("drop"); setTimeout(() => km.classList.remove("drop"), 320); }
+    if (km && nt !== undefined) {   // release: a short glide onto the frame (a transition, never a keyframe animation)
+      km.style.transition = "left .12s cubic-bezier(.2,.9,.3,1)"; km.style.left = `${keyX(nt)}px`;
+    }
     keyDrag = null;
     $("#kd-info").classList.add("hidden");
     $("#kd-float").classList.add("hidden");

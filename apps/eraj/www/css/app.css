@@ -1589,7 +1589,6 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .kf-mark.hit::after { content: ""; position: absolute; inset: -3px; border-radius: 2px; border: 2px solid #34d399; animation: kfRing .55s ease-out forwards; pointer-events: none; }
 @keyframes kfRing { from { opacity: .9; transform: scale(.8); } to { opacity: 0; transform: scale(2.4); } }
 .kf-mark.grab { transform: rotate(45deg) scale(1.8) !important; background: #fff !important; box-shadow: 0 4px 14px #000c, 0 0 0 3px #ffffff33 !important; }
-.kf-mark.drop { animation: kfDrop .32s cubic-bezier(.34,1.56,.64,1); }
 @keyframes kfDrop { from { transform: rotate(45deg) scale(1.8); } }
 /* bars: edges fade in, the bar lifts a little while it is moved, hidden rows fade */
 .lbar { transition: opacity .22s ease, box-shadow .2s ease, filter .2s ease; }

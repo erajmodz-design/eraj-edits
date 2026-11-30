@@ -554,18 +554,22 @@ document.addEventListener("pointerdown", (e) => {
   const sheet = e.target.closest(".sheet-backdrop:not(.hidden) .sheet");
   if (!sheet || e.target.closest("input, button:not(.sheet-grip), .pf-frames, .pf-menu, .pages, .range, .dial")) return;
   if (e.clientY - sheet.getBoundingClientRect().top > 64 || sheet.scrollTop > 0) return;
-  const y0 = e.clientY, t0 = performance.now(), id = e.pointerId;
-  let dy = 0;
+  let y0 = e.clientY, on = false, dy = 0;
+  const id = e.pointerId, trail = [];   // recent finger positions: the release speed, not the average
   const move = (ev) => {
     if (ev.pointerId !== id) return;
-    dy = Math.max(0, ev.clientY - y0);
-    if (dy > 4) { sheet.classList.add("dragging"); sheet.style.transform = `translateY(${dy}px)`; }
+    if (!on) { if (ev.clientY - y0 < 4) return; on = true; y0 = ev.clientY; sheet.classList.add("dragging"); }   // starts from here: no 4 px jump
+    const raw = ev.clientY - y0;
+    dy = raw >= 0 ? raw : raw * 0.2;   // pulled up: rubber-band resistance instead of a dead stop
+    sheet.style.transform = `translateY(${dy}px)`;
+    trail.push([performance.now(), ev.clientY]); while (trail.length > 2 && trail[trail.length - 1][0] - trail[0][0] > 90) trail.shift();
   };
   const up = (ev) => {
     if (ev.pointerId !== id) return;
     removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
     sheet.classList.remove("dragging"); sheet.style.transform = "";
-    const v = dy / Math.max(1, performance.now() - t0);
+    const [a, b] = [trail[0], trail[trail.length - 1]];
+    const v = a && b && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0;   // px per ms at the moment of release
     if (dy > sheet.offsetHeight * .25 || (dy > 30 && v > .5)) {   // close exactly the window that was dragged (bug hunt #6)
       const backdrop = sheet.closest(".sheet-backdrop");
       if (backdrop.id === "sheet-slider") closeSliderSheet(); else backdrop.classList.add("hidden");
