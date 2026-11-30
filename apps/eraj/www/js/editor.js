@@ -235,7 +235,8 @@ function addLayer(l) {
   l.id = ui.uid();
   l.start ??= Math.min(t, Math.max(0, total() - 0.1));
   if (!project.clips.length && !project.layers.length) l.start = 0;
-  project.layers.push(l);
+  if (l.type === "audio") project.layers.unshift(l);   // music and sounds go to the bottom row, under the picture (owner, like CapCut)
+  else project.layers.push(l);   // pictures, text, shapes: the top row, drawn over everything
   commit();
   select({ type: "layer", id: l.id });
   seek(l.start + 0.01);
