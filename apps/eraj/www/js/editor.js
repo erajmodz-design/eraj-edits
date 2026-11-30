@@ -559,7 +559,7 @@ function renderTimeline() {
   track.innerHTML = project.clips.map((c) => {
     const len = clipLength(c);
     const on = sel?.type === "clip" && sel.id === c.id;
-    return `<div class="clip ${on ? "sel" : ""}" data-id="${c.id}" style="width:${Math.max(4, len * pxPerSec - 2)}px;background-image:url(${c.thumb})">
+    return `<div class="clip ${on ? "sel" : ""} ${on && c.id !== lastSelDrawn ? "fresh-sel" : ""}" data-id="${c.id}" style="width:${Math.max(4, len * pxPerSec - 2)}px;background-image:url(${c.thumb})">
       <span class="clip-kind">${c.kind === "video" ? (c.hasAudio ? "♪ видео" : "видео") : "фото"}</span>
       <span class="clip-len">${len.toFixed(1)}s</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>`;
   }).join("");
@@ -578,9 +578,10 @@ function renderTimeline() {
     const thumb = l.type === "media" && l.thumb ? `<i class="lthumb" style="background-image:url(${l.thumb})"></i>` : `<i class="lthumb ico">${svg(ICO[l.type] || "media")}</i>`;
     return `<div class="lrow ${on ? "cur" : ""} ${l.hidden ? "off" : ""} ${fresh.has(l.id) ? "row-in" : ""}" data-row="${l.id}">
       <div class="lhead"><button class="leye" data-eye="${l.id}" aria-label="Показать или скрыть">${svg(l.hidden ? "eyeoff" : "eye")}</button>${thumb}</div>
-      <div class="lbar ${l.type} ${on ? "sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>
+      <div class="lbar ${l.type} ${on ? "sel" : ""} ${on && l.id !== lastSelDrawn ? "fresh-sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>
       <button class="lgrip" data-grip="${l.id}" aria-label="Переставить"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 12h16M4 16h16"/></svg></button></div>`;
   }).join("");
+  lastSelDrawn = sel?.id ?? null;   // edge handles pop in only for a newly picked object, not on every rebuild (audit 2026-11-30)
   $("#tl-inner").style.height = `${36 + rows.length * 30 + 70}px`;
   drawRuler(half, end);
   renderKeyMarks();
@@ -591,7 +592,7 @@ function renderTimeline() {
   updateClock(true);
 }
 
-let knownRows = null;   // rows already on screen: only new ones animate in
+let knownRows = null, lastSelDrawn = null;   // rows already on screen: only new ones animate in
 const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 function drawRuler(half, end) {
@@ -2391,9 +2392,23 @@ function openColors(item) {
 }
 
 function openPick(title, html) {
-  $("#pick-title").textContent = title;
+  const body = $("#pick-body");
   const wasOpen = !$("#sheet-pick").classList.contains("hidden");
-  $("#pick-body").innerHTML = html;
+  if (wasOpen && body.dataset.title === title) {   // a choice inside the open window: update only the marks, never redraw it (audit 2026-11-30)
+    const tmp = document.createElement("div"); tmp.innerHTML = html;
+    const a = [...body.querySelectorAll("*")], b = [...tmp.querySelectorAll("*")];
+    if (a.length === b.length && a.every((e, i) => e.tagName === b[i].tagName)) {
+      a.forEach((e, i) => {
+        if (e.getAttribute("class") !== b[i].getAttribute("class")) e.setAttribute("class", b[i].getAttribute("class") || "");
+        if (!e.children.length && e.tagName !== "IMG" && e.textContent !== b[i].textContent) e.textContent = b[i].textContent;
+        if (e.tagName === "INPUT" && e.value !== b[i].value && document.activeElement !== e) e.value = b[i].value;
+      });
+      return;
+    }
+  }
+  body.dataset.title = title;
+  $("#pick-title").textContent = title;
+  body.innerHTML = html;
   if (!wasOpen) $("#pick-body").querySelectorAll(".pick-grid, .filter-grid, .tpl-grid, .color-grid").forEach(stagger);
   $("#sheet-pick").classList.remove("hidden");
 }

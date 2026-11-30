@@ -1593,7 +1593,8 @@ body { font-family: Roboto, system-ui, sans-serif; }
 /* bars: edges fade in, the bar lifts a little while it is moved, hidden rows fade */
 .lbar { transition: opacity .22s ease, box-shadow .2s ease, filter .2s ease; }
 .lbar.moving { box-shadow: 0 8px 20px #000b !important; filter: brightness(1.12); }
-.trim-h { animation: trimIn .2s cubic-bezier(.2,.9,.3,1); transition: background-color .15s, transform .15s; }
+.trim-h { transition: background-color .15s, transform .15s; }
+.fresh-sel .trim-h { animation: trimIn .2s cubic-bezier(.2,.9,.3,1); }
 @keyframes trimIn { from { opacity: 0; transform: scaleX(.4); } }
 #screen-editor.trimming .trim-h { transform: scaleY(1.12); }
 .lrow { transition: opacity .2s; }
