@@ -58,6 +58,9 @@ The owner reads Russian; this note is for the next Claude session.
      editor re-lays out (`fitStage` + `renderTimeline` when `has-sel` changes, preview resizes). He wants delete to
      remove only that row smoothly, with the rest of the interface staying still. Reproduce in a browser and check
      frame by frame before saying it is fixed.
+   - **Colours: proposal in `apps/eraj/www/css/palette.css` (NOT linked in index.html yet; charts in `docs/eframe/colors/`).**
+     Roles: green Sage = create/add, sand = chosen/brand, blue = templates/info, copper = XML/NEW/magic, red = delete.
+     Sent before/after screenshots; link it (after app.css) only on the owner's yes.
    - **Use MORE of his colours, not only gold/sand.** He sent many charts: warm whites, blues, oranges, reds, deep
      blues, dark greys, greens. Pick roles from them, all muted. His examples: the «+» import-from-gallery tiles in the
      new-project / gallery screen and the «+» inside the editor could be **green** (from his green chart: Sage
@@ -66,7 +69,9 @@ The owner reads Russian; this note is for the next Claude session.
      The charts were 7 attachments (23159-23165) in the 13:07 message of the old chat; they were never opened, so
      they cannot be recovered from the transcript: ask the owner to send them again.
 1. Owner's phone test of 0.20.6. Fix what he records, one by one: picture first, APK only on his «да».
-2. He mentioned 4 errors in his last video and named three (copy re-animation, key zone, key zoom). The fourth
+2. **4th error FIXED in code (2026-11-30):** pinch to shrink a small star failed because the fingers start beside the
+   narrow picture (234 of 393 px) and only #stage listened; now .stage-wrap listens, picking is limited to the frame, and
+   another object under the first finger is picked only by a tap or a one-finger drag. Old note: He mentioned 4 errors in his last video and named three (copy re-animation, key zone, key zoom). The fourth
    («дай подумай») is still unknown, so ask him.
 3. Possible open item: rows jump up and down when the panel opens or closes, because the preview resizes. Not
    confirmed by the owner.
