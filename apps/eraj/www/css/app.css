@@ -1752,3 +1752,7 @@ body { font-family: Roboto, system-ui, sans-serif; }
 /* the line in the key's zone: the key grows a little, softly (owner) */
 .kf-mark { transition: transform .22s cubic-bezier(.2,.8,.2,1), background-color .18s ease !important; }
 .kf-mark.on { transform: rotate(45deg) scale(1.25) !important; }
+
+/* add panel: one pane per tab, kept between switches (no redraw) */
+.ap-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.ap-pane[hidden] { display: none !important; }

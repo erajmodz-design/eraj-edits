@@ -856,9 +856,10 @@ function updateSelBar() {
   } else {
     const names = { text: "Текст", shape: "Фигура", shape3d: "3D-объект", media: layer.drawing ? "Рисунок" : "Наложение" };
     $("#obj-name").textContent = names[layer.type];
-    const specific = layer.type === "text" ? [["edit-text", "text", "Текст"], ["text-style", "style", "Стиль"], ["color", "drop", "Цвет"]]
+    const fx = [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];   // text and shapes get them too (owner 2026-11-30)
+    const specific = layer.type === "text" ? [["edit-text", "text", "Текст"], ["text-style", "style", "Стиль"], ["color", "drop", "Цвет"], ...fx]
       : layer.type === "shape3d" ? [["obj3d", "cube", "Объект"], ["spin", "spin", "Вращение"]]
-      : layer.type === "shape" ? [["color", "drop", "Цвет и заливка"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"]]
+      : layer.type === "shape" ? [["color", "drop", "Цвет и заливка"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"], ...fx]
       : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
     tools = [...specific, ["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"],
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
@@ -1922,14 +1923,25 @@ let shapeCat = "basic";
 const chunk = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
 
 function pagesHtml(pages, cls = "") {
-  return `<div class="pages" id="ap-pages">${pages.map((p) => `<div class="page ${cls}">${p}</div>`).join("")}</div>
-    <div class="dots" id="ap-dots">${pages.length > 1 ? pages.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("") : ""}</div>`;
+  return `<div class="pages">${pages.map((p) => `<div class="page ${cls}">${p}</div>`).join("")}</div>
+    <div class="dots">${pages.length > 1 ? pages.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("") : ""}</div>`;
 }
 
-function renderAddTab() {
+/** Each tab is built once into its own pane and then only shown/hidden: switching tabs never redraws the gallery
+ *  or the music list, thumbnails and scroll stay (owner, 0.20.7). force = rebuild the current tab (material, permission). */
+function renderAddTab(force = false) {
   document.querySelectorAll("#add-panel [data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === apTab));
-  const body = $("#ap-body");
-  body.classList.remove("swap"); void body.offsetWidth; body.classList.add("swap");
+  const host = $("#ap-body");
+  let body = host.querySelector(`:scope > .ap-pane[data-pane="${apTab}"]`);
+  if (!host.querySelector(":scope > .ap-pane")) host.innerHTML = "";
+  host.querySelectorAll(":scope > .ap-pane").forEach((x) => { if (x !== body) x.hidden = true; });
+  if (body && !force) {
+    if (body.hidden) { body.hidden = false; body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: "ease-out" }); }
+    return;
+  }
+  if (!body) { body = document.createElement("div"); body.className = "ap-pane"; body.dataset.pane = apTab; host.append(body);
+    body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: "ease-out" }); }
+  body.hidden = false;
   if (apTab === "shape") {
     // all shapes on pages of 6×3, swiped sideways with dots - no category chips (owner: like Alight Motion)
     const shapes = SHAPE_CATS.flatMap((c) => c.ids).map((id) => SHAPES_2D.find((x) => x.id === id)).filter(Boolean);
@@ -1945,10 +1957,10 @@ function renderAddTab() {
     const anims = ANIMS.filter((x) => x.id !== "none").map((x) => `<button data-tpl="${x.id}"><i class="tpl-${x.id}"></i>${x.name}</button>`);
     body.innerHTML = pagesHtml(chunk(anims, 8).map((p) => `<div class="tpl-row">${p.join("")}</div>`), "block");
   }
-  const pages = $("#ap-pages");
+  const pages = body.querySelector(".pages");
   if (pages) pages.onscroll = () => {
     const i = Math.round(pages.scrollLeft / pages.clientWidth);
-    document.querySelectorAll("#ap-dots i").forEach((d, k) => d.classList.toggle("on", k === i));
+    body.querySelectorAll(".dots i").forEach((d, k) => d.classList.toggle("on", k === i));
   };
 }
 
@@ -1956,7 +1968,7 @@ async function onAddPanel(e) {
   const tab = e.target.closest("[data-tab]");
   if (tab) { ui.buzz(); apTab = tab.dataset.tab; return renderAddTab(); }
   const cat = e.target.closest("[data-cat]");
-  if (cat) { ui.buzz(); shapeCat = cat.dataset.cat; return renderAddTab(); }
+  if (cat) { ui.buzz(); shapeCat = cat.dataset.cat; return renderAddTab(true); }
   const side = e.target.closest("[data-side]");
   if (side) {
     ui.buzz();
@@ -1982,7 +1994,7 @@ async function onAddPanel(e) {
     return pickMedia(ap.dataset.ap);
   }
   const mat = e.target.closest("[data-mat]");
-  if (mat) { ui.buzz(); ap3DMat = mat.dataset.mat; return renderAddTab(); }
+  if (mat) { ui.buzz(); ap3DMat = mat.dataset.mat; return renderAddTab(true); }
   const obj = e.target.closest("[data-obj]");
   if (obj) {
     ui.buzz();
@@ -2039,8 +2051,7 @@ async function renderGalleryTab(body, kind) {
   const head = audio ? "" : `<div class="gal-dest"><button data-dest="main" class="${apDest === "main" ? "on" : ""}">На дорожку</button><button data-dest="overlay" class="${apDest === "overlay" ? "on" : ""}">Наложением</button></div>`;
   const allBtn = audio ? `<button class="mus-all" data-gal="all">${svg("audio")}<span>Показать все</span>${svg("right")}</button>`
     : `<button class="gal-all" data-gal="all">${svg("media")}<span>Все</span></button>`;
-  const state = await galleryState(kind);
-  if (apTab !== (audio ? "sound" : "media")) return;
+  const state = await galleryState(kind);   // writes into its own pane, so a tab switch meanwhile is fine
   if (state === "web") {   // browser preview: no phone gallery, the system picker opens instead
     body.innerHTML = head + (audio ? `<div class="mus-list">${allBtn}</div>` : `<div class="gal-grid">${allBtn}</div>`);
     return;
@@ -2053,7 +2064,6 @@ async function renderGalleryTab(body, kind) {
     body.innerHTML = head + `<div class="gal-loading">Загружаю…</div>`;
     try { gal[kind] = (await Gallery.list({ kind, limit: 60 })).items; } catch (err) { gal[kind] = []; console.error(err); }
     galDone[kind] = gal[kind].length < 60;
-    if (apTab !== (audio ? "sound" : "media")) return;
   }
   const items = gal[kind];
   if (audio) body.innerHTML = `<div class="mus-list">${allBtn}${items.map(audioRow).join("") || `<p class="gal-none">На телефоне нет музыки</p>`}</div>`;
@@ -2267,7 +2277,7 @@ async function onGalleryClick(e) {
   if (g) {
     ui.buzz();
     const kind = apTab === "sound" ? "audio" : "visual";
-    if (g.dataset.gal === "perm") { if (await askGallery(kind)) { gal[kind] = null; renderAddTab(); } return true; }
+    if (g.dataset.gal === "perm") { if (await askGallery(kind)) { gal[kind] = null; renderAddTab(true); } return true; }
     if (g.dataset.gal === "all") { openGalleryFull(kind); return true; }
   }
   const lis = e.target.closest(".mus[data-ai]");

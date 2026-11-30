@@ -222,10 +222,12 @@ export function drawLayer(ctx, l, W, H, t, source) {
     x: l.x * W + st.dx * W, y: l.y * H + st.dy * H, rotation: (l.rotation || 0) + st.rot, scale: st.scale,
     skewX: l.skewX, skewY: l.skewY, rotX: l.rotX, rotY: l.rotY, z: l.z, sx: l.sx, sy: l.sy, alpha: (l.opacity ?? 1) * st.alpha * fadeK(l, t - l.start, l.duration), ...look(l),
   }, W, (c) => {
+    if (l.type === "text" || l.type === "shape") c.filter = filterOf(l.adjust, W);   // Фильтры / Настроить on text and shapes too (owner)
     if (l.type === "text") drawText(c, l, W, box);
     else if (l.type === "shape") drawShape(c, l, box.w, box.h);
     else if (l.type === "shape3d") c.drawImage(render3D(l, t - l.start, box.w * st.scale), -box.w / 2, -box.h / 2, box.w, box.h);
-    else { c.filter = filterOf(l.adjust, W); c.drawImage(source.img, -box.w / 2, -box.h / 2, box.w, box.h); c.filter = "none"; }
+    else { c.filter = filterOf(l.adjust, W); c.drawImage(source.img, -box.w / 2, -box.h / 2, box.w, box.h); }
+    c.filter = "none";
   });
   flashOver(ctx, st, W, H);
   return box;

@@ -4,6 +4,9 @@ Read this first in a new chat about Eframe, together with `CLAUDE.md` (memory) a
 The owner reads Russian; this note is for the next Claude session.
 
 ## Where we are
+- **After 0.20.7 (in code, not built yet):** + panel tabs are built once into their own panes and only shown/hidden
+  (owner: switching Медиа/Звук redrew the whole gallery); text and shapes got Фильтры + Настроить (filterOf in drawLayer).
+  Owner confused shape tools with video tools: shapes have 15 buttons, video 23; nothing was removed.
 - **0.20.7 (versionCode 66) built 2026-11-30 and sent:** delete fix, pinch fix (4th error), colour roles (`css/palette.css`,
   linked after app.css, owner said «ставь все цвета»). Waiting for his phone test; next he wants FILTERS (Фильтры) set up.
 - Last APK: **0.20.6** (versionCode 65), built 2026-11-30 and sent to the owner. Branch `claude/eframe-editor-corrections-np1lr5`
