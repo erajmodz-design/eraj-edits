@@ -110,7 +110,8 @@ const writePlain = (item, prop, value) => {
   else holder(item)[prop] = value;
 };
 /** Settings the quick key (◆ in the panel) remembers besides the transform: colour settings and volume (owner: like CapCut). */
-export const ADJ_KEYS = ["brightness", "contrast", "saturation", "hue", "blur", "bw", "sepia"];
+export const ADJ_KEYS = ["brightness", "contrast", "saturation", "hue", "blur", "bw", "sepia", "vibrance", "sharpen", "clarity",
+  "highlights", "shadows", "whites", "blacks", "temp", "tint", "fade", "vignette", "grain"];
 const baseKeyProps = (item) => [...PROPS(item), ...(item.type === "media" || item.mediaId ? ADJ_KEYS.map((k) => "adj." + k) : []),
   ...((item.type === "media" && item.kind === "video") || item.type === "audio" ? ["volume"] : [])];
 

@@ -4,6 +4,10 @@ Read this first in a new chat about Eframe, together with `CLAUDE.md` (memory) a
 The owner reads Russian; this note is for the next Claude session.
 
 ## Where we are
+- **Настроить like CapCut (in code, not built):** step 1 done - 19 settings in a round-icon row with one slider (css filter for
+  brightness/contrast/saturation/hue/blur/bw/sepia, own WebGL shader `js/glfx.js` for vibrance, sharpen, clarity, highlights,
+  shadows, whites, blacks, temp, tint, fade, vignette, grain; preview + export), Сброс, Применить ко всем (same kind),
+  sheet without dimming. NEXT step: HSL (8 colours) and RGB Кривые (shown as «скоро»), then Умная ретушь (auto).
 - **After 0.20.7 (in code, not built yet):** + panel tabs are built once into their own panes and only shown/hidden
   (owner: switching Медиа/Звук redrew the whole gallery); text and shapes got Фильтры + Настроить (filterOf in drawLayer).
   Owner confused shape tools with video tools: shapes have 15 buttons, video 23; nothing was removed.

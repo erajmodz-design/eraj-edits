@@ -2892,12 +2892,90 @@ async function layerTool(tool, l) {
   }
 }
 
+/* Настроить like CapCut (owner 2026-11-30): a row of round icons, one slider for the chosen one, Сброс / Ко всем.
+   Opens from below without dimming, so the picture shows every change at once. */
+const ADJ_IC = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  contrast: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
+  drop: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+  vib: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/><path d="M9 14a3 3 0 0 0 3 3"/>',
+  sharp: '<path d="M12 3l9 16H3z"/>',
+  clarity: '<path d="M12 3l9 16H3z"/><path d="M12 9v5"/>',
+  hi: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 9 9H3a9 9 0 0 1 9-9z" fill="currentColor"/>',
+  sh: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18a9 9 0 0 1-18 0z" fill="currentColor"/>',
+  wh: '<rect x="4" y="4" width="16" height="16" rx="4"/>',
+  bl: '<rect x="4" y="4" width="16" height="16" rx="4" fill="currentColor"/>',
+  temp: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>',
+  tint: '<circle cx="9" cy="10" r="5"/><circle cx="15" cy="14" r="5"/>',
+  fade: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 16l16-8"/>',
+  vig: '<rect x="3" y="5" width="18" height="14" rx="3"/><ellipse cx="12" cy="12" rx="5" ry="3.5"/>',
+  grain: '<circle cx="7" cy="7" r="1"/><circle cx="13" cy="6" r="1"/><circle cx="17" cy="11" r="1"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="17" r="1"/><circle cx="6" cy="18" r="1"/>',
+  hue: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>',
+  blur: '<circle cx="12" cy="12" r="8" stroke-dasharray="2 3"/>',
+  bw: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/>',
+  sepia: '<path d="M5 20h14M7 20c0-6 2-12 5-12s5 6 5 12"/>',
+};
+let adjPick = "brightness";
 function openAdjust(target) {
   target.adjust ??= {};
-  const a = target.adjust;
-  // through setProp: with the quick key on, a change at another moment makes a new key (owner: like CapCut)
-  openSlider("Настроить", ADJUST.map((d) => ({ label: d.name, min: d.min, max: d.max, step: 1, value: Math.round(getProp(target, "adj." + d.key, localOf(target))),
-    fmt: (v) => (v > 0 && d.min < 0 ? `+${v}` : `${v}`), set: (v) => { setProp(target, "adj." + d.key, v, localOf(target), project.fps); }, preview: () => { draw(); renderKeyMarks(); } })));
+  const sheet = $("#sheet-slider");
+  const val = (d) => Math.round(getProp(target, "adj." + d.key, localOf(target)));
+  const fmt = (d, v) => (v > 0 && d.min < 0 ? `+${v}` : `${v}`);
+  $("#ss-title").textContent = "Настроить";
+  const body = $("#ss-body");
+  body.innerHTML = `<div class="adj-top"><span id="adj-name"></span><b id="adj-num"></b></div>
+    <input type="range" class="range adj-range" id="adj-range" step="1">
+    <div class="adj-row" id="adj-row">${ADJUST.map((d) => `<button data-adj="${d.key}"><i><svg viewBox="0 0 24 24">${ADJ_IC[d.ic] || ""}</svg></i><span>${d.name}</span></button>`).join("")}
+      <button class="soon"><i><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="4"/><circle cx="16" cy="9" r="4"/><circle cx="12" cy="16" r="4"/></svg></i><span>HSL</span><em>скоро</em></button>
+      <button class="soon"><i><svg viewBox="0 0 24 24"><path d="M4 20C10 20 9 4 20 4"/><path d="M4 4v16h16"/></svg></i><span>Кривые</span><em>скоро</em></button></div>
+    <div class="adj-acts"><button data-adjact="reset">Сброс</button><button data-adjact="all">Применить ко всем</button></div>`;
+  const range = $("#adj-range");
+  const paint = () => {
+    const d = ADJUST.find((x) => x.key === adjPick) || ADJUST[0];
+    const v = val(d);
+    $("#adj-name").textContent = d.name;
+    $("#adj-num").textContent = fmt(d, v);
+    range.min = d.min; range.max = d.max; range.value = v;
+    const p = (x) => ((x - d.min) / (d.max - d.min)) * 100;   // bipolar settings fill from the middle
+    range.style.setProperty("--a", `${Math.min(p(v), p(Math.max(d.min, 0)))}%`);
+    range.style.setProperty("--b", `${Math.max(p(v), p(Math.max(d.min, 0)))}%`);
+    body.querySelectorAll("[data-adj]").forEach((b) => {
+      const dd = ADJUST.find((x) => x.key === b.dataset.adj);
+      b.classList.toggle("on", b.dataset.adj === d.key);
+      b.classList.toggle("set", val(dd) !== 0);
+    });
+  };
+  range.oninput = () => {
+    setProp(target, "adj." + adjPick, Number(range.value), localOf(target), project.fps);
+    if (target.filter && target.filter !== "none") target.filter = "custom";
+    paint(); draw(); renderKeyMarks();
+  };
+  range.ondblclick = () => { setProp(target, "adj." + adjPick, 0, localOf(target), project.fps); paint(); draw(); };
+  body.onclick = (e) => {
+    const b = e.target.closest("[data-adj]");
+    if (b) { ui.buzz(); adjPick = b.dataset.adj; paint(); return; }
+    const act = e.target.closest("[data-adjact]")?.dataset.adjact;
+    if (act === "reset") {   // every setting of this object back to zero, its colour keys too
+      ui.buzz(); target.adjust = {}; target.filter = undefined;
+      for (const box of [target.kf, target.bk]) if (box) for (const k of Object.keys(box)) if (k.startsWith("adj.")) delete box[k];
+      paint(); draw(); renderKeyMarks(); return ui.toast("Настройки сброшены");
+    }
+    if (act === "all") {   // same kind only: video/photo with video/photo, text with text, shapes with shapes
+      ui.buzz();
+      const kindOf = (x) => (isClipItem(x) || x.type === "media" ? "media" : x.type);
+      const all = [...project.clips, ...project.layers].filter((x) => x !== target && x.type !== "audio" && kindOf(x) === kindOf(target));
+      const values = Object.fromEntries(ADJUST.map((d) => [d.key, val(d)]).filter(([, v]) => v));
+      all.forEach((x) => { x.adjust = { ...values }; x.filter = target.filter; });
+      commit(); draw();
+      return ui.toast(all.length ? `Применено к ${all.length}` : "Других таких объектов нет");
+    }
+  };
+  paint();
+  requestAnimationFrame(() => body.querySelector("[data-adj].on")?.scrollIntoView({ inline: "center", block: "nearest" }));
+  sheet.classList.add("adj-mode");
+  sheet.classList.remove("hidden");
+  sheet._onClose?.();
+  sheet._onClose = () => { sheet.classList.remove("adj-mode"); commit(); };
 }
 
 function commit() { recordHistory(); ui.save(project); renderTimeline(); }
@@ -2914,6 +2992,8 @@ function openTrim(clip, start) {
 
 /** A bottom sheet with sliders; changes apply live, the timeline redraws when the sheet closes. */
 function openSlider(title, sliders, onClose) {
+  $("#sheet-slider").classList.remove("adj-mode");
+  $("#ss-body").onclick = null;
   $("#ss-title").textContent = title;
   const body = $("#ss-body");
   body.innerHTML = sliders.map((s, k) => `<div class="slider-block"><div class="slider-head"><span>${s.label}</span><b id="ss-v${k}"></b></div>
