@@ -3,6 +3,7 @@
 import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
 import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES } from "./layers.js";
+import { curveFn, CURVE_CH } from "./glfx.js";
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
@@ -2923,14 +2924,25 @@ function openAdjust(target) {
   const fmt = (d, v) => (v > 0 && d.min < 0 ? `+${v}` : `${v}`);
   $("#ss-title").textContent = "Настроить";
   const body = $("#ss-body");
-  body.innerHTML = `<div class="adj-top"><span id="adj-name"></span><b id="adj-num"></b></div>
-    <input type="range" class="range adj-range" id="adj-range" step="1">
+  const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  body.innerHTML = `<div class="adj-head"><b>Настроить</b><button data-adjact="reset">Сброс</button><button data-adjact="all">Ко всем</button>
+      <button class="adj-ok" data-adjact="done" aria-label="Готово">${OK}</button></div>
+    <div class="adj-sl" id="adj-sl"><div class="adj-top"><span id="adj-name"></span><b id="adj-num"></b></div>
+    <input type="range" class="range adj-range" id="adj-range" step="1"></div>
+    <div class="adj-curve hidden" id="adj-curve"><div class="cv-ch">${CURVE_CH.map((k) => `<button data-cvch="${k}" class="c-${k}" aria-label="${k}"></button>`).join("")}
+      <small>Нажми на линию — новая точка. Утащи точку вниз за край — удалить.</small></div><canvas id="adj-graph"></canvas></div>
     <div class="adj-row" id="adj-row">${ADJUST.map((d) => `<button data-adj="${d.key}"><i><svg viewBox="0 0 24 24">${ADJ_IC[d.ic] || ""}</svg></i><span>${d.name}</span></button>`).join("")}
       <button class="soon"><i><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="4"/><circle cx="16" cy="9" r="4"/><circle cx="12" cy="16" r="4"/></svg></i><span>HSL</span><em>скоро</em></button>
-      <button class="soon"><i><svg viewBox="0 0 24 24"><path d="M4 20C10 20 9 4 20 4"/><path d="M4 4v16h16"/></svg></i><span>Кривые</span><em>скоро</em></button></div>
-    <div class="adj-acts"><button data-adjact="reset">Сброс</button><button data-adjact="all">Применить ко всем</button></div>`;
+      <button data-adj="curves"><i><svg viewBox="0 0 24 24"><path d="M4 20C10 20 9 4 20 4"/><path d="M4 4v16h16"/></svg></i><span>Кривые</span></button></div>`;
   const range = $("#adj-range");
+  const isCurve = () => adjPick === "curves";
+  const curveSet = () => CURVE_CH.some((k) => (target.adjust.curves?.[k] || []).some(([x, y]) => Math.abs(x - y) > 0.002));
   const paint = () => {
+    $("#adj-sl").classList.toggle("hidden", isCurve());
+    $("#adj-curve").classList.toggle("hidden", !isCurve());
+    body.querySelector('[data-adj="curves"]').classList.toggle("on", isCurve());
+    body.querySelector('[data-adj="curves"]').classList.toggle("set", curveSet());
+    if (isCurve()) { body.querySelectorAll("[data-adj]:not([data-adj=curves])").forEach((b) => { b.classList.remove("on"); b.classList.toggle("set", val(ADJUST.find((x) => x.key === b.dataset.adj)) !== 0); }); return paintCurve(); }
     const d = ADJUST.find((x) => x.key === adjPick) || ADJUST[0];
     const v = val(d);
     $("#adj-name").textContent = d.name;
@@ -2939,7 +2951,7 @@ function openAdjust(target) {
     const p = (x) => ((x - d.min) / (d.max - d.min)) * 100;   // bipolar settings fill from the middle
     range.style.setProperty("--a", `${Math.min(p(v), p(Math.max(d.min, 0)))}%`);
     range.style.setProperty("--b", `${Math.max(p(v), p(Math.max(d.min, 0)))}%`);
-    body.querySelectorAll("[data-adj]").forEach((b) => {
+    body.querySelectorAll("[data-adj]:not([data-adj=curves])").forEach((b) => {
       const dd = ADJUST.find((x) => x.key === b.dataset.adj);
       b.classList.toggle("on", b.dataset.adj === d.key);
       b.classList.toggle("set", val(dd) !== 0);
@@ -2950,11 +2962,71 @@ function openAdjust(target) {
     if (target.filter && target.filter !== "none") target.filter = "custom";
     paint(); draw(); renderKeyMarks();
   };
+  /* Кривые: one graph, channel dots (all / red / green / blue), drag points; tap the line = a new point */
+  let cvCh = "rgb";
+  const graph = $("#adj-graph");
+  const pts = () => { target.adjust.curves ??= {}; return (target.adjust.curves[cvCh] ??= [[0, 0], [1, 1]]); };
+  const CV_COL = { rgb: "#e2c99c", r: "#d4574e", g: "#aac07f", b: "#8ea6bf" };
+  function paintCurve() {
+    body.querySelectorAll("[data-cvch]").forEach((b) => b.classList.toggle("on", b.dataset.cvch === cvCh));
+    const dpr = Math.min(2, devicePixelRatio || 1), W = graph.clientWidth, H = graph.clientHeight;
+    if (!W) return;
+    if (graph.width !== Math.round(W * dpr)) { graph.width = Math.round(W * dpr); graph.height = Math.round(H * dpr); }
+    const g = graph.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const P = 10, w = W - P * 2, h = H - P * 2, X = (x) => P + x * w, Y = (y) => P + (1 - y) * h;
+    g.strokeStyle = "#ffffff14"; g.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(X(i / 4), Y(0)); g.lineTo(X(i / 4), Y(1)); g.moveTo(X(0), Y(i / 4)); g.lineTo(X(1), Y(i / 4)); g.stroke(); }
+    g.setLineDash([3, 4]); g.beginPath(); g.moveTo(X(0), Y(0)); g.lineTo(X(1), Y(1)); g.stroke(); g.setLineDash([]);
+    for (const k of CURVE_CH) {   // other channels faint under the chosen one
+      if (k === cvCh || !target.adjust.curves?.[k]) continue;
+      const f = curveFn(target.adjust.curves[k]); g.strokeStyle = CV_COL[k] + "55"; g.lineWidth = 1.5; g.beginPath();
+      for (let i = 0; i <= 64; i++) { const x = i / 64; i ? g.lineTo(X(x), Y(f(x))) : g.moveTo(X(x), Y(f(x))); } g.stroke();
+    }
+    const f = curveFn(pts());
+    g.strokeStyle = CV_COL[cvCh]; g.lineWidth = 2.2; g.beginPath();
+    for (let i = 0; i <= 128; i++) { const x = i / 128, y = Math.max(0, Math.min(1, f(x))); i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)); }
+    g.stroke();
+    for (const [x, y] of pts()) { g.beginPath(); g.arc(X(x), Y(y), 6, 0, Math.PI * 2); g.fillStyle = "#f3efe4"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#1b1813"; g.stroke(); }
+    graph._map = { P, w, h };
+  }
+  let cvDrag = null;
+  graph.onpointerdown = (e) => {
+    const r = graph.getBoundingClientRect(), { P, w, h } = graph._map;
+    const x = Math.max(0, Math.min(1, (e.clientX - r.left - P) / w)), y = Math.max(0, Math.min(1, 1 - (e.clientY - r.top - P) / h));
+    const list = pts();
+    let i = list.findIndex(([px, py]) => Math.hypot((px - x) * w, (py - y) * h) < 22);
+    if (i < 0) {   // a new point on the line where the finger is
+      const ny = Math.max(0, Math.min(1, curveFn(list)(x)));
+      list.push([x, ny]); list.sort((a, b) => a[0] - b[0]); i = list.findIndex((p) => p[0] === x && p[1] === ny); ui.buzz();
+    }
+    graph.setPointerCapture(e.pointerId);
+    cvDrag = { i, sx: e.clientX, sy: e.clientY, x0: list[i][0], y0: list[i][1] };
+  };
+  graph.onpointermove = (e) => {
+    if (!cvDrag) return;
+    const { w, h } = graph._map, list = pts(), i = cvDrag.i, last = list.length - 1;
+    let x = cvDrag.x0 + (e.clientX - cvDrag.sx) / w, y = cvDrag.y0 - (e.clientY - cvDrag.sy) / h;   // follows the finger 1:1
+    cvDrag.out = i > 0 && i < last && y < -0.25;   // dragged far below: it will be removed on release
+    if (i === 0 || i === last) x = list[i][0];   // ends move only up and down
+    else x = Math.max(list[i - 1][0] + 0.02, Math.min(list[i + 1][0] - 0.02, x));
+    list[i] = [x, Math.max(0, Math.min(1, y))];
+    graph.style.opacity = cvDrag.out ? ".6" : "";
+    paintCurve(); draw();
+  };
+  graph.onpointerup = graph.onpointercancel = () => {
+    if (!cvDrag) return;
+    if (cvDrag.out) { pts().splice(cvDrag.i, 1); ui.buzz(); }
+    cvDrag = null; graph.style.opacity = ""; paint(); draw();
+  };
   range.ondblclick = () => { setProp(target, "adj." + adjPick, 0, localOf(target), project.fps); paint(); draw(); };
   body.onclick = (e) => {
     const b = e.target.closest("[data-adj]");
     if (b) { ui.buzz(); adjPick = b.dataset.adj; paint(); return; }
+    const ch = e.target.closest("[data-cvch]");
+    if (ch) { ui.buzz(); cvCh = ch.dataset.cvch; paintCurve(); return; }
     const act = e.target.closest("[data-adjact]")?.dataset.adjact;
+    if (act === "done") { ui.buzz(); return closeSliderSheet(); }
     if (act === "reset") {   // every setting of this object back to zero, its colour keys too
       ui.buzz(); target.adjust = {}; target.filter = undefined;
       for (const box of [target.kf, target.bk]) if (box) for (const k of Object.keys(box)) if (k.startsWith("adj.")) delete box[k];
@@ -2965,7 +3037,7 @@ function openAdjust(target) {
       const kindOf = (x) => (isClipItem(x) || x.type === "media" ? "media" : x.type);
       const all = [...project.clips, ...project.layers].filter((x) => x !== target && x.type !== "audio" && kindOf(x) === kindOf(target));
       const values = Object.fromEntries(ADJUST.map((d) => [d.key, val(d)]).filter(([, v]) => v));
-      all.forEach((x) => { x.adjust = { ...values }; x.filter = target.filter; });
+      all.forEach((x) => { x.adjust = { ...values, ...(target.adjust.curves ? { curves: structuredClone(target.adjust.curves) } : {}) }; x.filter = target.filter; });
       commit(); draw();
       return ui.toast(all.length ? `Применено к ${all.length}` : "Других таких объектов нет");
     }

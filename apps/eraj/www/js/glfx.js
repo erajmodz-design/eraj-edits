@@ -3,12 +3,52 @@
  * Works the same in the preview and in the export (OffscreenCanvas). Values are -100..100 (or 0..100). */
 
 export const GL_KEYS = ["vibrance", "sharpen", "clarity", "highlights", "shadows", "whites", "blacks", "temp", "tint", "fade", "vignette", "grain"];
-export const needsGL = (a) => !!a && GL_KEYS.some((k) => a[k]);
+/* Кривые: points [[x, y], ...] in 0..1 per channel (rgb = all, then r, g, b), like CapCut. */
+export const CURVE_CH = ["rgb", "r", "g", "b"];
+const curveOn = (pts) => Array.isArray(pts) && pts.some(([x, y]) => Math.abs(x - y) > 0.002);
+export const curvesOn = (cv) => !!cv && CURVE_CH.some((k) => curveOn(cv[k]));
+export const needsGL = (a) => !!a && (GL_KEYS.some((k) => a[k]) || curvesOn(a.curves));
+
+/** Smooth curve through the points that never overshoots (monotone cubic), sampled at x (0..1). */
+export function curveFn(pts) {
+  const P = (pts && pts.length >= 2 ? pts : [[0, 0], [1, 1]]).slice().sort((a, b) => a[0] - b[0]);
+  const n = P.length, d = [], m = new Array(n).fill(0);
+  for (let i = 0; i < n - 1; i++) d.push((P[i + 1][1] - P[i][1]) / Math.max(1e-6, P[i + 1][0] - P[i][0]));
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    const a = m[i] / d[i], b = m[i + 1] / d[i], h = a * a + b * b;
+    if (h > 9) { const t = 3 / Math.sqrt(h); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
+  }
+  return (x) => {
+    if (x <= P[0][0]) return P[0][1];
+    if (x >= P[n - 1][0]) return P[n - 1][1];
+    let i = 0; while (x > P[i + 1][0]) i++;
+    const h = P[i + 1][0] - P[i][0], t = (x - P[i][0]) / h, t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * P[i][1] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * P[i + 1][1] + (t3 - t2) * h * m[i + 1];
+  };
+}
+const lutCache = new Map();
+function lutOf(cv) {
+  const key = JSON.stringify(cv);
+  if (lutCache.has(key)) return lutCache.get(key);
+  const f = Object.fromEntries(CURVE_CH.map((k) => [k, curveFn(cv[k])]));
+  const out = new Uint8Array(256 * 4);
+  const cl = (v) => Math.max(0, Math.min(1, v));
+  for (let i = 0; i < 256; i++) {
+    const v = cl(f.rgb(i / 255));
+    out[i * 4] = Math.round(cl(f.r(v)) * 255); out[i * 4 + 1] = Math.round(cl(f.g(v)) * 255); out[i * 4 + 2] = Math.round(cl(f.b(v)) * 255); out[i * 4 + 3] = 255;
+  }
+  if (lutCache.size > 40) lutCache.clear();
+  lutCache.set(key, out);
+  return out;
+}
 
 const VS = `attribute vec2 p; varying vec2 uv; void main() { uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }`;
 const FS = `precision mediump float;
-varying vec2 uv; uniform sampler2D tx; uniform vec2 px;
-uniform float vib, shp, clr, hi, sh, wh, bl, tmp, tnt, fad, vig, grn, seed;
+varying vec2 uv; uniform sampler2D tx; uniform sampler2D lut; uniform vec2 px;
+uniform float vib, shp, clr, hi, sh, wh, bl, tmp, tnt, fad, vig, grn, seed, useLut;
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 void main() {
   vec4 s = texture2D(tx, uv);
@@ -42,10 +82,12 @@ void main() {
   if (fad != 0.0) c = c * (1.0 - fad * 0.32) + fad * 0.13;
   if (vig != 0.0) { float d = distance(uv, vec2(0.5)) * 1.414; c *= 1.0 - vig * 0.8 * smoothstep(0.5, 1.15, d); }
   if (grn != 0.0) { float n = fract(sin(dot(uv * 1000.0 + seed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; c += n * grn * 0.22; }
-  gl_FragColor = vec4(clamp(c, 0.0, 1.0), s.a);
+  c = clamp(c, 0.0, 1.0);
+  if (useLut > 0.5) c = vec3(texture2D(lut, vec2(c.r * 0.996 + 0.002, 0.5)).r, texture2D(lut, vec2(c.g * 0.996 + 0.002, 0.5)).g, texture2D(lut, vec2(c.b * 0.996 + 0.002, 0.5)).b);
+  gl_FragColor = vec4(c, s.a);
 }`;
 
-let gl = null, cv = null, prog = null, U = {}, broken = false;
+let gl = null, cv = null, prog = null, U = {}, broken = false, lutTex = null;
 
 function init() {
   cv = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(2, 2) : document.createElement("canvas");
@@ -67,7 +109,13 @@ function init() {
     gl.texParameteri(gl.TEXTURE_2D, k, v);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  for (const n of ["px", "vib", "shp", "clr", "hi", "sh", "wh", "bl", "tmp", "tnt", "fad", "vig", "grn", "seed"]) U[n] = gl.getUniformLocation(prog, n);
+  lutTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, lutTex);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+    gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.uniform1i(gl.getUniformLocation(prog, "tx"), 0); gl.uniform1i(gl.getUniformLocation(prog, "lut"), 1);
+  for (const n of ["useLut", "px", "vib", "shp", "clr", "hi", "sh", "wh", "bl", "tmp", "tnt", "fad", "vig", "grn", "seed"]) U[n] = gl.getUniformLocation(prog, n);
 }
 
 /** Runs the colour shader on `src` (image, video, canvas) at w×h; returns the GL canvas, or null if WebGL is missing. */
@@ -85,6 +133,13 @@ export function applyGL(src, w, h, a, seed = 0) {
     gl.uniform1f(U.vib, v("vibrance")); gl.uniform1f(U.shp, v("sharpen")); gl.uniform1f(U.clr, v("clarity"));
     gl.uniform1f(U.hi, v("highlights")); gl.uniform1f(U.sh, v("shadows")); gl.uniform1f(U.wh, v("whites")); gl.uniform1f(U.bl, v("blacks"));
     gl.uniform1f(U.tmp, v("temp")); gl.uniform1f(U.tnt, v("tint")); gl.uniform1f(U.fad, v("fade"));
+    const lutOn = curvesOn(a.curves);
+    gl.uniform1f(U.useLut, lutOn ? 1 : 0);
+    if (lutOn) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, lutOf(a.curves));
+      gl.activeTexture(gl.TEXTURE0);
+    }
     gl.uniform1f(U.vig, v("vignette")); gl.uniform1f(U.grn, v("grain")); gl.uniform1f(U.seed, seed % 97);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

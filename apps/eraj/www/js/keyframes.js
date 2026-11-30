@@ -127,7 +127,7 @@ export function layerAt(l, local) {
   if (!l.kf && !l.bk) return l;
   const out = { ...l, ...transformAt(l, local) };
   const has = (p) => l.kf?.[p]?.length || l.bk?.[p]?.length;
-  if (ADJ_KEYS.some((k) => has("adj." + k))) out.adjust = Object.fromEntries(ADJ_KEYS.map((k) => [k, getProp(l, "adj." + k, local)]));
+  if (ADJ_KEYS.some((k) => has("adj." + k))) out.adjust = { ...l.adjust, ...Object.fromEntries(ADJ_KEYS.map((k) => [k, getProp(l, "adj." + k, local)])) };   // keeps Кривые
   if (has("volume")) out.volume = getProp(l, "volume", local);
   return out;
 }
