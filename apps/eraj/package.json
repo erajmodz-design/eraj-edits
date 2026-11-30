@@ -1,6 +1,6 @@
 {
   "name": "eraj-app",
-  "version": "0.20.5",
+  "version": "0.20.6",
   "private": true,
   "description": "Eraj: phone video editor for anime edits (Android, Capacitor)",
   "scripts": {

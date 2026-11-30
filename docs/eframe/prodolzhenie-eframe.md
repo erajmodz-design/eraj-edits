@@ -1,0 +1,64 @@
+# Продолжение Eframe (handoff, 2026-11-30)
+
+Read this first in a new chat about Eframe, together with `CLAUDE.md` (memory) and `docs/eframe/editor-corrections.md`.
+The owner reads Russian; this note is for the next Claude session.
+
+## Where we are
+- Last APK: **0.20.6** (versionCode 65), built 2026-11-30 and sent to the owner. Branch `claude/eframe-editor-corrections-np1lr5`
+  in `erajmodz-design/eraj-edits`; everything is committed and pushed.
+- Build: Android SDK `/opt/android-sdk`; in `apps/eraj`: `npx cap sync android`, then
+  `cd android && ./gradlew assembleDebug --no-daemon --max-workers=1`. Bump the version in three places:
+  `VERSION` in `www/js/app.js`, `versionCode`/`versionName` in `android/app/build.gradle`, `version` in `package.json`.
+- Test in a browser: `python3 -m http.server 8765` in `apps/eraj/www`, Playwright scripts (viewport 393×873).
+  Owner's screen recordings: analyse frame by frame (ffmpeg fps=2-8, crops); transcribe speech with faster-whisper.
+
+## Done in 0.20.4 → 0.20.6 (this chat)
+- **Keys**
+  - The quick key (star) is stored apart (`item.bk`). Each «Перемещение» section shows only its own keys.
+  - A change made while the line is on a key goes into that key only. An unkeyed setting gets keys at every key
+    time with its old value. This works for all 15 settings; speed has its own keys.
+  - **Key zone without a magnet:** within 14 px of a key the line "holds" the key. Edits go into it and it is lit;
+    the line is never pulled. A finger catches a key only within 12 px, so swipes near keys scroll.
+  - The key grows softly ×1.25 in its zone (0.22 s). No ring, no sudden zoom.
+  - Key drag follows the finger 1:1 (Emil's gestures rule), with a frame snap on release.
+  - While a key is held, a hollow mark stays at its origin; lifting the finger up switches to the precise mode ×0.2.
+- **Panel head**
+  - Wide «Перемещение» pill on top, with copy, delete and done.
+  - Below it one row: speed, cut before, split, cut after, mute, key, then **4 glue buttons**:
+    - ← ends where the neighbour starts;
+    - → starts where the neighbour ends;
+    - сверху / снизу: starts where the neighbour ends, on the row right above / below it.
+  - The «Прилепить» tile was removed.
+  - The panel's entrance animation plays only when it opens, not after copy or delete.
+- **Timeline**
+  - A swipe on the selected bar scrolls; hold it 0.28 s to move it.
+  - New music goes to the bottom row.
+  - Smooth cuts: the cut-away part fades out, split rows glide.
+- **Picture:** two-finger pinch on the selected object works anywhere on the picture, so shrinking a small star
+  works. Rotation starts only after a 12° twist, the scale is smoothed, and it redraws once per frame.
+- **Curves**
+  - Same controls as before, own look: sand curve `#e2c99c` on a quiet grid, white handles, key diamonds.
+  - The panel does not blink; the type row keeps its place and never picks a type on a swipe.
+  - Elastic is shown whole.
+- **Colours (owner's palettes):** see CLAUDE.md «COLOURS». Warm sand accent and cream confirm, warm white text,
+  warm greys, row colours by type, no neon or glows. Content colours stay.
+- Skills added to the repo: `.claude/skills/emil-gestures`, `.claude/skills/emil-improve-animations` (MIT).
+- Plans written: `docs/eframe/effects-plan.md`. It covers our own effect code (motion blur along the key path,
+  Kawase blur, networks only for Twixtor, background removal and upscaling) and «Колдовать» = eye glow in one tap,
+  with a manual mask with handles, brush and keyable curves.
+
+## Open / next
+1. Owner's phone test of 0.20.6. Fix what he records, one by one: picture first, APK only on his «да».
+2. He mentioned 4 errors in his last video and named three (copy re-animation, key zone, key zoom). The fourth
+   («дай подумай») is still unknown, so ask him.
+3. Possible open item: rows jump up and down when the panel opens or closes, because the preview resizes. Not
+   confirmed by the owner.
+4. «Замер» (speed baseline) is not built yet; ask before building. See CLAUDE.md.
+5. `improve-animations` audit (Emil) is not run; it is heavy, so warn about the limit first.
+6. Later: the effects screen (after «Замер»), «Колдовать», «Настроить» like CapCut, filters redesign, groups.
+
+## Owner's rules that bit this chat
+- Never build an APK without his explicit «да»; show a picture first.
+- Change exactly what he asks: no new layouts or names when he says «only the look» (he rejected the ring handles,
+  the icon type row and the gradients).
+- Short Russian, blunt tone with light swearing allowed; tell him the measured numbers.
