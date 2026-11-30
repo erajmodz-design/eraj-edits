@@ -937,10 +937,9 @@ function setupStageGestures() {
         drag = null;
         pending = { target, e: { clientX: e.clientX, clientY: e.clientY } };
       } else if (target) {
-        if (!(sel?.type === "layer" && sel.id === target.id)) { pause(); select({ type: "layer", id: target.id }); }
+        if (!(sel?.type === "layer" && sel.id === target.id)) select({ type: "layer", id: target.id });   // a tap keeps it playing
         startDrag(target, e);
       } else if (getClip() && t < layout(project.clips).total) {
-        pause();
         startDrag(getClip(), e); // the selected clip moves like a layer (CapCut-style)
       } else {
         drag = null;
@@ -967,6 +966,11 @@ function setupStageGestures() {
     }
     if (!pts.has(e.pointerId) || !drag) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (playing && !drag.moved && (pts.size > 1 || Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6)) {   // moving the picture stops it, a tap does not
+      pause(); drag.local = localOf(drag.item);
+      if (drag.pinch) Object.assign(drag.pinch, { scale0: getProp(drag.item, scaleKey(drag.item), drag.local), rot0: getProp(drag.item, "rotation", drag.local) });
+    }
+    if (pts.size === 1 && !drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) <= 6) return;   // finger tremble on a tap is not a move
     const r = canvas().getBoundingClientRect();
     const { item, local } = drag;
     if (pts.size === 1) {
@@ -999,7 +1003,7 @@ function setupStageGestures() {
   });
   const up = (e) => {
     pts.delete(e.pointerId);
-    if (pts.size === 0 && pending) { const { target } = pending; pending = null; pause(); select({ type: "layer", id: target.id }); }   // a plain tap picks it
+    if (pts.size === 0 && pending) { const { target } = pending; pending = null; select({ type: "layer", id: target.id }); }   // a plain tap picks it
     if (pts.size === 0 && missTap) { missTap = false; select(null); }
     if (pts.size === 0 && drag) { snapGuides = null; if (drag.moved) commit(); drag = null; draw(); }
     else if (drag && pts.size === 1) {
@@ -2331,7 +2335,6 @@ async function addAudioFile(file) {
 
 /* ---------- filters, animations, colours ---------- */
 function openFilters(item) {
-  pause();
   const thumb = filterThumbSource();
   const cur = item.filter || "none";
   openPick("Фильтры", `<div class="filter-grid">${FILTERS.map((f) => `<button data-pick="filter:${f.id}" class="${f.id === cur ? "on" : ""}"><img src="${filterThumb(thumb, f)}" alt="">${f.name}</button>`).join("")}</div>`);
@@ -2367,7 +2370,6 @@ const filterCss = (a) => {
 };
 
 function openAnims(item) {
-  pause();
   const cur = item.anim?.id || "none";
   openPick("Анимация появления", `<div class="tpl-grid">${ANIMS.map((x) => `<button data-pick="anim:${x.id}" class="${x.id === cur ? "on" : ""}"><i class="tpl-${x.id}"></i>${x.name}</button>`).join("")}</div>
     <div class="slider-block" style="margin-top:14px"><div class="slider-head"><span>Длительность</span><b id="anim-dur-v">${(item.anim?.dur || 0.4).toFixed(1)} с</b></div>
@@ -2382,7 +2384,6 @@ function openAnims(item) {
 
 const PALETTE = ["#ff1f3d", "#ffffff", "#000000", "#ffe600", "#ff7a00", "#00e5ff", "#2f6bff", "#b026ff", "#ff2bd6", "#00ff66", "#9a9aa8", "#ffd1d8"];
 function openColors(item) {
-  pause();
   const cur = item.color || "#ffffff";
   openPick("Цвет", `<div class="color-grid">${PALETTE.map((c) => `<button data-pick="color:${c}" class="${c === cur ? "on" : ""}" style="background:${c}" aria-label="${c}"></button>`).join("")}
     <label title="Свой цвет"><input type="color" id="own-color" value="${cur}"></label></div>`);
@@ -2496,8 +2497,7 @@ function onPick(e) {
 async function onSelTool(e) {
   const b = e.target.closest("[data-tool]");
   if (!b || !project) return;
-  ui.buzz();
-  pause();
+  ui.buzz();   // no pause here: only ▶, catching the line, dragging the picture or a key/transform screen stop the video (owner)
   const tool = b.dataset.tool;
   if (tool === "close") return select(null);
   if (b.classList.contains("soon")) return ui.toast(`«${b.querySelector("span").textContent}» — скоро`);
@@ -3092,7 +3092,7 @@ function openAdjust(target) {
   sheet.classList.add("adj-mode");
   sheet.classList.remove("hidden");
   sheet._onClose?.();
-  sheet._onClose = () => { sheet.classList.remove("adj-mode"); commit(); };
+  sheet._onClose = () => commit();   // adj-mode stays while the sheet slides away; openSlider removes it (✓ looked like a reset)
 }
 
 function commit() { recordHistory(); ui.save(project); renderTimeline(); }
@@ -3327,8 +3327,7 @@ function setupRowDrag() {
     if (!grip && !bar) return;
     const l = project.layers.find((x) => x.id === (grip ? grip.dataset.grip : bar.dataset.lid));
     if (!l) return;
-    if (grip) e.preventDefault();
-    pause();
+    if (grip) e.preventDefault();   // no pause on touch: only when the bar is really moved (owner)
     rowDrag = { kind: grip ? "order" : "time", l, id: e.pointerId, x: e.clientX, y: e.clientY, start0: l.start,
       index0: project.layers.indexOf(l), moved: false, armed: !!grip };
     // the bar itself (owner): a swipe scrolls the timeline like anywhere else; hold it a moment (0.28 s) to move it
@@ -3348,6 +3347,7 @@ function setupRowDrag() {
     if (!rowDrag.armed) { clearTimeout(rowDrag.timer); rowDrag = null; return; }   // moved before the hold: it is a scroll
     // the bar itself: sideways = time, up/down = another row (like Alight Motion); decided by the first move
     if (!rowDrag.moved && rowDrag.kind === "time" && Math.abs(dy) > Math.abs(dx) * 1.3) rowDrag.kind = "order";
+    if (!rowDrag.moved && playing) pause();
     rowDrag.moved = true;
     e.preventDefault();
     const { l } = rowDrag;

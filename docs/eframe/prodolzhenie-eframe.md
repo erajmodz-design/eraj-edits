@@ -94,6 +94,8 @@ The owner reads Russian; this note is for the next Claude session.
 6. Later: the effects screen (after «Замер»), «Колдовать», «Настроить» like CapCut, filters redesign, groups.
 
 ## Owner's rules that bit this chat
+- **Playback (owner 2026-11-30):** nothing stops the video except ▶, catching the line on the timeline, really dragging/pinching
+  the picture or a bar, the transform/key/speed screens, adding media, undo/redo. Tool buttons and taps never pause.
 - Never build an APK without his explicit «да»; show a picture first.
 - Change exactly what he asks: no new layouts or names when he says «only the look» (he rejected the ring handles,
   the icon type row and the gradients).
