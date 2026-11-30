@@ -1747,3 +1747,6 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .kf-mark.on { transform: rotate(45deg) !important; width: 11px !important; height: 11px !important; margin-left: -5.5px !important; margin-top: -5.5px !important;
   background: #e6cfa2 !important; border: 0 !important; box-shadow: 0 1px 3px #0009 !important; transition: background-color .15s ease; }
 .kf-mark.hit::after { display: none !important; }
+/* the line in the key's zone: the key grows a little, softly (owner) */
+.kf-mark { transition: transform .22s cubic-bezier(.2,.8,.2,1), background-color .18s ease !important; }
+.kf-mark.on { transform: rotate(45deg) scale(1.25) !important; }

@@ -884,6 +884,7 @@ function setupStageGestures() {
     const local = localOf(item);
     drag = { item, local, sx: e.clientX, sy: e.clientY, x0: getProp(item, "x", local), y0: getProp(item, "y", local), moved: false };
   };
+  let missTap = false;
   let raf = 0;   // one redraw per screen frame, not per finger event (pinch stutter on the phone)
   const redraw = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); if (!$("#tf-panel").classList.contains("hidden")) paintTransform(); }); };
   stage.addEventListener("pointerdown", (e) => {
@@ -904,9 +905,16 @@ function setupStageGestures() {
         startDrag(getClip(), e); // the selected clip moves like a layer (CapCut-style)
       } else {
         drag = null;
-        if (sel?.type === "layer") select(null);
+        missTap = sel?.type === "layer";   // deselect only if it stays a one-finger tap (a pinch may follow)
       }
+    } else if (pts.size === 2 && !drag && getLayer()) {   // to SHRINK, fingers start wide - outside a small object (owner)
+      missTap = false;
+      startDrag(getLayer(), e);
+      const [a, b] = [...pts.values()], sk = scaleKey(drag.item);
+      drag.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y), a0: Math.atan2(b.y - a.y, b.x - a.x),
+        scale0: getProp(drag.item, sk, drag.local), rot0: getProp(drag.item, "rotation", drag.local) };
     } else if (pts.size === 2 && drag) {
+      missTap = false;
       const [a, b] = [...pts.values()];
       const sk = scaleKey(drag.item);
       drag.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y), a0: Math.atan2(b.y - a.y, b.x - a.x),
@@ -948,6 +956,7 @@ function setupStageGestures() {
   });
   const up = (e) => {
     pts.delete(e.pointerId);
+    if (pts.size === 0 && missTap) { missTap = false; select(null); }
     if (pts.size === 0 && drag) { snapGuides = null; if (drag.moved) commit(); drag = null; draw(); }
     else if (drag && pts.size === 1) {
       const [p] = [...pts.values()];
