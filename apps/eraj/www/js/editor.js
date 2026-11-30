@@ -370,7 +370,7 @@ function draw() {
     ctx.save();
     ctx.translate(cur.x * W, cur.y * H);
     ctx.rotate(((cur.rotation || 0) * Math.PI) / 180);
-    ctx.strokeStyle = "#8b5cf6"; ctx.lineWidth = Math.max(2, W / 300); ctx.setLineDash([W / 60, W / 90]);
+    ctx.strokeStyle = "#d8bd8a"; ctx.lineWidth = Math.max(2, W / 300); ctx.setLineDash([W / 60, W / 90]);
     const bw = box.w * (cur.sx ?? 1), bh = box.h * (cur.sy ?? 1);
     ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
     ctx.restore();
@@ -1244,8 +1244,8 @@ function paintRotDial(v) {
   const kx = 60 + Math.cos(a) * 40, ky = 60 + Math.sin(a) * 40;
   const turns = Math.trunc(v / 360);
   svgEl.innerHTML = `<circle cx="60" cy="60" r="44" fill="#ffffff08" stroke="#ffffff1c"/>${ticks}
-    <line x1="${60 + Math.cos(a) * 20}" y1="${60 + Math.sin(a) * 20}" x2="${kx}" y2="${ky}" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round"/>
-    <circle cx="${kx}" cy="${ky}" r="7" fill="#fff" stroke="#8b5cf6" stroke-width="2.5"/>
+    <line x1="${60 + Math.cos(a) * 20}" y1="${60 + Math.sin(a) * 20}" x2="${kx}" y2="${ky}" stroke="#d8bd8a" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="${kx}" cy="${ky}" r="7" fill="#fff" stroke="#d8bd8a" stroke-width="2.5"/>
     <text x="60" y="64" text-anchor="middle" fill="#fff" font-size="13" font-weight="600">${v}°</text>
     ${turns ? `<text x="60" y="78" text-anchor="middle" fill="#8e8f99" font-size="8">${turns > 0 ? "+" : ""}${turns} об.</text>` : ""}`;
 }
@@ -1667,11 +1667,11 @@ function drawCurve() {
   const X = (v) => v * 100, Y = (v) => 100 - v * 100;
   const grid = [0, 25, 50, 75, 100].map((g) => `<path d="M${g} -40V140M-10 ${g}H110" stroke="#ffffff10" stroke-width=".6"/>`).join("");
   svgEl.innerHTML = `${grid}<rect x="0" y="0" width="100" height="100" fill="none" stroke="#ffffff22" stroke-width=".8"/>
-    <path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#8b5cf699" stroke-width="1"/>
-    <path d="M${X(0)} ${Y(0)}C${X(e[0])} ${Y(e[1])} ${X(e[2])} ${Y(e[3])} ${X(1)} ${Y(1)}" fill="none" stroke="#8b5cf6" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+    <path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#d8bd8a99" stroke-width="1"/>
+    <path d="M${X(0)} ${Y(0)}C${X(e[0])} ${Y(e[1])} ${X(e[2])} ${Y(e[3])} ${X(1)} ${Y(1)}" fill="none" stroke="#d8bd8a" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
     <circle cx="0" cy="100" r="3" fill="#fff"/><circle cx="100" cy="0" r="3" fill="#fff"/>
-    <circle data-h="1" cx="${X(e[0])}" cy="${Y(e[1])}" r="6" fill="#8b5cf6" stroke="#fff" stroke-width="1.5"/>
-    <circle data-h="2" cx="${X(e[2])}" cy="${Y(e[3])}" r="6" fill="#8b5cf6" stroke="#fff" stroke-width="1.5"/>`;
+    <circle data-h="1" cx="${X(e[0])}" cy="${Y(e[1])}" r="6" fill="#d8bd8a" stroke="#fff" stroke-width="1.5"/>
+    <circle data-h="2" cx="${X(e[2])}" cy="${Y(e[3])}" r="6" fill="#d8bd8a" stroke="#fff" stroke-width="1.5"/>`;
 }
 
 function setupCurves() {
