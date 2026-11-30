@@ -13,3 +13,5 @@ for r in anthropics/skills:skills/frontend-design:frontend-design leonxlnx/taste
   yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=/opt/android-sdk platform-tools "platforms;android-36" \
   "build-tools;36.0.0" >/dev/null 2>&1; cd -; } || true
 if [ -d eraj-edits/apps/eraj ]; then (cd eraj-edits/apps/eraj && npm ci --no-audit --no-fund && npm run vendor) || true; fi
+if [ -f eraj-edits/apps/eraj/signing/eraj-debug.keystore ]; then mkdir -p ~/.android \
+  && cp eraj-edits/apps/eraj/signing/eraj-debug.keystore ~/.android/debug.keystore || true; fi

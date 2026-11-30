@@ -8,6 +8,9 @@ The owner reads Russian; this note is for the next Claude session.
   linked after app.css, owner said «ставь все цвета»). Waiting for his phone test; next he wants FILTERS (Фильтры) set up.
 - Last APK: **0.20.6** (versionCode 65), built 2026-11-30 and sent to the owner. Branch `claude/eframe-editor-corrections-np1lr5`
   in `erajmodz-design/eraj-edits`; everything is committed and pushed.
+- **SIGNING (bit us 2026-11-30, owner saw «подписи несовместимы»):** before building ALWAYS
+  `cp apps/eraj/signing/eraj-debug.keystore ~/.android/debug.keystore` and check with `apksigner verify --print-certs`:
+  SHA-256 must start 239803dd. The setup script now copies it.
 - Build: Android SDK `/opt/android-sdk`; in `apps/eraj`: `npx cap sync android`, then
   `cd android && ./gradlew assembleDebug --no-daemon --max-workers=1`. Bump the version in three places:
   `VERSION` in `www/js/app.js`, `versionCode`/`versionName` in `android/app/build.gradle`, `version` in `package.json`.
