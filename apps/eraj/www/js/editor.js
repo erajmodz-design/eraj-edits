@@ -773,25 +773,56 @@ function select(s) {
   draw();
 }
 
+/** Panel slides down; only then the layout changes, once, and the picture, transport and timeline glide to their new places. */
+function closeObjPanel(delay = 180) {
+  const panel = $("#obj-panel");
+  panel._hiding = true;
+  if (!panel.classList.contains("hidden")) panel.classList.add("closing");
+  clearTimeout(panel._hide);
+  panel._hide = setTimeout(() => {
+    panel._hiding = false;
+    panel.classList.remove("closing");
+    if (getLayer() || getClip()) return;   // something was picked meanwhile
+    relayoutSmooth(() => { panel.classList.add("hidden"); $("#screen-editor").classList.remove("has-sel"); });
+  }, panel.classList.contains("hidden") ? 0 : delay);
+}
+
+/** FLIP: measure, change the layout, then animate from the old places so nothing jumps. */
+function relayoutSmooth(apply) {
+  const scr = $("#screen-editor");
+  const els = [$("#stage"), $(".transport"), $(".timeline")];
+  const before = els.map((e) => e.getBoundingClientRect());
+  apply();
+  fitStage(); renderTimeline();
+  if (scr.classList.contains("tf-mode") || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const after = els.map((e) => e.getBoundingClientRect());
+  const opt = { duration: 280, easing: "cubic-bezier(.2,.9,.3,1)" };
+  const [b, a] = [before[0], after[0]];
+  if (a.width && b.width) {
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    els[0].animate([{ transform: `translate(${dx}px, ${dy}px) scale(${b.width / a.width})` }, { transform: "none" }], opt);
+  }
+  for (const i of [1, 2]) {
+    const dy = before[i].top - after[i].top;
+    if (Math.abs(dy) > 0.5) els[i].animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], opt);
+  }
+}
+
 function updateSelBar() {
   const bar = $("#toolbar-sel");
   const clip = getClip(), layer = getLayer();
   const item = clip || layer;
   const scr = $("#screen-editor");
   const was = scr.classList.contains("has-sel");
-  scr.classList.toggle("has-sel", !!item);
+  if (item) scr.classList.add("has-sel");   // removed only once the panel is gone (closeObjPanel): no double jump (owner, delete bug)
   const panel = $("#obj-panel");
   if (item) {
     const opening = panel.classList.contains("hidden") || panel._hiding;   // copy / delete / re-select must not replay the entrance (owner)
     panel.classList.remove("closing"); clearTimeout(panel._hide); panel._hiding = false; panel.classList.remove("hidden");
     if (opening) { panel.classList.add("opening"); clearTimeout(panel._open); panel._open = setTimeout(() => panel.classList.remove("opening"), 450); }
   }
-  else if (!panel.classList.contains("hidden") && !panel._hiding) {   // slides down, then hides
-    panel._hiding = true;
-    panel.classList.add("closing");
-    panel._hide = setTimeout(() => { panel._hiding = false; panel.classList.remove("closing"); if (!getLayer() && !getClip()) panel.classList.add("hidden"); requestAnimationFrame(() => { fitStage(); renderTimeline(); }); }, 180);
-  }
-  if (was !== !!item) requestAnimationFrame(() => { fitStage(); renderTimeline(); });
+  else if (!panel._hiding && (was || !panel.classList.contains("hidden"))) closeObjPanel();
+  if (item && !was) requestAnimationFrame(() => { fitStage(); renderTimeline(); });
   if (!item) return;
   let tools = [];
   const SOON = (id, ic, name) => [id, ic, name, "soon"];
@@ -2826,10 +2857,11 @@ async function layerTool(tool, l) {
   }
   if (tool === "delete") {
     const row = document.querySelector(`.lrow[data-row="${l.id}"]`);
-    if (row && !row.classList.contains("row-out")) {   // fold the row away, then delete
-      row.classList.add("row-out");
-      $("#obj-panel").classList.add("closing");
-      return setTimeout(() => layerTool("delete", l), 190);
+    if (row && !row._out) {   // only this row folds away (rows below glide up), the panel slides down; the rest stays put (owner)
+      row._out = true;
+      row.classList.add("row-gone");   // a transition: .lrow height is !important, animations cannot touch it
+      closeObjPanel(210);
+      return setTimeout(() => layerTool("delete", l), 200);
     }
     if (!project.layers.includes(l)) return;
     project.layers.splice(project.layers.indexOf(l), 1);

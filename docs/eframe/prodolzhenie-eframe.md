@@ -49,7 +49,11 @@ The owner reads Russian; this note is for the next Claude session.
 
 ## Open / next
 0. **FIRST, the owner's own requests (2026-11-30, still open):**
-   - **Delete button bug, NOT fixed.** Pressing «Удалить» still redraws the whole interface. The copy fix in
+   - **Delete bug FIXED in the web code 2026-11-30 (next chat), not yet in an APK.** Measured before: +121 px jump up at 0.23 s,
+     then 174 px down at 0.42 s, picture 234→166→264 px wide. Now: has-sel stays until the panel is gone (`closeObjPanel`),
+     the row folds with a CSS transition (`.row-gone`; `.lrow` height is !important so animations cannot change it),
+     rows below glide up, then one FLIP (`relayoutSmooth`) glides picture, transport and timeline 0.28 s. Same path for
+     any deselect. Old note: **Delete button bug, NOT fixed.** Pressing «Удалить» still redraws the whole interface. The copy fix in
      0.20.6 does not cover delete: delete folds the row (`row-out`), closes the panel (`closing`), deselects, and the
      editor re-lays out (`fitStage` + `renderTimeline` when `has-sel` changes, preview resizes). He wants delete to
      remove only that row smoothly, with the rest of the interface staying still. Reproduce in a browser and check
@@ -59,6 +63,8 @@ The owner reads Russian; this note is for the next Claude session.
      new-project / gallery screen and the «+» inside the editor could be **green** (from his green chart: Sage
      `#adbf8a`, Leaf, Asparagus, Lilly Pad, darkened if needed). Other actions can take other muted hues from the
      charts. Keep the rule «nothing bright»; show a picture of the colour roles first.
+     The charts were 7 attachments (23159-23165) in the 13:07 message of the old chat; they were never opened, so
+     they cannot be recovered from the transcript: ask the owner to send them again.
 1. Owner's phone test of 0.20.6. Fix what he records, one by one: picture first, APK only on his «да».
 2. He mentioned 4 errors in his last video and named three (copy re-animation, key zone, key zoom). The fourth
    («дай подумай») is still unknown, so ask him.

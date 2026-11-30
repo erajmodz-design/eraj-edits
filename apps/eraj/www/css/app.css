@@ -1643,6 +1643,8 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .lrow.row-in { animation: rowIn .32s cubic-bezier(.2,.9,.3,1) both; }
 @keyframes rowIn { from { opacity: 0; transform: translateY(14px) scaleY(.6); } }
 .lrow.row-out { animation: rowOut .19s ease-in forwards; pointer-events: none; }
+.lrow.row-gone { height: 0 !important; margin-bottom: 0 !important; opacity: 0; transform: translateX(-24px); overflow: hidden; pointer-events: none;
+  transition: height .2s cubic-bezier(.4,0,.2,1), margin-bottom .2s cubic-bezier(.4,0,.2,1), opacity .16s, transform .2s cubic-bezier(.4,0,.2,1); }
 @keyframes rowOut { to { opacity: 0; transform: translateX(-24px) scaleY(.4); } }
 /* 4 undo / redo: picture and rows cross-fade */
 #screen-editor.histo #preview, #screen-editor.histo .layer-rows { animation: histo .3s ease-out; }
