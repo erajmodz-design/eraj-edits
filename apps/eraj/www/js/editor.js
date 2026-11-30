@@ -3070,12 +3070,22 @@ function setupRowDrag() {
     if (grip) e.preventDefault();
     pause();
     rowDrag = { kind: grip ? "order" : "time", l, id: e.pointerId, x: e.clientX, y: e.clientY, start0: l.start,
-      index0: project.layers.indexOf(l), moved: false };
+      index0: project.layers.indexOf(l), moved: false, armed: !!grip };
+    // the bar itself (owner): a swipe scrolls the timeline like anywhere else; hold it a moment (0.28 s) to move it
+    if (!grip) rowDrag.timer = setTimeout(() => {
+      if (!rowDrag || rowDrag.l !== l) return;
+      rowDrag.armed = true;
+      if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(10);
+      document.querySelector(`.lbar[data-lid="${l.id}"]`)?.classList.add("held");
+    }, 280);
   }, true);
+  // once the bar is held, the finger moves it and the timeline must not scroll under it
+  sc.addEventListener("touchmove", (e) => { if (rowDrag?.armed || keyDrag) e.preventDefault(); }, { passive: false });   // a held key too
   const move = (e) => {
     if (!rowDrag || e.pointerId !== rowDrag.id) return;
     const dx = e.clientX - rowDrag.x, dy = e.clientY - rowDrag.y;
     if (!rowDrag.moved && Math.hypot(dx, dy) < 7) return;
+    if (!rowDrag.armed) { clearTimeout(rowDrag.timer); rowDrag = null; return; }   // moved before the hold: it is a scroll
     // the bar itself: sideways = time, up/down = another row (like Alight Motion); decided by the first move
     if (!rowDrag.moved && rowDrag.kind === "time" && Math.abs(dy) > Math.abs(dx) * 1.3) rowDrag.kind = "order";
     rowDrag.moved = true;
@@ -3120,6 +3130,8 @@ function setupRowDrag() {
   const end = (e) => {
     if (!rowDrag || e.pointerId !== rowDrag.id) return;
     const moved = rowDrag.moved;
+    clearTimeout(rowDrag.timer);
+    document.querySelectorAll(".lbar.held").forEach((b) => b.classList.remove("held"));
     rowDrag = null;
     $("#kd-info").classList.add("hidden");
     if (moved) { trimEndAt = Date.now(); ui.buzz(); commit(); draw(); }

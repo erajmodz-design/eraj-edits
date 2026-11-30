@@ -1733,3 +1733,6 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .tfc-side button.on { background: #2c2f3a !important; }
 .tfc-side button.on svg { color: #e2c99c; }
 .tfc-lv { fill: #ffffff45; }
+/* the selected bar lets the timeline scroll; held 0.28 s it lifts and moves (owner) */
+.lbar.sel { touch-action: pan-x pan-y !important; }
+.lbar.held { transform: scale(1.03); box-shadow: 0 6px 16px #000c; transition: transform .15s ease, box-shadow .15s ease; z-index: 3; }
