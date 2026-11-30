@@ -1359,6 +1359,7 @@ function renderTfCurve() {
   // a refresh of the curve already on screen must not replay the rise-in animation (owner's video: the panel blinked
   // after every release of a handle)
   box.classList.toggle("still", !!box.querySelector("#tfc-graph"));
+  const typesScroll = box.querySelector(".tfc-types")?.scrollLeft || 0;   // the type row keeps its place (it jumped back to Безье)
   const c = s.from.c || "bezier", e = s.from.e || SMOOTH;
   const side = c === "bezier"
     ? TF_PRESETS.map((p) => `<button data-tfpre="${p.id}" class="${JSON.stringify(p.e) === JSON.stringify(e) ? "on" : ""}">${presetIcon(p.e)}<span>${p.name}</span></button>`).join("")
@@ -1370,13 +1371,25 @@ function renderTfCurve() {
       <button data-tf="snext" aria-label="Следующий отрезок" ${s.index < s.keys.length - 2 ? "" : "disabled"}>${svg("right")}</button></div>`;
   drawTfCurve(s);
   setupTfGraph();
+  const row = box.querySelector(".tfc-types"), on = row?.querySelector(".on");
+  if (row) {
+    row.scrollLeft = typesScroll;
+    if (on && (on.offsetLeft < row.scrollLeft || on.offsetLeft + on.offsetWidth > row.scrollLeft + row.clientWidth))   // chosen type always in sight
+      row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2, behavior: "smooth" });
+    // a sideways swipe over the row must not pick the type under the finger when it lifts
+    row.addEventListener("pointerdown", (ev) => { row._x = ev.clientX; row._moved = false; row._down = true; });
+    row.addEventListener("pointermove", (ev) => { if (row._down && Math.abs(ev.clientX - row._x) > 8) row._moved = true; });
+    row.addEventListener("scroll", () => { if (row._down) row._moved = true; }, { passive: true });
+    for (const t of ["pointerup", "pointercancel"]) row.addEventListener(t, () => { setTimeout(() => { row._down = false; }, 0); });
+    row.addEventListener("click", (ev) => { if (row._moved) { ev.stopPropagation(); ev.preventDefault(); row._moved = false; } }, true);
+  }
 }
 /* graph in real pixels so the handles are round; everything stays inside the box (owner: "у кривой есть пределы") */
 const TFC_PAD = 16;
 function tfcGeom() {
   const g = $("#tfc-graph"), r = g.getBoundingClientRect();
   const w = Math.max(60, r.width), h = Math.max(60, r.height);
-  const over = !!tfSeg()?.from.o, lo = over ? -0.45 : 0, hi = over ? 1.45 : 1;   // overshoot: more room above and below
+  const f = tfSeg()?.from, over = !!f?.o || ["elastic", "esteps"].includes(f?.c), lo = over ? -0.45 : 0, hi = over ? 1.45 : 1;   // elastic swings past the box: show the whole swing   // overshoot: more room above and below
   const sy = (h - 2 * TFC_PAD) / (hi - lo);
   return { r, w, h, X: (v) => TFC_PAD + v * (w - 2 * TFC_PAD), Y: (v) => h - TFC_PAD - (v - lo) * sy,
     inv: (cx, cy) => [(cx - r.left - TFC_PAD) / (w - 2 * TFC_PAD), (h - TFC_PAD - (cy - r.top)) / sy + lo] };
@@ -1398,7 +1411,7 @@ function drawTfCurve(s) {
       <circle cx="${X(e[0])}" cy="${Y(e[1])}" r="13" fill="#fff"/><circle cx="${X(e[2])}" cy="${Y(e[3])}" r="13" fill="#fff"/>`;
   } else {
     let d = "";
-    for (let i = 0; i <= 120; i++) { const p = i / 120; d += `${i ? "L" : "M"}${X(p).toFixed(1)} ${Y(Math.max(-0.1, Math.min(1.1, easeOf(s.from, p)))).toFixed(1)}`; }
+    for (let i = 0; i <= 120; i++) { const p = i / 120; d += `${i ? "L" : "M"}${X(p).toFixed(1)} ${Y(Math.max(-0.45, Math.min(1.45, easeOf(s.from, p)))).toFixed(1)}`; }
     body = `<path d="${d}" fill="none" stroke="#34d399" stroke-width="4" stroke-linejoin="round"/>`;
   }
   const pos = (localOf(tfItem) - s.from.t) / ((s.to.t - s.from.t) || 1);
