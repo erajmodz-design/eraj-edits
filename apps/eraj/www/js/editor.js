@@ -1418,7 +1418,7 @@ function drawTfCurve(s) {
   let grid = "";
   for (let i = 0; i <= 8; i++) { const gx = X(i / 8), gy = Y(i / 8); grid += `<path d="M${gx} ${Y(0)}V${Y(1)}M${X(0)} ${gy}H${X(1)}" stroke="#ffffff${i % 4 ? "0a" : "17"}" stroke-width="1"/>`; }
   const levels = `<text x="${X(0) + 4}" y="${Y(1) - 5}" class="tfc-lv" stroke="none">конец</text><text x="${X(0) + 4}" y="${Y(0) + 13}" class="tfc-lv" stroke="none">начало</text>`;
-  let body = `<path d="${d}" fill="none" stroke="#b4a7f5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+  let body = `<path d="${d}" fill="none" stroke="#e2c99c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
   if (c === "bezier") body += `<path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
       <circle cx="${X(e[0])}" cy="${Y(e[1])}" r="13" fill="#fff" stroke="none"/><circle cx="${X(e[2])}" cy="${Y(e[3])}" r="13" fill="#fff" stroke="none"/>`;   // handles as before (owner)
   const dia = (x, y) => `<path d="M${x} ${y - 6}L${x + 6} ${y}L${x} ${y + 6}L${x - 6} ${y}Z" fill="#e6e8ee" stroke="#16181f" stroke-width="2"/>`;
