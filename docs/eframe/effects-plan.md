@@ -26,3 +26,17 @@ Eframe does all six in one tap. The network finds the eyes (iris/eye segmentatio
 The user only picks the colour, the strength and when it glows (keys). The user never sees the six steps.
 Pro feature with a small free allowance; the limit is still to be chosen by the owner.
 Owner: "not just 20 minutes of settings, you also have to KNOW these settings".
+
+### Manual control inside «Колдовать» (owner 2026-11-30)
+The network will not always find what the user wants: he may want only half of the eye, a different shape, or
+something that is not an eye at all. So «Колдовать» has two layers:
+- **Auto:** the network suggests the area (one tap, as above).
+- **By hand:** the user corrects or draws the area himself:
+  - a mask outline with handles (points you drag, curves between them);
+  - a brush to add and an eraser to remove;
+  - feather (soft edge).
+  The area follows the eyes through the clip (tracking); you can fix it on any frame with a key.
+- **When and how it appears:** strength, size of the halo, colour and brightness are all keyable, with full curves
+  (the same curves sheet and section keys as everywhere in Eframe): flash in, slow burn, flicker, fade out, etc.
+- Ready looks (presets) are only a starting point; every parameter stays editable, and the user's own looks can be
+  saved and shared like other Eframe presets.
