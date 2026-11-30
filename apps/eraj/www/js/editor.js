@@ -3161,8 +3161,8 @@ function setupKeyDrag() {
     if (!project || e.target.closest("[data-trim]")) return;
     let m = e.target.closest(".kf-mark");
     const row = e.target.closest(".lrow");
-    if (!m && (e.target.closest(".lbar.sel") || row?.querySelector(".lbar.sel"))) {   // a finger is wide: the nearest key within 24 px on that row
-      let best = 24;
+    if (!m && (e.target.closest(".lbar.sel") || row?.querySelector(".lbar.sel"))) {   // a finger is wide: the nearest key within 12 px (24 grabbed keys when the owner only wanted to scroll and jumped the line back)
+      let best = 12;
       document.querySelectorAll(".lbar.sel .kf-mark").forEach((k) => {
         const r = k.getBoundingClientRect(), dist = Math.abs(r.left + r.width / 2 - e.clientX);
         if (dist < best) { best = dist; m = k; }
