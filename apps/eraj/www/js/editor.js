@@ -904,7 +904,7 @@ function localOf(item) {
 }
 
 function setupStageGestures() {
-  const stage = $("#stage");
+  const stage = $(".stage-wrap");   // the whole picture area: fingers set wide to SHRINK land beside a narrow picture (owner, 4th bug)
   const pts = new Map();
   let drag = null;
   const toFrame = (e) => {
@@ -916,6 +916,7 @@ function setupStageGestures() {
     drag = { item, local, sx: e.clientX, sy: e.clientY, x0: getProp(item, "x", local), y0: getProp(item, "y", local), moved: false };
   };
   let missTap = false;
+  let pending = null;   // another object under the first finger: picked only on a tap or a one-finger drag, never stolen by a pinch
   let raf = 0;   // one redraw per screen frame, not per finger event (pinch stutter on the phone)
   const redraw = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); if (!$("#tf-panel").classList.contains("hidden")) paintTransform(); }); };
   stage.addEventListener("pointerdown", (e) => {
@@ -925,10 +926,14 @@ function setupStageGestures() {
     if (pts.size === 1) {
       const p = toFrame(e), ctx = canvas().getContext("2d");
       const W = canvas().width, H = canvas().height;
-      const hit = (l) => l.type !== "audio" && layerActive(l, t) && hitLayer(ctx, layerAt(l, t - l.start), W, H, p.x, p.y);
+      const inside = p.x >= 0 && p.y >= 0 && p.x <= W && p.y <= H;   // beside the picture nothing is picked, only a pinch or a deselect
+      const hit = (l) => inside && l.type !== "audio" && layerActive(l, t) && hitLayer(ctx, layerAt(l, t - l.start), W, H, p.x, p.y);
       let target = getLayer();
       if (!(target && hit(target))) target = [...project.layers].reverse().find(hit) || null;
-      if (target) {
+      if (target && getLayer() && getLayer() !== target) {
+        drag = null;
+        pending = { target, e: { clientX: e.clientX, clientY: e.clientY } };
+      } else if (target) {
         if (!(sel?.type === "layer" && sel.id === target.id)) { pause(); select({ type: "layer", id: target.id }); }
         startDrag(target, e);
       } else if (getClip() && t < layout(project.clips).total) {
@@ -939,7 +944,7 @@ function setupStageGestures() {
         missTap = sel?.type === "layer";   // deselect only if it stays a one-finger tap (a pinch may follow)
       }
     } else if (pts.size === 2 && !drag && getLayer()) {   // to SHRINK, fingers start wide - outside a small object (owner)
-      missTap = false;
+      missTap = false; pending = null;
       startDrag(getLayer(), e);
       const [a, b] = [...pts.values()], sk = scaleKey(drag.item);
       drag.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y), a0: Math.atan2(b.y - a.y, b.x - a.x),
@@ -953,6 +958,10 @@ function setupStageGestures() {
     }
   });
   stage.addEventListener("pointermove", (e) => {
+    if (pending && pts.size === 1 && pts.has(e.pointerId) && Math.hypot(e.clientX - pending.e.clientX, e.clientY - pending.e.clientY) > 8) {
+      const { target, e: e0 } = pending; pending = null;   // a one-finger drag on another object: pick it and move it
+      pause(); select({ type: "layer", id: target.id }); startDrag(target, e0);
+    }
     if (!pts.has(e.pointerId) || !drag) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const r = canvas().getBoundingClientRect();
@@ -987,6 +996,7 @@ function setupStageGestures() {
   });
   const up = (e) => {
     pts.delete(e.pointerId);
+    if (pts.size === 0 && pending) { const { target } = pending; pending = null; pause(); select({ type: "layer", id: target.id }); }   // a plain tap picks it
     if (pts.size === 0 && missTap) { missTap = false; select(null); }
     if (pts.size === 0 && drag) { snapGuides = null; if (drag.moved) commit(); drag = null; draw(); }
     else if (drag && pts.size === 1) {

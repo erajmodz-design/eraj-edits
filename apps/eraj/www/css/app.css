@@ -278,7 +278,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .custom-size .chip { margin: 0 0 0 auto; }
 .swatch.custom { position: relative; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); overflow: hidden; }
 .swatch.custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
-.stage { touch-action: none; }
+.stage, .stage-wrap { touch-action: none; }
 .tile .ico[class*="tstyle-"] { font-size: 20px; color: #f3efe4; }
 .tstyle-classic { font-family: "Oswald"; font-weight: 600; -webkit-text-stroke: 1px #000; text-shadow: 0 0 2px #000; }
 .tstyle-neon { font-family: "Unbounded"; font-weight: 800; text-shadow:; }
