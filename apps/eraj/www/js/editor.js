@@ -79,6 +79,11 @@ const ICON = {
   speedo: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
   trimL: '<path d="M14 4v16"/><path d="M18 7h3v10h-3"/><path d="M3 7h7v10H3" stroke-dasharray="2.5 2.5"/>',
   cut: '<path d="M12 3v18"/><path d="M3 7h6v10H3"/><path d="M21 7h-6v10h6"/>',
+  // glue: solid block = the piece it sticks to, dashed block = the selected piece, joined at the seam (owner's 4 buttons)
+  glueL: '<rect x="12.5" y="7" width="8.5" height="10" rx="1.5"/><rect x="3" y="7" width="8.5" height="10" rx="1.5" stroke-dasharray="2.4 2"/><path d="M6 3.5h3M6 3.5l1.5-1.5M6 3.5 7.5 5"/>',
+  glueR: '<rect x="3" y="7" width="8.5" height="10" rx="1.5"/><rect x="12.5" y="7" width="8.5" height="10" rx="1.5" stroke-dasharray="2.4 2"/><path d="M18 3.5h-3M18 3.5 16.5 2M18 3.5 16.5 5"/>',
+  glueU: '<rect x="3" y="13" width="9" height="7" rx="1.5"/><rect x="12" y="4" width="9" height="7" rx="1.5" stroke-dasharray="2.4 2"/><path d="M12 11v2"/>',
+  glueD: '<rect x="3" y="4" width="9" height="7" rx="1.5"/><rect x="12" y="13" width="9" height="7" rx="1.5" stroke-dasharray="2.4 2"/><path d="M12 11v2"/>',
   trimR: '<path d="M10 4v16"/><path d="M6 7H3v10h3"/><path d="M21 7h-7v10h7" stroke-dasharray="2.5 2.5"/>',
   mute: '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" />',
@@ -801,7 +806,7 @@ function updateSelBar() {
       SOON("autosubs", "autosubs", "Автосубтитры")];
   } else if (layer.type === "audio") {
     $("#obj-name").textContent = "Звук";
-    tools = [["split", "split", "Разрезать"], ["volume", "volume", "Громкость"], ["glue", "glue", "Прилепить"],
+    tools = [["split", "split", "Разрезать"], ["volume", "volume", "Громкость"],
       SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")];
   } else if (layer.type === "media" && !layer.drawing) {   // video/photo rows: everything the old main track had
     const v = layer.kind === "video";
@@ -809,7 +814,7 @@ function updateSelBar() {
     tools = [["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["adjust", "adjust", "Настроить"],
       ["filters", "filter", "Фильтры"], ...(v ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
-      ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"], ["glue", "glue", "Прилепить"],
+      ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
       ["magic", "magic", "Колдовать", "magic"],
       SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), SOON("mask", "mask", "Маска"), SOON("reverse", "reverse", "Реверс"),
       SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), SOON("track", "track", "Захват объекта"),
@@ -823,18 +828,21 @@ function updateSelBar() {
       : layer.type === "shape" ? [["color", "drop", "Цвет и заливка"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"]]
       : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
     tools = [...specific, ["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"],
-      ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"], ["glue", "glue", "Прилепить"],
+      ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ["up", "up", "Выше"], ["down", "down", "Ниже"], ["magic", "magic", "Колдовать", "magic"], SOON("mask", "mask", "Маска"), SOON("track", "track", "Захват объекта")];
   }
   // quick row like Alight Motion: speed, cut before / cut / cut after the line, mute, ◆ key
   const it = clip || layer, isVid = it.kind === "video" || it.type === "audio";
-  const q = [...(isVid ? [["speed", "speedo", "Скорость"]] : []), ["trimL", "trimL", "Убрать до линии"], ["split", "cut", "Разрезать"], ["trimR", "trimR", "Убрать после линии"],
-    ...(isVid ? [["mute", "mute", it.muted ? "Включить звук" : "Без звука"]] : [])];
-  $("#obj-quick").innerHTML = q.map(([id, ic, name]) => `<button data-tool="${id}" class="${id === "mute" && it.muted ? "on" : ""}" aria-label="${name}">${svg(ic)}</button>`).join("")
-    + (it.type === "audio" ? "" : `<button data-tool="key" id="kf-btn" class="kf-btn" aria-label="Ключ">${KEY_SVG}</button>`);
+  // owner 2026-11-30: the short Перемещение pill takes the cut buttons' place; the cut + glue buttons get the pill's row
+  const q = [...(isVid ? [["speed", "speedo", "Скорость"]] : []), ...(isVid ? [["mute", "mute", it.muted ? "Включить звук" : "Без звука"]] : [])];
+  const pill = layer?.type === "audio" ? "" : `<button class="move-pill short" data-tool="transform">${svg("size")}<span>Перемещение</span></button>`;
+  const btn = ([id, ic, name]) => `<button data-tool="${id}" class="${id === "mute" && it.muted ? "on" : ""}" aria-label="${name}">${svg(ic)}</button>`;
+  $("#obj-quick").innerHTML = pill;   // top row: only Перемещение (owner); speed, sound and the key went down to the cut row
+  const keyBtn = it.type === "audio" ? "" : `<button data-tool="key" id="kf-btn" class="kf-btn" aria-label="Ключ">${KEY_SVG}</button>`;
+  const cuts = [["trimL", "trimL", "Убрать до линии"], ["split", "cut", "Разрезать"], ["trimR", "trimR", "Убрать после линии"]];
+  const glues = [["glueL", "glueL", "Склеить слева"], ["glueR", "glueR", "Склеить справа"], ["glueU", "glueU", "Склеить сверху"], ["glueD", "glueD", "Склеить снизу"]];
   tools = tools.filter((x) => x[0] !== "split" && x[0] !== "curves");   // Разрезать is in the quick row; Кривые removed (owner: the transport button + Перемещение cover it)
-  const move = layer?.type === "audio" ? "" : `<button class="move-pill" data-tool="transform">${svg("size")}<span>Перемещение и изменение</span>${svg("right")}</button>`;
-  $("#obj-move").innerHTML = move;
+  $("#obj-move").innerHTML = `<div class="cut-row">${q[0] ? btn(q[0]) : ""}${cuts.map(btn).join("")}${q.slice(1).map(btn).join("")}${keyBtn}<i class="cut-sep"></i>${glues.map(btn).join("")}</div>`;
   bar.innerHTML = tools.map(([id, ic, name, kind]) => kind === "magic"
     ? `<button data-tool="magic" class="magic"><img src="img/mark-clear.svg" alt=""><span>${name}</span></button>`
     : `<button data-tool="${id}" class="${kind || ""}">${svg(ic)}<span>${name}</span>${kind === "soon" ? "<i>скоро</i>" : ""}</button>`).join("");
@@ -2413,6 +2421,7 @@ async function onSelTool(e) {
   if (tool === "key") return keyframeAction();
   const qt = getLayer();
   if (qt && ["trimL", "trimR", "mute", "speed"].includes(tool)) return quickTool(tool, qt);
+  if (qt && ["glueL", "glueR", "glueU", "glueD"].includes(tool)) return glueTool(tool, qt);
   const target = getLayer() || getClip();
   if (target && ["fade", "mirror", "blend", "border"].includes(tool)) return lookTool(tool, target);
   const layer = getLayer();
@@ -2561,6 +2570,52 @@ function cutFlip(snap, from, to) {
   setTimeout(() => bar?.classList.remove("cut-new"), 450);
 }
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Four glue buttons (owner 2026-11-30): the selected piece jumps flush against its nearest neighbour.
+    ← ends where the neighbour starts; → starts where it ends; сверху / снизу start where it ends, on the row right
+    above / below the neighbour. Sound glues to sound, pictures to pictures. */
+function glueTool(tool, l) {
+  const audio = l.type === "audio";
+  const others = project.layers.filter((x) => x !== l && (x.type === "audio") === audio);
+  if (!others.length) return ui.toast("Не к чему склеить: нужен второй кусок");
+  const end = (x) => x.start + x.duration;
+  const before = tool === "glueL";
+  const target = others.reduce((a, x) => {
+    const d = before ? Math.abs(end(l) - x.start) : Math.abs(l.start - end(x));
+    return !a || d < a.d ? { x, d } : a;
+  }, null).x;
+  const at = before ? target.start - l.duration : end(target);
+  if (at < -1e-6) return ui.toast("Слева нет места: кусок упрётся в начало");
+  // where every bar and row is now, to glide them to the new place
+  const bars = new Map([...document.querySelectorAll(".lbar[data-lid]")].map((b) => [b.dataset.lid, b.getBoundingClientRect()]));
+  const rows = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
+  l.start = Math.max(0, Math.round(at * project.fps) / project.fps);
+  if (tool === "glueU" || tool === "glueD") {
+    project.layers.splice(project.layers.indexOf(l), 1);
+    const ti = project.layers.indexOf(target);
+    project.layers.splice(tool === "glueU" ? ti + 1 : ti, 0, l);   // rows are shown top = last
+  }
+  commit(); draw();
+  if (!reduceMotion()) {
+    const b = document.querySelector(`.lbar[data-lid="${l.id}"]`), old = bars.get(l.id);
+    if (b && old) {
+      const now = b.getBoundingClientRect();
+      b.style.transition = "none"; b.style.transform = `translate(${old.left - now.left}px, ${old.top - now.top}px)`;
+      requestAnimationFrame(() => requestAnimationFrame(() => { b.style.transition = "transform .3s cubic-bezier(.2,.9,.3,1)"; b.style.transform = "";
+        setTimeout(() => { b.style.transition = ""; }, 340); }));
+    }
+    document.querySelectorAll(".lrow[data-row]").forEach((r) => {
+      if (r.dataset.row === l.id) return;
+      const dy = (rows.get(r.dataset.row) ?? 0) - r.getBoundingClientRect().top;
+      if (!dy) return;
+      r.style.transition = "none"; r.style.transform = `translateY(${dy}px)`;
+      requestAnimationFrame(() => requestAnimationFrame(() => { r.style.transition = "transform .3s cubic-bezier(.2,.9,.3,1)"; r.style.transform = "";
+        setTimeout(() => { r.style.transition = ""; }, 340); }));
+    });
+  }
+  ui.buzz();
+  ui.toast({ glueL: "Склеено слева", glueR: "Склеено справа", glueU: "Склеено сверху", glueD: "Склеено снизу" }[tool]);
+}
 
 /** Quick row: cut away before / after the line, mute, speed (0.1×–10×). */
 function quickTool(tool, l) {
