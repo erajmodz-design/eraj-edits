@@ -48,6 +48,17 @@ The owner reads Russian; this note is for the next Claude session.
   with a manual mask with handles, brush and keyable curves.
 
 ## Open / next
+0. **FIRST, the owner's own requests (2026-11-30, still open):**
+   - **Delete button bug, NOT fixed.** Pressing «Удалить» still redraws the whole interface. The copy fix in
+     0.20.6 does not cover delete: delete folds the row (`row-out`), closes the panel (`closing`), deselects, and the
+     editor re-lays out (`fitStage` + `renderTimeline` when `has-sel` changes, preview resizes). He wants delete to
+     remove only that row smoothly, with the rest of the interface staying still. Reproduce in a browser and check
+     frame by frame before saying it is fixed.
+   - **Use MORE of his colours, not only gold/sand.** He sent many charts: warm whites, blues, oranges, reds, deep
+     blues, dark greys, greens. Pick roles from them, all muted. His examples: the «+» import-from-gallery tiles in the
+     new-project / gallery screen and the «+» inside the editor could be **green** (from his green chart: Sage
+     `#adbf8a`, Leaf, Asparagus, Lilly Pad, darkened if needed). Other actions can take other muted hues from the
+     charts. Keep the rule «nothing bright»; show a picture of the colour roles first.
 1. Owner's phone test of 0.20.6. Fix what he records, one by one: picture first, APK only on his «да».
 2. He mentioned 4 errors in his last video and named three (copy re-animation, key zone, key zoom). The fourth
    («дай подумай») is still unknown, so ask him.
