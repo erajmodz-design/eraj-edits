@@ -13,3 +13,9 @@ python3 -c "from fontTools.ttLib import TTFont;f=TTFont('fontsource-unbounded-5.
 ```
 `tools/upscale_anime.py` expects `/home/user/montage/models/anime6b.onnx`; `tools/upscale_photo.py` expects the
 x4plus model under `/home/user/montage/models/esr/`.
+
+## Android SDK for the Eframe APK
+The cloud setup script must install it, or every new chat has no SDK (2026-11-30: it was only ever installed by hand).
+The setup-script tool refuses edits over 4096 bytes and the script is already ~4 KB, so the owner pastes the line from
+`tools/setup_android_sdk.sh` at the end of the setup script himself (environment menu -> Edit -> Setup script).
+Until then: `bash tools/setup_android_sdk.sh` (about 2 minutes), then `export ANDROID_HOME=/opt/android-sdk`.
