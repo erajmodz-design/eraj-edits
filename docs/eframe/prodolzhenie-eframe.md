@@ -6,6 +6,10 @@ The owner reads Russian; this note is for the next Claude session.
 ## SAY THIS FIRST in the next chat (owner 2026-11-30, before sleeping)
 **«Не забудь про ключик на всех»** - the owner asked to be reminded first thing; he will explain what he means
 (probably the key ◆ on every setting / every object). Ask him to explain before building anything.
+Owner on neural features (2026-11-30): asked why we cannot just «install» the networks - explained: the model ships
+in the APK, must run fast on his Redmi (Mali) and be wired to preview/export. Plan: MediaPipe (face landmarks for
+Колдовать eyes, selfie segmentation for background) first - small and fast. Колдовать will change often (his idea is
+still growing): build it flexible. Захват объекта: start with a classic tracker, network only if needed.
 Waiting too: his «да» for APK 0.20.9 (adjust row restyle, no pause on tool taps, clean ✓ close).
 
 ## Where we are
