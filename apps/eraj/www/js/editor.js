@@ -1373,7 +1373,7 @@ function renderTfCurve() {
   const side = c === "bezier"
     ? TF_PRESETS.map((p) => `<button data-tfpre="${p.id}" class="${JSON.stringify(p.e) === JSON.stringify(e) ? "on" : ""}">${presetIcon(p.e)}<span>${p.name}</span></button>`).join("")
     : ["steps", "esteps", "random"].includes(c) ? `<div class="tfc-steps"><small>Шагов</small><div><button data-tf="steps-">−</button><b>${Math.max(2, s.from.n || (c === "random" ? 8 : 4))}</b><button data-tf="steps+">+</button></div></div>` : "";
-  box.innerHTML = `<div class="tfc-types">${CURVE_TYPES.map((t) => `<button data-tfc="${t.id}" class="${t.id === c ? "on" : ""}">${t.name}</button>`).join("")}</div>
+  box.innerHTML = `<div class="tfc-types v3">${CURVE_TYPES.map((t) => `<button data-tfc="${t.id}" class="${t.id === c ? "on" : ""}">${t.name}</button>`).join("")}</div>
     <div class="tfc-main"><div class="tfc-graph" id="tfc-graph"><svg viewBox="-10 -40 120 180" preserveAspectRatio="none" id="tfc-svg"></svg></div>${side ? `<div class="tfc-side">${side}</div>` : ""}</div>
     <div class="tfc-seg"><button data-tf="sprev" aria-label="Прошлый отрезок" ${s.index > 0 ? "" : "disabled"}>${svg("left")}</button>
       <span><b>${TOOL_NAMES[tfTool]}</b> · ключ ${s.index + 1} → ${s.index + 2} <small>${s.from.t.toFixed(2)}–${s.to.t.toFixed(2)} с</small></span>
@@ -1409,24 +1409,26 @@ function drawTfCurve(s) {
   const { w, h, X, Y } = tfcGeom();
   svgEl.setAttribute("viewBox", `0 0 ${w} ${h}`);
   svgEl.setAttribute("preserveAspectRatio", "none");
-  let grid = "";
-  for (let i = 0; i <= 8; i++) { const gx = X(i / 8), gy = Y(i / 8); grid += `<path d="M${gx} ${Y(0)}V${Y(1)}M${X(0)} ${gy}H${X(1)}" stroke="#ffffff${i % 4 ? "0c" : "1c"}" stroke-width="1"/>`; }
-  const c = s.from.c || "bezier";
-  let body;
-  if (c === "bezier") {
-    const e = s.from.e || SMOOTH;
-    body = `<path d="M${X(0)} ${Y(0)}C${X(e[0])} ${Y(e[1])} ${X(e[2])} ${Y(e[3])} ${X(1)} ${Y(1)}" fill="none" stroke="#34d399" stroke-width="4" stroke-linecap="round"/>
-      <path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
-      <circle cx="${X(e[0])}" cy="${Y(e[1])}" r="13" fill="#fff"/><circle cx="${X(e[2])}" cy="${Y(e[3])}" r="13" fill="#fff"/>`;
-  } else {
-    let d = "";
-    for (let i = 0; i <= 120; i++) { const p = i / 120; d += `${i ? "L" : "M"}${X(p).toFixed(1)} ${Y(Math.max(-0.45, Math.min(1.45, easeOf(s.from, p)))).toFixed(1)}`; }
-    body = `<path d="${d}" fill="none" stroke="#34d399" stroke-width="4" stroke-linejoin="round"/>`;
-  }
+  // Eframe look: no squared grid; start and end levels as two soft lines, the curve in the brand purple → cyan with a
+  // glow under it, hollow ring handles, key diamonds at the ends, a glowing dot where the line is now
+  const c = s.from.c || "bezier", e = s.from.e || SMOOTH;
+  const val = (p) => (c === "bezier" ? easeOf({ t: 0, e }, p) : Math.max(-0.45, Math.min(1.45, easeOf(s.from, p))));
+  let d = "";
+  if (c === "bezier") d = `M${X(0)} ${Y(0)}C${X(e[0])} ${Y(e[1])} ${X(e[2])} ${Y(e[3])} ${X(1)} ${Y(1)}`;
+  else for (let i = 0; i <= 120; i++) { const p = i / 120; d += `${i ? "L" : "M"}${X(p).toFixed(1)} ${Y(val(p)).toFixed(1)}`; }
+  const levels = `<path d="M${X(0)} ${Y(0)}H${X(1)}M${X(0)} ${Y(1)}H${X(1)}" stroke="#ffffff1f" stroke-width="1" stroke-dasharray="1 5" stroke-linecap="round"/>
+    <text x="${X(0) + 4}" y="${Y(1) - 6}" class="tfc-lv" stroke="none">конец</text><text x="${X(0) + 4}" y="${Y(0) + 14}" class="tfc-lv" stroke="none">начало</text>`;
+  const defs = `<defs><linearGradient id="tfcG" x1="0" x2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>
+    <linearGradient id="tfcA" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#8b5cf6" stop-opacity=".28"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></linearGradient></defs>`;
+  const area = `<path d="${d}L${X(1)} ${Y(0)}L${X(0)} ${Y(0)}Z" fill="url(#tfcA)" stroke="none"/>`;
+  let body = `${area}<path d="${d}" fill="none" stroke="url(#tfcG)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (c === "bezier") body += `<path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#ffffff66" stroke-width="1.5" stroke-dasharray="3 3"/>
+      <circle cx="${X(e[0])}" cy="${Y(e[1])}" r="11" fill="#0e0f12" stroke="#a78bfa" stroke-width="3"/><circle cx="${X(e[0])}" cy="${Y(e[1])}" r="3" fill="#fff" stroke="none"/>
+      <circle cx="${X(e[2])}" cy="${Y(e[3])}" r="11" fill="#0e0f12" stroke="#22d3ee" stroke-width="3"/><circle cx="${X(e[2])}" cy="${Y(e[3])}" r="3" fill="#fff" stroke="none"/>`;
+  const dia = (x, y) => `<path d="M${x} ${y - 7}L${x + 7} ${y}L${x} ${y + 7}L${x - 7} ${y}Z" fill="#fff" stroke="#0e0f12" stroke-width="2"/>`;
   const pos = (localOf(tfItem) - s.from.t) / ((s.to.t - s.from.t) || 1);
-  if (pos > 0 && pos < 1) body = `<path d="M${X(pos)} ${Y(0)}V${Y(1)}" stroke="#ffffffb0" stroke-width="1.5" stroke-dasharray="4 3"/>` + body;
-  svgEl.innerHTML = `<rect x="${X(0)}" y="${Y(1)}" width="${X(1) - X(0)}" height="${Y(0) - Y(1)}" fill="#ffffff06" stroke="#ffffff38" stroke-dasharray="3 3"/>${grid}${body}
-    <circle cx="${X(0)}" cy="${Y(0)}" r="6" fill="#34d399"/><circle cx="${X(1)}" cy="${Y(1)}" r="6" fill="#34d399"/>`;
+  const now = pos > 0 && pos < 1 ? `<circle cx="${X(pos)}" cy="${Y(val(pos))}" r="8" fill="#22d3ee33" stroke="none"/><circle cx="${X(pos)}" cy="${Y(val(pos))}" r="4" fill="#22d3ee" stroke="none"/>` : "";
+  svgEl.innerHTML = `${defs}${levels}${body}${now}${dia(X(0), Y(0))}${dia(X(1), Y(1))}`;
 }
 function setupTfGraph() {
   const graph = $("#tfc-graph");
@@ -1607,6 +1609,14 @@ function setupTransformPanel() {
 let cvItem = null, cvProp = null, cvClipboard = null;
 const PROP_NAMES = { x: "Положение X", y: "Положение Y", z: "Глубина Z", scale: "Масштаб", size: "Размер", rotation: "Поворот",
   opacity: "Прозрачность", skewX: "Наклон X", skewY: "Наклон Y", rotX: "3D X", rotY: "3D Y" };
+/** Eframe's own curve look (owner: «too much like Alight Motion — change the design, not the convenience»). */
+const SHORT_TYPE = { bezier: "Кривая", bounce: "Отскок", elastic: "Пружина", steps: "Шаги", esteps: "Пр.шаги", random: "Хаос" };
+const typeGlyph = (id) => {
+  const k = { t: 0, c: id === "bezier" ? undefined : id, e: SMOOTH, n: 4 };
+  let d = "";
+  for (let i = 0; i <= 32; i++) { const p = i / 32, v = Math.max(-0.3, Math.min(1.3, easeOf(k, p))); d += `${i ? "L" : "M"}${(2 + p * 20).toFixed(1)} ${(19 - v * 14).toFixed(1)}`; }
+  return `<svg viewBox="0 0 24 24"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+};
 const presetIcon = (e) => `<svg viewBox="-2 -6 28 36"><path d="M0 24C${e[0] * 24} ${24 - e[1] * 24} ${e[2] * 24} ${24 - e[3] * 24} 24 0" fill="none" stroke="currentColor"/></svg>`;
 
 /** Same words as Alight Motion when there is no curve yet. */
