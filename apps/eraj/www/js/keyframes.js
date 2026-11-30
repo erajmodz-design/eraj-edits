@@ -132,6 +132,12 @@ export function layerAt(l, local) {
 }
 
 const near = (a, b, fps) => Math.abs(a - b) < 0.5 / fps;
+/* key zone (owner): when the line is within a few pixels of a key, it holds that key - edits go into it, the key
+   button shows it - without pulling the line (no magnet). The editor sets the zone in seconds from the zoom. */
+let ZONE = 0;
+export const setKeyZone = (sec) => { ZONE = Math.max(0, sec || 0); };
+const nearEdit = (a, b, fps) => Math.abs(a - b) < Math.max(0.5 / fps, ZONE);
+export const keyNear = nearEdit;
 
 /**
  * Sets `prop` at `local`. If the property is keyframed (or `forceKey`), the key at this time is created
@@ -144,10 +150,10 @@ export function setProp(item, prop, value, local, fps, forceKey = false) {
   // CapCut): the setting gets keys at every key time with its old value, then this key takes the new value, so the
   // picture changes towards this key and comes back after it. Off a key, an unkeyed setting changes the whole video.
   if (!keys?.length && !forceKey && prop !== "speed") {
-    const all = keyTimes(item, fps), here = all.find((x) => near(x, local, fps));
+    const all = keyTimes(item, fps), here = all.find((x) => nearEdit(x, local, fps));
     if (here !== undefined) {
       const old = getProp(item, prop, local);
-      const baseHere = baseTimes(item, fps).some((x) => near(x, local, fps)) && !keyTimes({ kf: item.kf }, fps).some((x) => near(x, local, fps));
+      const baseHere = baseTimes(item, fps).some((x) => nearEdit(x, here, fps)) && !keyTimes({ kf: item.kf }, fps).some((x) => nearEdit(x, here, fps));
       const times = baseHere ? baseTimes(item, fps) : all;
       const store = baseHere ? (item.bk ??= {}) : (item.kf ??= {});
       store[prop] = times.map((x) => ({ t: x, v: near(x, here, fps) ? value : old }));
@@ -157,7 +163,7 @@ export function setProp(item, prop, value, local, fps, forceKey = false) {
   if (keys?.length || forceKey) {
     item.kf ??= {};
     const list = (item.kf[prop] ??= []);
-    const k = list.find((x) => near(x.t, local, fps));
+    const k = list.find((x) => nearEdit(x.t, local, fps));
     if (k) k.v = value;
     else { list.push({ t: local, v: value }); list.sort((a, b) => a.t - b.t); }
   } else writePlain(item, prop, value);
@@ -168,12 +174,12 @@ export function setProp(item, prop, value, local, fps, forceKey = false) {
 function setBase(item, prop, value, local, fps) {
   item.bk ??= {};
   const list = (item.bk[prop] ??= []);
-  const k = list.find((x) => near(x.t, local, fps));
+  const k = list.find((x) => nearEdit(x.t, local, fps));
   if (k) k.v = value;
   else { list.push({ t: local, v: value }); list.sort((a, b) => a.t - b.t); }
 }
 const baseTimes = (item, fps) => keyTimes({ kf: item.bk }, fps);
-export const hasBaseKeyAt = (item, local, fps) => baseTimes(item, fps).some((t) => near(t, local, fps));
+export const hasBaseKeyAt = (item, local, fps) => baseTimes(item, fps).some((t) => nearEdit(t, local, fps));
 
 /** Times (local) of all keyframes of an item (or of one prop), merged; without `prop` the quick keys count too. */
 export function keyTimes(item, fps, prop) {
@@ -183,13 +189,13 @@ export function keyTimes(item, fps, prop) {
   return out.sort((a, b) => a - b);
 }
 
-export const hasKeyAt = (item, local, fps, prop) => keyTimes(item, fps, prop).some((t) => near(t, local, fps));
+export const hasKeyAt = (item, local, fps, prop) => keyTimes(item, fps, prop).some((t) => nearEdit(t, local, fps));
 
 function removeKeysAt(item, local, fps, props) {
   for (const p of props) {
     if (!item.kf?.[p]) continue;
     const v = getProp(item, p, local);
-    item.kf[p] = item.kf[p].filter((k) => !near(k.t, local, fps));
+    item.kf[p] = item.kf[p].filter((k) => !nearEdit(k.t, local, fps));
     if (!item.kf[p].length) { delete item.kf[p]; writePlain(item, p, v); }
   }
   if (item.kf && !Object.keys(item.kf).length) delete item.kf;
@@ -200,7 +206,7 @@ export function toggleKey(item, local, fps) {
   if (hasBaseKeyAt(item, local, fps)) {
     for (const p of Object.keys(item.bk)) {
       const v = getProp(item, p, local);
-      item.bk[p] = item.bk[p].filter((k) => !near(k.t, local, fps));
+      item.bk[p] = item.bk[p].filter((k) => !nearEdit(k.t, local, fps));
       if (!item.bk[p].length) { delete item.bk[p]; writePlain(item, p, v); }
     }
     if (!Object.keys(item.bk).length) delete item.bk;

@@ -1603,7 +1603,7 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .obj-quick button, .tf-right button, .tf-left button, .spd-modes button, .ease-tiles button i, .gal-tile, .mus { transition: transform .14s ease, background-color .18s, color .18s, box-shadow .2s; }
 .obj-quick button:active, .tf-right button:active, .tf-left button:active, .spd-modes button:active { transform: scale(.88); }
 .gal-tile:active, .mus:active { transform: scale(.96); }
-.obj-panel:not(.hidden) #obj-quick > *, .obj-panel:not(.hidden) .obj-grid-tiles > * { animation: toolIn .28s cubic-bezier(.2,.9,.3,1) both; }
+.obj-panel.opening #obj-quick > *, .obj-panel.opening .obj-grid-tiles > * { animation: toolIn .28s cubic-bezier(.2,.9,.3,1) both; }
 .obj-panel:not(.hidden) #obj-quick > :nth-child(2), .obj-panel:not(.hidden) .obj-grid-tiles > :nth-child(2) { animation-delay: .02s; }
 .obj-panel:not(.hidden) #obj-quick > :nth-child(3), .obj-panel:not(.hidden) .obj-grid-tiles > :nth-child(3) { animation-delay: .04s; }
 .obj-panel:not(.hidden) #obj-quick > :nth-child(4), .obj-panel:not(.hidden) .obj-grid-tiles > :nth-child(4) { animation-delay: .06s; }
@@ -1705,7 +1705,7 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .cut-row #kf-btn svg { width: 24px; height: 24px; }
 .cut-row button.on { color: #e58a7e; }
 .cut-row .kf-btn.on { color: #e6cfa2 !important; }
-.obj-panel:not(.hidden) .cut-row > * { animation: toolIn .28s cubic-bezier(.2,.9,.3,1) both; }
+.obj-panel.opening .cut-row > * { animation: toolIn .28s cubic-bezier(.2,.9,.3,1) both; }
 .obj-quick .move-pill.short { flex: 1 1 auto !important; width: 100% !important; margin: 0 8px 0 0; justify-content: flex-start; }
 
 /* 0.20.5 Eframe curve look (owner: not like Alight Motion; same controls) */
@@ -1742,3 +1742,8 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .lbar.shape { background-color: #4b2a30 !important; }   /* марсала */
 .lbar.shape3d { background-color: #233f3e !important; } /* серо-зелено-голубой */
 .lbar.audio { background-color: #34402a !important; }   /* олива / шалфей */
+
+/* owner 2026-11-30: no sudden zoom and no ring when the line reaches a key; the key only changes colour */
+.kf-mark.on { transform: rotate(45deg) !important; width: 11px !important; height: 11px !important; margin-left: -5.5px !important; margin-top: -5.5px !important;
+  background: #e6cfa2 !important; border: 0 !important; box-shadow: 0 1px 3px #0009 !important; transition: background-color .15s ease; }
+.kf-mark.hit::after { display: none !important; }

@@ -6,7 +6,7 @@ import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYL
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
-import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt } from "./keyframes.js";
+import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
 import { isNative, Media, Gallery } from "./native.js";
 
@@ -448,12 +448,12 @@ function syncLayerVideos(isPlaying) {
 }
 
 function updateClock(scroll) {
+  setKeyZone(playing ? 0 : KEY_ZONE_PX / pxPerSec);   // the key zone follows the zoom
   updateKfButton();
   const lc = (getLayer() || getClip()) && localOf(getLayer() || getClip());
   document.querySelectorAll(".kf-mark").forEach((m) => {
-    const on = Math.abs(Number(m.dataset.kt) - lc) < 0.5 / project.fps;
-    if (on && !m.classList.contains("on")) {   // the line has just reached this key
-      m.classList.remove("hit"); void m.offsetWidth; m.classList.add("hit");
+    const on = keyNear(Number(m.dataset.kt), lc, project.fps);
+    if (on && !m.classList.contains("on")) {   // the line has just reached this key: a tick, no animation (owner)
       if (!playing && navigator.vibrate && ui.settings().haptics) navigator.vibrate(4);
     }
     m.classList.toggle("on", on);
@@ -617,8 +617,6 @@ function onScroll() {
   seek(sc.scrollLeft / pxPerSec, { scroll: false });
   // key zone (owner): when the line stops near a key of the selected object, it slides onto the key, so every
   // change made now lands on that key
-  clearTimeout(keyCatchT);
-  keyCatchT = setTimeout(catchKey, 130);
 }
 let keyCatchT = 0;
 const KEY_ZONE_PX = 14;
@@ -783,7 +781,11 @@ function updateSelBar() {
   const was = scr.classList.contains("has-sel");
   scr.classList.toggle("has-sel", !!item);
   const panel = $("#obj-panel");
-  if (item) { panel.classList.remove("closing"); clearTimeout(panel._hide); panel.classList.remove("hidden"); }
+  if (item) {
+    const opening = panel.classList.contains("hidden") || panel._hiding;   // copy / delete / re-select must not replay the entrance (owner)
+    panel.classList.remove("closing"); clearTimeout(panel._hide); panel._hiding = false; panel.classList.remove("hidden");
+    if (opening) { panel.classList.add("opening"); clearTimeout(panel._open); panel._open = setTimeout(() => panel.classList.remove("opening"), 450); }
+  }
   else if (!panel.classList.contains("hidden") && !panel._hiding) {   // slides down, then hides
     panel._hiding = true;
     panel.classList.add("closing");
@@ -3049,7 +3051,7 @@ function renderKeyMarks() {
   for (const k of sectionKeyTimes(item)) {
     if (k < -eps || k > len + eps) continue;   // cut off by trimming: hidden (owner, like Alight Motion)
     const m = document.createElement("i");
-    m.className = `kf-mark${Math.abs(k - local) < eps ? " on" : ""}`;
+    m.className = `kf-mark${keyNear(k, local, project.fps) ? " on" : ""}`;
     m.dataset.kt = k;
     m.style.left = `${keyX(k)}px`;
     box.appendChild(m);
