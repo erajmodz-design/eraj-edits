@@ -1679,3 +1679,13 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .lbar.cut-edge { transition: box-shadow .35s ease; }
 .lbar.cut-new { animation: cutNew .42s ease-out; }
 @keyframes cutNew { from { box-shadow: inset 2px 0 0 #fff, 0 0 0 0 #ffffff55; } 60% { box-shadow: inset 2px 0 0 #fff, 0 0 10px 1px #ffffff33; } }
+
+/* 0.20.4 key drag (owner: whole and heavy, not slippery; a hollow mark stays where it was taken from) */
+.kf-mark.grab, .kf-mark.grab.drag { background: #fff !important; border: 0 !important; transform: rotate(45deg) scale(1.55) !important;
+  box-shadow: 0 5px 12px #000d !important; transition: transform .12s cubic-bezier(.2,.9,.3,1) !important; z-index: 6 !important; }
+.kf-mark.grab.fine { box-shadow: 0 5px 12px #000d, 0 0 0 2px #34d399 !important; }
+.kf-ghost { position: absolute; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; transform: rotate(45deg);
+  border: 1.5px solid #ffffffb0; border-radius: 2px; background: none; box-shadow: none; pointer-events: none; z-index: 3;
+  transition: opacity .18s ease; }
+.kf-ghost.gone { opacity: 0; }
+.kd-fine { color: #34d399; font-weight: 600; }

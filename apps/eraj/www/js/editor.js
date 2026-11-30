@@ -3060,17 +3060,26 @@ function setupKeyDrag() {
     if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(8);
     pause();
     m.setPointerCapture?.(e.pointerId);
-    keyDrag = { m, it, id: e.pointerId, x: e.clientX, t0: Number(m.dataset.kt), moved: false };
+    const ghost = document.createElement("i");   // hollow mark stays where the key was taken from (owner)
+    ghost.className = "kf-ghost"; ghost.style.left = m.style.left;
+    m.parentElement.appendChild(ghost);
+    keyDrag = { m, it, ghost, id: e.pointerId, x: e.clientX, lastX: e.clientX, y: e.clientY, pos: Number(m.dataset.kt), t0: Number(m.dataset.kt), moved: false };
   }, true);
   sc.addEventListener("pointermove", (e) => {
     if (!keyDrag || e.pointerId !== keyDrag.id) return;
     e.preventDefault();
     const dx = e.clientX - keyDrag.x;
-    if (!keyDrag.moved && Math.abs(dx) < 6) return;
+    if (!keyDrag.moved && Math.abs(dx) < 4) return;
+    if (!keyDrag.moved) keyDrag.lastX = e.clientX;   // starts from where it is: no jump after the dead zone
     keyDrag.moved = true;
     const len = isClipItem(keyDrag.it) ? clipLength(keyDrag.it) : keyDrag.it.duration;
     const step = 1 / project.fps;
-    let nt = Math.round(Math.max(0, Math.min(len, keyDrag.t0 + dx / pxPerSec + (keyDrag.scrolled || 0))) / step) * step;
+    // precise mode: finger moved up away from the row = the key goes 5× slower (owner)
+    const fine = keyDrag.y - e.clientY > 44;
+    if (fine !== !!keyDrag.fine) { keyDrag.fine = fine; if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(6); }
+    keyDrag.pos = Math.max(0, Math.min(len, keyDrag.pos + ((e.clientX - keyDrag.lastX) / pxPerSec) * (fine ? 0.2 : 1)));
+    keyDrag.lastX = e.clientX;
+    let nt = Math.round(Math.min(len, keyDrag.pos + (keyDrag.scrolled || 0)) / step) * step;
     const startT = t - localOf(keyDrag.it);
     const others = sectionKeyTimes(keyDrag.it).filter((k) => Math.abs(k - keyDrag.t0) > 1e-6);
     for (const p of [t - startT, ...others]) if (Math.abs(nt - p) * pxPerSec < 8) { if (keyDrag.snap !== p && navigator.vibrate && ui.settings().haptics) navigator.vibrate(5); keyDrag.snap = p; nt = p; break; }
@@ -3087,19 +3096,21 @@ function setupKeyDrag() {
     keyDrag.nt = nt;
     keyDrag.m.classList.add("drag");
     keyDrag.m.style.left = `${keyX(nt)}px`;
+    keyDrag.m.classList.toggle("fine", fine);
     const fl = $("#kd-float"), tr = $(".timeline").getBoundingClientRect();   // big diamond rides on the ruler (Alight)
     fl.style.left = `${Math.max(14, Math.min(tr.width - 14, e.clientX - tr.left))}px`;
     $("#screen-editor").classList.add("keydrag");
     fl.classList.remove("hidden");
     const d = nt - keyDrag.t0, info = $("#kd-info");
-    info.innerHTML = `<span><svg viewBox="0 0 24 24" class="kd-dia"><path d="M12 3.5 20.5 12 12 20.5 3.5 12z"/></svg> ${fmtTime(nt, project.fps)} <small>(${Math.round((nt / (len || 1)) * 1000) / 10}%)</small></span><span><svg viewBox="0 0 24 24" class="kd-dia"><path d="M4 8h15l-3-3M20 16H5l3 3"/></svg> ${d >= 0 ? "+" : "−"}${fmtTime(Math.abs(d), project.fps)}</span>`;
+    info.innerHTML = `<span><svg viewBox="0 0 24 24" class="kd-dia"><path d="M12 3.5 20.5 12 12 20.5 3.5 12z"/></svg> ${fmtTime(nt, project.fps)} <small>(${Math.round((nt / (len || 1)) * 1000) / 10}%)</small></span><span><svg viewBox="0 0 24 24" class="kd-dia"><path d="M4 8h15l-3-3M20 16H5l3 3"/></svg> ${d >= 0 ? "+" : "−"}${fmtTime(Math.abs(d), project.fps)}</span>${fine ? '<span class="kd-fine">Точно ×0.2</span>' : ""}`;
     info.classList.remove("hidden");
   }, { capture: true, passive: false });
   const end = (e) => {
     if (!keyDrag || e.pointerId !== keyDrag.id) return;
-    const { it, t0, nt, moved, m: km } = keyDrag;
+    const { it, t0, nt, moved, m: km, ghost } = keyDrag;
     cancelAnimationFrame(keyDrag.auto || 0);
-    km?.classList.remove("grab", "drag");
+    if (ghost) { ghost.classList.add("gone"); setTimeout(() => ghost.remove(), 200); }
+    km?.classList.remove("grab", "drag", "fine");
     km?.closest(".lbar")?.classList.remove("keygrab");
     if (km) { km.classList.add("drop"); setTimeout(() => km.classList.remove("drop"), 320); }
     keyDrag = null;
