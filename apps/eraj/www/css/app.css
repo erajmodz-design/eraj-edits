@@ -1688,3 +1688,4 @@ body { font-family: Roboto, system-ui, sans-serif; }
   transition: opacity .18s ease; }
 .kf-ghost.gone { opacity: 0; }
 .kd-fine { color: #34d399; font-weight: 600; }
+.tf-center.still > *, .tf-center.still .tfc-main { animation: none !important; }

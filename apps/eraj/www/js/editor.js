@@ -1092,6 +1092,7 @@ function renderTransform() {
   const box = $("#tf-center");
   box.classList.toggle("curve", tfCurve);
   if (tfCurve) { renderTfCurve(); return; }
+  box.classList.remove("still");
   const def = TF_TOOLS[tfTool];
   let html = "";
   if (def.fields.length) {
@@ -1355,6 +1356,9 @@ function renderTfCurve() {
     box.innerHTML = `<div class="tfc-empty"><b>Нужно 2 ключа ◆</b>Поставь ключ (◆+ слева), передвинь линию времени, измени объект — между ключами появится кривая.</div>`;
     return;
   }
+  // a refresh of the curve already on screen must not replay the rise-in animation (owner's video: the panel blinked
+  // after every release of a handle)
+  box.classList.toggle("still", !!box.querySelector("#tfc-graph"));
   const c = s.from.c || "bezier", e = s.from.e || SMOOTH;
   const side = c === "bezier"
     ? TF_PRESETS.map((p) => `<button data-tfpre="${p.id}" class="${JSON.stringify(p.e) === JSON.stringify(e) ? "on" : ""}">${presetIcon(p.e)}<span>${p.name}</span></button>`).join("")
