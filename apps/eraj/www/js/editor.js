@@ -1409,25 +1409,22 @@ function drawTfCurve(s) {
   const { w, h, X, Y } = tfcGeom();
   svgEl.setAttribute("viewBox", `0 0 ${w} ${h}`);
   svgEl.setAttribute("preserveAspectRatio", "none");
-  // Eframe look: no squared grid; start and end levels as two soft lines, the curve in the brand purple → cyan with a
-  // glow under it, hollow ring handles, key diamonds at the ends, a glowing dot where the line is now
+  // calm look (owner: no bright colours, plain, pretty and clear; the grid stays): one soft accent, quiet grid
   const c = s.from.c || "bezier", e = s.from.e || SMOOTH;
   const val = (p) => (c === "bezier" ? easeOf({ t: 0, e }, p) : Math.max(-0.45, Math.min(1.45, easeOf(s.from, p))));
   let d = "";
   if (c === "bezier") d = `M${X(0)} ${Y(0)}C${X(e[0])} ${Y(e[1])} ${X(e[2])} ${Y(e[3])} ${X(1)} ${Y(1)}`;
   else for (let i = 0; i <= 120; i++) { const p = i / 120; d += `${i ? "L" : "M"}${X(p).toFixed(1)} ${Y(val(p)).toFixed(1)}`; }
-  const levels = `<path d="M${X(0)} ${Y(0)}H${X(1)}M${X(0)} ${Y(1)}H${X(1)}" stroke="#ffffff1f" stroke-width="1" stroke-dasharray="1 5" stroke-linecap="round"/>
-    <text x="${X(0) + 4}" y="${Y(1) - 6}" class="tfc-lv" stroke="none">конец</text><text x="${X(0) + 4}" y="${Y(0) + 14}" class="tfc-lv" stroke="none">начало</text>`;
-  const defs = `<defs><linearGradient id="tfcG" x1="0" x2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>
-    <linearGradient id="tfcA" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#8b5cf6" stop-opacity=".28"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></linearGradient></defs>`;
-  const area = `<path d="${d}L${X(1)} ${Y(0)}L${X(0)} ${Y(0)}Z" fill="url(#tfcA)" stroke="none"/>`;
-  let body = `${area}<path d="${d}" fill="none" stroke="url(#tfcG)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+  let grid = "";
+  for (let i = 0; i <= 8; i++) { const gx = X(i / 8), gy = Y(i / 8); grid += `<path d="M${gx} ${Y(0)}V${Y(1)}M${X(0)} ${gy}H${X(1)}" stroke="#ffffff${i % 4 ? "0a" : "17"}" stroke-width="1"/>`; }
+  const levels = `<text x="${X(0) + 4}" y="${Y(1) - 5}" class="tfc-lv" stroke="none">конец</text><text x="${X(0) + 4}" y="${Y(0) + 13}" class="tfc-lv" stroke="none">начало</text>`;
+  let body = `<path d="${d}" fill="none" stroke="#b4a7f5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
   if (c === "bezier") body += `<path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
       <circle cx="${X(e[0])}" cy="${Y(e[1])}" r="13" fill="#fff" stroke="none"/><circle cx="${X(e[2])}" cy="${Y(e[3])}" r="13" fill="#fff" stroke="none"/>`;   // handles as before (owner)
-  const dia = (x, y) => `<path d="M${x} ${y - 7}L${x + 7} ${y}L${x} ${y + 7}L${x - 7} ${y}Z" fill="#fff" stroke="#0e0f12" stroke-width="2"/>`;
+  const dia = (x, y) => `<path d="M${x} ${y - 6}L${x + 6} ${y}L${x} ${y + 6}L${x - 6} ${y}Z" fill="#e6e8ee" stroke="#16181f" stroke-width="2"/>`;
   const pos = (localOf(tfItem) - s.from.t) / ((s.to.t - s.from.t) || 1);
-  const now = pos > 0 && pos < 1 ? `<circle cx="${X(pos)}" cy="${Y(val(pos))}" r="8" fill="#22d3ee33" stroke="none"/><circle cx="${X(pos)}" cy="${Y(val(pos))}" r="4" fill="#22d3ee" stroke="none"/>` : "";
-  svgEl.innerHTML = `${defs}${levels}${body}${now}${dia(X(0), Y(0))}${dia(X(1), Y(1))}`;
+  const now = pos > 0 && pos < 1 ? `<path d="M${X(pos)} ${Y(0)}V${Y(1)}" stroke="#ffffff70" stroke-width="1.2" stroke-dasharray="4 3"/>` : "";
+  svgEl.innerHTML = `${grid}${levels}${now}${body}${dia(X(0), Y(0))}${dia(X(1), Y(1))}`;
 }
 function setupTfGraph() {
   const graph = $("#tfc-graph");
