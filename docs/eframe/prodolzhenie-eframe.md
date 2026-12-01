@@ -29,6 +29,14 @@ The owner reads Russian; this note is for the next Claude session.
   #mask-ov: drag = move, two fingers = size+turn, side dots = width/height, arrow = feather; Перо: tap adds a point,
   drag moves, double tap removes. Main-track clips still show Маска «скоро» (layers only).
 
+- **Mask window = variant A (owner chose, mockup scratch mask_variants.html):** thin shape icons with a sand dot,
+  chips with values (X, Y, Ширина, Высота, Поворот, Растушёвка, Скругление, Расширение, Прозрачность), one ruler dial
+  (#mk-dial, 4 px per unit, ticks every 5), copy / paste / invert icons by ✓. Added: Прозрачность (op 0-100, how hard
+  the mask hides), Расширение (exp -100..100, scales the shape), copy/paste (maskClip, while the app is open).
+- **MASK TODO (owner asked for all 9; next chat):** several masks per object with add/subtract; mask from another layer
+  (track matte: video inside letters); pen with Bezier handles; pen points on keys. Main track = not needed (old clips
+  migrate to rows). Mask follows object = with «Захват объекта» later.
+
 ## Plan agreed 2026-12-01 (no neural nets until the end)
 Mask (now) -> effects screen (+ live fog/snow overlays, transitions) -> chroma key -> keys for curves/HSL -> reverse,
 classic tracker, motion blur, beats, presets. **Project file export/import (.eframe) like Alight's XML** (owner explained:

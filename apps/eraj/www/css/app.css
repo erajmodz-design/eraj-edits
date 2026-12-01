@@ -1882,3 +1882,28 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .fx-head .mk-inv { height: 30px; padding: 0 12px; margin-right: 8px; border-radius: 15px; background: #24252b; color: #d9d3c7; font: 500 12.5px Roboto, system-ui, sans-serif; box-shadow: inset 0 0 0 1px #ffffff12; }
 .fx-head .mk-inv.on { background: #d8bd8a; color: #1b1813; box-shadow: none; }
 .fx-head .mk-inv:disabled { opacity: .4; }
+/* mask window, variant A (owner 2026-12-01) */
+.mk-row { display: flex; justify-content: space-between; padding: 2px 12px 8px; }
+.mk-row button { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; color: #928a7d; font: 500 10px Roboto, system-ui, sans-serif; padding-bottom: 6px; }
+.mk-row svg { width: 22px; height: 22px; fill: none; stroke: #d9d3c7; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: stroke .2s, transform .2s; }
+.mk-row button.on { color: #f3efe4; }
+.mk-row button.on svg { stroke: #d8bd8a; transform: translateY(-1px); }
+.mk-row button.on::after { content: ""; position: absolute; bottom: 0; width: 4px; height: 4px; border-radius: 2px; background: #d8bd8a; }
+.mk-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 0 16px 10px; }
+.mk-chips::-webkit-scrollbar { display: none; }
+.mk-chips button { flex: 0 0 auto; padding: 7px 12px; border-radius: 15px; font: 400 12px Roboto, system-ui, sans-serif; color: #928a7d; background: #1f2026; white-space: nowrap; transition: color .2s, box-shadow .2s, background-color .2s; }
+.mk-chips button b { color: #f3efe4; margin-left: 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mk-chips button.on { background: #2a2b31; color: #f3efe4; box-shadow: inset 0 0 0 1px #d8bd8a80; }
+.mk-dialbox { position: relative; margin: 0 16px; }
+.mk-dial { height: 50px; border-radius: 12px; background: #111216; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+.mk-dial::-webkit-scrollbar { display: none; }
+.mk-dialbox:has(.mk-dial.off) { opacity: .35; pointer-events: none; }
+.mk-strip { position: relative; height: 100%; }
+.mk-strip i { position: absolute; bottom: 10px; width: 1px; height: 8px; background: #ffffff38; }
+.mk-strip i.l { height: 18px; background: #ffffff70; }
+.mk-strip i.z { height: 24px; background: #f3efe4; }
+.mk-needle { position: absolute; left: 50%; top: 6px; bottom: 6px; width: 2px; margin-left: -1px; border-radius: 1px; background: #e8c76a; pointer-events: none; }
+.fx-head .mk-ib { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; margin-right: 6px; color: #d9d3c7; box-shadow: inset 0 0 0 1.5px #ffffff26; }
+.fx-head .mk-ib svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.fx-head .mk-ib:disabled { opacity: .35; }
+.fx-head .mk-inv.on { color: #1b1813; background: #d8bd8a; box-shadow: none; }

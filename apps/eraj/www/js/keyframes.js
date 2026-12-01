@@ -115,10 +115,10 @@ const writePlain = (item, prop, value) => {
 export const ADJ_KEYS = ["brightness", "contrast", "saturation", "hue", "blur", "bw", "sepia", "vibrance", "sharpen", "clarity",
   "highlights", "shadows", "whites", "blacks", "temp", "tint", "fade", "vignette", "grain", "lookAmt"];
 /* Маска (owner 2026-12-01): its numbers ride the star key too, so a mask can move between two stars like CapCut. */
-export const MASK_KEYS = ["x", "y", "w", "h", "rot", "feather", "round"];
-export const MASK_DEF = { x: 0, y: 0, w: 0.6, h: 0.6, rot: 0, feather: 0, round: 0 };
+export const MASK_KEYS = ["x", "y", "w", "h", "rot", "feather", "round", "op", "exp"];
+export const MASK_DEF = { x: 0, y: 0, w: 0.6, h: 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0 };
 const baseKeyProps = (item) => [...ALL_PROPS(item), ...(item.type !== "audio" ? ADJ_KEYS.map((k) => "adj." + k) : []),
-  ...(item.mask && item.mask.type !== "pen" ? MASK_KEYS.map((k) => "mask." + k) : item.mask ? ["mask.x", "mask.y", "mask.rot", "mask.feather"] : []),   // the star = every section (owner 2026-12-01)
+  ...(item.mask && item.mask.type !== "pen" ? MASK_KEYS.map((k) => "mask." + k) : item.mask ? ["mask.x", "mask.y", "mask.rot", "mask.feather", "mask.op", "mask.exp"] : []),   // the star = every section (owner 2026-12-01)
   ...((item.type === "media" && item.kind === "video") || item.type === "audio" ? ["volume"] : [])];
 
 /** All transform values at `local` seconds. */

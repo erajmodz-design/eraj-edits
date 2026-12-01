@@ -291,8 +291,9 @@ function maskScratch(i, w, h) {
 /** The mask outline around (0,0) in box pixels (bw × bh = the layer box); used for drawing and for the on-picture frame. */
 export function maskPath(x, m, bw, bh) {
   const base = Math.min(bw, bh);   // a circle stays a circle on a tall picture (owner: like CapCut)
-  const w = (m.w ?? 0.6) * base, h = (m.h ?? 0.6) * (m.type === "mirror" ? bh : base), BIG = 8 * Math.max(bw, bh);
-  if (m.type === "line") { x.rect(-BIG, 0, 2 * BIG, BIG); return; }   // everything below the line stays
+  const ek = Math.max(0.02, 1 + (m.exp || 0) / 100);   // Расширение: -100..100 shrinks/grows the shape
+  const w = (m.w ?? 0.6) * base * ek, h = (m.h ?? 0.6) * (m.type === "mirror" ? bh : base) * ek, BIG = 8 * Math.max(bw, bh);
+  if (m.type === "line") { x.rect(-BIG, -((m.exp || 0) / 100) * 0.25 * bh, 2 * BIG, BIG); return; }   // everything below the line stays
   if (m.type === "mirror") { x.rect(-BIG, -h / 2, 2 * BIG, h); return; }   // a band through the centre
   if (m.type === "circle") { x.ellipse(0, 0, Math.max(1, w / 2), Math.max(1, h / 2), 0, 0, Math.PI * 2); return; }
   if (m.type === "rect") { const r = ((m.round || 0) / 100) * Math.min(w, h) / 2; x.roundRect(-w / 2, -h / 2, w, h, r); return; }
@@ -311,7 +312,7 @@ export function maskPath(x, m, bw, bh) {
     x.closePath(); return;
   }
   if (m.type === "pen") {   // own shape: points in box parts around the mask centre, smooth corners
-    const P = (m.pts || []).map(([a, b]) => [a * bw, b * bh]);
+    const P = (m.pts || []).map(([a, b]) => [a * bw * ek, b * bh * ek]);
     if (P.length < 3) return;
     const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     let s = mid(P[P.length - 1], P[0]); x.moveTo(s[0], s[1]);
@@ -323,8 +324,10 @@ export function maskPath(x, m, bw, bh) {
 export function applyMask(tc, m, bw, bh) {
   const mc = maskScratch(1, tc.width, tc.height), x = mc.getContext("2d");
   const fr = ((m.feather || 0) / 100) * 0.25 * Math.min(bw, bh);
+  const op = Math.max(0, Math.min(1, (m.op ?? 100) / 100));   // Прозрачность: how strongly the mask hides
   x.save();
-  if (m.invert) { x.fillStyle = "#fff"; x.fillRect(0, 0, mc.width, mc.height); x.globalCompositeOperation = "destination-out"; }
+  if (m.invert) { x.fillStyle = "#fff"; x.fillRect(0, 0, mc.width, mc.height); x.globalCompositeOperation = "destination-out"; x.globalAlpha = op; }
+  else if (op < 1) { x.fillStyle = `rgba(255,255,255,${1 - op})`; x.fillRect(0, 0, mc.width, mc.height); }
   if (fr > 0.5) x.filter = `blur(${fr}px)`;
   x.translate(tc.width / 2 + (m.x || 0) * bw, tc.height / 2 + (m.y || 0) * bh);
   x.rotate((m.rot || 0) * DEG);

@@ -2391,48 +2391,71 @@ const MASK_SHAPES = [["none", "Нет", '<circle cx="12" cy="12" r="8"/><path d=
   ["heart", "Сердце", '<path d="M12 19s-7-4.4-7-9.2A3.8 3.8 0 0 1 12 7.6a3.8 3.8 0 0 1 7 2.2C19 14.6 12 19 12 19z"/>'],
   ["star", "Звезда", '<path d="M12 3.5l2.6 5.6 6 .7-4.5 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6L3.4 9.8l6-.7z"/>'],
   ["pen", "Перо", '<path d="M4 20l4-1 10.5-10.5-3-3L5 16z"/><path d="M14 7l3 3"/>']];
-let maskTab = "pos";
+let maskTab = "feather", maskClip = null;   // copied mask (Копировать / Вставить) stays while the app is open
 function openMask(item) {
   const sheet = $("#sheet-pick"), body = $("#pick-body");
   const fps = project.fps, local = () => localOf(item);
   const val = (k) => getProp(item, "mask." + k, local());
   const set = (k, v) => { if (item.mask) { setProp(item, "mask." + k, v, local(), fps); draw(); paintOv(); paint(); } };
   const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-  const TABS = [["pos", "Положение"], ["rot", "Поворот"], ["feather", "Растушёвка"], ["size", "Размер"], ["round", "Скругление"]];
+  /* variant A (owner 2026-12-01): thin shape icons, chips with values, one ruler dial like Перемещение */
+  const PRM = { x: ["X", -100, 100, 100, "%"], y: ["Y", -100, 100, 100, "%"], w: ["Ширина", 2, 300, 100, "%"], h: ["Высота", 2, 300, 100, "%"],
+    rot: ["Поворот", -180, 180, 1, "°"], feather: ["Растушёвка", 0, 100, 1, ""], round: ["Скругление", 0, 100, 1, ""],
+    op: ["Прозрачность", 0, 100, 1, "%"], exp: ["Расширение", -100, 100, 1, ""] };
+  const chipsFor = (t) => t === "line" || t === "pen" ? ["x", "y", "rot", "feather", "exp", "op"] : t === "mirror" ? ["x", "y", "h", "rot", "feather", "exp", "op"]
+    : ["x", "y", "w", "h", "rot", "feather", ...(t === "rect" ? ["round"] : []), "exp", "op"];
+  const INV = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>';
+  const CP = '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
+  const PS = '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2"/><path d="M9 12h6M9 16h4"/></svg>';
   body.dataset.title = "mask";
-  body.innerHTML = `<div class="fx-head"><b>Маска</b><button class="mk-inv" data-mk="invert">Инверсия</button><button class="adj-ok" data-mk="done" aria-label="Готово">${OK}</button></div>
-    <div class="mk-shapes">${MASK_SHAPES.map(([k, n, ic]) => `<button data-mshape="${k}"><i><svg viewBox="0 0 24 24">${ic}</svg></i><span>${n}</span></button>`).join("")}</div>
-    <div class="mk-tabs">${TABS.map(([k, n]) => `<button data-mtab="${k}">${n}</button>`).join("")}</div>
-    <div class="mk-sliders" id="mk-sl"></div><p class="mk-hint" id="mk-hint"></p>`;
-  const SL = {
-    pos: [["x", "X", -50, 50, 100], ["y", "Y", -50, 50, 100]], rot: [["rot", "Поворот", -180, 180, 1]],
-    feather: [["feather", "Растушёвка", 0, 100, 1]], size: [["w", "Ширина", 2, 200, 100], ["h", "Высота", 2, 200, 100]], round: [["round", "Скругление", 0, 100, 1]],
-  };
+  body.innerHTML = `<div class="fx-head"><b>Маска</b><button class="mk-ib" data-mk="copy" aria-label="Копировать маску">${CP}</button><button class="mk-ib" data-mk="paste" aria-label="Вставить маску">${PS}</button>
+      <button class="mk-ib mk-inv" data-mk="invert" aria-label="Инверсия">${INV}</button><button class="adj-ok" data-mk="done" aria-label="Готово">${OK}</button></div>
+    <div class="mk-row">${MASK_SHAPES.map(([k, n, ic]) => `<button data-mshape="${k}"><svg viewBox="0 0 24 24">${ic}</svg><span>${n}</span></button>`).join("")}</div>
+    <div class="mk-chips" id="mk-chips"></div>
+    <div class="mk-dialbox"><div class="mk-dial" id="mk-dial"><div class="mk-strip" id="mk-strip"></div></div><i class="mk-needle"></i></div>
+    <p class="mk-hint" id="mk-hint"></p>`;
+  const PER = 4;   // ruler: px per unit
+  const dial = $("#mk-dial"), strip = $("#mk-strip");
+  const fmtV = (k) => { const [, , , mul, u] = PRM[k]; return `${Math.round(val(k) * mul)}${u}`; };
   const paint = () => {
     const m = item.mask, type = m?.type || "none";
     body.querySelectorAll("[data-mshape]").forEach((b) => b.classList.toggle("on", b.dataset.mshape === type));
     body.querySelector(".mk-inv").classList.toggle("on", !!m?.invert);
-    body.querySelector(".mk-inv").disabled = !m;
-    const okTabs = !m ? [] : TABS.map(([k]) => k).filter((k) => !(k === "round" && type !== "rect") && !(k === "size" && (type === "line" || type === "pen")) && !(k === "rot" && false));
-    if (type === "mirror") { const i = okTabs.indexOf("size"); if (i >= 0) okTabs.splice(i, 1, "size"); }
-    if (!okTabs.includes(maskTab)) maskTab = okTabs[0] || "pos";
-    body.querySelectorAll("[data-mtab]").forEach((b) => { b.hidden = !okTabs.includes(b.dataset.mtab); b.classList.toggle("on", b.dataset.mtab === maskTab); });
-    const box = $("#mk-sl");
-    const list = m ? SL[maskTab].filter(([k]) => !(type === "mirror" && k === "w")) : [];
-    if (box.dataset.tab !== maskTab + type || box.children.length !== list.length) {
-      box.dataset.tab = maskTab + type;
-      box.innerHTML = list.map(([k, n, mn, mx]) => `<div class="hsl-line"><span>${n}</span><input type="range" class="range adj-range" data-mk-k="${k}" min="${mn}" max="${mx}" step="1"><b data-mk-v="${k}"></b></div>`).join("");
-      box.querySelectorAll("[data-mk-k]").forEach((r) => { r.oninput = () => { const d = list.find(([k]) => k === r.dataset.mkK); set(d[0], Number(r.value) / d[4]); }; r.onchange = () => commit(); });
+    for (const b of body.querySelectorAll("[data-mk=invert],[data-mk=copy]")) b.disabled = !m;
+    body.querySelector("[data-mk=paste]").disabled = !maskClip;
+    const list = m ? chipsFor(type) : [];
+    if (!list.includes(maskTab)) maskTab = list.includes("feather") ? "feather" : list[0] || "x";
+    const chips = $("#mk-chips");
+    if (chips.dataset.sig !== type) { chips.dataset.sig = type; chips.innerHTML = list.map((k) => `<button data-mkp="${k}">${PRM[k][0]}<b></b></button>`).join(""); }
+    chips.querySelectorAll("[data-mkp]").forEach((b) => { b.classList.toggle("on", b.dataset.mkp === maskTab); b.querySelector("b").textContent = fmtV(b.dataset.mkp); });
+    dial.classList.toggle("off", !m);
+    if (m) {
+      const [, mn, mx, mul] = PRM[maskTab];
+      const w = (mx - mn) * PER;
+      if (strip.dataset.k !== maskTab) {   // ticks every 5 units, long ones every 25; the needle sits in the middle
+        strip.dataset.k = maskTab;
+        const cw = dial.clientWidth || 360;
+        strip.style.width = `${cw + w}px`;
+        let html = "";
+        for (let u = Math.ceil(mn / 5) * 5; u <= mx; u += 5) html += `<i style="left:${cw / 2 + (u - mn) * PER}px" class="${u % 25 === 0 ? "l" : ""}${u === 0 ? " z" : ""}"></i>`;
+        strip.innerHTML = html;
+      }
+      const want = (clampN(val(maskTab) * mul, mn, mx) - mn) * PER;
+      if (!dial._touch && Math.abs(dial.scrollLeft - want) > 1) { dial._prog = true; dial.scrollLeft = want; }
     }
-    for (const [k, , mn, mx, mul] of list) {
-      const r = box.querySelector(`[data-mk-k="${k}"]`), v = Math.round(val(k) * mul);
-      if (document.activeElement !== r) r.value = v;
-      const p = ((v - mn) / (mx - mn)) * 100, z = ((Math.max(mn, 0) - mn) / (mx - mn)) * 100;
-      r.style.setProperty("--a", `${Math.min(p, z)}%`); r.style.setProperty("--b", `${Math.max(p, z)}%`);
-      box.querySelector(`[data-mk-v="${k}"]`).textContent = k === "rot" ? `${v}°` : mul === 100 ? `${v}%` : `${v}`;
-    }
-    $("#mk-hint").textContent = !m ? "Выбери форму" : type === "pen" ? (m.pts?.length || 0) < 3 ? "Нажимай на картинку — ставь точки (минимум 3)" : "Тащи точки. Двойной тап по точке — удалить" : "Тащи пальцем, два пальца — размер и поворот";
+    $("#mk-hint").textContent = !m ? "Выбери форму" : type === "pen" ? (m.pts?.length || 0) < 3 ? "Нажимай на картинку — ставь точки (минимум 3)" : "Тащи точки. Двойной тап по точке — удалить"
+      : "Тащи рамку пальцем, два пальца — размер и поворот";
   };
+  dial.addEventListener("scroll", () => {
+    if (dial._prog) { dial._prog = false; return; }
+    if (!item.mask) return;
+    const [, mn, mx, mul] = PRM[maskTab];
+    const u = clampN(Math.round(mn + dial.scrollLeft / PER), mn, mx);
+    if (Math.round(val(maskTab) * mul) !== u) { set(maskTab, u / mul); if (ui.settings().haptics && navigator.vibrate && u % 10 === 0) navigator.vibrate(2); }
+  }, { passive: true });
+  dial.addEventListener("pointerdown", () => { dial._touch = true; });
+  dial.addEventListener("pointerup", () => { dial._touch = false; commit(); });
+  dial.addEventListener("touchend", () => { dial._touch = false; setTimeout(commit, 300); }, { passive: true });
   /* ---- the frame on the picture ---- */
   let ov = $("#mask-ov");
   if (!ov) { ov = document.createElementNS("http://www.w3.org/2000/svg", "svg"); ov.id = "mask-ov"; $(".stage-wrap").appendChild(ov); }
@@ -2530,14 +2553,16 @@ function openMask(item) {
       ui.buzz();
       const t = sh.dataset.mshape;
       if (t === "none") item.mask = undefined;
-      else if (!item.mask) item.mask = { type: t, x: 0, y: 0, w: t === "mirror" ? 1 : 0.6, h: t === "mirror" ? 0.3 : 0.6, rot: 0, feather: 0, round: 0, invert: false, pts: [] };
+      else if (!item.mask) item.mask = { type: t, x: 0, y: 0, w: t === "mirror" ? 1 : 0.6, h: t === "mirror" ? 0.3 : 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0, invert: false, pts: [] };
       else item.mask.type = t;
       if (item.mask?.type === "mirror" && val("h") > 1) set("h", 0.3);
       commit(); draw(); paintOv(); paint(); return;
     }
-    const tb = e.target.closest("[data-mtab]");
-    if (tb) { ui.buzz(); maskTab = tb.dataset.mtab; return paint(); }
+    const cp = e.target.closest("[data-mkp]");
+    if (cp) { ui.buzz(); maskTab = cp.dataset.mkp; return paint(); }
     const a = e.target.closest("[data-mk]")?.dataset.mk;
+    if (a === "copy" && item.mask) { ui.buzz(); maskClip = structuredClone(item.mask); paint(); return ui.toast("Маска скопирована"); }
+    if (a === "paste" && maskClip) { ui.buzz(); item.mask = structuredClone(maskClip); commit(); draw(); paintOv(); paint(); return ui.toast("Маска вставлена"); }
     if (a === "invert" && item.mask) { ui.buzz(); item.mask.invert = !item.mask.invert; commit(); draw(); paint(); return; }
     if (a === "done") { ui.buzz(); closePick(); }
   };
