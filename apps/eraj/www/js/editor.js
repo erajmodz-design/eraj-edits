@@ -2390,6 +2390,24 @@ function lookThumb(src, id) {
   c.getContext("2d").drawImage(out || src, 0, 0);
   return c.toDataURL("image/jpeg", 0.75);
 }
+/* Owner's photoreal preview pictures (2026-12-01): used when the frame is too dark or empty, one per tab. */
+const FX_PICS = { edit: "neon", mood: "lake", winter: "winter", base: "winter", "*": "winter" };
+const fxPicImg = Object.fromEntries([...new Set(Object.values(FX_PICS))].map((n) => { const im = new Image(); im.src = `img/fx/${n}.jpg`; return [n, im]; }));
+function fxPicCanvas(tag) {
+  const im = fxPicImg[FX_PICS[tag] || "winter"];
+  if (!im?.complete || !im.naturalWidth) return null;
+  const c = document.createElement("canvas"); c.width = 120; c.height = 120;
+  c.getContext("2d").drawImage(im, 0, 0, 120, 120);
+  return c;
+}
+/** True when a thumbnail source shows almost nothing (black start, fade, empty project). */
+function frameIsEmpty(c) {
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  let sum = 0, sq = 0, n = 0;
+  for (let i = 0; i < d.length; i += 16) { const l = (d[i] * 0.2126 + d[i + 1] * 0.7152 + d[i + 2] * 0.0722) / 255; sum += l; sq += l * l; n++; }
+  const mean = sum / n, varr = sq / n - mean * mean;
+  return mean < 0.1 || varr < 0.002;
+}
 function fadeLoop() { draw(); if (lookFading()) requestAnimationFrame(fadeLoop); }
 function openFilters(item) {
   const sheet = $("#sheet-pick"), body = $("#pick-body");
@@ -2398,9 +2416,11 @@ function openFilters(item) {
   const src = filterThumbSource();
   item.adjust = keep; draw();
   const curOf = () => (item.adjust?.look ? `look:${item.adjust.look}` : `filter:${item.filter && !item.filter.startsWith("look") ? item.filter : "none"}`);
-  const tiles = [{ id: "filter:none", name: "Оригинал", tag: "*", img: filterThumb(src, FILTERS[0]) },
-    ...LOOKS.map((l) => ({ id: `look:${l.id}`, name: l.name, tag: l.tag, img: lookThumb(src, l.id) })),
-    ...FILTERS.slice(1).map((f) => ({ id: `filter:${f.id}`, name: f.name, tag: "base", img: filterThumb(src, f) }))];
+  const usePics = frameIsEmpty(src);   // dark or empty frame: the owner's pictures instead
+  const srcFor = (tag) => (usePics && fxPicCanvas(tag)) || src;
+  const tiles = [{ id: "filter:none", name: "Оригинал", tag: "*", img: filterThumb(srcFor("*"), FILTERS[0]) },
+    ...LOOKS.map((l) => ({ id: `look:${l.id}`, name: l.name, tag: l.tag, img: lookThumb(srcFor(l.tag), l.id) })),
+    ...FILTERS.slice(1).map((f) => ({ id: `filter:${f.id}`, name: f.name, tag: "base", img: filterThumb(srcFor("base"), f) }))];
   const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   body.dataset.title = "fx";
   body.innerHTML = `<div class="fx-head"><b>Фильтры</b><button class="adj-ok" data-fxact="done" aria-label="Готово">${OK}</button></div>

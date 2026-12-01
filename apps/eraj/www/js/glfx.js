@@ -17,7 +17,7 @@ export const LOOKS = [
   { id: "impact", n: 3, name: "Импакт", tag: "edit" }, { id: "thermal", n: 4, name: "Тепловизор", tag: "edit" },
   { id: "solarize", n: 5, name: "Соляризация", tag: "edit" }, { id: "amber", n: 6, name: "Янтарь", tag: "mood" },
   { id: "cyber", n: 7, name: "Кибер неон", tag: "mood" }, { id: "hdr", n: 8, name: "Crisp HDR", tag: "mood" },
-  { id: "bleach", n: 9, name: "Отбеливание", tag: "mood" }, { id: "hearth", n: 10, name: "Очаг", tag: "winter" },
+  { id: "bleach", n: 9, name: "Блич", tag: "mood" }, { id: "hearth", n: 10, name: "Очаг", tag: "winter" },
   { id: "frosty", n: 11, name: "Морозный", tag: "winter" }, { id: "holiday", n: 12, name: "Рождество", tag: "winter" },
 ];
 const lookN = (id) => LOOKS.find((l) => l.id === id)?.n || 0;
