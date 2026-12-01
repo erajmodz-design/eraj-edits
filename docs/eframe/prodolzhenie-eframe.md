@@ -12,6 +12,11 @@ The owner reads Russian; this note is for the next Claude session.
   adjust.look + adjust.lookAmt (0-100, keyable, default 100); old 11 kept under «База». Window: no dimming, tags
   Все/Эдиты/Атмосфера/Зима/База with a sliding sand underline, strip of 66×88 tiles of this frame, chosen tile lifts with
   a sand ring, «Сила» slides out for looks, ✓ on top; picture glides into a new look in 0.25 s (fadeLook by object id).
+- **Filter preview pictures (owner 2026-12-01):** tiles show the current frame; if it is dark/empty, fall back to the
+  owner's AI-generated PHOTOREALISTIC pictures (not drawings): portrait with hard light on black for «Эдиты» (the only
+  place a person is allowed in previews; fictional, not a celebrity), winter evening for «Зима»/default, summer lake for
+  «Атмосфера», neon street spare. Prompts were given in chat; waiting for his files. One base picture per tab run
+  through OUR filters (never pre-filtered images: tiles must show the real result).
 - No captions for the star; lit star = yellow #e8c76a with a glow, no key = grey outline; the button and row marks update
   live while editing in Перемещение (paintTransform).
 
