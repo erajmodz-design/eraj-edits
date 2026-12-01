@@ -112,7 +112,7 @@ const writePlain = (item, prop, value) => {
 /** Settings the quick key (◆ in the panel) remembers besides the transform: colour settings and volume (owner: like CapCut). */
 export const ADJ_KEYS = ["brightness", "contrast", "saturation", "hue", "blur", "bw", "sepia", "vibrance", "sharpen", "clarity",
   "highlights", "shadows", "whites", "blacks", "temp", "tint", "fade", "vignette", "grain"];
-const baseKeyProps = (item) => [...PROPS(item), ...(item.type === "media" || item.mediaId ? ADJ_KEYS.map((k) => "adj." + k) : []),
+const baseKeyProps = (item) => [...ALL_PROPS(item), ...(item.type !== "audio" ? ADJ_KEYS.map((k) => "adj." + k) : []),   // the star = every section (owner 2026-12-01)
   ...((item.type === "media" && item.kind === "video") || item.type === "audio" ? ["volume"] : [])];
 
 /** All transform values at `local` seconds. */
@@ -221,7 +221,7 @@ export function toggleKey(item, local, fps) {
 /** Old projects kept the quick key inside the section lists: a key time present on every base prop is moved to item.bk. */
 export function splitBaseKeys(item, fps) {
   if (!item?.kf || item.bk) return;
-  const props = baseKeyProps(item);
+  const props = [...PROPS(item), ...(item.type === "media" || item.mediaId ? ADJ_KEYS.map((k) => "adj." + k) : [])];   // the old quick-key list
   if (!props.every((p) => item.kf[p]?.length)) return;
   const times = item.kf[props[0]].map((k) => k.t).filter((t) => props.every((p) => item.kf[p].some((k) => near(k.t, t, fps))));
   if (!times.length) return;

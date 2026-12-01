@@ -90,6 +90,9 @@ const ICON = {
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" />',
 };
 const KEY_STAR = "M12 1.6Q15.4 8.6 22.4 12Q15.4 15.4 12 22.4Q8.6 15.4 1.6 12Q8.6 8.6 12 1.6Z";   // owner's drawing: 4-point star, curved sides
+/* the star key = the star of our logo (owner 2026-12-01: «ключик на всех» - one key for every section) */
+const LOGO_STAR = "M12.00 1.00 L13.31 8.89 L16.83 7.17 L15.11 10.69 L23.00 12.00 L15.11 13.31 L16.83 16.83 L13.31 15.11 L12.00 23.00 L10.69 15.11 L7.17 16.83 L8.89 13.31 L1.00 12.00 L8.89 10.69 L7.17 7.17 L10.69 8.89Z";
+const STAR_SVG = `<svg viewBox="0 0 24 24" class="star-ico"><path d="${LOGO_STAR}"/></svg>`;
 const KEY_SVG = `<svg viewBox="0 0 24 24" class="key-ico"><path class="kd" d="${KEY_STAR}"/><path class="kp" d="M12 9.3v5.4M9.3 12h5.4"/><path class="km" d="M9.3 12h5.4"/></svg>`;
 const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 
@@ -880,7 +883,7 @@ function updateSelBar() {
   const pill = layer?.type === "audio" ? "" : `<button class="move-pill short" data-tool="transform">${svg("size")}<span>Перемещение</span></button>`;
   const btn = ([id, ic, name]) => `<button data-tool="${id}" class="${id === "mute" && it.muted ? "on" : ""}" aria-label="${name}">${svg(ic)}</button>`;
   $("#obj-quick").innerHTML = pill;   // top row: only Перемещение (owner); speed, sound and the key went down to the cut row
-  const keyBtn = it.type === "audio" ? "" : `<button data-tool="key" id="kf-btn" class="kf-btn" aria-label="Ключ">${KEY_SVG}</button>`;
+  const keyBtn = it.type === "audio" ? "" : `<button data-tool="key" id="kf-btn" class="kf-btn star-btn" aria-label="Ключ на всё">${STAR_SVG}</button>`;
   const cuts = [["trimL", "trimL", "Убрать до линии"], ["split", "cut", "Разрезать"], ["trimR", "trimR", "Убрать после линии"]];
   const glues = [["glueL", "glueL", "Склеить слева"], ["glueR", "glueR", "Склеить справа"], ["glueU", "glueU", "Склеить сверху"], ["glueD", "glueD", "Склеить снизу"]];
   tools = tools.filter((x) => x[0] !== "split" && x[0] !== "curves");   // Разрезать is in the quick row; Кривые removed (owner: the transport button + Перемещение cover it)
@@ -1528,7 +1531,7 @@ function jumpKey(dir) {
   if (!it) return;
   pause();
   const local = localOf(it), start = t - local, eps = 0.5 / project.fps;
-  const ks = sectionKeyTimes(it);
+  const ks = markTimes(it).map((x) => x.t);   // star keys too
   const k = dir < 0 ? [...ks].reverse().find((x) => x < local - eps) : ks.find((x) => x > local + eps);
   if (k === undefined) return ui.toast(ks.length ? (dir < 0 ? "Это первый ключ" : "Это последний ключ") : "Ключей пока нет — нажми ◆+");
   ui.buzz();
@@ -1652,6 +1655,12 @@ function setupTransformPanel() {
       const n = clampN(Math.max(2, s.from.n || (s.from.c === "random" ? 8 : 4)) + (v === "steps+" ? 1 : -1), 2, 30);
       eachSegKey(s, (k) => { k.n = n; });
       commit(); draw(); return renderTfCurve();
+    }
+    if (v === "star") {   // the star key: one key for every section at once (owner 2026-12-01)
+      const local = localOf(tfItem);
+      const added = toggleKey(tfItem, local, project.fps);
+      commit(); draw(); paintTransform(true); renderKeyMarks(); updateKfButton();
+      return ui.toast(added ? "★ Ключ на всё" : "★ Ключ удалён");
     }
     if (v === "key") {
       const local = localOf(tfItem), props = toolKeys(tfTool);
@@ -1805,7 +1814,7 @@ function keyframeAction() {
   commit();
   draw();
   if (tfItem === item) paintTransform(true);
-  ui.toast(added ? "◆ Ключевой кадр" : "Ключевой кадр удалён");
+  ui.toast(added ? "★ Ключ на всё" : "★ Ключ удалён");
 }
 
 function updateKfButton() {
@@ -1816,6 +1825,17 @@ function updateKfButton() {
   btn.classList.toggle("off", !usable);
   btn.classList.toggle("on", !!(usable && hasBaseKeyAt(item, localOf(item), project.fps)));
   btn.setAttribute("aria-label", btn.classList.contains("on") ? "Удалить ключ" : "Добавить ключ");
+  const ts = $("#tf-star");
+  if (ts) ts.classList.toggle("on", !!(usable && hasBaseKeyAt(item, localOf(item), project.fps)));
+}
+/** Key marks for the row: star keys (item.bk, every section) as stars, section keys as diamonds. */
+function markTimes(item) {
+  const eps = 0.5 / project.fps;
+  const stars = keyTimes({ kf: item.bk }, project.fps);
+  const sec = tfItem === item ? sectionKeyTimes(item) : keyTimes({ kf: item.kf }, project.fps);
+  const out = stars.map((t) => ({ t, star: true }));
+  for (const t of sec) if (!stars.some((x) => Math.abs(x - t) < eps)) out.push({ t, star: false });
+  return out.sort((a, b) => a.t - b.t);
 }
 
 /** Gives children of `el` an index so they fade in one after another (0.04 s apart). */
@@ -3312,11 +3332,12 @@ function renderKeyMarks() {
   const box = document.createElement("div");   // clips the diamonds to the bar (the trim caps stay outside)
   box.className = "kf-clip";
   bar.appendChild(box);
-  for (const k of sectionKeyTimes(item)) {
+  for (const { t: k, star } of markTimes(item)) {
     if (k < -eps || k > len + eps) continue;   // cut off by trimming: hidden (owner, like Alight Motion)
     const m = document.createElement("i");
-    m.className = `kf-mark${keyNear(k, local, project.fps) ? " on" : ""}`;
+    m.className = `kf-mark${star ? " kf-star" : ""}${keyNear(k, local, project.fps) ? " on" : ""}`;
     m.dataset.kt = k;
+    if (star) m.dataset.star = "1";
     m.style.left = `${keyX(k)}px`;
     box.appendChild(m);
   }
@@ -3510,7 +3531,8 @@ function setupKeyDrag() {
     const start = t - localOf(it);
     if (!moved || nt === undefined) { ui.buzz(); return seek(start + t0); }
     const eps = 0.5 / project.fps;
-    const lists = tfItem === it ? toolKeys(tfTool).map((p) => it.kf[p]).filter(Boolean) : [...Object.values(it.kf || {}), ...Object.values(it.bk || {})];
+    const lists = m.dataset.star ? Object.values(it.bk || {})   // a star moves the star key in every section
+      : tfItem === it ? toolKeys(tfTool).map((p) => it.kf?.[p]).filter(Boolean) : Object.values(it.kf || {});
     for (const list of lists) {
       const k = list.find((x) => Math.abs(x.t - t0) < eps);
       if (!k) continue;
