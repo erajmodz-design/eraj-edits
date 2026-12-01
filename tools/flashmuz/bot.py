@@ -1,89 +1,273 @@
-"""FlashMuz: Telegram music bot. No forced subscriptions, rare ads. Token comes from the BOT_TOKEN env var on the server."""
-import asyncio, logging, os, shutil, sqlite3, time
+"""FlashMuz: Telegram music bot. No forced subscriptions, rare ads. Token comes from the BOT_TOKEN env var on the server.
+Search by text, links (TikTok / Instagram / YouTube ...), recognition of voice / video / video notes, favourites,
+recent tracks, followed artists with new-track notices, gentle daily limits (VIP = no limits, payments come later)."""
+import asyncio, html, logging, os, shutil, sqlite3, tempfile, time
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
 import sources as S
 
 logging.basicConfig(level=logging.INFO)
 bot = Bot(os.environ["BOT_TOKEN"]); dp = Dispatcher()
-DB = sqlite3.connect(os.environ.get("FM_DB", "flashmuz.db"), check_same_thread=False)
-DB.execute("CREATE TABLE IF NOT EXISTS files (key TEXT PRIMARY KEY, file_id TEXT)")   # Telegram remembers sent files: repeat = no upload
-DB.execute("CREATE TABLE IF NOT EXISTS stats (day TEXT, n INTEGER, PRIMARY KEY(day))")
-DB.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, sent INTEGER DEFAULT 0)")
-DB.commit()
-CACHE: dict[str, S.Track] = {}   # tracks of the latest result lists, so a button press knows what to download
-SEM = asyncio.Semaphore(2)       # a 1-core server converts two tracks at once at most
-SPONSOR = os.environ.get("FM_SPONSOR", "")        # e.g. "Монтаж и эдиты: @eraj_editz"; empty = no sponsor line
-AD_EVERY = int(os.environ.get("FM_AD_EVERY", "0"))  # 0 = never; N = one sponsor line after every N-th track of a user
+FREE_DL = int(os.environ.get("FM_FREE_DL", "10"))     # downloads per day without VIP
+FREE_REC = int(os.environ.get("FM_FREE_REC", "5"))    # recognitions per day without VIP
+ADMIN = int(os.environ.get("FM_ADMIN_ID", "0"))       # the owner's Telegram id: only he sees /stats
+SPONSOR = os.environ.get("FM_SPONSOR", "")            # e.g. "Монтаж и эдиты: @eraj_editz"; empty = none
+AD_EVERY = int(os.environ.get("FM_AD_EVERY", "0"))    # 0 = never; N = one sponsor line after every N-th track
+FOLLOW_EVERY = int(os.environ.get("FM_FOLLOW_HOURS", "6")) * 3600
 
+DB = sqlite3.connect(os.environ.get("FM_DB", "flashmuz.db"), check_same_thread=False)
+DB.executescript("""
+CREATE TABLE IF NOT EXISTS files (key TEXT PRIMARY KEY, file_id TEXT);
+CREATE TABLE IF NOT EXISTS tracks (key TEXT PRIMARY KEY, src TEXT, id TEXT, title TEXT, artist TEXT, url TEXT, dur INTEGER);
+CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, vip INTEGER DEFAULT 0, day TEXT, dl INTEGER DEFAULT 0, rec INTEGER DEFAULT 0, sent INTEGER DEFAULT 0, joined INTEGER);
+CREATE TABLE IF NOT EXISTS favs (uid INTEGER, key TEXT, ts INTEGER, PRIMARY KEY (uid, key));
+CREATE TABLE IF NOT EXISTS recent (uid INTEGER, key TEXT, ts INTEGER, PRIMARY KEY (uid, key));
+CREATE TABLE IF NOT EXISTS follows (uid INTEGER, artist TEXT, PRIMARY KEY (uid, artist));
+CREATE TABLE IF NOT EXISTS seen (artist TEXT, key TEXT, PRIMARY KEY (artist, key));
+CREATE TABLE IF NOT EXISTS stats (day TEXT PRIMARY KEY, dl INTEGER DEFAULT 0, rec INTEGER DEFAULT 0);
+""")
+DB.commit()
+SEM = asyncio.Semaphore(2)   # a 1-core server converts two tracks at once at most
+esc = lambda s: html.escape(str(s or ""))   # user/source text goes into messages only escaped
+today = lambda: time.strftime("%Y-%m-%d")
+
+# ---------- storage helpers ----------
+def remember(t: S.Track):
+    DB.execute("INSERT OR REPLACE INTO tracks VALUES (?,?,?,?,?,?,?)", (t.key, t.src, t.id, t.title, t.artist, t.url, t.dur)); DB.commit()
+def track(key: str) -> S.Track | None:
+    r = DB.execute("SELECT src,id,title,artist,url,dur FROM tracks WHERE key=?", (key,)).fetchone()
+    return S.Track(*r) if r else None
+def user(uid: int) -> dict:
+    DB.execute("INSERT OR IGNORE INTO users (id, day, joined) VALUES (?,?,?)", (uid, today(), int(time.time())))
+    r = DB.execute("SELECT vip, day, dl, rec FROM users WHERE id=?", (uid,)).fetchone()
+    if r[1] != today(): DB.execute("UPDATE users SET day=?, dl=0, rec=0 WHERE id=?", (today(), uid)); r = (r[0], today(), 0, 0)
+    DB.commit()
+    return {"vip": bool(r[0]), "dl": r[2], "rec": r[3]}
+def count(uid: int, what: str):   # what = "dl" | "rec"
+    DB.execute(f"UPDATE users SET {what}={what}+1 WHERE id=?", (uid,))
+    DB.execute(f"INSERT INTO stats (day, {what}) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET {what}={what}+1", (today(),)); DB.commit()
+def allowed(uid: int, what: str) -> bool:
+    u = user(uid)
+    return u["vip"] or u[what] < (FREE_DL if what == "dl" else FREE_REC)
+
+def cut64(s: str) -> str:   # Telegram button data: 64 BYTES (a Russian letter = 2 bytes)
+    b = s.encode()[:64]
+    return b.decode(errors="ignore")
 def kb(tracks, more=None):
     rows = []
     for t in tracks:
-        CACHE[t.key] = t
-        rows.append([InlineKeyboardButton(text=t.label, callback_data=f"dl:{t.key}")])
-    if more: rows.append([InlineKeyboardButton(text="Больше треков ➡️", callback_data=more)])
-    if len(CACHE) > 3000:
-        for k in list(CACHE)[:1500]: CACHE.pop(k, None)
+        remember(t)
+        rows.append([B(text=t.label, callback_data=f"dl:{t.key}")])
+    if more: rows.append([B(text="Больше треков ➡️", callback_data=cut64(more))])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+def track_kb(uid: int, key: str):
+    fav = DB.execute("SELECT 1 FROM favs WHERE uid=? AND key=?", (uid, key)).fetchone()
+    return InlineKeyboardMarkup(inline_keyboard=[[B(text="★ В избранном" if fav else "☆ В избранное", callback_data=f"fav:{key}"),
+                                                  B(text="🎤 Следить за автором", callback_data=f"fol:{key}")]])
+
+HELP = ("🎵 <b>FlashMuz</b>\n\n"
+        "🔍 Напиши название песни или исполнителя.\n"
+        "🔗 Пришли ссылку на видео из TikTok, Instagram или YouTube — пришлю звук.\n"
+        "🎙 Отправь голосовое, видео или кружок — узнаю, что за трек играет.\n\n"
+        "⭐ /favorites — избранное\n🎤 /artists — мои авторы\n🕘 /recent — недавние\n"
+        "📈 /top — популярное\n🔥 /phonk — фонк для эдитов")
 
 @dp.message(CommandStart())
 async def start(m: Message):
-    await m.answer("🎵 <b>FlashMuz</b>\n\nНапиши название трека или исполнителя, я пришлю mp3.\n\n"
-                   "/phonk — фонк для эдитов\n/top — популярное сейчас", parse_mode="HTML")
+    user(m.from_user.id); await m.answer(HELP, parse_mode="HTML")
+
+@dp.message(Command("help"))
+async def help_(m: Message): await m.answer(HELP, parse_mode="HTML")
+
+@dp.message(Command("recognize"))
+async def recognize_cmd(m: Message):
+    await m.answer("🎙 Отправь голосовое, видео или кружок, где играет музыка — скажу, что это за трек.")
 
 @dp.message(Command("phonk"))
 async def phonk(m: Message):
     tr = await S.jamendo(tag="phonk", limit=8) or await S.jamendo(query="phonk", limit=8)
-    await m.answer("🔥 Фонк (без авторских прав, можно в эдиты):" if tr else "Пока пусто, попробуй поиск.", reply_markup=kb(tr, "yt:phonk") if tr else None)
+    if tr: await m.answer("🔥 <b>Фонк для эдитов</b>\nБез авторских прав, можно в монтаж.", parse_mode="HTML", reply_markup=kb(tr, "yt:phonk"))
+    else: await m.answer("🔥 Ищу фонк…", reply_markup=kb([], "yt:phonk"))
 
 @dp.message(Command("top"))
 async def top(m: Message):
     tr = await S.jamendo(limit=10)
-    await m.answer("⭐ Популярное сейчас:" if tr else "Топ пока не настроен.", reply_markup=kb(tr, "yt:top music") if tr else None)
+    if tr: await m.answer("📈 <b>Популярное сейчас</b>", parse_mode="HTML", reply_markup=kb(tr, "yt:top hits 2026"))
+    else: await m.answer("📈 Популярное:", reply_markup=kb([], "yt:top hits 2026"))
 
+@dp.message(Command("favorites"))
+async def favorites(m: Message):
+    keys = [r[0] for r in DB.execute("SELECT key FROM favs WHERE uid=? ORDER BY ts DESC LIMIT 30", (m.from_user.id,))]
+    tr = [t for t in map(track, keys) if t]
+    if not tr: return await m.answer("⭐ Избранное пока пусто.\nНажми «☆ В избранное» под любым треком.")
+    await m.answer(f"⭐ <b>Избранное</b> · {len(tr)}", parse_mode="HTML", reply_markup=kb(tr))
+
+@dp.message(Command("recent"))
+async def recent(m: Message):
+    keys = [r[0] for r in DB.execute("SELECT key FROM recent WHERE uid=? ORDER BY ts DESC LIMIT 15", (m.from_user.id,))]
+    tr = [t for t in map(track, keys) if t]
+    if not tr: return await m.answer("🕘 Здесь появятся треки, которые ты скачал.")
+    await m.answer("🕘 <b>Недавние</b>", parse_mode="HTML", reply_markup=kb(tr))
+
+@dp.message(Command("artists"))
+async def artists(m: Message):
+    rows = DB.execute("SELECT rowid, artist FROM follows WHERE uid=? ORDER BY artist", (m.from_user.id,)).fetchall()
+    if not rows: return await m.answer("🎤 Ты пока ни за кем не следишь.\nНажми «🎤 Следить за автором» под треком — я напишу, когда у него выйдет новое.")
+    kbd = [[B(text=f"🎤 {a}"[:60], callback_data=f"art:{rid}"), B(text="✕", callback_data=f"unf:{rid}")] for rid, a in rows]
+    await m.answer("🎤 <b>Мои авторы</b>\nНажми на имя — покажу его треки. ✕ — перестать следить.", parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=kbd))
+
+@dp.message(Command("stats"))
+async def stats(m: Message):
+    if not ADMIN or m.from_user.id != ADMIN: return   # only the owner; nobody else even gets an answer
+    users = DB.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+    new = DB.execute("SELECT COUNT(*) FROM users WHERE joined>?", (int(time.time()) - 86400,)).fetchone()[0]
+    d = DB.execute("SELECT dl, rec FROM stats WHERE day=?", (today(),)).fetchone() or (0, 0)
+    await m.answer(f"👥 Пользователей: {users} (+{new} за сутки)\n⬇️ Скачиваний сегодня: {d[0]}\n🎙 Распознаваний сегодня: {d[1]}")
+
+# ---------- buttons ----------
 @dp.callback_query(F.data.startswith("yt:"))
 async def more(c: CallbackQuery):
     q = c.data[3:]
     await c.answer("Ищу…")
     try: tr = await S.youtube(q)
     except Exception as e:
-        logging.warning("yt search: %s", e); return await c.message.answer("Больше треков сейчас недоступно, попробуй позже.")
-    await c.message.answer(f"Нашёл по «{q}»:" if tr else "Ничего не нашлось.", reply_markup=kb(tr) if tr else None)
-
-@dp.message(F.text & ~F.text.startswith("/"))
-async def search(m: Message):
-    q = S.clean(m.text)[:100]
-    tr = await S.jamendo(query=q, limit=6)
-    await m.answer(f"Нашёл по «{q}»:" if tr else f"В свободной музыке «{q}» нет, жми «Больше».",
-                   reply_markup=kb(tr, f"yt:{q}") if tr else InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Больше треков ➡️", callback_data=f"yt:{q}")]]))
+        logging.warning("yt search: %s", e); return await c.message.answer("Сейчас больше треков найти не получилось, попробуй чуть позже.")
+    await c.message.answer(f"🔍 По запросу «{esc(q)}»:" if tr else "Ничего не нашлось.", parse_mode="HTML", reply_markup=kb(tr) if tr else None)
 
 @dp.callback_query(F.data.startswith("dl:"))
 async def dl(c: CallbackQuery):
-    key = c.data[3:]; t = CACHE.get(key)
-    row = DB.execute("SELECT file_id FROM files WHERE key=?", (key,)).fetchone()
-    if row:
-        await c.answer(); await c.message.answer_audio(row[0]); return await after(c)
+    key = c.data[3:]; t = track(key)
     if not t: return await c.answer("Список устарел, повтори поиск", show_alert=True)
-    await c.answer("Готовлю…")
-    note = await c.message.answer("⏳ Скачиваю…")
-    path = None
+    await send_track(c.message, c.from_user.id, t, c)
+
+async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None = None):
+    row = DB.execute("SELECT file_id FROM files WHERE key=?", (t.key,)).fetchone()
+    if not row and not allowed(uid, "dl"):
+        if c: await c.answer()
+        return await msg.answer("⏳ На сегодня скачивания закончились. Завтра можно снова.\nСохранённое в /favorites никуда не денется.")
+    if c: await c.answer("Готовлю…" if not row else "")
+    if row:
+        await msg.answer_audio(row[0], reply_markup=track_kb(uid, t.key))
+    else:
+        note = await msg.answer("⏳ Загружаю трек…"); path = None
+        try:
+            async with SEM: path, t2 = await S.download(t)
+            if t2 is not t: t = t2; remember(t)
+            sent = await msg.answer_audio(FSInputFile(path, filename=f"{t.label}.mp3"[:60]), title=t.title, performer=t.artist or None,
+                                          duration=t.dur or None, reply_markup=track_kb(uid, t.key))
+            DB.execute("INSERT OR REPLACE INTO files VALUES (?,?)", (t.key, sent.audio.file_id)); DB.commit()
+            count(uid, "dl")
+        except Exception as e:
+            logging.warning("download %s: %s", t.key, e)
+            await msg.answer("Не получилось загрузить этот трек. Попробуй другой из списка.")
+            return
+        finally:
+            await note.delete()
+            if path: shutil.rmtree(os.path.dirname(path), ignore_errors=True)
+    DB.execute("INSERT OR REPLACE INTO recent VALUES (?,?,?)", (uid, t.key, int(time.time())))
+    DB.execute("UPDATE users SET sent=sent+1 WHERE id=?", (uid,)); DB.commit()
+    n = DB.execute("SELECT sent FROM users WHERE id=?", (uid,)).fetchone()[0]
+    if SPONSOR and AD_EVERY and n % AD_EVERY == 0 and not user(uid)["vip"]: await msg.answer(SPONSOR)
+
+@dp.callback_query(F.data.startswith("fav:"))
+async def fav(c: CallbackQuery):
+    key, uid = c.data[4:], c.from_user.id
+    if DB.execute("SELECT 1 FROM favs WHERE uid=? AND key=?", (uid, key)).fetchone():
+        DB.execute("DELETE FROM favs WHERE uid=? AND key=?", (uid, key)); txt = "Убрано из избранного"
+    else:
+        DB.execute("INSERT INTO favs VALUES (?,?,?)", (uid, key, int(time.time()))); txt = "⭐ Добавлено в избранное"
+    DB.commit()
+    await c.answer(txt)
+    try: await c.message.edit_reply_markup(reply_markup=track_kb(uid, key))
+    except Exception: pass
+
+@dp.callback_query(F.data.startswith("fol:"))
+async def follow(c: CallbackQuery):
+    t = track(c.data[4:])
+    a = (t.artist or "").strip() if t else ""
+    if not a: return await c.answer("У этого трека не указан автор", show_alert=True)
+    DB.execute("INSERT OR IGNORE INTO follows VALUES (?,?)", (c.from_user.id, a)); DB.commit()
+    await c.answer(f"🎤 Слежу за «{a[:40]}». Напишу, когда выйдет новое.", show_alert=True)
+
+@dp.callback_query(F.data.startswith("art:"))
+async def artist_tracks(c: CallbackQuery):
+    r = DB.execute("SELECT artist FROM follows WHERE rowid=? AND uid=?", (int(c.data[4:]), c.from_user.id)).fetchone()   # only his own row
+    if not r: return await c.answer()
+    await c.answer("Ищу…")
+    tr = await S.jamendo(artist=r[0], limit=6, order="releasedate")
+    if not tr:
+        try: tr = await S.youtube(r[0], limit=6)
+        except Exception: tr = []
+    await c.message.answer(f"🎤 <b>{esc(r[0])}</b>", parse_mode="HTML", reply_markup=kb(tr) if tr else None)
+
+@dp.callback_query(F.data.startswith("unf:"))
+async def unfollow(c: CallbackQuery):
+    DB.execute("DELETE FROM follows WHERE rowid=? AND uid=?", (int(c.data[4:]), c.from_user.id)); DB.commit()
+    await c.answer("Больше не слежу")
+    try: await c.message.delete()
+    except Exception: pass
+
+# ---------- recognition: voice, audio, video, video note ----------
+@dp.message(F.voice | F.audio | F.video | F.video_note | (F.document & F.document.mime_type.startswith("video/")))
+async def recognize(m: Message):
+    uid = m.from_user.id
+    if not allowed(uid, "rec"): return await m.answer("⏳ На сегодня распознавания закончились. Завтра можно снова.")
+    f = m.voice or m.audio or m.video or m.video_note or m.document
+    if (f.file_size or 0) > 20 << 20: return await m.answer("Файл слишком большой. Пришли отрывок покороче (до 20 МБ).")
+    note = await m.answer("🎧 Слушаю…"); d = tempfile.mkdtemp(prefix="fr_")
     try:
-        async with SEM: path = await S.download(t)
-        sent = await c.message.answer_audio(FSInputFile(path), title=t.title, performer=t.artist, duration=t.dur or None)
-        DB.execute("INSERT OR REPLACE INTO files VALUES (?,?)", (key, sent.audio.file_id)); DB.commit()
+        src, wav = os.path.join(d, "in"), os.path.join(d, "in.wav")
+        await bot.download(f, destination=src)
+        await S.to_wav(src, wav)
+        res = await S.recognize(wav)
+        count(uid, "rec")
+        if not res: return await m.answer("🤷 Не узнал трек. Попробуй отрывок, где музыка громче и без разговоров.")
+        artist, title = res
+        q = f"{artist} {title}"
+        tr = await S.jamendo(query=q, limit=3)
+        try: tr += await S.youtube(q, limit=3)
+        except Exception: pass
+        await m.answer(f"🎵 Это <b>{esc(artist)} — {esc(title)}</b>", parse_mode="HTML", reply_markup=kb(tr, f"yt:{q}"))
     except Exception as e:
-        logging.warning("download %s: %s", key, e); await c.message.answer("Не получилось скачать этот трек, попробуй другой.")
+        logging.warning("recognize: %s", e); await m.answer("Не получилось обработать файл, попробуй ещё раз.")
     finally:
-        await note.delete()
-        if path: shutil.rmtree(os.path.dirname(path), ignore_errors=True)
-    await after(c)
+        await note.delete(); shutil.rmtree(d, ignore_errors=True)
 
-async def after(c: CallbackQuery):
-    DB.execute("INSERT INTO stats VALUES (?,1) ON CONFLICT(day) DO UPDATE SET n=n+1", (time.strftime("%Y-%m-%d"),))
-    DB.execute("INSERT INTO users (id,sent) VALUES (?,1) ON CONFLICT(id) DO UPDATE SET sent=sent+1", (c.from_user.id,)); DB.commit()
-    n = DB.execute("SELECT sent FROM users WHERE id=?", (c.from_user.id,)).fetchone()[0]
-    if SPONSOR and AD_EVERY and n % AD_EVERY == 0: await c.message.answer(SPONSOR)
+# ---------- text: a link or a search ----------
+@dp.message(F.text & ~F.text.startswith("/"))
+async def text(m: Message):
+    link = S.URL_RE.search(m.text)
+    if link:
+        t = S.link_track(link.group(0)); remember(t)
+        return await send_track(m, m.from_user.id, t)
+    q = S.clean(m.text)[:100]
+    if not q: return
+    tr = await S.jamendo(query=q, limit=5)
+    await m.answer(f"🔍 По запросу «{esc(q)}»:" if tr else f"🔍 Ищу «{esc(q)}» везде — жми ниже.", parse_mode="HTML", reply_markup=kb(tr, f"yt:{q}"))
 
-async def main(): await dp.start_polling(bot)
+# ---------- new tracks of followed artists ----------
+async def watch_artists():
+    while True:
+        await asyncio.sleep(FOLLOW_EVERY)
+        for (a,) in DB.execute("SELECT DISTINCT artist FROM follows").fetchall():
+            try:
+                tr = await S.jamendo(artist=a, limit=5, order="releasedate")
+                if not tr:
+                    tr = [t for t in await S.youtube(a, limit=5) if a.lower() in (t.artist + " " + t.title).lower()]
+            except Exception: continue
+            first = not DB.execute("SELECT 1 FROM seen WHERE artist=?", (a,)).fetchone()   # first look: remember, do not notify
+            fresh = [t for t in tr if not DB.execute("SELECT 1 FROM seen WHERE artist=? AND key=?", (a, t.key)).fetchone()]
+            for t in fresh: DB.execute("INSERT OR IGNORE INTO seen VALUES (?,?)", (a, t.key))
+            DB.commit()
+            if first or not fresh: continue
+            for (uid,) in DB.execute("SELECT uid FROM follows WHERE artist=?", (a,)).fetchall():
+                try: await bot.send_message(uid, f"🔔 Новое у <b>{esc(a)}</b>", parse_mode="HTML", reply_markup=kb(fresh[:3]))
+                except Exception: pass
+                await asyncio.sleep(0.05)   # Telegram allows ~30 messages a second
+            await asyncio.sleep(2)
+
+async def main():
+    asyncio.create_task(watch_artists())
+    await dp.start_polling(bot)
 if __name__ == "__main__": asyncio.run(main())
