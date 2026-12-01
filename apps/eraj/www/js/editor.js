@@ -83,6 +83,8 @@ const ICON = {
   // glue: solid block = the piece it sticks to, dashed block = the selected piece, joined at the seam (owner's 4 buttons)
   glueL: '<rect x="12.5" y="7" width="8.5" height="10" rx="1.5"/><rect x="3" y="7" width="8.5" height="10" rx="1.5" stroke-dasharray="2.4 2"/><path d="M6 3.5h3M6 3.5l1.5-1.5M6 3.5 7.5 5"/>',
   glueR: '<rect x="3" y="7" width="8.5" height="10" rx="1.5"/><rect x="12.5" y="7" width="8.5" height="10" rx="1.5" stroke-dasharray="2.4 2"/><path d="M18 3.5h-3M18 3.5 16.5 2M18 3.5 16.5 5"/>',
+  magnet: '<path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M10 4v8a2 2 0 0 0 4 0V4"/><path d="M6 7.5h4M14 7.5h4"/>',
+  glueN: '<rect x="2.5" y="8" width="7.5" height="8" rx="1.5" stroke-dasharray="2.2 1.8"/><rect x="14" y="8" width="7.5" height="8" rx="1.5" stroke-dasharray="2.2 1.8"/><path d="M12 4v16"/><path d="M10 12H7.5M14 12h2.5"/>',
   glueU: '<rect x="3" y="13" width="9" height="7" rx="1.5"/><rect x="12" y="4" width="9" height="7" rx="1.5" stroke-dasharray="2.4 2"/><path d="M12 11v2"/>',
   glueD: '<rect x="3" y="4" width="9" height="7" rx="1.5"/><rect x="12" y="13" width="9" height="7" rx="1.5" stroke-dasharray="2.4 2"/><path d="M12 11v2"/>',
   trimR: '<path d="M10 4v16"/><path d="M6 7H3v10h3"/><path d="M21 7h-7v10h7" stroke-dasharray="2.5 2.5"/>',
@@ -885,7 +887,8 @@ function updateSelBar() {
   $("#obj-quick").innerHTML = pill;   // top row: only Перемещение (owner); speed, sound and the key went down to the cut row
   const keyBtn = it.type === "audio" ? "" : `<button data-tool="key" id="kf-btn" class="kf-btn star-btn" aria-label="Ключ на всё">${STAR_SVG}</button>`;
   const cuts = [["trimL", "trimL", "Убрать до линии"], ["split", "cut", "Разрезать"], ["trimR", "trimR", "Убрать после линии"]];
-  const glues = [["glueL", "glueL", "Склеить слева"], ["glueR", "glueR", "Склеить справа"], ["glueU", "glueU", "Склеить сверху"], ["glueD", "glueD", "Склеить снизу"]];
+  // owner 2026-12-01: ← and → became one «по линии» button (side = where the line is) + a magnet that gathers split pieces
+  const glues = [["magnet", "magnet", "Магнит: собрать куски"], ["glueN", "glueN", "Склеить по линии"], ["glueU", "glueU", "Склеить сверху"], ["glueD", "glueD", "Склеить снизу"]];
   tools = tools.filter((x) => x[0] !== "split" && x[0] !== "curves");   // Разрезать is in the quick row; Кривые removed (owner: the transport button + Перемещение cover it)
   $("#obj-move").innerHTML = `<div class="cut-row">${q[0] ? btn(q[0]) : ""}${cuts.map(btn).join("")}${q.slice(1).map(btn).join("")}${keyBtn}<i class="cut-sep"></i>${glues.map(btn).join("")}</div>`;
   bar.innerHTML = tools.map(([id, ic, name, kind]) => kind === "magic"
@@ -2531,7 +2534,8 @@ async function onSelTool(e) {
   if (tool === "key") return keyframeAction();
   const qt = getLayer();
   if (qt && ["trimL", "trimR", "mute", "speed"].includes(tool)) return quickTool(tool, qt);
-  if (qt && ["glueL", "glueR", "glueU", "glueD"].includes(tool)) return glueTool(tool, qt);
+  if (qt && tool === "magnet") return magnetTool(qt);
+  if (qt && ["glueL", "glueR", "glueN", "glueU", "glueD"].includes(tool)) return glueTool(tool, qt);
   const target = getLayer() || getClip();
   if (target && ["fade", "mirror", "blend", "border"].includes(tool)) return lookTool(tool, target);
   const layer = getLayer();
@@ -2689,8 +2693,15 @@ function glueTool(tool, l) {
   const others = project.layers.filter((x) => x !== l && (x.type === "audio") === audio);
   if (!others.length) return ui.toast("Не к чему склеить: нужен второй кусок");
   const end = (x) => x.start + x.duration;
-  const before = tool === "glueL";
-  const target = others.reduce((a, x) => {
+  let before = tool === "glueL", target;
+  if (tool === "glueN") {   // by the line: line in the right half = glue to the piece on the right, left half = to the left one
+    before = t >= l.start + l.duration / 2;
+    let cands = others.filter((x) => (before ? x.start > l.start + 1e-6 : x.start < l.start - 1e-6));
+    if (!cands.length) return ui.toast(before ? "Справа нет куска для склейки" : "Слева нет куска для склейки");
+    const kin = cands.filter((x) => famOf(x) === famOf(l));   // pieces of the same video first
+    if (kin.length) cands = kin;
+    target = cands.reduce((a, x) => (!a || (before ? x.start < a.start : end(x) > end(a)) ? x : a), null);
+  } else target = others.reduce((a, x) => {
     const d = before ? Math.abs(end(l) - x.start) : Math.abs(l.start - end(x));
     return !a || d < a.d ? { x, d } : a;
   }, null).x;
@@ -2724,7 +2735,48 @@ function glueTool(tool, l) {
     });
   }
   ui.buzz();
-  ui.toast({ glueL: "Склеено слева", glueR: "Склеено справа", glueU: "Склеено сверху", glueD: "Склеено снизу" }[tool]);
+  ui.toast(tool === "glueN" ? (before ? "Склеено с куском справа" : "Склеено с куском слева")
+    : { glueL: "Склеено слева", glueR: "Склеено справа", glueU: "Склеено сверху", glueD: "Склеено снизу" }[tool]);
+}
+
+/** Pieces cut from one object: split marks them with fam; older projects fall back to the same video/music file. */
+const famOf = (x) => x.fam || ((x.type === "media" || x.type === "audio") && x.mediaId ? "m:" + x.mediaId : x.id);
+
+/** Магнит (owner 2026-12-01): every piece of this object comes back together end to end, in their original order,
+ *  each on its own row like right after cutting; the bars glide there. */
+function magnetTool(l) {
+  const fam = famOf(l);
+  const group = project.layers.filter((x) => x.type === l.type && famOf(x) === fam);
+  if (group.length < 2) return ui.toast("Собирать нечего: у этого объекта нет других кусков");
+  const order = [...group].sort((a, b) => (a.in ?? 0) - (b.in ?? 0) || a.start - b.start);
+  const bars = new Map([...document.querySelectorAll(".lbar[data-lid]")].map((b) => [b.dataset.lid, b.getBoundingClientRect()]));
+  const rows = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
+  let at = Math.min(...group.map((x) => x.start));
+  for (const x of order) { x.start = Math.round(at * project.fps) / project.fps; at = x.start + x.duration; }
+  const first = Math.min(...group.map((x) => project.layers.indexOf(x)));
+  for (const x of group) project.layers.splice(project.layers.indexOf(x), 1);
+  project.layers.splice(first, 0, ...order);   // first piece lowest, the next right above it (rows are shown top = last)
+  commit(); draw();
+  if (!reduceMotion()) {
+    for (const x of group) {
+      const b = document.querySelector(`.lbar[data-lid="${x.id}"]`), old = bars.get(x.id);
+      if (!b || !old) continue;
+      const now = b.getBoundingClientRect();
+      b.style.transition = "none"; b.style.transform = `translate(${old.left - now.left}px, ${old.top - now.top}px)`;
+      requestAnimationFrame(() => requestAnimationFrame(() => { b.style.transition = "transform .34s cubic-bezier(.2,.9,.3,1)"; b.style.transform = "";
+        setTimeout(() => { b.style.transition = ""; }, 380); }));
+    }
+    document.querySelectorAll(".lrow[data-row]").forEach((r) => {
+      if (group.some((x) => x.id === r.dataset.row)) return;
+      const dy = (rows.get(r.dataset.row) ?? 0) - r.getBoundingClientRect().top;
+      if (!dy) return;
+      r.style.transition = "none"; r.style.transform = `translateY(${dy}px)`;
+      requestAnimationFrame(() => requestAnimationFrame(() => { r.style.transition = "transform .3s cubic-bezier(.2,.9,.3,1)"; r.style.transform = "";
+        setTimeout(() => { r.style.transition = ""; }, 340); }));
+    });
+  }
+  ui.buzz();
+  ui.toast(`Магнит: собрано кусков — ${group.length}`);
 }
 
 /** Quick row: cut away before / after the line, mute, speed (0.1×–10×). */
@@ -2844,6 +2896,7 @@ async function layerTool(tool, l) {
     const snap = cutSnapshot(l);
     const second = structuredClone(l);
     second.id = ui.uid();
+    second.fam = l.fam ??= l.id;   // remembers it was cut from the same object (Магнит)
     second.start = l.start + local; second.duration = l.duration - local;
     if (l.in != null) second.in = l.freeze ? l.in : srcTime(l, local);
     l.duration = local;
@@ -2858,7 +2911,7 @@ async function layerTool(tool, l) {
     const at = (l.in || 0) + local;
     const still = { ...structuredClone(l), id: ui.uid(), freeze: true, in: at, start: t, duration: 1, anim: null, kf: undefined, fadeIn: 0, fadeOut: 0 };
     if (local > MIN_CLIP && local < l.duration - MIN_CLIP) {
-      const second = structuredClone(l); second.id = ui.uid(); second.in = at; second.start = t + 1; second.duration = l.duration - local;
+      const second = structuredClone(l); second.id = ui.uid(); second.fam = l.fam ??= l.id; second.in = at; second.start = t + 1; second.duration = l.duration - local;
       l.duration = local; splitKeys(l, second, local);
       project.layers.splice(i + 1, 0, still, second);
     } else project.layers.splice(i + 1, 0, still);
@@ -2912,6 +2965,7 @@ async function layerTool(tool, l) {
   if (tool === "copy") {
     const copy = structuredClone(l);
     copy.id = ui.uid();
+    delete copy.fam;   // a copy is a new object, not a piece of this one (Магнит)
     copy.x = Math.min(0.95, l.x + 0.04); copy.y = Math.min(0.95, l.y + 0.04);
     project.layers.splice(i + 1, 0, copy);
     commit(); select({ type: "layer", id: copy.id });

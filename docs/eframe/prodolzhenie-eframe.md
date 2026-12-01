@@ -11,6 +11,10 @@ The owner reads Russian; this note is for the next Claude session.
   Old-project migration (splitBaseKeys) keeps the old prop list.
 - **Sound bug fixed:** a refused play() (AbortError after the end on Android) used to mute a video row forever
   (_noSound); now only NotAllowedError mutes, other refusals retry, and every ▶ resets it. pause() pauses AUDIO too.
+- **Glue row (owner 2026-12-01):** ← and → replaced by 🧲 Магнит (all pieces cut from one object back end to end in
+  source order, each on its own row like right after a split; family = `fam` set on split, old projects: same mediaId;
+  copies drop fam) and «по линии» (glueN: line in the right half of the piece = glue to the right neighbour, left half = left;
+  pieces of the same video first). Сверху/снизу unchanged (work from any distance).
 - Also waiting in 0.20.9: Настроить row restyle, no pause on tool taps, clean ✓ close.
 
 ## Where we are
