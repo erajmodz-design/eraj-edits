@@ -1,0 +1,13 @@
+[Unit]
+Description=FlashMuz Telegram bot
+After=network-online.target
+
+[Service]
+WorkingDirectory=/root/eraj-edits/tools/flashmuz
+EnvironmentFile=/root/eraj-edits/tools/flashmuz/.env
+ExecStart=/root/eraj-edits/tools/flashmuz/.venv/bin/python bot.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
