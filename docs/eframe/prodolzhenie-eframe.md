@@ -24,7 +24,7 @@ The owner reads Russian; this note is for the next Claude session.
 - item.mask {type line|mirror|circle|rect|heart|star|pen, x,y (parts of the layer box from its centre), w,h (parts of the
   box's SHORT side so a circle stays round; mirror h = part of box height), rot, feather 0-100, round 0-100, invert, pts}.
   Drawn in layers.js (maskPath/applyMask: layer painted apart, destination-in, blur = feather). Keyed via the star
-  (mask.* in baseKeyProps; pen points are not keyable). Window = #sheet-pick mask-mode (backdrop lets touches through):
+  (mask.* in baseKeyProps; pen points keyable since the MASK TODO pass). Window = #sheet-pick mask-mode (backdrop lets touches through):
   shapes row, Инверсия, ✓, tabs Положение/Поворот/Растушёвка/Размер/Скругление with sliders; on the picture an SVG frame
   #mask-ov: drag = move, two fingers = size+turn, side dots = width/height, arrow = feather; Перо: tap adds a point,
   drag moves, double tap removes. Main-track clips still show Маска «скоро» (layers only).
