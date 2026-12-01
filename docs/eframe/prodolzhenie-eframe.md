@@ -20,6 +20,13 @@ The owner reads Russian; this note is for the next Claude session.
 - No captions for the star; lit star = yellow #e8c76a with a glow, no key = grey outline; the button and row marks update
   live while editing in Перемещение (paintTransform).
 
+## Plan agreed 2026-12-01 (no neural nets until the end)
+Mask (now) -> effects screen (+ live fog/snow overlays, transitions) -> chroma key -> keys for curves/HSL -> reverse,
+classic tracker, motion blur, beats, presets. **Project file export/import (.eframe) like Alight's XML** (owner explained:
+the file carries the whole project - cuts, effects, keys; others open it and edit as their own, swapping their media).
+Alight .xml import: partial (only effects we have); needs a sample .xml from the owner. Silhouette from his tutorial =
+Remove BG (neural, later) + white bg via curves + black person + fog (screen blend) + inverted mirror mask with feather.
+
 ## Done 2026-12-01 - BUILT as 0.20.9 (versionCode 68) and sent; waiting for the owner's phone test
 - **Star key «на всех»** (owner): the main-panel quick key (item.bk) now looks like the LOGO star (8 rays, a bit fuller)
   and is also a button in Перемещение (left column under ◆+, #tf-star). It keys EVERY section at once: x, y, size,
