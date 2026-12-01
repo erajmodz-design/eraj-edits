@@ -15,6 +15,8 @@ The owner reads Russian; this note is for the next Claude session.
   source order, each on its own row like right after a split; family = `fam` set on split, old projects: same mediaId;
   copies drop fam) and «по линии» (glueN: line in the right half of the piece = glue to the right neighbour, left half = left;
   pieces of the same video first). Сверху/снизу unchanged (work from any distance).
+- **Background (owner 2026-12-01):** leaving the app (visibilitychange, pagehide, Capacitor App appStateChange/pause) stops
+  playback, the + panel listening and any preview; coming back = paused at the same place.
 - Also waiting in 0.20.9: Настроить row restyle, no pause on tool taps, clean ✓ close.
 
 ## Where we are

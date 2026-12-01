@@ -9,7 +9,7 @@ import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
 import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
-import { isNative, Media, Gallery } from "./native.js";
+import { isNative, Media, Gallery, App } from "./native.js";
 
 const $ = (s) => document.querySelector(s);
 let ui; // { save, toast, buzz, dialog, uid, frameSize, seg, settings, aspectOf }
@@ -97,6 +97,18 @@ const LOGO_STAR = "M12.00 1.00 L13.31 8.89 L16.83 7.17 L15.11 10.69 L23.00 12.00
 const STAR_SVG = `<svg viewBox="0 0 24 24" class="star-ico"><path d="${LOGO_STAR}"/></svg>`;
 const KEY_SVG = `<svg viewBox="0 0 24 24" class="key-ico"><path class="kd" d="${KEY_STAR}"/><path class="kp" d="M12 9.3v5.4M9.3 12h5.4"/><path class="km" d="M9.3 12h5.4"/></svg>`;
 const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
+
+/** Leaving the app (home button, another app, screen off) stops every sound and video (owner 2026-12-01:
+ *  music kept playing in the background until he came back or swiped the app away). */
+function stopForBackground() {
+  if (playing) pause();
+  try { stopListening(); } catch {}
+  document.querySelectorAll("video, audio").forEach((el) => { if (!el.paused) el.pause(); });
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopForBackground(); });
+window.addEventListener("pagehide", stopForBackground);
+App?.addListener?.("appStateChange", (st) => { if (!st?.isActive) stopForBackground(); });
+App?.addListener?.("pause", stopForBackground);
 
 export function initEditor(api) {
   ui = api;
