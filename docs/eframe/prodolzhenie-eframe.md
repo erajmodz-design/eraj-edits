@@ -15,7 +15,7 @@ The owner reads Russian; this note is for the next Claude session.
 - **Filter preview pictures (owner 2026-12-01):** tiles show the current frame; if it is dark/empty, fall back to the
   owner's AI-generated PHOTOREALISTIC pictures (not drawings): portrait with hard light on black for «Эдиты» (the only
   place a person is allowed in previews; fictional, not a celebrity), winter evening for «Зима»/default, summer lake for
-  «Атмосфера», neon street spare. Got winter, lake, neon (www/img/fx, 240 px): neon stands in for «Эдиты» until the football picture (stadium, only legs + ball) arrives. Used when the frame is dark/empty (frameIsEmpty). One base picture per tab run
+  «Атмосфера», neon street spare. Got winter, lake, neon (www/img/fx, 240 px): football (stadium, legs + ball, Nike marks inpainted out) = «Эдиты», neon = «База». Used when the frame is dark/empty (frameIsEmpty). One base picture per tab run
   through OUR filters (never pre-filtered images: tiles must show the real result).
 - No captions for the star; lit star = yellow #e8c76a with a glow, no key = grey outline; the button and row marks update
   live while editing in Перемещение (paintTransform).

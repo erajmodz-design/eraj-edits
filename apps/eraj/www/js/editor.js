@@ -2391,7 +2391,7 @@ function lookThumb(src, id) {
   return c.toDataURL("image/jpeg", 0.75);
 }
 /* Owner's photoreal preview pictures (2026-12-01): used when the frame is too dark or empty, one per tab. */
-const FX_PICS = { edit: "neon", mood: "lake", winter: "winter", base: "winter", "*": "winter" };
+const FX_PICS = { edit: "football", mood: "lake", winter: "winter", base: "neon", "*": "winter" };
 const fxPicImg = Object.fromEntries([...new Set(Object.values(FX_PICS))].map((n) => { const im = new Image(); im.src = `img/fx/${n}.jpg`; return [n, im]; }));
 function fxPicCanvas(tag) {
   const im = fxPicImg[FX_PICS[tag] || "winter"];
