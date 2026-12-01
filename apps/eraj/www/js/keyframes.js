@@ -99,7 +99,7 @@ function interp(keys, t) {
 export function getProp(item, prop, local) {
   const keys = item.kf?.[prop]?.length ? item.kf[prop] : item.bk?.[prop];   // section keys win over the quick (base) key
   if (keys?.length) return interp(keys, local);
-  if (prop.startsWith("adj.")) return item.adjust?.[prop.slice(4)] ?? 0;
+  if (prop.startsWith("adj.")) return item.adjust?.[prop.slice(4)] ?? (prop === "adj.lookAmt" ? 100 : 0);
   if (prop === "volume") return item.volume ?? 1;
   const v = holder(item)[prop];
   return v ?? DEFAULTS[prop];
@@ -111,7 +111,7 @@ const writePlain = (item, prop, value) => {
 };
 /** Settings the quick key (◆ in the panel) remembers besides the transform: colour settings and volume (owner: like CapCut). */
 export const ADJ_KEYS = ["brightness", "contrast", "saturation", "hue", "blur", "bw", "sepia", "vibrance", "sharpen", "clarity",
-  "highlights", "shadows", "whites", "blacks", "temp", "tint", "fade", "vignette", "grain"];
+  "highlights", "shadows", "whites", "blacks", "temp", "tint", "fade", "vignette", "grain", "lookAmt"];
 const baseKeyProps = (item) => [...ALL_PROPS(item), ...(item.type !== "audio" ? ADJ_KEYS.map((k) => "adj." + k) : []),   // the star = every section (owner 2026-12-01)
   ...((item.type === "media" && item.kind === "video") || item.type === "audio" ? ["volume"] : [])];
 

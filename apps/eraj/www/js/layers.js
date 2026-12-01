@@ -40,9 +40,9 @@ export const ADJUST = [
 ];
 
 /** Picture through the colour shader when a GL setting is on; else the picture itself. */
-function graded(img, w, h, a, seed) {
-  if (!needsGL(a)) return img;
-  return applyGL(img, w, h, a, seed) || img;
+function graded(img, w, h, a, seed, id) {
+  if (!needsGL(a, id)) return img;
+  return applyGL(img, w, h, a || {}, seed, id) || img;
 }
 const seedOf = (t) => Math.floor((t || 0) * 24);   // grain moves 24 times a second
 let tmpCanvas = null;
@@ -231,7 +231,7 @@ export function drawMain(ctx, clip, src, local, W, H) {
     x: tf.x * W + st.dx * W, y: tf.y * H + st.dy * H, rotation: tf.rotation + st.rot, scale: tf.scale * st.scale,
     skewX: tf.skewX, skewY: tf.skewY, rotX: tf.rotX, rotY: tf.rotY, z: tf.z, sx: tf.sx, sy: tf.sy,
     alpha: st.alpha * tf.opacity * fadeK(clip, local, clip.kind === "video" ? clip.out - clip.in : clip.duration), ...look(clip),
-  }, W, (c) => { c.filter = filter; c.drawImage(graded(src.img, Math.min(dw, W * 1.5), Math.min(dh, H * 1.5), clip.adjust, seedOf(local)), -dw / 2, -dh / 2, dw, dh); c.filter = "none"; });
+  }, W, (c) => { c.filter = filter; c.drawImage(graded(src.img, Math.min(dw, W * 1.5), Math.min(dh, H * 1.5), clip.adjust, seedOf(local), clip.id), -dw / 2, -dh / 2, dw, dh); c.filter = "none"; });
   flashOver(ctx, st, W, H);
 }
 
@@ -250,18 +250,18 @@ export function drawLayer(ctx, l, W, H, t, source) {
     skewX: l.skewX, skewY: l.skewY, rotX: l.rotX, rotY: l.rotY, z: l.z, sx: l.sx, sy: l.sy, alpha: (l.opacity ?? 1) * st.alpha * fadeK(l, t - l.start, l.duration), ...look(l),
   }, W, (c) => {
     if (l.type === "text" || l.type === "shape") c.filter = filterOf(l.adjust, W);   // Фильтры / Настроить on text and shapes too (owner)
-    if ((l.type === "text" || l.type === "shape") && needsGL(l.adjust)) {   // drawn apart (with room for glow), graded, then placed
+    if ((l.type === "text" || l.type === "shape") && needsGL(l.adjust, l.id)) {   // drawn apart (with room for glow), graded, then placed
       const pw = Math.ceil(box.w * 1.6 + 40), ph = Math.ceil(box.h * 1.6 + 40);
       const tc = scratch(pw, ph), x = tc.getContext("2d");
       x.save(); x.translate(pw / 2, ph / 2);
       if (l.type === "text") drawText(x, l, W, box); else drawShape(x, l, box.w, box.h);
       x.restore();
-      c.drawImage(graded(tc, pw, ph, l.adjust, seedOf(t)), -pw / 2, -ph / 2, pw, ph);
+      c.drawImage(graded(tc, pw, ph, l.adjust, seedOf(t), l.id), -pw / 2, -ph / 2, pw, ph);
     }
     else if (l.type === "text") drawText(c, l, W, box);
     else if (l.type === "shape") drawShape(c, l, box.w, box.h);
     else if (l.type === "shape3d") c.drawImage(render3D(l, t - l.start, box.w * st.scale), -box.w / 2, -box.h / 2, box.w, box.h);
-    else { c.filter = filterOf(l.adjust, W); c.drawImage(graded(source.img, Math.min(box.w, W * 1.5), Math.min(box.h, H * 1.5), l.adjust, seedOf(t)), -box.w / 2, -box.h / 2, box.w, box.h); }
+    else { c.filter = filterOf(l.adjust, W); c.drawImage(graded(source.img, Math.min(box.w, W * 1.5), Math.min(box.h, H * 1.5), l.adjust, seedOf(t), l.id), -box.w / 2, -box.h / 2, box.w, box.h); }
     c.filter = "none";
   });
   flashOver(ctx, st, W, H);

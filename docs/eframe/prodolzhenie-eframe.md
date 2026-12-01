@@ -7,6 +7,11 @@ The owner reads Russian; this note is for the next Claude session.
 - Star keys now behave like CapCut/Alight (owner: «как у CapCut и Alight, две звезды»): once an object has a star, a change
   made off a star creates a new FULL star there (all settings as they are now, starSet in keyframes.js) and only that star
   takes the change; on a star = edit it; no stars = whole video. One star alone = constant value (that is correct).
+- **Filters redesign (owner's list of 12):** looks on our shader in glfx.js (LOOKS: Негатив, Инверсия (luma), Импакт,
+  Тепловизор, Соляризация | Янтарь, Кибер неон, Crisp HDR, Отбеливание | Уютный очаг, Морозный, Рождество), stored as
+  adjust.look + adjust.lookAmt (0-100, keyable, default 100); old 11 kept under «База». Window: no dimming, tags
+  Все/Эдиты/Атмосфера/Зима/База with a sliding sand underline, strip of 66×88 tiles of this frame, chosen tile lifts with
+  a sand ring, «Сила» slides out for looks, ✓ on top; picture glides into a new look in 0.25 s (fadeLook by object id).
 - No captions for the star; lit star = yellow #e8c76a with a glow, no key = grey outline; the button and row marks update
   live while editing in Перемещение (paintTransform).
 

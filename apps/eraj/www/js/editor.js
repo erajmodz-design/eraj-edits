@@ -3,7 +3,7 @@
 import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
 import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES } from "./layers.js";
-import { curveFn, CURVE_CH, HSL_COLORS } from "./glfx.js";
+import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } from "./glfx.js";
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
@@ -2380,11 +2380,73 @@ async function addAudioFile(file) {
 }
 
 /* ---------- filters, animations, colours ---------- */
+/* Фильтры (owner 2026-12-01): 12 looks from his list on our shader + the old 11 in «База»; tags on top, a strip of
+   tiles showing this frame, strength slider for looks; the picture glides into a new look (0.25 s). */
+const FX_TAGS = [["all", "Все"], ["edit", "Эдиты"], ["mood", "Атмосфера"], ["winter", "Зима"], ["base", "База"]];
+let fxTag = "all";
+function lookThumb(src, id) {
+  const out = applyGL(src, src.width, src.height, { look: id, lookAmt: 100 });
+  const c = document.createElement("canvas"); c.width = src.width; c.height = src.height;
+  c.getContext("2d").drawImage(out || src, 0, 0);
+  return c.toDataURL("image/jpeg", 0.75);
+}
+function fadeLoop() { draw(); if (lookFading()) requestAnimationFrame(fadeLoop); }
 function openFilters(item) {
-  const thumb = filterThumbSource();
-  const cur = item.filter || "none";
-  openPick("Фильтры", `<div class="filter-grid">${FILTERS.map((f) => `<button data-pick="filter:${f.id}" class="${f.id === cur ? "on" : ""}"><img src="${filterThumb(thumb, f)}" alt="">${f.name}</button>`).join("")}</div>`);
+  const sheet = $("#sheet-pick"), body = $("#pick-body");
+  const keep = item.adjust;   // thumbnails show this frame without the object's own filter
+  item.adjust = { ...(keep || {}) }; delete item.adjust.look; draw();
+  const src = filterThumbSource();
+  item.adjust = keep; draw();
+  const curOf = () => (item.adjust?.look ? `look:${item.adjust.look}` : `filter:${item.filter && !item.filter.startsWith("look") ? item.filter : "none"}`);
+  const tiles = [{ id: "filter:none", name: "Оригинал", tag: "*", img: filterThumb(src, FILTERS[0]) },
+    ...LOOKS.map((l) => ({ id: `look:${l.id}`, name: l.name, tag: l.tag, img: lookThumb(src, l.id) })),
+    ...FILTERS.slice(1).map((f) => ({ id: `filter:${f.id}`, name: f.name, tag: "base", img: filterThumb(src, f) }))];
+  const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  body.dataset.title = "fx";
+  body.innerHTML = `<div class="fx-head"><b>Фильтры</b><button class="adj-ok" data-fxact="done" aria-label="Готово">${OK}</button></div>
+    <div class="fx-tags">${FX_TAGS.map(([k, n]) => `<button data-fxtag="${k}" class="${k === fxTag ? "on" : ""}">${n}</button>`).join("")}<i class="fx-ink"></i></div>
+    <div class="fx-strip">${tiles.map((x, k) => `<button data-fx="${x.id}" data-tag="${x.tag}" style="--i:${Math.min(k, 10)}"><span class="fx-img"><img src="${x.img}" alt=""></span><span class="fx-name">${x.name}</span></button>`).join("")}</div>
+    <div class="fx-amt"><span>Сила</span><input type="range" class="range adj-range" id="fx-amt" min="0" max="100" step="1"><b id="fx-amt-v"></b></div>`;
+  const strip = body.querySelector(".fx-strip"), ink = body.querySelector(".fx-ink"), amt = body.querySelector("#fx-amt");
+  const paint = () => {
+    const cur = curOf();
+    body.querySelectorAll("[data-fx]").forEach((b) => b.classList.toggle("on", b.dataset.fx === cur));
+    const isLook = cur.startsWith("look:");
+    body.querySelector(".fx-amt").classList.toggle("open", isLook);
+    if (isLook) {
+      const v = Math.round(getProp(item, "adj.lookAmt", localOf(item)));
+      amt.value = v; $("#fx-amt-v").textContent = `${v}%`;
+      amt.style.setProperty("--a", "0%"); amt.style.setProperty("--b", `${v}%`);
+    }
+  };
+  const showTag = (anim) => {
+    body.querySelectorAll("[data-fxtag]").forEach((b) => b.classList.toggle("on", b.dataset.fxtag === fxTag));
+    body.querySelectorAll("[data-fx]").forEach((b) => { b.hidden = !(fxTag === "all" || b.dataset.tag === "*" || b.dataset.tag === fxTag); });
+    const on = body.querySelector(`[data-fxtag="${fxTag}"]`);
+    if (on) { ink.style.width = `${on.offsetWidth - 16}px`; ink.style.transform = `translateX(${on.offsetLeft + 8}px)`; }
+    if (anim) { strip.scrollLeft = 0; strip.animate([{ opacity: 0, transform: "translateX(14px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.9,.3,1)" }); }
+  };
+  body.onclick = (e) => {
+    const tg = e.target.closest("[data-fxtag]");
+    if (tg) { ui.buzz(); fxTag = tg.dataset.fxtag; return showTag(true); }
+    if (e.target.closest("[data-fxact]")) { ui.buzz(); return closePick(); }
+    const b = e.target.closest("[data-fx]");
+    if (!b || b.classList.contains("on")) return;
+    ui.buzz();
+    const [kind, id] = b.dataset.fx.split(":");
+    fadeLook(item.id, item.adjust?.look, item.adjust?.lookAmt);   // the picture glides from the old look
+    if (kind === "look") { item.adjust = { ...(item.adjust || {}), look: id, lookAmt: 100 }; item.filter = undefined; }
+    else { const f = FILTERS.find((x) => x.id === id); item.filter = id; item.adjust = { ...f.a }; }
+    commit(); fadeLoop(); paint();
+    b.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
+  };
+  amt.oninput = () => { setProp(item, "adj.lookAmt", Number(amt.value), localOf(item), project.fps); paint(); draw(); renderKeyMarks(); };
+  amt.onchange = () => commit();
+  sheet.classList.add("fx-mode");
+  sheet.classList.remove("hidden");
   $("#sheet-pick")._target = item;
+  paint();
+  requestAnimationFrame(() => { showTag(false); body.querySelector("[data-fx].on")?.scrollIntoView({ inline: "center", block: "nearest" }); });
 }
 
 function filterThumbSource() {
@@ -2440,6 +2502,7 @@ function openColors(item) {
 
 function openPick(title, html) {
   const body = $("#pick-body");
+  $("#sheet-pick").classList.remove("fx-mode"); body.onclick = null;
   const wasOpen = !$("#sheet-pick").classList.contains("hidden");
   if (wasOpen && body.dataset.title === title) {   // a choice inside the open window: update only the marks, never redraw it (audit 2026-11-30)
     const tmp = document.createElement("div"); tmp.innerHTML = html;

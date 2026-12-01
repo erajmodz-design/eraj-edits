@@ -11,7 +11,22 @@ export const curvesOn = (cv) => !!cv && CURVE_CH.some((k) => curveOn(cv[k]));
 export const HSL_COLORS = [["red", 0, "#d4574e"], ["orange", 30, "#d9894a"], ["yellow", 58, "#d8c35a"], ["green", 120, "#8fb36b"],
   ["cyan", 180, "#6fb5b5"], ["blue", 225, "#6f8fc4"], ["purple", 275, "#9a7cc4"], ["magenta", 320, "#c27aa8"]];
 export const hslOn = (h) => !!h && Object.values(h).some((v) => v && v.some((x) => x));
-export const needsGL = (a) => !!a && (GL_KEYS.some((k) => a[k]) || curvesOn(a.curves) || hslOn(a.hsl));
+/* Looks (owner 2026-12-01, 12 filters from his list): one shader, strength 0-100 (adjust.look + adjust.lookAmt). */
+export const LOOKS = [
+  { id: "negative", n: 1, name: "Негатив", tag: "edit" }, { id: "lumainv", n: 2, name: "Инверсия", tag: "edit" },
+  { id: "impact", n: 3, name: "Импакт", tag: "edit" }, { id: "thermal", n: 4, name: "Тепловизор", tag: "edit" },
+  { id: "solarize", n: 5, name: "Соляризация", tag: "edit" }, { id: "amber", n: 6, name: "Янтарь", tag: "mood" },
+  { id: "cyber", n: 7, name: "Кибер неон", tag: "mood" }, { id: "hdr", n: 8, name: "Crisp HDR", tag: "mood" },
+  { id: "bleach", n: 9, name: "Отбеливание", tag: "mood" }, { id: "hearth", n: 10, name: "Уютный очаг", tag: "winter" },
+  { id: "frosty", n: 11, name: "Морозный", tag: "winter" }, { id: "holiday", n: 12, name: "Рождество", tag: "winter" },
+];
+const lookN = (id) => LOOKS.find((l) => l.id === id)?.n || 0;
+const lookOn = (a) => !!a?.look && lookN(a.look) && (a.lookAmt ?? 100) > 0;
+/* A look change glides for 0.25 s in the preview (owner): the editor marks the old look per object id here. */
+const fades = new Map();
+export function fadeLook(id, from, fromAmt) { fades.set(id, { from: lookN(from), amt: (fromAmt ?? 100) / 100, t0: performance.now() }); }
+export const lookFading = () => [...fades.values()].some((f) => performance.now() - f.t0 < 260);
+export const needsGL = (a, id) => !!a && (GL_KEYS.some((k) => a[k]) || curvesOn(a.curves) || hslOn(a.hsl) || lookOn(a) || (id && fades.has(id)));
 
 /** Smooth curve through the points that never overshoots (monotone cubic), sampled at x (0..1). */
 export function curveFn(pts) {
@@ -54,14 +69,43 @@ const FS = `precision mediump float;
 varying vec2 uv; uniform sampler2D tx; uniform sampler2D lut; uniform vec2 px;
 uniform float vib, shp, clr, hi, sh, wh, bl, tmp, tnt, fad, vig, grn, seed, useLut, useHsl;
 uniform vec3 hsl[8]; uniform float hc[8];
+uniform float lookA, lookB, amtA, amtB, lookMix;
 vec3 rgb2hsv(vec3 c) { vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0); vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
   vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r)); float d = q.x - min(q.w, q.y); float e = 1.0e-10;
   return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x); }
 vec3 hsv2rgb(vec3 c) { vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0); return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y); }
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+vec3 look(float n, vec3 c, vec3 blur) {
+  float L = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  if (n < 0.5) return c;
+  if (n < 1.5) return 1.0 - c;                                                   // negative
+  if (n < 2.5) return clamp(c + (1.0 - 2.0 * L), 0.0, 1.0);                      // luma invert: light <-> dark, hues kept
+  if (n < 3.5) { vec3 d = smoothstep(0.06, 0.94, pow(c, vec3(1.35))); return d * mix(0.55, 1.0, smoothstep(0.0, 0.45, L)); }   // impact
+  if (n < 4.5) {                                                                  // thermal
+    vec3 a = vec3(0.04, 0.0, 0.28), b = vec3(0.45, 0.0, 0.7), m = vec3(0.95, 0.12, 0.35), o = vec3(1.0, 0.6, 0.05), y = vec3(1.0, 1.0, 0.65);
+    return L < 0.25 ? mix(a, b, L / 0.25) : L < 0.5 ? mix(b, m, (L - 0.25) / 0.25) : L < 0.75 ? mix(m, o, (L - 0.5) / 0.25) : mix(o, y, (L - 0.75) / 0.25);
+  }
+  if (n < 5.5) return clamp(mix(c, 1.0 - c, step(0.5, c)) * 1.55, 0.0, 1.0);    // solarize
+  if (n < 6.5) { vec3 d = pow(c, vec3(1.12)) * vec3(1.08, 1.0, 0.82); return clamp(d + vec3(0.13, 0.07, 0.0) * smoothstep(0.45, 1.0, L), 0.0, 1.0); }   // amber glow
+  if (n < 7.5) { vec3 d = mix(c * vec3(0.72, 0.6, 1.3), c, smoothstep(0.0, 0.6, L)); float l2 = dot(d, vec3(0.2126, 0.7152, 0.0722));
+    d = mix(vec3(l2), d, 1.35); return clamp(d + vec3(0.0, 0.08, 0.12) * smoothstep(0.6, 1.0, L), 0.0, 1.0); }   // cyber / neon
+  if (n < 8.5) { vec3 d = c + (c - blur) * 1.1; float l2 = dot(d, vec3(0.2126, 0.7152, 0.0722)); return clamp(mix(vec3(l2), d, 1.12), 0.0, 1.0); }   // crisp HDR
+  if (n < 9.5) { vec3 d = mix(c, vec3(L), 0.55); return clamp((d - 0.5) * 1.38 + 0.5, 0.0, 1.0); }   // bleach bypass
+  if (n < 10.5) { vec3 d = c * vec3(1.1, 0.98, 0.8) + vec3(0.035, 0.018, 0.0); return clamp(d + vec3(0.1, 0.06, 0.0) * smoothstep(0.55, 1.0, L), 0.0, 1.0); }   // cozy hearth
+  if (n < 11.5) { vec3 d = c * vec3(0.9, 1.0, 1.12); d = d * 0.9 + vec3(0.07, 0.085, 0.1); return clamp(d * (1.0 + 0.12 * smoothstep(0.6, 1.0, L)), 0.0, 1.0); }   // frosty blue
+  vec3 v = rgb2hsv(c); float rg = max(1.0 - min(abs(v.x - 0.0), abs(v.x - 1.0)) / 0.08, 0.0) + max(1.0 - abs(v.x - 0.36) / 0.1, 0.0);
+  v.y = clamp(v.y * (1.0 + 0.45 * rg), 0.0, 1.0); vec3 d = hsv2rgb(v) * 0.93 + vec3(0.05, 0.035, 0.02);   // holiday classic: film, deep reds and pine greens
+  return clamp(d + vec3(0.05, 0.03, 0.0) * smoothstep(0.6, 1.0, L), 0.0, 1.0);
+}
 void main() {
   vec4 s = texture2D(tx, uv);
   vec3 c = s.rgb;
+  if (lookA > 0.5 || lookB > 0.5) {
+    vec2 r = px * 6.0;
+    vec3 bl = (texture2D(tx, uv + vec2(r.x, 0.0)).rgb + texture2D(tx, uv - vec2(r.x, 0.0)).rgb + texture2D(tx, uv + vec2(0.0, r.y)).rgb + texture2D(tx, uv - vec2(0.0, r.y)).rgb) * 0.25;
+    vec3 ca = mix(c, look(lookA, c, bl), amtA), cb = mix(c, look(lookB, c, bl), amtB);
+    c = mix(ca, cb, lookMix);
+  }
   if (shp != 0.0) {
     vec3 b = (texture2D(tx, uv + vec2(px.x, 0.0)).rgb + texture2D(tx, uv - vec2(px.x, 0.0)).rgb
             + texture2D(tx, uv + vec2(0.0, px.y)).rgb + texture2D(tx, uv - vec2(0.0, px.y)).rgb) * 0.25;
@@ -135,13 +179,14 @@ function init() {
     gl.texParameteri(gl.TEXTURE_2D, k, v);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.uniform1i(gl.getUniformLocation(prog, "tx"), 0); gl.uniform1i(gl.getUniformLocation(prog, "lut"), 1);
+  for (const n of ["lookA", "lookB", "amtA", "amtB", "lookMix"]) U[n] = gl.getUniformLocation(prog, n);
   U.hsl = gl.getUniformLocation(prog, "hsl"); U.hc = gl.getUniformLocation(prog, "hc");
   gl.uniform1fv(U.hc, new Float32Array(HSL_COLORS.map(([, deg]) => deg / 360)));
   for (const n of ["useHsl", "useLut", "px", "vib", "shp", "clr", "hi", "sh", "wh", "bl", "tmp", "tnt", "fad", "vig", "grn", "seed"]) U[n] = gl.getUniformLocation(prog, n);
 }
 
 /** Runs the colour shader on `src` (image, video, canvas) at w×h; returns the GL canvas, or null if WebGL is missing. */
-export function applyGL(src, w, h, a, seed = 0) {
+export function applyGL(src, w, h, a, seed = 0, id = null) {
   if (broken) return null;
   try {
     if (!gl) init();
@@ -155,6 +200,11 @@ export function applyGL(src, w, h, a, seed = 0) {
     gl.uniform1f(U.vib, v("vibrance")); gl.uniform1f(U.shp, v("sharpen")); gl.uniform1f(U.clr, v("clarity"));
     gl.uniform1f(U.hi, v("highlights")); gl.uniform1f(U.sh, v("shadows")); gl.uniform1f(U.wh, v("whites")); gl.uniform1f(U.bl, v("blacks"));
     gl.uniform1f(U.tmp, v("temp")); gl.uniform1f(U.tnt, v("tint")); gl.uniform1f(U.fad, v("fade"));
+    const nb = lookOn(a) ? lookN(a.look) : 0, ab = (a.lookAmt ?? 100) / 100;
+    const f = id && fades.get(id);
+    let na = nb, aa = ab, mixT = 1;
+    if (f) { const k = Math.min(1, (performance.now() - f.t0) / 250); if (k >= 1) fades.delete(id); else { na = f.from; aa = f.amt; mixT = 1 - Math.pow(1 - k, 3); } }
+    gl.uniform1f(U.lookA, na); gl.uniform1f(U.lookB, nb); gl.uniform1f(U.amtA, aa); gl.uniform1f(U.amtB, ab); gl.uniform1f(U.lookMix, mixT);
     const hOn = hslOn(a.hsl);
     gl.uniform1f(U.useHsl, hOn ? 1 : 0);
     if (hOn) gl.uniform3fv(U.hsl, new Float32Array(HSL_COLORS.flatMap(([k]) => (a.hsl[k] || [0, 0, 0]).map((x) => x / 100))));
