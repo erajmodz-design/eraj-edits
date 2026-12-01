@@ -438,7 +438,12 @@ function syncLayerVideos(isPlaying) {
       if (el.paused) {
         el.currentTime = target;
         // the phone may refuse to start a video with sound: then play it muted rather than leave it frozen
-        el.play().catch(() => { if (!el.muted) { el.muted = true; el._noSound = true; el.play().catch(() => {}); } });
+        // only a real "sound not allowed" mutes it; any other refusal (a seek or pause racing the start, common after the end
+        // on Android) is retried with sound - it used to mute the row forever (owner 2026-12-01: sound gone on replay)
+        el.play().catch((err) => {
+          if (err?.name === "NotAllowedError" && !el.muted) { el.muted = true; el._noSound = true; el.play().catch(() => {}); }
+          else if (playing) setTimeout(() => { if (playing && el.paused && layerActive(l, t)) el.play().catch(() => {}); }, 60);
+        });
       }
       else if (Math.abs(el.currentTime - target) > (isAudio ? 1.2 : 0.6) && !el.seeking) el.currentTime = target;   // re-seeking every frame made the sound cut out
     } else {
@@ -475,6 +480,7 @@ export function togglePlay() { playing ? pause() : play(); }
 function play() {
   if (!project || total() <= 0) return ui.toast("Сначала добавь видео: кнопка +");
   if (t >= total() - 0.01) t = 0;
+  for (const el of layerEls.values()) el._noSound = false;   // every ▶ gives the sound a fresh chance
   playing = true;
   activeClipId = null;
   lastFrameTs = performance.now();
@@ -484,7 +490,7 @@ function play() {
 
 export function pause() {
   playing = false;
-  for (const el of [...elements.values(), ...layerEls.values()]) if (el.tagName === "VIDEO" && !el.paused) el.pause();
+  for (const el of [...elements.values(), ...layerEls.values()]) if ((el.tagName === "VIDEO" || el.tagName === "AUDIO") && !el.paused) el.pause();
   activeClipId = null;
   if (project) setPlayIcon();
 }
