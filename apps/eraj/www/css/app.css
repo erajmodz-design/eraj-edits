@@ -1846,3 +1846,9 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .fx-amt.open { max-height: 44px; opacity: 1; margin-top: 8px; }
 .fx-amt b { font: 600 13px Roboto, system-ui, sans-serif; color: #f3efe4; text-align: right; font-variant-numeric: tabular-nums; }
 .fx-head .adj-ok { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: #e6cfa2; }
+/* filter tiles like CapCut (owner 2026-12-01): small squares with rounded corners */
+.fx-strip { gap: 8px; }
+.fx-strip button { flex: 0 0 58px; gap: 5px; }
+.fx-img { width: 56px; height: 56px; border-radius: 12px; }
+.fx-name { max-width: 60px; font-size: 10px; }
+.fx-strip button.on .fx-img { transform: translateY(-2px) scale(1.03); }
