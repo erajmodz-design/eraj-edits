@@ -1335,6 +1335,11 @@ function paintRotDial(v) {
 
 /** Updates numbers, green "keyed" states, ♦ and (when `scroll`) ruler positions from the item's current values. */
 function paintTransform(scroll = true) {
+  if (tfItem) {   // a change may have made a new star (CapCut-like): light the star button and show it on the row at once
+    const n = keyTimes({ kf: tfItem.bk }, project.fps).length;
+    if (n !== paintTransform._stars) { paintTransform._stars = n; renderKeyMarks(); }
+    updateKfButton();
+  }
   if (!tfItem) return;
   const local = localOf(tfItem), fps = project.fps;
   if (tfCurve) { const s = tfSeg(); const sig = s ? `${s.prop}:${s.index}` : ""; if (sig !== paintTransform._seg) { paintTransform._seg = sig; renderTfCurve(); } else if (s) drawTfCurve(s); }
@@ -1675,7 +1680,7 @@ function setupTransformPanel() {
       const local = localOf(tfItem);
       const added = toggleKey(tfItem, local, project.fps);
       commit(); draw(); paintTransform(true); renderKeyMarks(); updateKfButton();
-      return ui.toast(added ? "★ Ключ на всё" : "★ Ключ удалён");
+      return;   // no caption (owner 2026-12-01): the star lighting up says it
     }
     if (v === "key") {
       const local = localOf(tfItem), props = toolKeys(tfTool);
@@ -1829,7 +1834,7 @@ function keyframeAction() {
   commit();
   draw();
   if (tfItem === item) paintTransform(true);
-  ui.toast(added ? "★ Ключ на всё" : "★ Ключ удалён");
+  void added;   // no caption (owner): the lit star says it
 }
 
 function updateKfButton() {

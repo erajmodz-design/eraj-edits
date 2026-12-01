@@ -146,7 +146,16 @@ export const keyNear = nearEdit;
  */
 export function setProp(item, prop, value, local, fps, forceKey = false) {
   const keys = item.kf?.[prop];
-  if (!keys?.length && !forceKey && item.bk?.[prop]?.length) return setBase(item, prop, value, local, fps);
+  // star keys like CapCut / Alight (owner 2026-12-01): once the object has a star, a change anywhere else makes a new FULL
+  // star there (every setting remembered as it is now), and only that star takes the change
+  if (!keys?.length && !forceKey && prop !== "speed" && item.bk && Object.keys(item.bk).length) {
+    const stars = baseTimes(item, fps);
+    if (!stars.some((x) => nearEdit(x, local, fps))) {
+      const now = baseKeyProps(item).filter((p) => p !== prop && !item.kf?.[p]?.length).map((p) => [p, getProp(item, p, local)]);
+      for (const [p, v] of now) starSet(item, p, v, local, fps, stars);
+    }
+    return starSet(item, prop, value, local, fps, stars);
+  }
   // the line stands on a key and this setting has no keys yet: the change belongs to that key only (owner, like
   // CapCut): the setting gets keys at every key time with its old value, then this key takes the new value, so the
   // picture changes towards this key and comes back after it. Off a key, an unkeyed setting changes the whole video.
@@ -172,6 +181,12 @@ export function setProp(item, prop, value, local, fps, forceKey = false) {
 
 /** The quick key (star in the panel, like CapCut) lives apart from the section keys: item.bk[prop] (owner: every
     section has its own keys; Сдвиг keys never show in Поворот, the quick key never shows in any section). */
+/** One setting into the star key at `local`; a setting the stars never had gets keys at every star time with its old value. */
+function starSet(item, prop, value, local, fps, stars) {
+  item.bk ??= {};
+  if (!item.bk[prop]?.length) { const old = getProp(item, prop, local); item.bk[prop] = stars.map((t) => ({ t, v: old })); }
+  setBase(item, prop, value, local, fps);
+}
 function setBase(item, prop, value, local, fps) {
   item.bk ??= {};
   const list = (item.bk[prop] ??= []);

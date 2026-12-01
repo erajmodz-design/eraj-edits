@@ -3,6 +3,13 @@
 Read this first in a new chat about Eframe, together with `CLAUDE.md` (memory) and `docs/eframe/editor-corrections.md`.
 The owner reads Russian; this note is for the next Claude session.
 
+## After 0.20.9 (owner's test, 2026-12-01; in code, not built)
+- Star keys now behave like CapCut/Alight (owner: «как у CapCut и Alight, две звезды»): once an object has a star, a change
+  made off a star creates a new FULL star there (all settings as they are now, starSet in keyframes.js) and only that star
+  takes the change; on a star = edit it; no stars = whole video. One star alone = constant value (that is correct).
+- No captions for the star; lit star = yellow #e8c76a with a glow, no key = grey outline; the button and row marks update
+  live while editing in Перемещение (paintTransform).
+
 ## Done 2026-12-01 - BUILT as 0.20.9 (versionCode 68) and sent; waiting for the owner's phone test
 - **Star key «на всех»** (owner): the main-panel quick key (item.bk) now looks like the LOGO star (8 rays, a bit fuller)
   and is also a button in Перемещение (left column under ◆+, #tf-star). It keys EVERY section at once: x, y, size,
