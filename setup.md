@@ -13,3 +13,6 @@ python3 -c "from fontTools.ttLib import TTFont;f=TTFont('fontsource-unbounded-5.
 ```
 `tools/upscale_anime.py` expects `/home/user/montage/models/anime6b.onnx`; `tools/upscale_photo.py` expects the
 x4plus model under `/home/user/montage/models/esr/`.
+
+## Cloud environment
+See `setup/README.md` (slim Eframe setup since 2026-11-30, Android SDK included, removed tools listed there).

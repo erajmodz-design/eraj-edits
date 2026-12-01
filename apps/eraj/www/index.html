@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0A0B0D">
+  <title>Eframe</title>
+  <link rel="preload" href="fonts/sora-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/palette.css">
+</head>
+<body>
+  <!-- Launch intro -->
+  <div id="intro" class="intro" aria-hidden="true"><svg class="wz-svg" viewBox="0 0 512 512" aria-hidden="true"><g transform="translate(256 268) scale(.8) translate(-290 -232)"><image class="wz-wand" href="img/splash/wand.webp" width="512" height="512" style="mix-blend-mode:screen" transform="translate(270 168) rotate(-6.80) scale(0.2463) translate(-47.5 -467.5)"/><path class="wz-legs" pathLength="1" d="M188 434 L170 426 L184 368 L200 300" fill="none" stroke="#F5F6F8" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><path class="wz-legs" pathLength="1" d="M264 432 L244 430 L226 366 L200 300" fill="none" stroke="#F5F6F8" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><path class="wz-torso" pathLength="1" d="M200 300 L208 212" fill="none" stroke="#F5F6F8" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><path class="wz-arms" pathLength="1" d="M207 224 L172 258 L158 296" fill="none" stroke="#F5F6F8" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><path class="wz-arms" pathLength="1" d="M207 224 L246 198 L270 168" fill="none" stroke="#F5F6F8" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><circle class="wz-head" cx="212" cy="174" r="27" fill="#F5F6F8"/><g class="wz-star"><defs><radialGradient id="glow"><stop offset="0" stop-color="#FFD966" stop-opacity=".9"/><stop offset=".35" stop-color="#FFB703" stop-opacity=".35"/><stop offset="1" stop-color="#FFB703" stop-opacity="0"/></radialGradient><radialGradient id="tip"><stop offset="0" stop-color="#BDEBFF" stop-opacity=".9"/><stop offset="1" stop-color="#4FC3FF" stop-opacity="0"/></radialGradient><radialGradient id="tg"><stop offset="0" stop-color="#FFE08A" stop-opacity=".75"/><stop offset="1" stop-color="#FFC83D" stop-opacity="0"/></radialGradient></defs><circle cx="375" cy="32" r="92" fill="url(#glow)"/><path d="M375.0 -22.0 L379.6 20.9 L398.7 8.3 L386.1 27.4 L429.0 32.0 L386.1 36.6 L398.7 55.7 L379.6 43.1 L375.0 86.0 L370.4 43.1 L351.3 55.7 L363.9 36.6 L321.0 32.0 L363.9 27.4 L351.3 8.3 L370.4 20.9Z" fill="#FFC83D"/><path d="M375.0 10.0 L377.3 26.5 L384.6 22.4 L380.5 29.7 L397.0 32.0 L380.5 34.3 L384.6 41.6 L377.3 37.5 L375.0 54.0 L372.7 37.5 L365.4 41.6 L369.5 34.3 L353.0 32.0 L369.5 29.7 L365.4 22.4 L372.7 26.5Z" fill="#FFF4D1"/></g></g></svg><svg class="wz-word" viewBox="-4 -78 368 100" aria-hidden="true"><path class="wz-g" pathLength="1" d="M8.200000000000001 0.0V-73.0H24.200000000000003V0.0ZM22.200000000000003 0.0V-13.600000000000001H54.1V0.0ZM22.200000000000003 -30.3V-43.900000000000006H51.800000000000004V-30.3ZM22.200000000000003 -59.400000000000006V-73.0H53.400000000000006V-59.400000000000006Z" fill="#F5F6F8" fill-opacity="0" stroke="#F5F6F8" stroke-width="2.2" stroke-linejoin="round"/><path class="wz-g" pathLength="1" d="M67.9 0.0V-55.300000000000004Q67.9 -64.8 73.30000000000001 -69.4Q78.7 -74.0 89.2 -74.0H96.20000000000002V-62.0H88.5Q85.80000000000001 -62.0 84.30000000000001 -60.5Q82.80000000000001 -59.0 82.80000000000001 -56.300000000000004V0.0ZM61.400000000000006 -42.0V-53.7H97.0V-42.0Z" fill="#F5F6F8" fill-opacity="0" stroke="#F5F6F8" stroke-width="2.2" stroke-linejoin="round"/><path class="wz-g" pathLength="1" d="M104.9 0.0V-54.800000000000004H117.60000000000001V-31.3H117.30000000000001Q117.30000000000001 -42.900000000000006 122.25000000000001 -49.2Q127.20000000000002 -55.5 136.60000000000002 -55.5H138.70000000000002V-41.7H134.70000000000002Q128.10000000000002 -41.7 124.50000000000001 -38.150000000000006Q120.9 -34.6 120.9 -27.900000000000002V0.0Z" fill="#F5F6F8" fill-opacity="0" stroke="#F5F6F8" stroke-width="2.2" stroke-linejoin="round"/><path class="wz-g" pathLength="1" d="M180.10000000000002 0.0V-16.2H177.40000000000003V-33.800000000000004Q177.40000000000003 -38.0 175.40000000000003 -40.1Q173.40000000000003 -42.2 169.00000000000003 -42.2Q166.8 -42.2 163.20000000000002 -42.1Q159.60000000000002 -42.0 155.8 -41.8Q152.00000000000003 -41.6 148.9 -41.400000000000006V-54.900000000000006Q151.20000000000002 -55.1 154.3 -55.3Q157.4 -55.5 160.70000000000002 -55.6Q164.00000000000003 -55.7 166.90000000000003 -55.7Q175.3 -55.7 181.05 -53.300000000000004Q186.8 -50.900000000000006 189.8 -46.050000000000004Q192.8 -41.2 192.8 -33.6V0.0ZM162.60000000000002 1.4000000000000001Q156.70000000000002 1.4000000000000001 152.25 -0.7000000000000001Q147.8 -2.8000000000000003 145.3 -6.750000000000001Q142.8 -10.700000000000001 142.8 -16.2Q142.8 -22.200000000000003 145.90000000000003 -26.050000000000004Q149.00000000000003 -29.900000000000002 154.60000000000002 -31.75Q160.20000000000002 -33.6 167.50000000000003 -33.6H179.20000000000002V-24.700000000000003H167.40000000000003Q163.20000000000002 -24.700000000000003 160.95000000000002 -22.650000000000002Q158.70000000000002 -20.6 158.70000000000002 -17.1Q158.70000000000002 -13.8 160.95000000000002 -11.75Q163.20000000000002 -9.700000000000001 167.40000000000003 -9.700000000000001Q170.10000000000002 -9.700000000000001 172.25000000000003 -10.650000000000002Q174.40000000000003 -11.600000000000001 175.8 -13.9Q177.20000000000002 -16.2 177.40000000000003 -20.3L181.20000000000002 -16.3Q180.70000000000002 -10.600000000000001 178.45000000000002 -6.700000000000001Q176.20000000000002 -2.8000000000000003 172.25 -0.7000000000000001Q168.3 1.4000000000000001 162.60000000000002 1.4000000000000001Z" fill="#F5F6F8" fill-opacity="0" stroke="#F5F6F8" stroke-width="2.2" stroke-linejoin="round"/><path class="wz-g" pathLength="1" d="M206.40000000000003 0.0V-54.800000000000004H219.10000000000002V-31.200000000000003H218.20000000000002Q218.20000000000002 -39.6 220.3 -45.2Q222.40000000000003 -50.800000000000004 226.60000000000002 -53.650000000000006Q230.8 -56.5 236.90000000000003 -56.5H237.60000000000002Q243.8 -56.5 247.95000000000002 -53.650000000000006Q252.10000000000002 -50.800000000000004 254.25000000000003 -45.2Q256.40000000000003 -39.6 256.40000000000003 -31.200000000000003H252.50000000000003Q252.50000000000003 -39.6 254.65000000000003 -45.2Q256.8 -50.800000000000004 261.0 -53.650000000000006Q265.20000000000005 -56.5 271.3 -56.5H272.0Q278.20000000000005 -56.5 282.45000000000005 -53.650000000000006Q286.70000000000005 -50.800000000000004 288.90000000000003 -45.2Q291.1 -39.6 291.1 -31.200000000000003V0.0H275.1V-32.1Q275.1 -36.6 272.75 -39.400000000000006Q270.40000000000003 -42.2 266.1 -42.2Q261.8 -42.2 259.3 -39.35Q256.8 -36.5 256.8 -31.8V0.0H240.70000000000002V-32.1Q240.70000000000002 -36.6 238.35000000000002 -39.400000000000006Q236.00000000000003 -42.2 231.8 -42.2Q227.40000000000003 -42.2 224.90000000000003 -39.35Q222.40000000000003 -36.5 222.40000000000003 -31.8V0.0Z" fill="#F5F6F8" fill-opacity="0" stroke="#F5F6F8" stroke-width="2.2" stroke-linejoin="round"/><path class="wz-g" pathLength="1" d="M329.8 1.9000000000000001Q322.8 1.9000000000000001 317.45000000000005 -0.5000000000000001Q312.1 -2.9000000000000004 308.55000000000007 -6.95Q305.00000000000006 -11.0 303.15000000000003 -16.05Q301.3 -21.1 301.3 -26.400000000000002V-28.400000000000002Q301.3 -33.9 303.15000000000003 -38.95Q305.00000000000006 -44.0 308.50000000000006 -48.0Q312.00000000000006 -52.0 317.25000000000006 -54.35Q322.50000000000006 -56.7 329.20000000000005 -56.7Q338.00000000000006 -56.7 344.05000000000007 -52.75Q350.1 -48.800000000000004 353.30000000000007 -42.45Q356.50000000000006 -36.1 356.50000000000006 -28.6V-23.200000000000003H308.00000000000006V-32.300000000000004H346.80000000000007L341.6 -28.1Q341.6 -33.0 340.20000000000005 -36.5Q338.80000000000007 -40.0 336.05000000000007 -41.85Q333.3 -43.7 329.20000000000005 -43.7Q325.00000000000006 -43.7 322.1 -41.800000000000004Q319.20000000000005 -39.900000000000006 317.70000000000005 -36.25Q316.20000000000005 -32.6 316.20000000000005 -27.3Q316.20000000000005 -22.400000000000002 317.6 -18.75Q319.00000000000006 -15.100000000000001 322.00000000000006 -13.100000000000001Q325.00000000000006 -11.100000000000001 329.8 -11.100000000000001Q334.20000000000005 -11.100000000000001 337.00000000000006 -12.8Q339.80000000000007 -14.5 340.80000000000007 -17.0H355.50000000000006Q354.30000000000007 -11.5 350.80000000000007 -7.2Q347.30000000000007 -2.9000000000000004 342.00000000000006 -0.5000000000000001Q336.70000000000005 1.9000000000000001 329.8 1.9000000000000001Z" fill="#F5F6F8" fill-opacity="0" stroke="#F5F6F8" stroke-width="2.2" stroke-linejoin="round"/></svg></div>
+
+  <!-- Home: project list -->
+  <section id="screen-home" class="screen">
+    <header class="topbar home-top">
+      <div class="brand-lock"><img class="brand-mark" src="img/mark-clear.svg" alt=""><img class="brand-word" src="img/wordmark.svg" alt="Eframe"></div>
+      <div class="sel-bar"><button class="icon-btn glass-btn" data-action="sel-cancel" aria-label="Отменить выбор"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><b id="sel-count">Выбрано: 0</b></div>
+      <button class="icon-btn glass-btn trash-btn" data-action="sel-delete" aria-label="Удалить выбранные"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
+      <button class="icon-btn glass-btn" data-action="home-search" aria-label="Поиск проектов"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+    </header>
+
+    <div class="home-body">
+
+      <div class="quick">
+        <button class="quick-btn" data-quick="media"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg><span>Обрезка</span></button>
+        <button class="quick-btn" data-quick="subs"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg><span>Субтитры</span></button>
+        <button class="quick-btn" data-quick="3d"><i class="tool-badge">NEW</i><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg><span>3D</span></button>
+      </div>
+      <div class="search-row hidden" id="search-row"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="home-search" type="search" placeholder="Поиск проектов" autocomplete="off"><button data-action="home-search-close" aria-label="Закрыть поиск"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="proj-bar">
+        <h2 class="proj-head">Проекты <span id="project-count"></span></h2>
+        <button class="sort-btn" data-action="home-sort"><svg viewBox="0 0 24 24"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg><span id="sort-label">Последние</span></button>
+        <div id="sort-menu" class="sort-menu hidden">
+          <button data-sort="recent">Последние</button><button data-sort="name">Название</button><button data-sort="length">Длительность</button>
+        </div>
+      </div>
+      <div id="proj-scroll" class="proj-scroll">
+        <div id="project-grid" class="project-grid"></div>
+      <div id="empty-home" class="empty">
+        <p>Проектов пока нет</p>
+  
+      </div>
+      </div>
+    </div>
+    <div id="plus-menu" class="plus-menu hidden">
+      <button data-plus="new"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 9v6M9 12h6"/></svg><span><b>Новый проект</b><small>Формат, качество, кадры</small></span></button>
+      <button data-plus="media"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span><b>Импорт видео</b><small>Из галереи телефона</small></span></button>
+      <button data-plus="xml"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9.5 13l-2 2 2 2M14.5 13l2 2-2 2"/></svg><span><b>Импорт XML</b><small>Пресет Alight Motion · скоро</small></span></button>
+      <button data-plus="tpl"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="13" height="18" rx="2"/><path d="M4 6v12"/></svg><span><b>Из шаблона</b><small>Готовая анимация</small></span></button>
+    </div>
+    <nav class="bottom-nav">
+      <button class="nav-btn on" data-action="nav-home"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Главная</span></button>
+      <button class="nav-btn" data-quick="tpl"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="13" height="18" rx="2"/><path d="M4 6v12"/></svg><span>Шаблоны</span></button>
+      <button class="nav-plus" data-action="plus-menu" aria-label="Создать"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="nav-btn" data-quick="media"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/></svg><span>Медиа</span></button>
+      <button class="nav-btn" data-action="open-settings"><svg class="gear" viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Настройки</span></button>
+    </nav>
+  </section>
+
+  <!-- Editor -->
+  <section id="screen-editor" class="screen hidden">
+    <header class="topbar editor-top">
+      <button class="icon-btn" data-action="back" aria-label="Назад">
+        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="editor-title">
+        <b id="editor-name"></b>
+        <small id="editor-meta" class="muted"></small>
+      </div>
+      <button id="proj-chip" class="icon-btn proj-gear" data-action="project-settings" aria-label="Настройки проекта"><span id="proj-chip-text" hidden></span><svg viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <button class="export-btn" data-action="open-export">Экспорт</button>
+    </header>
+
+    <header id="tf-top" class="topbar tf-top hidden">
+      <button class="icon-btn" data-tf="done" aria-label="Назад"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <b>Перемещение и изменение</b>
+      <button class="icon-btn" data-tf="zoom" id="tf-zoom" aria-label="Увеличить превью"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg><small id="tf-zoom-v"></small></button>
+    </header>
+
+    <div class="stage-wrap">
+      <div id="stage" class="stage"><canvas id="preview"></canvas><canvas id="draw-canvas" class="draw-canvas hidden"></canvas><div class="stage-safe"></div></div>
+    </div>
+
+    <div class="transport">
+      <div id="kd-info" class="kd-info hidden"></div>
+      <button class="tbtn" data-action="undo" id="undo-btn" aria-label="Отменить"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></svg></button>
+      <button class="tbtn" data-action="redo" id="redo-btn" aria-label="Повторить"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5" /> <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" /></svg></button>
+      <button class="tbtn" data-action="to-start" aria-label="В начало"><svg viewBox="0 0 24 24"><path d="M3 19V5"/><path d="m13 6-6 6 6 6"/><path d="M7 12h14"/></svg></button>
+      <button id="play-btn" class="play-btn" data-action="play" aria-label="Играть">
+        <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        <svg class="i-pause hidden" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+      </button>
+      <button class="tbtn" data-action="to-end" aria-label="В конец"><svg viewBox="0 0 24 24"><path d="M17 12H3"/><path d="m11 18 6-6-6-6"/><path d="M21 5v14"/></svg></button>
+      <button class="tbtn" data-action="curves-sheet" id="cv-btn" aria-label="Кривые"><svg viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16" /> <path d="M7 16c.5-2 1.5-7 4-7 2 0 2 3 4 3 2.5 0 4.5-5 5-7" /></svg></button>
+      <button class="tbtn" data-action="fullscreen" id="fs-btn" aria-label="Большое превью"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3" /> <path d="M21 8V5a2 2 0 0 0-2-2h-3" /> <path d="M3 16v3a2 2 0 0 0 2 2h3" /> <path d="M16 21h3a2 2 0 0 0 2-2v-3" /></svg></button>
+    </div>
+
+    <div class="timeline">
+      <div id="tl-scroll" class="tl-scroll">
+        <div id="tl-inner" class="tl-inner">
+          <div class="ruler" id="ruler"></div>
+          <div id="track" class="track"></div>
+          <div id="layer-rows" class="layer-rows"></div>
+        </div>
+      </div>
+      <div class="playhead"></div>
+      <button class="kf-nav prev" data-tf="kprev" aria-label="Прошлый ключ"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+      <button class="kf-nav next" data-tf="knext" aria-label="Следующий ключ"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+      <i id="kd-float" class="kd-float hidden"></i>
+      <div id="timecode" class="timecode-pill">00:00.00</div>
+    </div>
+
+    <button id="fab" class="fab" data-action="add-menu" aria-label="Добавить"><svg viewBox="0 0 24 24"><path d="M5 12h14" /> <path d="M12 5v14" /></svg></button>
+
+    <div id="obj-panel" class="obj-panel hidden">
+      <div class="obj-head">
+        <b id="obj-name" hidden></b>
+        <div id="obj-quick" class="obj-quick"></div>
+        <button data-tool="copy" aria-label="Копия"><svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg></button>
+        <button data-tool="delete" aria-label="Удалить"><svg viewBox="0 0 24 24"><path d="M3 6h18" /> <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /> <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" /> <line x1="10" x2="10" y1="11" y2="17" /> <line x1="14" x2="14" y1="11" y2="17" /></svg></button>
+        <button data-tool="close" aria-label="Готово"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></svg></button>
+      </div>
+      <div id="obj-move"></div>
+      <div id="toolbar-sel" class="obj-grid-tiles"></div>
+    </div>
+    <!-- + panel (inspired by Alight Motion) -->
+    <div id="add-panel" class="add-panel hidden">
+      <div class="ap-main">
+        <div class="ap-tabs">
+          <button data-tab="shape" class="on"><svg viewBox="0 0 24 24"><circle cx="7" cy="7" r="4"/><path d="M17 3l4 7h-8zM3 14h8v7H3zM17 21s-4-2.5-4-5a2 2 0 0 1 4-1 2 2 0 0 1 4 1c0 2.5-4 5-4 5z"/></svg><span>Фигура</span></button>
+          <button data-tab="media"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="16" height="12" rx="2"/><path d="M3 14l4-4 4 4 3-3 5 5M21 8v11H7"/></svg><span>Медиа</span></button>
+          <button data-tab="sound"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Звук</span></button>
+          <button data-tab="3d"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg><span>3D</span></button>
+          <button data-tab="tpl"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg><span>Шаблон</span></button>
+        </div>
+        <div id="ap-body" class="ap-body"></div>
+      </div>
+      <div class="ap-side">
+        <button data-side="draw"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg><span>Рисунок</span></button>
+        <button data-side="text"><svg viewBox="0 0 24 24"><path d="M4 18L9 6l5 12M6 14h6M15 10h5M17.5 10v8"/></svg><span>Текст</span></button>
+        <button data-side="subs"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 14h5M13 14h5M6 10h8"/></svg><span>Субтитры</span></button>
+        <button data-side="close" class="ap-close" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+    </div>
+
+    <!-- Ready curves for the keys at the line (owner: like CapCut's "Кривые") -->
+    <div id="ease-sheet" class="ease-sheet hidden">
+      <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="egrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#e2c99c"/><stop offset="1" stop-color="#d8bd8a"/></linearGradient>
+        <linearGradient id="efill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d8bd8a" stop-opacity=".28"/><stop offset="1" stop-color="#d8bd8a" stop-opacity="0"/></linearGradient></defs></svg>
+      <div class="ease-run"><i class="er-track"></i><i id="ease-ball" class="er-ball"></i><span id="ease-name"></span></div>
+      <div id="ease-tiles" class="ease-tiles"></div>
+      <div class="ease-bar"><span id="ease-hint"></span><b>Кривые <svg viewBox="0 0 24 24" class="ease-q"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17.2h.01"/></svg></b><button data-ease="done" aria-label="Готово"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></button></div>
+    </div>
+
+    <!-- Watch before adding (owner) -->
+    <div id="gal-prev" class="gal-prev hidden">
+      <div class="gp-top"><button data-gp="close" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button><span class="gp-name"></span></div>
+      <div class="gp-stage"></div>
+      <button class="gp-add" data-gp="add">Добавить</button>
+    </div>
+
+    <!-- Phone gallery, full list with folders (correction 2) -->
+    <div id="gal-full" class="gal-full hidden">
+      <header class="topbar"><button class="icon-btn" data-galx aria-label="Назад"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><b id="gal-title">Фото и видео</b></header>
+      <div id="gal-folders" class="gal-folders"></div>
+      <div id="gal-items" class="gal-items"></div>
+    </div>
+
+    <!-- Перемещение и изменение: own screen (owner's correction 7, like Alight Motion) -->
+    <div id="tf-panel" class="tf-panel hidden">
+      <div class="tf-left">
+        <button data-tf="done" aria-label="Назад"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+        <button data-tf="key" id="tf-key" class="kf-btn" aria-label="Ключ"><svg viewBox="0 0 24 24" class="key-ico"><path class="kd" d="M12 1.6Q15.4 8.6 22.4 12Q15.4 15.4 12 22.4Q8.6 15.4 1.6 12Q8.6 8.6 12 1.6Z"/><path class="kp" d="M12 9.3v5.4M9.3 12h5.4"/><path class="km" d="M9.3 12h5.4"/></svg></button>
+        <button data-tf="star" id="tf-star" class="kf-btn" aria-label="Ключ на всё"><svg viewBox="0 0 24 24" class="star-ico"><path d="M12.00 1.00 L13.31 8.89 L16.83 7.17 L15.11 10.69 L23.00 12.00 L15.11 13.31 L16.83 16.83 L13.31 15.11 L12.00 23.00 L10.69 15.11 L7.17 16.83 L8.89 13.31 L1.00 12.00 L8.89 10.69 L7.17 7.17 L10.69 8.89Z"/></svg></button>
+        <button data-tf="curves" id="tf-curve" aria-label="Кривая"><svg viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16" /> <path d="M7 16c.5-2 1.5-7 4-7 2 0 2 3 4 3 2.5 0 4.5-5 5-7" /></svg></button>
+        <button data-tf="more" id="tf-more" aria-label="Ещё"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+      </div>
+      <div id="tf-center" class="tf-center"></div>
+      <div class="tf-right">
+        <button data-tool2="move" class="on" aria-label="Перемещение"><svg viewBox="0 0 24 24"><path d="M12 2v20" /> <path d="m15 19-3 3-3-3" /> <path d="m19 9 3 3-3 3" /> <path d="M2 12h20" /> <path d="m5 9-3 3 3 3" /> <path d="m9 5 3-3 3 3" /></svg><span>Сдвиг</span></button>
+        <button data-tool2="rotate" aria-label="Поворот"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /></svg><span>Поворот</span></button>
+        <button data-tool2="scale" aria-label="Масштаб"><svg viewBox="0 0 24 24"><path d="M21 3 9 15"/><path d="M12 3H3v18h18v-9"/><path d="M16 3h5v5"/></svg><span>Размер</span></button>
+        <button data-tool2="skew" aria-label="Наклон"><svg viewBox="0 0 24 24"><path d="M8 5h13l-5 14H3z"/></svg><span>Наклон</span></button>
+      </div>
+      <div id="tf-menu" class="tf-menu hidden">
+        <button data-tfm="tilt">3D-поворот</button>
+        <button data-tfm="opacity">Прозрачность</button>
+        <button data-tfm="reset">Сбросить всё</button>
+      </div>
+    </div>
+
+    <!-- Curve panel (like the reference picture): parameters with ♦ on the left, a small Bézier graph on the right -->
+    <div id="curve-panel" class="curve-panel hidden">
+      <div class="cv-head"><b>Кривые</b><button data-cv="copy">Копировать</button><button data-cv="paste">Вставить</button><button data-cv="close" class="cv-close" aria-label="Готово"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></button></div>
+      <div class="cv-presets" id="cv-presets"></div>
+      <div class="cv-body">
+        <div id="cv-params" class="cv-params"></div>
+        <div class="cv-graph" id="cv-graph"><svg viewBox="-10 -40 120 180" preserveAspectRatio="none" id="cv-svg"></svg></div>
+      </div>
+    </div>
+
+    <!-- Free drawing -->
+    <div id="draw-ui" class="draw-ui hidden">
+      <div class="draw-top"><button class="icon-btn" data-draw="cancel" aria-label="Отмена"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><b>Рисунок</b><button class="primary-btn small" data-draw="done">Готово</button></div>
+      <div class="draw-panel">
+        <div class="draw-size"><i id="draw-dot"></i><input id="draw-size" type="range" class="range" min="1" max="60" value="8"><b id="draw-size-v">8</b></div>
+        <div class="draw-row">
+          <div id="draw-colors" class="draw-colors"></div>
+          <div class="draw-tools">
+            <button data-draw="brush" class="on" aria-label="Кисть"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>
+            <button data-draw="neon" aria-label="Неоновая кисть"><svg viewBox="0 0 24 24"><path d="M4 20c4 0 4-4 8-4s4 4 8 4M12 16V4"/></svg></button>
+            <button data-draw="eraser" aria-label="Ластик"><svg viewBox="0 0 24 24"><path d="M16 3l5 5-11 11H5l-2-2z"/><path d="M9 21h12"/></svg></button>
+            <button data-draw="undo" aria-label="Отменить штрих"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <input id="file-input" type="file" accept="video/*,image/*" multiple hidden>
+    <input id="audio-input" type="file" accept="audio/*" hidden>
+  </section>
+
+  <!-- Settings -->
+  <section id="screen-settings" class="screen hidden">
+    <header class="topbar">
+      <button class="icon-btn" data-action="back" aria-label="Назад">
+        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="screen-title">Настройки</div>
+      <span class="icon-btn-spacer"></span>
+    </header>
+    <div class="settings-body">
+      <h3>Новый проект по умолчанию</h3>
+      <div class="card">
+        <div class="row"><span>Формат</span><div class="seg" data-setting="aspect"></div></div>
+        <div class="row"><span>Качество</span><div class="seg" data-setting="quality"></div></div>
+        <div class="row"><span>Кадры в секунду</span><div class="seg" data-setting="fps"></div></div>
+      </div>
+
+      <h3>Приложение</h3>
+      <div class="card">
+        <label class="row toggle-row"><span>Заставка при запуске</span><input type="checkbox" data-setting="intro"><i class="switch"></i></label>
+        <label class="row toggle-row"><span>Вибрация при нажатии</span><input type="checkbox" data-setting="haptics"><i class="switch"></i></label>
+        <label class="row toggle-row"><span>Сетка безопасной зоны</span><input type="checkbox" data-setting="safeGrid"><i class="switch"></i></label>
+      </div>
+
+      <h3>Хранилище</h3>
+      <div class="card">
+        <div class="row"><span>Проектов</span><b id="settings-count">0</b></div>
+        <button class="row danger" data-action="wipe">Удалить все проекты</button>
+      </div>
+
+      <p class="about">Eframe <span id="app-version"></span> · сделано для ERAJ EDITZ</p>
+    </div>
+  </section>
+
+  <!-- New project sheet -->
+  <div id="sheet-new" class="sheet-backdrop hidden">
+    <div class="sheet pf-sheet">
+      <div class="sheet-grip"></div>
+      <h2>Новый проект</h2>
+      <div class="pf-name"><input id="np-name" type="text" maxlength="40" autocomplete="off"><button class="pf-clear" data-action="clear-name" aria-label="Очистить">✕</button></div>
+      <div id="np-form" class="pf"></div>
+      <div class="pf-actions"><button class="ghost-btn" data-action="close-sheet">Отмена</button><button class="primary-btn" data-action="create-project">Создать проект</button></div>
+    </div>
+  </div>
+
+  <!-- Project actions sheet -->
+  <div id="sheet-actions" class="sheet-backdrop hidden">
+    <div class="sheet small">
+      <div class="sheet-grip"></div>
+      <h2 id="pa-title"></h2>
+      <div class="pa-list">
+        <button class="list-btn" data-action="pa-open"><i><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></i><span>Открыть</span></button>
+        <button class="list-btn" data-action="pa-rename"><i><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg></i><span>Переименовать</span></button>
+        <button class="list-btn" data-action="pa-duplicate"><i><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></i><span>Дублировать</span></button>
+        <button class="list-btn" data-action="pa-select"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></i><span>Выбрать несколько</span></button>
+        <button class="list-btn danger" data-action="pa-delete"><i><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></i><span>Удалить</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Simple dialog (rename / confirm) -->
+  <div id="dialog" class="dialog-backdrop hidden">
+    <div class="dialog">
+      <h3 id="dlg-title"></h3>
+      <p id="dlg-text" class="muted"></p>
+      <input id="dlg-input" type="text" maxlength="40" class="hidden">
+      <div class="dialog-actions">
+        <button class="ghost-btn" id="dlg-cancel">Отмена</button>
+        <button class="primary-btn" id="dlg-ok">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic picker sheet (add menu, 3D objects, text styles) -->
+  <div id="sheet-pick" class="sheet-backdrop hidden">
+    <div class="sheet small">
+      <div class="sheet-grip"></div>
+      <h2 id="pick-title"></h2>
+      <div id="pick-body"></div>
+    </div>
+  </div>
+
+  <!-- Project settings (resolution, format, fps, background) while editing -->
+  <div id="sheet-project" class="sheet-backdrop hidden">
+    <div class="sheet pf-sheet">
+      <div class="sheet-grip"></div>
+      <h2>Настройки проекта</h2>
+      <div id="ps-form" class="pf"></div>
+      <div class="pf-actions"><button class="primary-btn" data-action="close-project-settings">Готово</button></div>
+    </div>
+  </div>
+
+  <!-- Slider sheet: trim / length / volume -->
+  <div id="sheet-slider" class="sheet-backdrop hidden">
+    <div class="sheet small">
+      <div class="sheet-grip"></div>
+      <h2 id="ss-title"></h2>
+      <div id="ss-body"></div>
+      <div class="sheet-actions"><button class="primary-btn" data-action="close-slider">Готово</button></div>
+    </div>
+  </div>
+
+  <!-- Export settings -->
+  <div id="sheet-export" class="sheet-backdrop hidden">
+    <div class="sheet">
+      <div class="sheet-grip"></div>
+      <h2>Экспорт видео</h2>
+      <div class="field"><span>Разрешение</span><div id="ex-res" class="seg big"></div><small id="ex-size" class="muted size-hint"></small></div>
+      <div class="field"><span>Кадры в секунду</span><div id="ex-fps" class="seg big"></div></div>
+      <div class="field">
+        <span>Битрейт <b id="ex-bitrate-val" class="accent"></b></span>
+        <input id="ex-bitrate" type="range" min="2" max="40" step="1" class="range">
+        <div class="range-marks"><span>2</span><span>меньше файл</span><span>лучше качество</span><span>40 Мбит/с</span></div>
+        <button id="ex-auto" class="chip">Авто для TikTok</button>
+      </div>
+      <label class="row toggle-row plain"><span>Звук из видео</span><input id="ex-audio" type="checkbox" checked><i class="switch"></i></label>
+      <div class="export-summary" id="ex-summary"></div>
+      <div class="sheet-actions">
+        <button class="ghost-btn" data-action="close-export">Отмена</button>
+        <button class="primary-btn" data-action="render">Рендер</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Render progress -->
+  <div id="render" class="render hidden">
+    <div class="render-box">
+      <div class="render-ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="ring-bg"/><circle id="render-arc" cx="60" cy="60" r="52" class="ring-fg"/></svg><b id="render-pct">0%</b></div>
+      <h3 id="render-stage">Подготовка…</h3>
+      <p id="render-info" class="muted"></p>
+      <div id="render-actions" class="render-actions">
+        <button class="ghost-btn" id="render-cancel">Отмена</button>
+      </div>
+      <div id="render-done" class="render-actions hidden">
+        <button class="ghost-btn" id="render-share">Поделиться</button>
+        <button class="primary-btn" id="render-close">Готово</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="nav-dim" class="nav-dim" hidden></div>
+  <div id="toast" class="toast"></div>
+
+  <script src="vendor/capacitor.js"></script>
+  <script type="importmap">{ "imports": { "mediabunny": "./vendor/mediabunny.js", "three": "./vendor/three/three.module.js", "three/addons/environments/RoomEnvironment.js": "./vendor/three/RoomEnvironment.js" } }</script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

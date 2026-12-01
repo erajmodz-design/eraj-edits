@@ -1,0 +1,452 @@
+/* Export: settings sheet (resolution, fps, bitrate, sound) and the renderer that encodes an MP4 on the phone. */
+import {
+  Input, BlobSource, ALL_FORMATS, CanvasSink, AudioBufferSink,
+  Output, Mp4OutputFormat, BufferTarget, CanvasSource, AudioBufferSource,
+  canEncodeVideo, canEncodeAudio,
+} from "mediabunny";
+import { getMedia } from "./media.js";
+import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
+import { drawLayer, drawMain, layerActive } from "./layers.js";
+import { srcTime, getProp } from "./keyframes.js";
+import { isNative, Filesystem, Media, Share } from "./native.js";
+
+const $ = (s) => document.querySelector(s);
+const QUALITIES = [480, 720, 1080, 1440, 2160];
+const FPS = [24, 25, 30, 50, 60];
+const qLabel = (q) => ({ 1440: "2K", 2160: "4K" }[q] || `${q}p`);
+const AUDIO_BITRATE = 192_000;
+let ui, project, opts;
+let cancelled = false;
+let lastFile = null; // { uri | blob, name }
+
+export function initExport(api) {
+  ui = api;
+  $("#ex-bitrate").addEventListener("input", (e) => { opts.bitrate = Number(e.target.value); opts.autoBitrate = false; paint(); });
+  $("#ex-auto").addEventListener("click", () => { ui.buzz(); opts.autoBitrate = true; opts.bitrate = autoBitrate(); paint(); });
+  $("#ex-audio").addEventListener("change", (e) => { opts.audio = e.target.checked; paint(); });
+  $("#render-cancel").addEventListener("click", () => { cancelled = true; $("#render-stage").textContent = "Отменяю…"; });
+  $("#render-close").addEventListener("click", () => $("#render").classList.add("hidden"));
+  $("#render-share").addEventListener("click", shareLast);
+}
+
+/** Recommended bitrate in Mbit/s: about 12 for 1080p at 30 fps, scaled by pixels and frame rate. */
+function autoBitrate() {
+  const { width, height } = ui.frameSize(project.aspect, opts.quality);
+  const v = 12 * ((width * height) / (1080 * 1920)) * Math.pow(opts.fps / 30, 0.6);
+  return Math.max(2, Math.min(40, Math.round(v)));
+}
+
+export function openExport(p) {
+  project = p;
+  migrateClips(project);
+  if (!project.clips?.length && !project.layers?.length) return ui.toast("Добавь хотя бы один клип");
+  opts = { quality: project.quality, fps: project.fps, autoBitrate: true, bitrate: 0, audio: true, ...(project.export || {}) };
+  if (opts.autoBitrate) opts.bitrate = autoBitrate();
+  const qualities = [...new Set([...QUALITIES, project.quality])].sort((a, b) => a - b);
+  ui.seg($("#ex-res"), qualities, opts.quality, qLabel, (q) => { opts.quality = q; if (opts.autoBitrate) opts.bitrate = autoBitrate(); paint(); });
+  ui.seg($("#ex-fps"), FPS, opts.fps, (f) => `${f}`, (f) => { opts.fps = f; if (opts.autoBitrate) opts.bitrate = autoBitrate(); paint(); });
+  $("#ex-audio").checked = opts.audio;
+  paint();
+  $("#sheet-export").classList.remove("hidden");
+}
+
+function paint() {
+  const { width, height } = ui.frameSize(project.aspect, opts.quality);
+  const total = projectDuration(project);
+  const hasAudio = project.clips.some((c) => c.kind === "video" && c.hasAudio) || (project.layers || []).some((l) => !l.hidden && (l.type === "audio" || (l.type === "media" && l.kind === "video" && l.hasAudio)));
+  const mb = ((opts.bitrate * 1e6 + (opts.audio && hasAudio ? AUDIO_BITRATE : 0)) * total) / 8 / 1e6;
+  const r = $("#ex-bitrate");
+  r.value = opts.bitrate;
+  r.style.setProperty("--p", `${((opts.bitrate - 2) / 38) * 100}%`);
+  $("#ex-bitrate-val").textContent = `${opts.bitrate} Мбит/с${opts.autoBitrate ? " · авто" : ""}`;
+  $("#ex-size").textContent = `${width} × ${height}`;
+  $("#ex-summary").innerHTML = `Длина <b>${total.toFixed(1)} с</b> · кадров <b>${Math.ceil(total * opts.fps)}</b><br>
+    Файл примерно <b>${mb < 1 ? mb.toFixed(1) : Math.round(mb)} МБ</b> · MP4 (H.264${opts.audio && hasAudio ? " + AAC" : ", без звука"})`;
+}
+
+export async function startRender() {
+  $("#sheet-export").classList.add("hidden");
+  project.export = { ...opts };
+  ui.save(project);
+  cancelled = false;
+  lastFile = null;
+  showRender();
+  try {
+    const t0 = performance.now();
+    const { buffer, codec } = await render(project, opts, progress);
+    if (cancelled) throw new Error("cancel");
+    setStage("Сохраняю в галерею…", 1);
+    const name = `Eframe_${project.name.replace(/[^\p{L}\p{N}_-]+/gu, "_")}_${stamp()}`;
+    const where = await saveVideo(buffer, name);
+    const secs = ((performance.now() - t0) / 1000).toFixed(0);
+    setStage("Готово!", 1);
+    $("#render-info").textContent = `${where}\n${(buffer.byteLength / 1e6).toFixed(1)} МБ · ${codec} · рендер ${secs} с`;
+    $("#render-actions").classList.add("hidden");
+    $("#render-done").classList.remove("hidden");
+    $("#render-share").classList.toggle("hidden", !lastFile);
+    ui.buzz();
+  } catch (err) {
+    $("#render").classList.add("hidden");
+    if (err.message === "cancel") return ui.toast("Рендер отменён");
+    console.error(err);
+    ui.dialog({ title: "Рендер не удался", text: String(err.message || err), ok: "Понятно" });
+  }
+}
+
+function showRender() {
+  $("#render").classList.remove("hidden");
+  $("#render-actions").classList.remove("hidden");
+  $("#render-done").classList.add("hidden");
+  $("#render-info").textContent = "";
+  setStage("Подготовка…", 0);
+}
+
+function setStage(text, frac) {
+  $("#render-stage").textContent = text;
+  $("#render-pct").textContent = `${Math.floor(frac * 100)}%`;
+  $("#render-arc").style.strokeDashoffset = String(326.7 * (1 - frac));
+}
+
+let lastPaint = 0;
+function progress(stage, done, total, started) {
+  const now = performance.now();
+  if (now - lastPaint < 120 && done < total) return;
+  lastPaint = now;
+  setStage(stage, total ? done / total : 0);
+  if (stage.startsWith("Кадры") && done > 5) {
+    const perFrame = (now - started) / done;
+    const left = Math.round(((total - done) * perFrame) / 1000);
+    $("#render-info").textContent = `${done} / ${total} кадров · осталось ~${left} с`;
+  }
+}
+
+const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
+
+/* ---------- renderer ---------- */
+async function pickVideoCodec(width, height, bitrate) {
+  for (const codec of ["avc", "hevc", "vp9", "av1"])
+    if (await canEncodeVideo(codec, { width, height, bitrate })) return codec;
+  throw new Error("Телефон не умеет кодировать видео в этом размере. Попробуй 720p.");
+}
+
+async function prepareAudioCodec() {
+  if (await canEncodeAudio("aac", { numberOfChannels: 2, sampleRate: 48000, bitrate: AUDIO_BITRATE })) return "aac";
+  const { registerAacEncoder } = await import("../vendor/mediabunny-aac-encoder.js");
+  registerAacEncoder();
+  return "aac";
+}
+
+const inputs = new Map();
+async function inputFor(mediaId) {
+  if (!inputs.has(mediaId)) {
+    const blob = await getMedia(mediaId);
+    if (!blob) throw new Error("Файл клипа пропал из памяти приложения. Удали клип и добавь заново.");
+    inputs.set(mediaId, new Input({ source: new BlobSource(blob), formats: ALL_FORMATS }));
+  }
+  return inputs.get(mediaId);
+}
+
+async function mixAudio(p, total, onProgress) {
+  const rate = 48000;
+  const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(total * rate)), rate);
+  const { starts } = layout(p.clips);
+  const withSound = p.clips.map((c, i) => [c, starts[i]]).filter(([c]) => c.kind === "video" && c.hasAudio && (c.volume ?? 1) > 0);
+  // sound of video rows counts like the old main track; hidden rows (eye off) are muted
+  // speed with keys (time remap) is silent in the export for now: the sound would have to stretch frame by frame
+  const music = (p.layers || []).filter((l) => !l.hidden && !l.muted && !(l.kf?.speed?.length) && ((l.volume ?? 1) > 0 || l.kf?.volume || l.bk?.volume) && !l.freeze
+    && (l.type === "audio" || (l.type === "media" && l.kind === "video" && l.hasAudio)));
+  if (!withSound.length && !music.length) return null;
+  for (const l of music) {
+    if (cancelled) throw new Error("cancel");
+    let track = null;
+    try { track = await (await inputFor(l.mediaId)).getPrimaryAudioTrack(); } catch { track = null; }
+    if (!track || !(await track.canDecode().catch(() => false))) continue;
+    const first = await track.getFirstTimestamp();
+    const gain = ctx.createGain();
+    gain.gain.value = l.volume ?? 1;
+    if (l.kf?.volume?.length || l.bk?.volume?.length) {   // volume with keys: the same curve as in the preview, 50 points a second
+      const n = Math.max(2, Math.ceil(l.duration * 50)), curve = new Float32Array(n);
+      for (let i = 0; i < n; i++) curve[i] = Math.max(0, getProp(l, "volume", (i / (n - 1)) * l.duration));
+      gain.gain.setValueCurveAtTime(curve, l.start, l.duration);
+    }
+    gain.connect(ctx.destination);
+    const end = Math.min(total, l.start + l.duration);
+    const sp = l.speed || 1;   // speed: the source piece plays faster/slower (pitch follows, like a tape)
+    for await (const { buffer, timestamp } of new AudioBufferSink(track).buffers(first + l.in, first + l.in + l.duration * sp)) {
+      const when = l.start + (timestamp - first - l.in) / sp;
+      const offset = Math.max(0, l.start - when);
+      if (offset * sp >= buffer.duration || when >= end) continue;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.playbackRate.value = sp;
+      src.connect(gain);
+      src.start(Math.max(when, l.start), offset * sp);
+      src.stop(end);
+    }
+  }
+  let n = 0;
+  for (const [clip, start] of withSound) {
+    if (cancelled) throw new Error("cancel");
+    let track = null;
+    try { track = await (await inputFor(clip.mediaId)).getPrimaryAudioTrack(); } catch { track = null; }
+    if (!track || !(await track.canDecode().catch(() => false))) { onProgress(++n, withSound.length); continue; }
+    const first = await track.getFirstTimestamp();
+    const gain = ctx.createGain();
+    gain.gain.value = clip.volume ?? 1;
+    gain.connect(ctx.destination);
+    const end = start + clipLength(clip);
+    try {
+      for await (const { buffer, timestamp } of new AudioBufferSink(track).buffers(first + clip.in, first + clip.out)) {
+        const when = start + (timestamp - first - clip.in);
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(gain);
+        const offset = Math.max(0, start - when);
+        if (offset >= buffer.duration) continue;
+        src.start(Math.max(when, start), offset);
+        src.stop(end);
+      }
+    } catch (err) { console.warn("sound of a clip could not be decoded, it stays silent", err); }
+    onProgress(++n, withSound.length);
+  }
+  return ctx.startRendering();
+}
+
+/** Frames by seeking the phone's own video player: slower, but opens files the fast decoder can't. */
+async function elementStream(mediaId, times) {
+  const blob = await getMedia(mediaId);
+  const url = URL.createObjectURL(blob);
+  const v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+  await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("Видео не читается даже плеером телефона")); });
+  let i = 0;
+  return {
+    async next() {
+      const t = times[Math.min(i++, times.length - 1)];
+      if (Math.abs(v.currentTime - t) > 0.001) {
+        v.currentTime = t;
+        await new Promise((res) => { const to = setTimeout(res, 3000); v.onseeked = () => { clearTimeout(to); res(); }; });
+      }
+      return { img: v, w: v.videoWidth, h: v.videoHeight };
+    },
+    close() { v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); },
+  };
+}
+
+/** Decodes the frames of one media file at the given source times, one per call of next(). Falls back to the player. */
+async function frameStream(mediaId, times) {
+  let fast = null;
+  try {
+    const input = await inputFor(mediaId);
+    const track = await input.getPrimaryVideoTrack();
+    if (track && (await track.canDecode())) {
+      const offset = await track.getFirstTimestamp();
+      const sink = new CanvasSink(track, { poolSize: 3 });
+      const it = sink.canvasesAtTimestamps(times.map((x) => x + offset))[Symbol.asyncIterator]();
+      fast = { it };
+    }
+  } catch (err) { console.warn("fast decoder failed", err); }
+  let slow = fast ? null : await elementStream(mediaId, times);
+  let prev = null, used = 0;
+  return {
+    async next() {
+      if (!slow) {
+        try {
+          const r = await fast.it.next();
+          used++;
+          const c = r.done ? prev?.img : r.value?.canvas || prev?.img;
+          if (c) prev = { img: c, w: c.width, h: c.height };
+          return prev;
+        } catch (err) {
+          console.warn("decoding error, switching to the phone player", err);
+          slow = await elementStream(mediaId, times.slice(used));
+        }
+      }
+      prev = await slow.next();
+      return prev;
+    },
+    close() { fast?.it.return?.(); slow?.close(); },
+  };
+}
+
+async function loadFonts() {
+  const faces = ['600 40px "Oswald"', '800 40px "Unbounded"', '400 40px "Russo One"'];
+  await Promise.all(faces.map((f) => document.fonts.load(f, "Аa").catch(() => {})));
+}
+
+async function render(p, o, onProgress) {
+  inputs.clear();
+  await loadFonts();
+  const { width, height } = ui.frameSize(p.aspect, o.quality);
+  const fps = o.fps;
+  const bitrate = o.bitrate * 1e6;
+  const { starts, total: mainTotal } = layout(p.clips);
+  const total = projectDuration(p);
+  const frames = Math.max(1, Math.round(total * fps));
+  const layers = p.layers || [];
+
+  const codec = await pickVideoCodec(width, height, bitrate);
+  const canvas = new OffscreenCanvas(width, height);
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const target = new BufferTarget();
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target });
+  const video = new CanvasSource(canvas, { codec, bitrate, keyFrameInterval: 2, latencyMode: "quality" });
+  output.addVideoTrack(video, { frameRate: fps });
+
+  let audioBuffer = null;
+  if (o.audio) {
+    const started = performance.now();
+    audioBuffer = await mixAudio(p, total, (d, n) => onProgress("Собираю звук…", d, n, started));
+  }
+  let audio = null;
+  if (audioBuffer) {
+    audio = new AudioBufferSource({ codec: await prepareAudioCodec(), bitrate: AUDIO_BITRATE });
+    output.addAudioTrack(audio);
+  }
+
+  await output.start();
+
+  // Audio goes in one-second slices just ahead of the video, so the MP4 muxer gets both tracks interleaved.
+  let audioPos = 0;
+  const feedAudio = async (until) => {
+    if (!audio) return;
+    const rate = audioBuffer.sampleRate;
+    while (audioPos < audioBuffer.length && audioPos < (until + 1) * rate) {
+      const len = Math.min(rate, audioBuffer.length - audioPos);
+      const part = new AudioBuffer({ length: len, numberOfChannels: audioBuffer.numberOfChannels, sampleRate: rate });
+      for (let ch = 0; ch < audioBuffer.numberOfChannels; ch++)
+        part.copyToChannel(audioBuffer.getChannelData(ch).subarray(audioPos, audioPos + len), ch);
+      await audio.add(part);
+      audioPos += len;
+    }
+  };
+
+  const bitmaps = new Map();
+  const bitmap = async (mediaId) => {
+    if (!bitmaps.has(mediaId)) {
+      const bmp = await createImageBitmap(await getMedia(mediaId));
+      bitmaps.set(mediaId, { img: bmp, w: bmp.width, h: bmp.height });
+    }
+    return bitmaps.get(mediaId);
+  };
+
+  let mainStream = null, mainClipId = null;
+  const layerStreams = new Map();
+  const started = performance.now();
+  try {
+    for (let f = 0; f < frames; f++) {
+      const t = f / fps;
+      ctx.fillStyle = p.background;
+      ctx.fillRect(0, 0, width, height);
+
+      // main track
+      if (t < mainTotal) {
+        const hit = locate(p.clips, t);
+        const clip = hit.clip;
+        if (clip.id !== mainClipId) {
+          mainStream?.close();
+          mainStream = null;
+          mainClipId = clip.id;
+          if (clip.kind === "video") {
+            const end = starts[hit.index] + clipLength(clip);
+            const times = [];
+            for (let g = f; g < frames && g / fps < end; g++) times.push(clip.freeze ? clip.in : Math.min(clip.in + (g / fps - starts[hit.index]), clip.out - 0.001));
+            mainStream = await frameStream(clip.mediaId, times);
+          }
+        }
+        const src = clip.kind === "video" ? await mainStream.next() : await bitmap(clip.mediaId);
+        if (src) drawMain(ctx, clip, src, t - starts[hit.index], width, height);
+      }
+
+      // layers, bottom to top
+      for (const l of layers) {
+        if (l.type === "audio" || l.hidden) continue;
+        if (!layerActive(l, t)) {
+          if (layerStreams.has(l.id)) { layerStreams.get(l.id).close(); layerStreams.delete(l.id); }
+          continue;
+        }
+        let src = null;
+        if (l.type === "media" && l.kind === "video") {
+          if (!layerStreams.has(l.id)) {
+            const times = [];
+            for (let g = f; g < frames && g / fps < l.start + l.duration; g++) times.push(l.freeze ? l.in : Math.min(srcTime(l, g / fps - l.start), l.srcDuration - 0.001));
+            layerStreams.set(l.id, await frameStream(l.mediaId, times));
+          }
+          src = await layerStreams.get(l.id).next();
+        } else if (l.type === "media") src = await bitmap(l.mediaId);
+        drawLayer(ctx, l, width, height, t, src);
+      }
+
+      if (f % fps === 0) await feedAudio(t);
+      await video.add(t, 1 / fps);
+      onProgress("Кадры…", f + 1, frames, started);
+      if (cancelled) { await output.cancel(); throw new Error("cancel"); }
+    }
+  } finally {
+    mainStream?.close();
+    for (const s of layerStreams.values()) s.close();
+    for (const b of bitmaps.values()) b.img.close();
+  }
+
+  await feedAudio(Infinity);
+  audio?.close();
+  video.close();
+  onProgress("Упаковываю файл…", 1, 1, started);
+  await output.finalize();
+  inputs.clear();
+  return { buffer: target.buffer, codec: codec === "avc" ? "H.264" : codec.toUpperCase() };
+}
+
+/* ---------- saving ---------- */
+function toBase64(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+async function albumId() {
+  const find = async () => (await Media.getAlbums()).albums.find((a) => a.name === "Eframe");
+  let album = await find();
+  if (!album) { await Media.createAlbum({ name: "Eframe" }); album = await find(); }
+  return album?.identifier;
+}
+
+/** Writes the MP4 to the app cache in chunks (the bridge only carries text), then copies it into the gallery album "Eframe". */
+async function saveVideo(buffer, name) {
+  const bytes = new Uint8Array(buffer);
+  if (!isNative) {
+    const blob = new Blob([bytes], { type: "video/mp4" });
+    lastFile = { blob, name };
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${name}.mp4`;
+    a.click();
+    return "Файл скачан браузером";
+  }
+  const path = `${name}.mp4`;
+  const CHUNK = 3 * 1024 * 1024; // multiple of 3, so every chunk is valid base64 on its own
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    const data = toBase64(bytes.subarray(i, i + CHUNK));
+    if (i === 0) await Filesystem.writeFile({ path, data, directory: "CACHE" });
+    else await Filesystem.appendFile({ path, data, directory: "CACHE" });
+    setStage("Сохраняю в галерею…", Math.min(1, (i + CHUNK) / bytes.length));
+  }
+  const { uri } = await Filesystem.getUri({ path, directory: "CACHE" });
+  lastFile = { uri, name };
+  try {
+    await Media.saveVideo({ path: uri, albumIdentifier: await albumId(), fileName: name });
+    return "Сохранено в галерею, альбом «Eframe»";
+  } catch (err) {
+    console.error(err);
+    return "В галерею сохранить не вышло: нажми «Поделиться» и сохрани оттуда";
+  }
+}
+
+async function shareLast() {
+  if (!lastFile) return;
+  if (isNative) {
+    try { await Share.share({ title: lastFile.name, files: [lastFile.uri] }); } catch { /* closed */ }
+  } else if (navigator.share && lastFile.blob) {
+    navigator.share({ files: [new File([lastFile.blob], `${lastFile.name}.mp4`, { type: "video/mp4" })] }).catch(() => {});
+  }
+}

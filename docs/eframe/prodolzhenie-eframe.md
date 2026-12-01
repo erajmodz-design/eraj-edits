@@ -1,0 +1,159 @@
+# Продолжение Eframe (handoff, 2026-11-30)
+
+Read this first in a new chat about Eframe, together with `CLAUDE.md` (memory) and `docs/eframe/editor-corrections.md`.
+The owner reads Russian; this note is for the next Claude session.
+
+## After 0.20.9 (owner's test, 2026-12-01; in code, not built)
+- Star keys now behave like CapCut/Alight (owner: «как у CapCut и Alight, две звезды»): once an object has a star, a change
+  made off a star creates a new FULL star there (all settings as they are now, starSet in keyframes.js) and only that star
+  takes the change; on a star = edit it; no stars = whole video. One star alone = constant value (that is correct).
+- **Filters redesign (owner's list of 12):** looks on our shader in glfx.js (LOOKS: Негатив, Инверсия (luma), Импакт,
+  Тепловизор, Соляризация | Янтарь, Кибер неон, Crisp HDR, Отбеливание | Уютный очаг, Морозный, Рождество), stored as
+  adjust.look + adjust.lookAmt (0-100, keyable, default 100); old 11 kept under «База». Window: no dimming, tags
+  Все/Эдиты/Атмосфера/Зима/База with a sliding sand underline, strip of 66×88 tiles of this frame, chosen tile lifts with
+  a sand ring, «Сила» slides out for looks, ✓ on top; picture glides into a new look in 0.25 s (fadeLook by object id).
+- **Filter preview pictures (owner 2026-12-01):** tiles show the current frame; if it is dark/empty, fall back to the
+  owner's AI-generated PHOTOREALISTIC pictures (not drawings): portrait with hard light on black for «Эдиты» (the only
+  place a person is allowed in previews; fictional, not a celebrity), winter evening for «Зима»/default, summer lake for
+  «Атмосфера», neon street spare. Got winter, lake, neon (www/img/fx, 240 px): football (stadium, legs + ball, Nike marks inpainted out) = «Эдиты», neon = «База». Used when the frame is dark/empty (frameIsEmpty). One base picture per tab run
+  through OUR filters (never pre-filtered images: tiles must show the real result).
+- No captions for the star; lit star = yellow #e8c76a with a glow, no key = grey outline; the button and row marks update
+  live while editing in Перемещение (paintTransform).
+
+## Маска DONE in code 2026-12-01 (not built)
+- item.mask {type line|mirror|circle|rect|heart|star|pen, x,y (parts of the layer box from its centre), w,h (parts of the
+  box's SHORT side so a circle stays round; mirror h = part of box height), rot, feather 0-100, round 0-100, invert, pts}.
+  Drawn in layers.js (maskPath/applyMask: layer painted apart, destination-in, blur = feather). Keyed via the star
+  (mask.* in baseKeyProps; pen points are not keyable). Window = #sheet-pick mask-mode (backdrop lets touches through):
+  shapes row, Инверсия, ✓, tabs Положение/Поворот/Растушёвка/Размер/Скругление with sliders; on the picture an SVG frame
+  #mask-ov: drag = move, two fingers = size+turn, side dots = width/height, arrow = feather; Перо: tap adds a point,
+  drag moves, double tap removes. Main-track clips still show Маска «скоро» (layers only).
+
+- **Mask window = variant A (owner chose, mockup scratch mask_variants.html):** thin shape icons with a sand dot,
+  chips with values (X, Y, Ширина, Высота, Поворот, Растушёвка, Скругление, Расширение, Прозрачность), one ruler dial
+  (#mk-dial, 4 px per unit, ticks every 5), copy / paste / invert icons by ✓. Added: Прозрачность (op 0-100, how hard
+  the mask hides), Расширение (exp -100..100, scales the shape), copy/paste (maskClip, while the app is open).
+- **MASK TODO (owner asked for all 9; next chat):** several masks per object with add/subtract; mask from another layer
+  (track matte: video inside letters); pen with Bezier handles; pen points on keys. Main track = not needed (old clips
+  migrate to rows). Mask follows object = with «Захват объекта» later.
+
+## Plan agreed 2026-12-01 (no neural nets until the end)
+Mask (now) -> effects screen (+ live fog/snow overlays, transitions) -> chroma key -> keys for curves/HSL -> reverse,
+classic tracker, motion blur, beats, presets. **Project file export/import (.eframe) like Alight's XML** (owner explained:
+the file carries the whole project - cuts, effects, keys; others open it and edit as their own, swapping their media).
+Alight .xml import: partial (only effects we have); needs a sample .xml from the owner. Silhouette from his tutorial =
+Remove BG (neural, later) + white bg via curves + black person + fog (screen blend) + inverted mirror mask with feather.
+
+## Done 2026-12-01 - BUILT as 0.20.9 (versionCode 68) and sent; waiting for the owner's phone test
+- **Star key «на всех»** (owner): the main-panel quick key (item.bk) now looks like the LOGO star (8 rays, a bit fuller)
+  and is also a button in Перемещение (left column under ◆+, #tf-star). It keys EVERY section at once: x, y, size,
+  rotation, opacity, z, skew X/Y, 3D X/Y, width/height + all Настроить values. Row marks: star keys = logo stars
+  (.kf-star), section keys = diamonds, both visible in every section; ‹ › jump over both; dragging a star moves the star key.
+  Old-project migration (splitBaseKeys) keeps the old prop list.
+- **Sound bug fixed:** a refused play() (AbortError after the end on Android) used to mute a video row forever
+  (_noSound); now only NotAllowedError mutes, other refusals retry, and every ▶ resets it. pause() pauses AUDIO too.
+- **Glue row (owner 2026-12-01):** ← and → replaced by 🧲 Магнит (all pieces cut from one object back end to end in
+  source order, each on its own row like right after a split; family = `fam` set on split, old projects: same mediaId;
+  copies drop fam) and «по линии» (glueN: line in the right half of the piece = glue to the right neighbour, left half = left;
+  pieces of the same video first). Сверху/снизу unchanged (work from any distance).
+- **Background (owner 2026-12-01):** leaving the app (visibilitychange, pagehide, Capacitor App appStateChange/pause) stops
+  playback, the + panel listening and any preview; coming back = paused at the same place.
+- Also waiting in 0.20.9: Настроить row restyle, no pause on tool taps, clean ✓ close.
+
+## Where we are
+- **Настроить like CapCut (in code, not built):** step 1 done - 19 settings in a round-icon row with one slider (css filter for
+  brightness/contrast/saturation/hue/blur/bw/sepia, own WebGL shader `js/glfx.js` for vibrance, sharpen, clarity, highlights,
+  shadows, whites, blacks, temp, tint, fade, vignette, grain; preview + export), Сброс, Применить ко всем (same kind),
+  sheet without dimming. Кривые DONE (RGB + R/G/B, monotone cubic LUT in glfx.js, not keyable),
+  compact sheet with ✓ on top (owner: buttons were too big, wanted a close tick). HSL DONE (8 colours x hue/sat/light, weights normalised in the shader). NEXT: Умная ретушь (auto).
+  Careful: id `cv-graph` belongs to the transform curve panel; the adjust graph is `adj-graph`.
+- **After 0.20.7 (in code, not built yet):** + panel tabs are built once into their own panes and only shown/hidden
+  (owner: switching Медиа/Звук redrew the whole gallery); text and shapes got Фильтры + Настроить (filterOf in drawLayer).
+  Owner confused shape tools with video tools: shapes have 15 buttons, video 23; nothing was removed.
+- **0.20.8 (versionCode 67) built 2026-11-30 and sent:** + panel panes, filters/adjust for text+shapes, Настроить (19 + Кривые + HSL), no-redraw fixes, + menu icons all brand sand. Before it **0.20.7 (66):** delete fix, pinch fix (4th error), colour roles (`css/palette.css`,
+  linked after app.css, owner said «ставь все цвета»). Waiting for his phone test; next he wants FILTERS (Фильтры) set up.
+- Last APK: **0.20.6** (versionCode 65), built 2026-11-30 and sent to the owner. Branch `claude/eframe-editor-corrections-np1lr5`
+  in `erajmodz-design/eraj-edits`; everything is committed and pushed.
+- **SIGNING (bit us 2026-11-30, owner saw «подписи несовместимы»):** before building ALWAYS
+  `cp apps/eraj/signing/eraj-debug.keystore ~/.android/debug.keystore` and check with `apksigner verify --print-certs`:
+  SHA-256 must start 239803dd. The setup script now copies it.
+- Build: Android SDK `/opt/android-sdk`; in `apps/eraj`: `npx cap sync android`, then
+  `cd android && ./gradlew assembleDebug --no-daemon --max-workers=1`. Bump the version in three places:
+  `VERSION` in `www/js/app.js`, `versionCode`/`versionName` in `android/app/build.gradle`, `version` in `package.json`.
+- Test in a browser: `python3 -m http.server 8765` in `apps/eraj/www`, Playwright scripts (viewport 393×873).
+  Owner's screen recordings: analyse frame by frame (ffmpeg fps=2-8, crops); transcribe speech with faster-whisper.
+
+## Done in 0.20.4 → 0.20.6 (this chat)
+- **Keys**
+  - The quick key (star) is stored apart (`item.bk`). Each «Перемещение» section shows only its own keys.
+  - A change made while the line is on a key goes into that key only. An unkeyed setting gets keys at every key
+    time with its old value. This works for all 15 settings; speed has its own keys.
+  - **Key zone without a magnet:** within 14 px of a key the line "holds" the key. Edits go into it and it is lit;
+    the line is never pulled. A finger catches a key only within 12 px, so swipes near keys scroll.
+  - The key grows softly ×1.25 in its zone (0.22 s). No ring, no sudden zoom.
+  - Key drag follows the finger 1:1 (Emil's gestures rule), with a frame snap on release.
+  - While a key is held, a hollow mark stays at its origin; lifting the finger up switches to the precise mode ×0.2.
+- **Panel head**
+  - Wide «Перемещение» pill on top, with copy, delete and done.
+  - Below it one row: speed, cut before, split, cut after, mute, key, then **4 glue buttons**:
+    - ← ends where the neighbour starts;
+    - → starts where the neighbour ends;
+    - сверху / снизу: starts where the neighbour ends, on the row right above / below it.
+  - The «Прилепить» tile was removed.
+  - The panel's entrance animation plays only when it opens, not after copy or delete.
+- **Timeline**
+  - A swipe on the selected bar scrolls; hold it 0.28 s to move it.
+  - New music goes to the bottom row.
+  - Smooth cuts: the cut-away part fades out, split rows glide.
+- **Picture:** two-finger pinch on the selected object works anywhere on the picture, so shrinking a small star
+  works. Rotation starts only after a 12° twist, the scale is smoothed, and it redraws once per frame.
+- **Curves**
+  - Same controls as before, own look: sand curve `#e2c99c` on a quiet grid, white handles, key diamonds.
+  - The panel does not blink; the type row keeps its place and never picks a type on a swipe.
+  - Elastic is shown whole.
+- **Colours (owner's palettes):** see CLAUDE.md «COLOURS». Warm sand accent and cream confirm, warm white text,
+  warm greys, row colours by type, no neon or glows. Content colours stay.
+- Skills added to the repo: `.claude/skills/emil-gestures`, `.claude/skills/emil-improve-animations` (MIT).
+- Plans written: `docs/eframe/effects-plan.md`. It covers our own effect code (motion blur along the key path,
+  Kawase blur, networks only for Twixtor, background removal and upscaling) and «Колдовать» = eye glow in one tap,
+  with a manual mask with handles, brush and keyable curves.
+
+## Open / next
+0. **FIRST, the owner's own requests (2026-11-30, still open):**
+   - **Delete bug FIXED in the web code 2026-11-30 (next chat), not yet in an APK.** Measured before: +121 px jump up at 0.23 s,
+     then 174 px down at 0.42 s, picture 234→166→264 px wide. Now: has-sel stays until the panel is gone (`closeObjPanel`),
+     the row folds with a CSS transition (`.row-gone`; `.lrow` height is !important so animations cannot change it),
+     rows below glide up, then one FLIP (`relayoutSmooth`) glides picture, transport and timeline 0.28 s. Same path for
+     any deselect. Old note: **Delete button bug, NOT fixed.** Pressing «Удалить» still redraws the whole interface. The copy fix in
+     0.20.6 does not cover delete: delete folds the row (`row-out`), closes the panel (`closing`), deselects, and the
+     editor re-lays out (`fitStage` + `renderTimeline` when `has-sel` changes, preview resizes). He wants delete to
+     remove only that row smoothly, with the rest of the interface staying still. Reproduce in a browser and check
+     frame by frame before saying it is fixed.
+   - **Colours: proposal in `apps/eraj/www/css/palette.css` (NOT linked in index.html yet; charts in `docs/eframe/colors/`).**
+     Roles: green Sage = create/add, sand = chosen/brand, blue = templates/info, copper = XML/NEW/magic, red = delete.
+     Sent before/after screenshots; link it (after app.css) only on the owner's yes.
+   - **Use MORE of his colours, not only gold/sand.** He sent many charts: warm whites, blues, oranges, reds, deep
+     blues, dark greys, greens. Pick roles from them, all muted. His examples: the «+» import-from-gallery tiles in the
+     new-project / gallery screen and the «+» inside the editor could be **green** (from his green chart: Sage
+     `#adbf8a`, Leaf, Asparagus, Lilly Pad, darkened if needed). Other actions can take other muted hues from the
+     charts. Keep the rule «nothing bright»; show a picture of the colour roles first.
+     The charts were 7 attachments (23159-23165) in the 13:07 message of the old chat; they were never opened, so
+     they cannot be recovered from the transcript: ask the owner to send them again.
+1. Owner's phone test of 0.20.6. Fix what he records, one by one: picture first, APK only on his «да».
+2. **4th error FIXED in code (2026-11-30):** pinch to shrink a small star failed because the fingers start beside the
+   narrow picture (234 of 393 px) and only #stage listened; now .stage-wrap listens, picking is limited to the frame, and
+   another object under the first finger is picked only by a tap or a one-finger drag. Old note: He mentioned 4 errors in his last video and named three (copy re-animation, key zone, key zoom). The fourth
+   («дай подумай») is still unknown, so ask him.
+3. Possible open item: rows jump up and down when the panel opens or closes, because the preview resizes. Not
+   confirmed by the owner.
+4. «Замер» (speed baseline) is not built yet; ask before building. See CLAUDE.md.
+5. `improve-animations` audit (Emil) is not run; it is heavy, so warn about the limit first.
+6. Later: the effects screen (after «Замер»), «Колдовать», «Настроить» like CapCut, filters redesign, groups.
+
+## Owner's rules that bit this chat
+- **Playback (owner 2026-11-30):** nothing stops the video except ▶, catching the line on the timeline, really dragging/pinching
+  the picture or a bar, the transform/key/speed screens, adding media, undo/redo. Tool buttons and taps never pause.
+- Never build an APK without his explicit «да»; show a picture first.
+- Change exactly what he asks: no new layouts or names when he says «only the look» (he rejected the ring handles,
+  the icon type row and the gradients).
+- Short Russian, blunt tone with light swearing allowed; tell him the measured numbers.

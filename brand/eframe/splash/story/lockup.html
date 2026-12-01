@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Static Eframe launch lockup (owner 2026-11-27: no animation, one centred line sized like the Claude app's splash,
+     C4 figure without the star, wand turned toward the word). draw(variant) renders one 1080x2400 phone screen. -->
+<style>html,body{margin:0}canvas{display:block}</style>
+<canvas id="c" width="1080" height="2400"></canvas>
+<script>
+const W = 1080, H = 2400, CY = 1200, ctx = document.getElementById("c").getContext("2d");
+const GLYPHS = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+const WHITE = "#F5F6F8";
+let S = 0.6, FX = 286, FY = CY + 90, SW = 1.18, WL = 416, BASE = CY + 43;
+const P = ([x, y]) => [FX + (x - 210) * S, FY + (y - 445) * S];
+const rad = (d) => d * Math.PI / 180, at = (o, a, l) => [o[0] + l * Math.cos(rad(a)), o[1] + l * Math.sin(rad(a))];
+const SH = [207, 224], UP = 47, FORE = 47, WAND = 80;
+const VARIANTS = { A: [30, 8], B: [22, -12], C: [12, -32],          // casting arm: upper, forearm+wand angle (deg, y down)
+  // owner 2026-11-27: straight arm (no elbow bend) raised almost up like the icon, wand on the same line; bigger word
+  D: [-47, -47, 1.5], E: [-47, -47, 1.75],
+  // owner's sketch: the letter E twice as tall as the figure, feet on the word's baseline, wand tip touching the E.
+  // 4th value = cap height of the word in px (the figure is half of it)
+  F: [-47, -47, 0, 124], G: [-47, -47, 0, 150],
+  // owner: "make the man bigger" - 5th value = figure height as a share of the E (default 0.5)
+  H: [-47, -47, 0, 124, 0.75], I: [-47, -47, 0, 124, 1] };
+const STRAIGHT_SH = [211, 244];   // straight arm starts a little lower on the chest so it passes beside the head
+function line(pts, w = 22 * S, col = WHITE) {
+  ctx.beginPath(); pts.map(P).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = ctx.lineJoin = "round"; ctx.stroke();
+}
+window.draw = (v, bg) => {
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const [cu, cf, word, cap, man = 0.5] = VARIANTS[v];
+  if (cap) {
+    SW = cap / 73; S = cap * man / (445 - 146);
+    const tipX = STRAIGHT_SH[0] + (UP + FORE + WAND) * Math.cos(rad(cf));
+    const figW = (tipX - 139) * S, wordW = 357 * SW, gap = 2, total = figW + gap + wordW;
+    const left = (W - total) / 2;
+    BASE = CY + cap / 2; FY = BASE - 11 * S;   // feet (stroke ends) on the baseline
+    FX = left + (210 - 139) * S; WL = left + figW + gap - 4 * SW;
+  }
+  if (word) {   // centre the whole line: figure (x 139..tip) + gap + word
+    SW = word; S = 0.6;
+    const tipX = STRAIGHT_SH[0] + (UP + FORE + WAND) * Math.cos(rad(cf));
+    const figW = (tipX - 139) * S, wordW = 357 * SW, gap = 34, total = figW + gap + wordW;
+    const left = (W - total) / 2;
+    FX = left + (210 - 139) * S; WL = left + figW + gap - 4 * SW; BASE = CY + 73 * SW / 2;
+  }
+  const sh = (word || cap) ? STRAIGHT_SH : SH;
+  const elbow = at(sh, cu, UP), hand = at(elbow, cf, FORE), tip = at(hand, cf, WAND), start = at(hand, cf, -8);
+  const [ax, ay] = P(start), [bx, by] = P(tip);
+  const g = ctx.createLinearGradient(ax, ay, bx, by);
+  g.addColorStop(0, "#B8913A"); g.addColorStop(.55, "#F2D58A"); g.addColorStop(1, "#FFF4D1");
+  ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.strokeStyle = g; ctx.lineWidth = 9 * S; ctx.lineCap = "round"; ctx.stroke();
+  line([[200, 300], [184, 368], [170, 426], [188, 434]]); line([[200, 300], [226, 366], [244, 430], [264, 432]]);
+  line([[200, 300], [211, 186]]);
+  line([SH, [172, 252], [150, 284]]);
+  line([sh, elbow, hand]);
+  const [hx, hy] = P([212, 177]); ctx.beginPath(); ctx.arc(hx, hy, 31 * S, 0, Math.PI * 2); ctx.fillStyle = WHITE; ctx.fill();
+  ctx.save(); ctx.translate(WL, BASE); ctx.scale(SW, SW); ctx.fillStyle = WHITE; GLYPHS.forEach((d) => ctx.fill(new Path2D(d))); ctx.restore();
+};
+</script>

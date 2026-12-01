@@ -1,0 +1,1161 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Eraj — OLED editor prototype</title>
+<style>
+  :root {
+    --bg: #0A0B0D; --panel: #15171C; --card: #20232A;
+    --acc: #FF9F0A; --cyan: #00E5FF;
+    --text: #F3F4F6; --muted: #8E95A2; --line: rgba(255,255,255,0.08);
+  }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; user-select: none; -webkit-user-select: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+  .app { height: 100%; display: flex; flex-direction: column; max-width: 520px; margin: 0 auto; }
+
+  /* 1. top bar */
+  .top { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 12px; flex-shrink: 0; padding-top: env(safe-area-inset-top); box-sizing: content-box; }
+  .iconbtn { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; }
+  .iconbtn:active { background: var(--card); }
+  .proj { display: flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 18px; background: var(--card); font-weight: 500; }
+  .proj svg { width: 16px; height: 16px; color: var(--muted); }
+  .export { padding: 8px 16px; border-radius: 8px; background: var(--acc); color: var(--bg); font-weight: 700; }
+  .export:active { filter: brightness(.9); }
+
+  /* 2. preview */
+  .viewport { position: relative; flex: 1 1 auto; min-height: 180px; background: var(--bg); }
+  #preview { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .track { position: absolute; border: 1.5px solid var(--cyan); pointer-events: none; transition: none; }
+  .track::before, .track::after { content: ""; position: absolute; left: 50%; top: 50%; background: var(--cyan); transform: translate(-50%, -50%); }
+  .track::before { width: 1.5px; height: 26px; }
+  .track::after { width: 26px; height: 1.5px; }
+  .track i { position: absolute; width: 14px; height: 1.5px; background: var(--cyan); }
+  .track i:nth-child(1) { left: -14px; top: 50%; } .track i:nth-child(2) { right: -14px; top: 50%; }
+  .track b { position: absolute; width: 1.5px; height: 14px; background: var(--cyan); }
+  .track b:nth-of-type(1) { top: -14px; left: 50%; } .track b:nth-of-type(2) { bottom: -14px; left: 50%; }
+
+  /* 3. playback strip */
+  .playback { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 52px; padding: 0 14px; background: var(--panel); border-top: 1px solid var(--line); flex-shrink: 0; }
+  .tc { font-size: 15px; font-weight: 600; }
+  .play { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
+  .play:active { background: var(--card); }
+  .play svg { width: 26px; height: 26px; fill: var(--text); stroke: none; }
+  .ur { display: flex; justify-content: flex-end; gap: 6px; }
+  .ur button:disabled { color: #ffffff2a; }
+
+  /* 4. control panel */
+  .control { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; background: var(--panel); flex-shrink: 0; }
+  .params { background: var(--card); border-radius: 12px; padding: 8px 10px 4px; display: flex; flex-direction: column; }
+  .params-h { display: flex; align-items: center; gap: 8px; padding: 4px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+  .params-h .chk { width: 16px; height: 16px; border: 1.5px solid var(--muted); border-radius: 4px; display: grid; place-items: center; }
+  .params-h .chk.on { border-color: var(--acc); background: var(--acc); }
+  .params-h .chk.on::after { content: ""; width: 7px; height: 4px; border-left: 2px solid var(--bg); border-bottom: 2px solid var(--bg); transform: rotate(-45deg) translate(1px, -1px); }
+  .params-h span { flex: 1; font-weight: 600; font-size: 13px; }
+  .params-h svg { width: 18px; height: 18px; color: var(--acc); }
+  .prm { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 18px; column-gap: 8px; align-items: center; padding: 5px 0; }
+  .prm-name { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 6px; }
+  .badge { font-size: 11px; color: var(--text); background: #2A2E37; padding: 1px 6px; border-radius: 5px; }
+  .slider { grid-column: 1; position: relative; height: 18px; touch-action: none; }
+  .slider .rail { position: absolute; left: 0; right: 0; top: 7px; height: 4px; border-radius: 2px; background: #2E323B; }
+  .slider .fill { position: absolute; left: 0; top: 7px; height: 4px; border-radius: 2px; background: var(--acc); }
+  .slider .knob { position: absolute; top: 2px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--text); }
+  .kf { grid-column: 2; grid-row: 1 / span 2; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: #2A2E37; }
+  .kf i { width: 10px; height: 10px; transform: rotate(45deg); border: 1.6px solid var(--muted); }
+  .kf.on i { background: var(--acc); border-color: var(--acc); }
+
+  .graph { background: var(--card); border-radius: 12px; position: relative; aspect-ratio: 1; align-self: start; touch-action: none; overflow: hidden; }
+  .graph svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .graph .lbl { position: absolute; left: 8px; top: 6px; font-size: 11px; color: var(--muted); }
+  .graph .val { position: absolute; right: 8px; bottom: 6px; font-size: 10px; color: var(--muted); }
+
+  /* 5. timeline */
+  .timeline { position: relative; display: flex; align-items: center; gap: 10px; height: 78px; padding: 0 0 0 10px; background: var(--panel); border-top: 1px solid var(--line); flex-shrink: 0; overflow: hidden; }
+  .layers { width: 38px; height: 38px; border-radius: 10px; background: var(--card); display: grid; place-items: center; flex-shrink: 0; z-index: 2; }
+  .tl-scroll { position: relative; flex: 1; height: 100%; overflow: hidden; }
+  .tl-inner { position: absolute; top: 0; bottom: 0; will-change: transform; }
+  .clip { position: absolute; top: 14px; height: 40px; border-radius: 7px; overflow: hidden; display: flex; background: #000; }
+  .clip .frame { position: absolute; inset: 0; border: 2px solid var(--acc); border-radius: 7px; z-index: 1; pointer-events: none; }
+  .clip canvas { height: 100%; display: block; }
+  .clip::before, .clip::after { content: ""; position: absolute; top: 0; bottom: 0; width: 10px; background: var(--acc); }
+  .clip::before { left: 0; border-radius: 7px 0 0 7px; } .clip::after { right: 0; border-radius: 0 7px 7px 0; }
+  .grip { position: absolute; top: 12px; width: 2px; height: 16px; background: var(--bg); border-radius: 1px; z-index: 1; }
+  .kmark { position: absolute; top: 58px; width: 8px; height: 8px; margin-left: -4px; background: var(--text); transform: rotate(45deg); }
+  .kmark.acc { background: var(--acc); }
+  .playhead { position: absolute; top: 6px; bottom: 6px; left: 50%; width: 2px; margin-left: -1px; background: var(--acc); border-radius: 1px; z-index: 3; pointer-events: none; }
+
+  /* 6. dock */
+  .dock { display: flex; justify-content: space-around; padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); flex-shrink: 0; }
+  .dock button { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; font-size: 10px; color: var(--muted); line-height: 1.15; text-align: center; }
+  .dock button svg { color: var(--text); }
+  .dock button.on { color: var(--acc); }
+  .dock button.on svg { color: var(--acc); }
+
+  /* views: main panel / Move & Transform / full curve editor */
+  .view { display: none; }
+  body.v-transform .control, body.v-transform .dock, body.v-curve .control, body.v-curve .timeline, body.v-curve .dock { display: none; }
+  body.v-transform #tfView, body.v-curve #cvView { display: flex; }
+
+  /* Move & Transform (inspired by Alight Motion) */
+  #tfView { height: 250px; background: var(--panel); border-top: 1px solid var(--line); flex-shrink: 0; padding-bottom: env(safe-area-inset-bottom); }
+  .tcol { width: 60px; display: flex; flex-direction: column; align-items: center; justify-content: space-around; padding: 6px 0; flex-shrink: 0; }
+  .tcol.l { border-right: 1px solid var(--line); } .tcol.r { border-left: 1px solid var(--line); }
+  .tcol button { width: 42px; height: 38px; display: grid; place-items: center; border-radius: 12px; color: var(--text); }
+  .tcol button.on { background: var(--card); color: var(--acc); }
+  .tcol button.keyon { color: var(--acc); }
+  .tmid { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 10px; gap: 8px; }
+  .tvals { display: flex; gap: 6px; }
+  .tval { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 7px 0 5px; border-radius: 10px; background: var(--card); }
+  .tval b { font-size: 15px; font-weight: 600; color: var(--acc); }
+  .tval small { font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .tpad { position: relative; flex: 1; border-radius: 12px; display: grid; place-items: center; text-align: center; color: var(--muted); font-size: 13px; padding: 0 24px; touch-action: none;
+    background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 22px 22px; }
+  .tpad i { position: absolute; width: 14px; height: 14px; border: 2px solid var(--muted); }
+  .tpad i:nth-child(1) { left: 6px; top: 6px; border-right: 0; border-bottom: 0; } .tpad i:nth-child(2) { right: 6px; top: 6px; border-left: 0; border-bottom: 0; }
+  .tpad i:nth-child(3) { left: 6px; bottom: 6px; border-right: 0; border-top: 0; } .tpad i:nth-child(4) { right: 6px; bottom: 6px; border-left: 0; border-top: 0; }
+  .tpad.fine i { border-color: var(--acc); }
+
+  /* full curve editor */
+  #cvView { flex-direction: column; height: 52%; min-height: 380px; background: var(--panel); border-top: 1px solid var(--line); flex-shrink: 0; padding-bottom: env(safe-area-inset-bottom); }
+  .cvtop { display: flex; align-items: center; gap: 6px; padding: 8px 10px 6px; flex-wrap: wrap; }
+  .cvtop .ttl { flex-basis: calc(100% - 50px); }
+  .presets { display: flex; gap: 6px; padding: 6px 10px 0; flex-shrink: 0; overflow-x: auto; scrollbar-width: none; }
+  .presets button { flex: 0 0 auto; padding: 6px 10px; border-radius: 8px; background: var(--card); font-size: 12px; color: var(--muted); }
+  .presets button.on { color: var(--bg); background: var(--acc); font-weight: 600; }
+  .cvtop .ttl { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seg { display: flex; background: var(--card); border-radius: 9px; padding: 2px; }
+  .seg button { padding: 5px 9px; border-radius: 7px; font-size: 12px; color: var(--muted); }
+  .seg button.on { background: #2E323B; color: var(--text); }
+  .nav { display: flex; align-items: center; gap: 2px; font-size: 12px; color: var(--muted); }
+  .nav button { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--card); color: var(--text); }
+  .cvprops { display: flex; gap: 6px; overflow-x: auto; padding: 0 10px 6px; scrollbar-width: none; flex-shrink: 0; }
+  .cvprops::-webkit-scrollbar, .lib::-webkit-scrollbar { display: none; }
+  .cvprops button { flex: 0 0 auto; padding: 5px 10px; border-radius: 14px; background: var(--card); font-size: 12px; color: var(--muted); }
+  .cvprops button.on { color: var(--bg); background: var(--acc); }
+  .cvmain { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 10px; }
+  .big { position: relative; flex: 1; border-radius: 12px; background: var(--card); touch-action: none; overflow: hidden; }
+  .big svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .big .hint { position: absolute; left: 8px; top: 6px; font-size: 10.5px; color: var(--muted); }
+  .nums { width: 96px; display: flex; flex-direction: column; gap: 6px; }
+  .nums label { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 4px 6px; border-radius: 8px; background: var(--card); font-size: 11px; color: var(--muted); }
+  .nums input { width: 52px; border: 0; outline: none; background: transparent; color: var(--text); text-align: right; font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .nums button { padding: 6px 0; border-radius: 8px; background: var(--card); font-size: 11.5px; }
+  .nums button.acc { background: var(--acc); color: var(--bg); font-weight: 700; }
+  .lib { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; scrollbar-width: none; flex-shrink: 0; }
+  .lib .grp { flex: 0 0 auto; align-self: center; font-size: 10px; color: var(--muted); writing-mode: vertical-rl; transform: rotate(180deg); }
+  .lib button { flex: 0 0 64px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border-radius: 10px; background: var(--card); font-size: 10px; color: var(--muted); }
+  .lib button.on { box-shadow: inset 0 0 0 1.5px var(--acc); color: var(--text); }
+  .lib svg { width: 40px; height: 30px; overflow: visible; }
+  .lib .dot { offset-rotate: 0deg; animation: run 1.6s infinite; }
+  @keyframes run { 0% { offset-distance: 0%; } 70%, 100% { offset-distance: 100%; } }
+  #cvView { height: 58%; min-height: 430px; }
+  .hidden { display: none !important; }
+  .dialw { flex: 1; display: grid; place-items: center; }
+  .dial { position: relative; width: 150px; height: 150px; border-radius: 50%; border: 2px solid #2E323B; display: grid; place-items: center; touch-action: none; }
+  .dial b { font-size: 26px; font-weight: 600; padding: 6px 14px; border-radius: 12px; background: var(--card); }
+  .dial i { position: absolute; width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: var(--text); left: 50%; top: 50%; }
+  .ruler2 { position: relative; flex: 1; border-radius: 12px; overflow: hidden; touch-action: none;
+    background: linear-gradient(90deg, var(--panel), transparent 30%, transparent 70%, var(--panel)); }
+  .ticks { position: absolute; inset: 0; background-image: linear-gradient(90deg, rgba(255,255,255,.35) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(255,255,255,.12) 1px, transparent 1px);
+    background-size: 60px 60%, 12px 36%; background-repeat: repeat-x; background-position-y: center; }
+  .ruler2 .needle { z-index: 1; }
+  .ruler2 .needle { position: absolute; left: 50%; top: 10%; bottom: 10%; width: 2px; margin-left: -1px; background: var(--acc); }
+  .tval.link { flex: 0 0 34px; justify-content: center; color: var(--muted); }
+  .tval.link.on { color: var(--acc); }
+  .tval.sel { box-shadow: inset 0 0 0 1.5px var(--acc); }
+  .pcurve { flex: 1; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+  .pgraph { position: relative; flex: 1; border-radius: 10px; background: var(--card); touch-action: none; overflow: hidden;
+    background-image: linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px); background-size: 12.5% 12.5%; }
+  .pgraph svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pnav { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .pnav button { width: 28px; height: 24px; border-radius: 6px; background: var(--card); color: var(--text); }
+  .tcol.pre { overflow-y: auto; justify-content: flex-start; gap: 4px; scrollbar-width: none; }
+  .tcol.pre button { flex-shrink: 0; width: 44px; height: 34px; }
+  .tcol.pre button.on { background: var(--card); color: var(--acc); }
+  .tcol.pre svg { width: 26px; height: 22px; }
+  .cvtools { display: flex; gap: 6px; padding: 8px 10px 0; flex-shrink: 0; }
+  .cvtools button { flex: 1; padding: 8px 2px; border-radius: 8px; background: var(--card); font-size: 11.5px; white-space: nowrap; }
+  .cvtools button.acc { background: var(--acc); color: var(--bg); font-weight: 700; }
+  .nums { width: 84px; justify-content: flex-start; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- 1. Top navigation -->
+  <header class="top">
+    <button class="iconbtn" aria-label="Назад"><svg class="i" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+    <button class="proj num">1080p • 60fps<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button class="export">Export</button>
+  </header>
+
+  <!-- 2. Preview: rendered in a Web Worker (OffscreenCanvas), UI never waits for it -->
+  <section class="viewport" id="viewport">
+    <canvas id="preview"></canvas>
+    <div class="track" id="track"><i></i><i></i><b></b><b></b></div>
+  </section>
+
+  <!-- 3. Playback strip -->
+  <section class="playback">
+    <span class="tc num" id="tc">00:00:00</span>
+    <button class="play" id="play" aria-label="Play"><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
+    <div class="ur">
+      <button class="iconbtn" id="undo" aria-label="Undo" disabled><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+      <button class="iconbtn" id="redo" aria-label="Redo" disabled><svg class="i" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+    </div>
+  </section>
+
+  <!-- 4. Control panel: parameters + Bézier graph -->
+  <section class="control">
+    <div class="params" id="params">
+      <div class="params-h"><i class="chk on"></i><span>Selected clip</span><svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></div>
+    </div>
+    <div class="graph" id="graph">
+      <svg id="gsvg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+      <span class="lbl" id="glbl">Glow Radius</span>
+      <span class="val num" id="gval"></span>
+    </div>
+  </section>
+
+  <!-- 5. Timeline -->
+  <section class="timeline">
+    <button class="layers" aria-label="Слои"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg></button>
+    <div class="tl-scroll" id="tlScroll"><div class="tl-inner" id="tlInner"></div></div>
+    <i class="playhead"></i>
+  </section>
+
+  <!-- 6. Utility dock -->
+  <nav class="dock" id="dock">
+    <button class="on"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg>Move &amp;<br>Transform</button>
+    <button><svg class="i" viewBox="0 0 24 24"><path d="M4 20l10-10M15 4l1.2 2.8L19 8l-2.8 1.2L15 12l-1.2-2.8L11 8l2.8-1.2z"/></svg>Effects</button>
+    <button><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M12 5v2"/></svg>Speed<br>Curves</button>
+    <button><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="12" cy="12" r="5"/></svg>Mask</button>
+    <button><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>Blending</button>
+    <button><svg class="i" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/></svg>Stabilize</button>
+  </nav>
+
+  <!-- Move & Transform (like the owner's Alight Motion screenshot) -->
+  <section class="view" id="tfView">
+    <div class="tcol l">
+      <button id="tfBack" aria-label="Назад"><svg class="i" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+      <button id="tfKey" aria-label="Ключ"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 9-8 9-8-9z"/><path d="M12 9v6M9 12h6"/></svg></button>
+      <button id="tfCurve" aria-label="Кривая"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="2 2"/><path d="M4 20C11 20 13 4 20 4"/></svg></button>
+      <button id="tfMore" aria-label="Ещё"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/></svg></button>
+    </div>
+    <div class="tmid">
+      <div class="tvals" id="tvals"></div>
+      <div class="tpad" id="tpad"><i></i><i></i><i></i><i></i><span id="tpadLbl">Проведите здесь, чтобы переместить слой</span></div>
+      <div class="dialw hidden" id="dialw"><div class="dial" id="dial"><b class="num" id="dialVal">0°</b><i id="dialKnob"></i></div></div>
+      <div class="ruler2 hidden" id="ruler2"><div class="ticks" id="ticks"></div><i class="needle"></i></div>
+      <div class="pcurve hidden" id="pcurve">
+        <div class="pgraph" id="pgraph"><svg id="psvg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg></div>
+        <div class="pnav"><button id="pPrev">‹</button><span id="pLbl">Кривая Безье третьего порядка</span><button id="pNext">›</button></div>
+      </div>
+    </div>
+    <div class="tcol r pre hidden" id="ppresets"></div>
+    <div class="tcol r" id="ttools">
+      <button data-t="move" class="on" aria-label="Перемещение"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg></button>
+      <button data-t="rotate" aria-label="Поворот"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="8" rx="1"/><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8M20 3v5h-5"/></svg></button>
+      <button data-t="scale" aria-label="Масштаб"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="11" width="10" height="10" rx="1"/><path d="M13 3h8v8M21 3l-9 9"/></svg></button>
+      <button data-t="skew" aria-label="Наклон"><svg class="i" viewBox="0 0 24 24"><path d="M8 5h13l-5 14H3z"/></svg></button>
+      <button data-t="opacity" aria-label="Прозрачность"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
+      <button data-t="time" aria-label="Time Remap"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg></button>
+    </div>
+  </section>
+
+  <!-- Full curve editor (in place of the bottom panel; the video stays visible) -->
+  <section class="view" id="cvView">
+    <div class="cvtop">
+      <button class="iconbtn" id="cvBack" aria-label="Назад"><svg class="i" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+      <span class="ttl" id="cvTitle">Кривая</span>
+      <div class="nav"><button id="cvPrev" aria-label="Пред. ключ">‹</button><span class="num" id="cvSeg">1/2</span><button id="cvNext" aria-label="След. ключ">›</button></div>
+      <div class="seg" id="cvHandles"><button data-h="smooth" class="on">Smooth</button><button data-h="broken">Broken</button></div>
+      <div class="seg" id="cvMode"><button data-m="value" class="on">Значение</button><button data-m="speed">Скорость</button></div>
+    </div>
+    <div class="cvprops" id="cvProps"></div>
+    <div class="cvmain">
+      <div class="big" id="cvBig"><svg id="cvSvg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg><span class="hint" id="cvHint"></span></div>
+      <div class="nums">
+        <label>X1<input id="n0" type="number" step="0.01"></label>
+        <label>Y1<input id="n1" type="number" step="0.01"></label>
+        <label>X2<input id="n2" type="number" step="0.01"></label>
+        <label>Y2<input id="n3" type="number" step="0.01"></label>
+      </div>
+    </div>
+    <div class="cvtools"><button id="cvCopy">Copy Curve</button><button id="cvPaste">Paste Curve</button><button id="cvSave">Сохранить</button><button id="cvAll" class="acc">Ко всем ключам</button></div>
+    <div class="presets" id="cvPresets"></div>
+    <div class="lib" id="cvLib"></div>
+  </section>
+</div>
+
+<!-- Preview renderer: runs in a worker so dragging handles and sliders never stutters -->
+<script id="worker-src" type="text/js-worker">
+let ctx, W = 0, H = 0, dpr = 1, state = { glow: 5, intensity: 100, threshold: 100, t: 0, x: 0, y: 0, z: 0, rotation: 0, scaleW: 100, scaleH: 100, skewX: 0, skewY: 0, opacity: 100, phase: null };
+const TAU = Math.PI * 2;
+function rnd(n) { const s = Math.sin(n * 91.7) * 43758.5; return s - Math.floor(s); }
+function frame() {
+  if (!ctx) return;
+  const { glow, intensity, threshold } = state;
+  const t = state.phase ?? state.t;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const w0 = W / dpr, h0 = H / dpr;
+  ctx.globalAlpha = 1; ctx.fillStyle = "#0A0B0D"; ctx.fillRect(0, 0, w0, h0);
+  ctx.globalAlpha = Math.max(0, Math.min(1, state.opacity / 100));
+  const u = w0 / 1080, persp = 1500 / Math.max(150, 1500 + state.z);
+  ctx.translate(w0 / 2 + state.x * u, h0 / 2 - state.y * u);
+  ctx.rotate(state.rotation * Math.PI / 180);
+  ctx.scale(state.scaleW / 100 * persp, state.scaleH / 100 * persp);
+  ctx.transform(1, Math.tan(state.skewY * Math.PI / 180), Math.tan(state.skewX * Math.PI / 180), 1, 0, 0);
+  ctx.translate(-w0 / 2, -h0 / 2);
+  const w = w0, h = h0, cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.2;
+  // skin-like dark background with vignette
+  const bg = ctx.createRadialGradient(cx, cy, R * 0.5, cx, cy, Math.max(w, h) * 0.75);
+  bg.addColorStop(0, "#2a1c18"); bg.addColorStop(0.6, "#120c0b"); bg.addColorStop(1, "#0A0B0D");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+  // eye white (almond shape)
+  ctx.save();
+  ctx.beginPath(); ctx.ellipse(cx, cy, R * 2.3, R * 1.15, 0, 0, TAU); ctx.clip();
+  const sclera = ctx.createRadialGradient(cx, cy, R, cx, cy, R * 2.4);
+  sclera.addColorStop(0, "#8f8682"); sclera.addColorStop(1, "#241c1a");
+  ctx.fillStyle = sclera; ctx.fillRect(0, 0, w, h);
+  // glowing cyan iris
+  const pulse = 1 + Math.sin(t * 2.2) * 0.04;
+  const k = intensity / 100, thr = threshold / 100;
+  ctx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 3; i++) {
+    const r = R * (1.02 + glow * 0.05 * (i + 1)) * pulse;
+    const g = ctx.createRadialGradient(cx, cy, R * 0.6, cx, cy, r);
+    g.addColorStop(0, `rgba(0,229,255,${0.16 * k})`); g.addColorStop(1, "rgba(0,229,255,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
+  const iris = ctx.createRadialGradient(cx, cy, R * 0.35, cx, cy, R);
+  iris.addColorStop(0, "#ffb84d"); iris.addColorStop(0.45, "#ff7a00"); iris.addColorStop(0.62, "#0a6f80"); iris.addColorStop(1, "#00E5FF");
+  ctx.fillStyle = iris; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
+  // electric fibres
+  ctx.strokeStyle = `rgba(255,200,120,${0.55 * thr})`; ctx.lineWidth = 1;
+  for (let i = 0; i < 46; i++) {
+    const a = (i / 46) * TAU + Math.sin(t + i) * 0.03;
+    ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * R * 0.4, cy + Math.sin(a) * R * 0.4);
+    ctx.lineTo(cx + Math.cos(a + (rnd(i) - 0.5) * 0.2) * R * (0.8 + rnd(i + t * 0.0001) * 0.2), cy + Math.sin(a + (rnd(i) - 0.5) * 0.2) * R * (0.8 + rnd(i) * 0.2));
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#050505"; ctx.beginPath(); ctx.arc(cx, cy, R * 0.36, 0, TAU); ctx.fill();
+  ctx.restore();
+  // eyelid shading
+  ctx.strokeStyle = "rgba(10,6,5,0.9)"; ctx.lineWidth = R * 0.18;
+  ctx.beginPath(); ctx.ellipse(cx, cy, R * 2.3, R * 1.15, 0, 0, TAU); ctx.stroke();
+}
+let running = false, last = 0;
+function loop(now) {
+  if (running) { state.t += (now - last) / 1000; last = now; }
+  frame();
+  if (ctx && !sentReady) { sentReady = true; postMessage({ ready: true }); }
+  requestAnimationFrame(loop);
+}
+let sentReady = false;
+function handle(m) {
+  if (m.canvas) { ctx = m.canvas.getContext("2d"); }
+  if (m.size) { W = m.size.w; H = m.size.h; dpr = m.size.dpr; ctx.canvas.width = W; ctx.canvas.height = H; }
+  if (m.state) Object.assign(state, m.state);
+  if ("playing" in m) { running = m.playing; last = performance.now(); }
+  if (m.seek !== undefined) state.t = m.seek;
+}
+onmessage = (e) => handle(e.data);
+requestAnimationFrame(loop);
+</script>
+
+<script>
+/* ===== engine (same code as www/js/animengine.js) ===== */
+/* Eraj animation engine: per-property keyframes with cubic Bézier segments (After Effects / Alight Motion level).
+ *
+ * Data
+ *   track = { value: number, keys: Key[] }            one track per property (positionX, scale, glowRadius, timeRemap…)
+ *   Key   = { t, v, handles: "smooth" | "broken", curve: Curve }
+ *   Curve = { p1: { x, y }, p2: { x, y } }             the segment from this key to the next one
+ *         | { fn: "bounce" | "elastic" | "hold" }      a few presets that need a formula
+ *   x of P1/P2 is normalised time, clamped to [0, 1] (time never runs backwards);
+ *   y is normalised value and is NOT clamped (y < 0 or y > 1 gives overshoot, springs, recoil).
+ */
+
+const PROPERTIES = ["positionX", "positionY", "scale", "rotation", "opacity", "timeRemap", "glowRadius", "glowIntensity"];
+
+const EPS = 1e-5;
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+
+const curve = (x1, y1, x2, y2) => ({ p1: { x: clamp01(x1), y: y1 }, p2: { x: clamp01(x2), y: y2 } });
+const cloneCurve = (c) => JSON.parse(JSON.stringify(c));
+
+/* ---------- presets ---------- */
+const PRESETS = [
+  { id: "linear", name: "Linear", curve: curve(0, 0, 1, 1) },
+  { id: "easeIn", name: "Ease In", curve: curve(0.42, 0, 1, 1) },
+  { id: "easeOut", name: "Ease Out", curve: curve(0, 0, 0.58, 1) },
+  { id: "easeInOut", name: "Ease In-Out", curve: curve(0.65, 0, 0.35, 1) },
+  { id: "overshoot", name: "Overshoot", curve: curve(0.34, 1.56, 0.64, 1) },
+  { id: "bounce", name: "Bounce", curve: { fn: "bounce" } },
+];
+const LIBRARY = [
+  { g: "Ease In", id: "inSine", name: "In Sine", curve: curve(0.12, 0, 0.39, 0) },
+  { g: "Ease In", id: "inCubic", name: "In Cubic", curve: curve(0.32, 0, 0.67, 0) },
+  { g: "Ease In", id: "inExpo", name: "In Expo", curve: curve(0.7, 0, 0.84, 0) },
+  { g: "Ease Out", id: "outSine", name: "Out Sine", curve: curve(0.61, 1, 0.88, 1) },
+  { g: "Ease Out", id: "outCubic", name: "Out Cubic", curve: curve(0.33, 1, 0.68, 1) },
+  { g: "Ease Out", id: "outExpo", name: "Out Expo", curve: curve(0.16, 1, 0.3, 1) },
+  { g: "In-Out", id: "ioSine", name: "In-Out Sine", curve: curve(0.37, 0, 0.63, 1) },
+  { g: "In-Out", id: "ioExpo", name: "In-Out Expo", curve: curve(0.87, 0, 0.13, 1) },
+  { g: "Edit", id: "velocity", name: "Velocity", curve: curve(0.95, 0, 0.05, 1) },
+  { g: "Edit", id: "spring", name: "Spring", curve: curve(0.3, 1.6, 0.55, 1) },
+  { g: "Edit", id: "backIn", name: "Back In", curve: curve(0.36, 0, 0.66, -0.56) },
+  { g: "Edit", id: "recoil", name: "Recoil", curve: curve(0.2, -0.35, 0.4, 1.4) },
+  { g: "Edit", id: "elastic", name: "Elastic", curve: { fn: "elastic" } },
+  { g: "Edit", id: "hold", name: "Hold", curve: { fn: "hold" } },
+];
+const DEFAULT_CURVE = () => curve(0.65, 0, 0.35, 1);
+
+const FN = {
+  hold: (x) => (x < 1 ? 0 : 1),
+  bounce: (x) => {
+    const n = 7.5625, d = 2.75;
+    if (x < 1 / d) return n * x * x;
+    if (x < 2 / d) return n * (x -= 1.5 / d) * x + 0.75;
+    if (x < 2.5 / d) return n * (x -= 2.25 / d) * x + 0.9375;
+    return n * (x -= 2.625 / d) * x + 0.984375;
+  },
+  elastic: (x) => (x <= 0 || x >= 1 ? clamp01(x) : Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * (2 * Math.PI) / 3) + 1),
+};
+
+/* ---------- cubic Bézier maths ---------- */
+// one coordinate of B(s) with endpoints 0 and 1 and control values a, b
+const coord = (a, b, s) => 3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s;
+const dcoord = (a, b, s) => 3 * (1 - s) * (1 - s) * a + 6 * (1 - s) * s * (b - a) + 3 * s * s * (1 - b);
+
+/** Curve parameter s with x(s) = tx: Newton–Raphson (|x(s) − tx| < 1e-5), bisection as a fallback. */
+function solveS(x1, x2, tx) {
+  tx = clamp01(tx);
+  let s = tx;
+  for (let i = 0; i < 8; i++) {
+    const err = coord(x1, x2, s) - tx;
+    if (Math.abs(err) < EPS) return s;
+    const d = dcoord(x1, x2, s);
+    if (Math.abs(d) < 1e-7) break;
+    s -= err / d;
+    if (s < 0 || s > 1) break;
+  }
+  let lo = 0, hi = 1;
+  s = tx;
+  for (let i = 0; i < 60; i++) {
+    const x = coord(x1, x2, s);
+    if (Math.abs(x - tx) < EPS) return s;
+    if (x < tx) lo = s; else hi = s;
+    s = (lo + hi) / 2;
+  }
+  return s;
+}
+
+/** Eased progress y for normalised time tx in [0, 1]; y may leave [0, 1] (overshoot). */
+function ease(c, tx) {
+  if (!c) return ease(DEFAULT_CURVE(), tx);
+  if (c.fn) return FN[c.fn](clamp01(tx));
+  const s = solveS(c.p1.x, c.p2.x, tx);
+  return coord(c.p1.y, c.p2.y, s);
+}
+
+/** dy/dx of the easing at tx (slope of the normalised curve). */
+function easeSlope(c, tx) {
+  if (c?.fn) { const h = 1e-3, a = clamp01(tx - h), b = clamp01(tx + h); return (FN[c.fn](b) - FN[c.fn](a)) / (b - a || 1); }
+  c ||= DEFAULT_CURVE();
+  const s = solveS(c.p1.x, c.p2.x, tx);
+  const dx = dcoord(c.p1.x, c.p2.x, s);
+  return Math.abs(dx) < 1e-9 ? (dcoord(c.p1.y, c.p2.y, s) >= 0 ? 1e6 : -1e6) : dcoord(c.p1.y, c.p2.y, s) / dx;
+}
+
+/* ---------- tracks ---------- */
+const createTrack = (value) => ({ value, keys: [] });
+
+/** Index of the segment containing `time` (or -1 before the first / after the last key). */
+function segmentIndex(track, time) {
+  const k = track.keys;
+  if (k.length < 2 || time < k[0].t || time > k[k.length - 1].t) return -1;
+  for (let i = 0; i < k.length - 1; i++) if (time >= k[i].t && time <= k[i + 1].t) return i;
+  return -1;
+}
+
+/** Value of the property at `time` (seconds). */
+function valueAt(track, time) {
+  const k = track.keys;
+  if (!k.length) return track.value;
+  if (time <= k[0].t) return k[0].v;
+  if (time >= k[k.length - 1].t) return k[k.length - 1].v;
+  const i = segmentIndex(track, time), a = k[i], b = k[i + 1];
+  return a.v + (b.v - a.v) * ease(a.curve, (time - a.t) / (b.t - a.t));
+}
+
+/** Speed: first derivative of the value, in property units per second. */
+function speedAt(track, time) {
+  const i = segmentIndex(track, time);
+  if (i < 0) return 0;
+  const a = track.keys[i], b = track.keys[i + 1], dT = b.t - a.t;
+  return ((b.v - a.v) / dT) * easeSlope(a.curve, (time - a.t) / dT);
+}
+
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+
+/** Adds or updates a key at `time`. New keys get a smooth ease. Returns the key. */
+function setKey(track, time, value, tol = 1 / 120) {
+  const hit = track.keys.find((k) => near(k.t, time, tol));
+  if (hit) { hit.v = value; return hit; }
+  const key = { t: time, v: value, handles: "smooth", curve: DEFAULT_CURVE() };
+  track.keys.push(key);
+  track.keys.sort((a, b) => a.t - b.t);
+  return key;
+}
+
+function removeKey(track, time, tol = 1 / 120) {
+  const i = track.keys.findIndex((k) => near(k.t, time, tol));
+  if (i < 0) return false;
+  track.value = valueAt(track, time);
+  track.keys.splice(i, 1);
+  return true;
+}
+
+/** Changing a value at `time`: edits/creates a key if the property is animated, else the static value. */
+function setValue(track, time, value, tol) {
+  if (track.keys.length) setKey(track, time, value, tol);
+  else track.value = value;
+}
+
+/* ---------- handles in absolute (time, value) space ---------- */
+/** Out-handle of key i (P1 of segment i) and in-handle of key i (P2 of segment i−1), as {t, v}. */
+function outHandle(track, i) {
+  const a = track.keys[i], b = track.keys[i + 1];
+  if (!b || a.curve?.fn) return null;
+  return { t: a.t + a.curve.p1.x * (b.t - a.t), v: a.v + a.curve.p1.y * (b.v - a.v) };
+}
+function inHandle(track, i) {
+  const a = track.keys[i - 1], b = track.keys[i];
+  if (!a || a.curve?.fn) return null;
+  return { t: a.t + a.curve.p2.x * (b.t - a.t), v: a.v + a.curve.p2.y * (b.v - a.v) };
+}
+
+/** Real slope (value units per second) of a handle direction. */
+const outSlope = (track, i) => { const a = track.keys[i], b = track.keys[i + 1], c = a.curve.p1; return c.x < EPS ? null : ((b.v - a.v) / (b.t - a.t)) * (c.y / c.x); };
+const inSlope = (track, i) => { const a = track.keys[i - 1], b = track.keys[i], c = a.curve.p2; return 1 - c.x < EPS ? null : ((b.v - a.v) / (b.t - a.t)) * ((1 - c.y) / (1 - c.x)); };
+
+/** Rotates the opposite handle of key i so both handles share `slope` (smooth key), keeping its time influence. */
+function mirror(track, i, side, slope) {
+  if (slope === null || !Number.isFinite(slope)) return;
+  if (side === "out") {
+    const a = track.keys[i - 1], b = track.keys[i];
+    if (!a || a.curve?.fn || Math.abs(b.v - a.v) < EPS) return;
+    const c = a.curve.p2, dT = b.t - a.t, dV = b.v - a.v;
+    c.y = 1 - (slope * (1 - c.x) * dT) / dV;
+  } else {
+    const a = track.keys[i], b = track.keys[i + 1];
+    if (!b || a.curve?.fn || Math.abs(b.v - a.v) < EPS) return;
+    const c = a.curve.p1, dT = b.t - a.t, dV = b.v - a.v;
+    c.y = (slope * c.x * dT) / dV;
+  }
+}
+
+/**
+ * Moves a handle of key i to an absolute point {t, v}. side = "out" (towards the next key) or "in".
+ * x stays inside its segment; y is free. A smooth key also turns its other handle to stay collinear.
+ */
+function moveHandle(track, i, side, point) {
+  const key = track.keys[i];
+  if (side === "out") {
+    const b = track.keys[i + 1];
+    if (!b || key.curve?.fn) return;
+    const dT = b.t - key.t, dV = b.v - key.v;
+    key.curve.p1.x = clamp01((point.t - key.t) / dT);
+    if (Math.abs(dV) > EPS) key.curve.p1.y = (point.v - key.v) / dV;
+    if (key.handles === "smooth") mirror(track, i, "out", outSlope(track, i));
+  } else {
+    const a = track.keys[i - 1];
+    if (!a || a.curve?.fn) return;
+    const dT = key.t - a.t, dV = key.v - a.v;
+    a.curve.p2.x = clamp01((point.t - a.t) / dT);
+    if (Math.abs(dV) > EPS) a.curve.p2.y = (point.v - a.v) / dV;
+    if (key.handles === "smooth") mirror(track, i, "in", inSlope(track, i));
+  }
+}
+
+/** Speed-graph drag: set the speed (units/s) and influence (0..1) of a handle of key i. */
+function setHandleSpeed(track, i, side, speed, influence) {
+  const inf = Math.min(1, Math.max(0.01, influence));
+  if (side === "out") {
+    const a = track.keys[i], b = track.keys[i + 1];
+    if (!b || a.curve?.fn) return;
+    const dT = b.t - a.t, dV = b.v - a.v;
+    a.curve.p1.x = inf;
+    if (Math.abs(dV) > EPS) a.curve.p1.y = (speed * inf * dT) / dV;
+    if (a.handles === "smooth") mirror(track, i, "out", speed);
+  } else {
+    const a = track.keys[i - 1], b = track.keys[i];
+    if (!a || a.curve?.fn) return;
+    const dT = b.t - a.t, dV = b.v - a.v;
+    a.curve.p2.x = 1 - inf;
+    if (Math.abs(dV) > EPS) a.curve.p2.y = 1 - (speed * inf * dT) / dV;
+    if (b.handles === "smooth") mirror(track, i, "in", speed);
+  }
+}
+
+/** Speed at a key on each side (units per second). */
+const keySpeed = (track, i, side) => {
+  const k = track.keys;
+  if (side === "out") return k[i + 1] ? speedAt(track, k[i].t + 1e-6 * (k[i + 1].t - k[i].t)) : 0;
+  return k[i - 1] ? speedAt(track, k[i].t - 1e-6 * (k[i].t - k[i - 1].t)) : 0;
+};
+
+function setHandleMode(track, i, mode) {
+  const key = track.keys[i];
+  key.handles = mode;
+  if (mode === "smooth") mirror(track, i, "out", track.keys[i + 1] ? outSlope(track, i) : null);
+}
+
+/** Vertical range of the value graph: all samples and handles, so the grid grows with overshoot. */
+function graphBounds(track, samples = 160) {
+  const k = track.keys;
+  if (!k.length) return { t0: 0, t1: 1, v0: track.value - 1, v1: track.value + 1 };
+  const t0 = k[0].t, t1 = k[k.length - 1].t;
+  let v0 = Infinity, v1 = -Infinity;
+  for (let n = 0; n <= samples; n++) { const v = valueAt(track, t0 + ((t1 - t0) * n) / samples); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+  for (let i = 0; i < k.length; i++) for (const h of [outHandle(track, i), inHandle(track, i)]) if (h) { v0 = Math.min(v0, h.v); v1 = Math.max(v1, h.v); }
+  if (v1 - v0 < EPS) { v0 -= 1; v1 += 1; }
+  const pad = (v1 - v0) * 0.12;
+  return { t0, t1: t1 > t0 ? t1 : t0 + 1, v0: v0 - pad, v1: v1 + pad };
+}
+
+/* ===== UI ===== */
+const $ = (id) => document.getElementById(id);
+const DUR = 10, FPS = 60, TOL = 0.5 / 30;
+
+/* ---------- properties (per-property tracks) ---------- */
+const P = {
+  glowRadius: { name: "Glow Radius", min: 0, max: 10, dec: 1, def: 5 },
+  glowIntensity: { name: "Intensity", min: 0, max: 100, dec: 0, def: 100 },
+  glowThreshold: { name: "Threshold", min: 0, max: 100, dec: 0, def: 100 },
+  positionX: { name: "X", min: -2000, max: 2000, dec: 0, def: 0 },
+  positionY: { name: "Y", min: -2000, max: 2000, dec: 0, def: 0 },
+  positionZ: { name: "Z", min: -1200, max: 3000, dec: 0, def: 0 },
+  scaleW: { name: "Ширина", min: 5, max: 800, dec: 1, def: 100, unit: "%" },
+  scaleH: { name: "Высота", min: 5, max: 800, dec: 1, def: 100, unit: "%" },
+  rotation: { name: "Поворот", min: -720, max: 720, dec: 1, def: 0, unit: "°" },
+  opacity: { name: "Прозрачность", min: 0, max: 100, dec: 0, def: 100, unit: "%" },
+  skewX: { name: "Наклон X", min: -70, max: 70, dec: 1, def: 0, unit: "°" },
+  skewY: { name: "Наклон Y", min: -70, max: 70, dec: 1, def: 0, unit: "°" },
+  timeRemap: { name: "Time Remap", min: 0, max: DUR, dec: 2, def: null, unit: "с" },
+};
+const FX = ["glowRadius", "glowIntensity", "glowThreshold"];
+const tracks = Object.fromEntries(Object.entries(P).map(([id, d]) => [id, createTrack(d.def)]));
+// a starting animation so the graphs have something to show
+setKey(tracks.glowRadius, 1, 1.5); setKey(tracks.glowRadius, 4.3, 5); setKey(tracks.glowRadius, 7, 8.5);
+setKey(tracks.glowIntensity, 2, 40); setKey(tracks.glowIntensity, 6, 100);
+
+let active = "glowRadius", t = 4.3, playing = false;
+const val = (id, time = t) => { const v = valueAt(tracks[id], time); return v ?? (id === "timeRemap" ? time : P[id].def); };
+const fmtV = (id, v) => `${(+v).toFixed(P[id].dec)}${P[id].unit || ""}`;
+const hasKey = (id) => tracks[id].keys.some((k) => Math.abs(k.t - t) <= TOL);
+function setVal(id, v) {
+  const d = P[id];
+  v = Math.min(d.max, Math.max(d.min, v));
+  if (id === "timeRemap" && !tracks.timeRemap.keys.length) { setKey(tracks.timeRemap, 0, 0); setKey(tracks.timeRemap, DUR, DUR); tracks.timeRemap.keys.forEach((k) => (k.curve = curve(0, 0, 1, 1))); }
+  setValue(tracks[id], t, v, TOL);
+}
+function toggleKeyAt(id) {
+  if (!removeKey(tracks[id], t, TOL)) setKey(tracks[id], t, val(id), TOL);
+}
+
+/* ---------- history ---------- */
+const hist = [], future = [];
+const snap = () => JSON.stringify(tracks);
+function record() { hist.push(snap()); if (hist.length > 100) hist.shift(); future.length = 0; syncUR(); }
+function restore(json) { const o = JSON.parse(json); for (const k in tracks) Object.assign(tracks[k], o[k]); renderAll(); }
+function syncUR() { $("undo").disabled = !hist.length; $("redo").disabled = !future.length; }
+$("undo").onclick = () => { if (!hist.length) return; future.push(snap()); restore(hist.pop()); syncUR(); };
+$("redo").onclick = () => { if (!future.length) return; hist.push(snap()); restore(future.pop()); syncUR(); };
+
+/* ---------- preview worker (UI never waits for it) ---------- */
+let canvas = $("preview");
+let worker = null, workerOk = false;
+const lastMsgs = {};
+function startMainThreadRenderer() {
+  // same drawing code as the worker, run on the page itself
+  if (worker) { try { worker.terminate(); } catch {} }
+  const fresh = canvas.cloneNode();
+  canvas.replaceWith(fresh); canvas = fresh;
+  const src = $("worker-src").textContent.replace("onmessage = (e) => handle(e.data);", "").replace("postMessage({ ready: true });", "");
+  const handle = new Function(src + "; return handle;")();
+  worker = { postMessage: (m) => handle(m), terminate() {} };
+  worker.postMessage({ canvas });
+  for (const m of Object.values(lastMsgs)) worker.postMessage(m);
+  sizePreview(); pushState();
+}
+try {
+  const off = canvas.transferControlToOffscreen();
+  const w = new Worker(URL.createObjectURL(new Blob([$("worker-src").textContent], { type: "text/javascript" })));
+  w.onmessage = (e) => { if (e.data?.ready) workerOk = true; };
+  w.onerror = () => startMainThreadRenderer();
+  w.postMessage({ canvas: off }, [off]);
+  worker = { postMessage: (m) => { for (const k in m) lastMsgs[k] = { [k]: m[k] }; w.postMessage(m); }, terminate: () => w.terminate() };
+  setTimeout(() => { if (!workerOk) startMainThreadRenderer(); }, 900);
+} catch { startMainThreadRenderer(); }
+function sizePreview() {
+  const r = canvas.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  worker?.postMessage({ size: { w: Math.round(r.width * dpr), h: Math.round(r.height * dpr), dpr } });
+}
+function pushState() {
+  const st = { glow: val("glowRadius"), intensity: val("glowIntensity"), threshold: val("glowThreshold"), x: val("positionX"), y: val("positionY"),
+    z: val("positionZ"), rotation: val("rotation"), scaleW: val("scaleW"), scaleH: val("scaleH"), skewX: val("skewX"), skewY: val("skewY"), opacity: val("opacity"),
+    phase: tracks.timeRemap.keys.length ? val("timeRemap") : null };
+  worker?.postMessage({ state: st });
+  const r = canvas.getBoundingClientRect(), u = r.width / 1080, p = 1500 / Math.max(150, 1500 + st.z);
+  const RW = Math.min(r.width, r.height) * 0.25 * st.scaleW / 100 * p, RH = Math.min(r.width, r.height) * 0.25 * st.scaleH / 100 * p;
+  Object.assign($("track").style, { left: `${r.width / 2 + st.x * u - RW}px`, top: `${r.height / 2 - st.y * u - RH}px`, width: `${RW * 2}px`, height: `${RH * 2}px`, transform: `rotate(${st.rotation}deg)` });
+}
+
+/* ---------- control panel: effect parameters + small graph ---------- */
+function buildParams() {
+  for (const id of FX) {
+    const d = P[id], row = document.createElement("div");
+    row.className = "prm";
+    row.innerHTML = `<div class="prm-name"><span>${d.name}</span><span class="badge num" data-badge></span></div>
+      <button class="kf" aria-label="Keyframe"><i></i></button><div class="slider"><i class="rail"></i><i class="fill"></i><i class="knob"></i></div>`;
+    $("params").appendChild(row);
+    d.row = row;
+    row.querySelector(".prm-name").onclick = () => { active = id; renderAll(); };
+    row.querySelector(".kf").onclick = () => { record(); active = id; toggleKeyAt(id); renderAll(); };
+    const sl = row.querySelector(".slider");
+    let on = false;
+    const from = (x) => { const r = sl.getBoundingClientRect(); setVal(id, d.min + Math.min(1, Math.max(0, (x - r.left) / r.width)) * (d.max - d.min)); renderAll(); };
+    sl.addEventListener("pointerdown", (e) => { record(); on = true; active = id; sl.setPointerCapture(e.pointerId); from(e.clientX); });
+    sl.addEventListener("pointermove", (e) => on && from(e.clientX));
+    sl.addEventListener("pointerup", () => { on = false; });
+  }
+}
+function renderParams() {
+  for (const id of FX) {
+    const d = P[id], v = val(id), f = (v - d.min) / (d.max - d.min);
+    d.row.querySelector("[data-badge]").textContent = fmtV(id, v);
+    d.row.querySelector(".fill").style.width = `${f * 100}%`;
+    d.row.querySelector(".knob").style.left = `${f * 100}%`;
+    d.row.querySelector(".kf").classList.toggle("on", hasKey(id));
+    d.row.querySelector(".prm-name span").style.color = id === active ? "var(--text)" : "";
+  }
+}
+// small graph: the current segment of the active property, normalised; handles drag through the engine
+const PAD = 14, gx = (v) => PAD + v * (100 - 2 * PAD), gy = (v) => 100 - PAD - v * (100 - 2 * PAD);
+function curSegIdx(id) {
+  const k = tracks[id].keys; if (k.length < 2) return -1;
+  const i = segmentIndex(tracks[id], t);
+  return i >= 0 ? i : (t < k[0].t ? 0 : k.length - 2);
+}
+function renderSmallGraph() {
+  const i = curSegIdx(active), svg = $("gsvg");
+  $("glbl").textContent = P[active].name;
+  let grid = ""; for (let n = 0; n <= 8; n++) { const c = (n / 8) * 100; grid += `<path d="M${c} 0V100M0 ${c}H100" stroke="rgba(255,255,255,0.06)" stroke-width="0.4"/>`; }
+  document.querySelectorAll(".gh").forEach((n) => n.remove());
+  if (i < 0) { svg.innerHTML = grid + `<text x="50" y="52" fill="#8E95A2" font-size="5" text-anchor="middle">2 keyframes ◆</text>`; $("gval").textContent = ""; return; }
+  const c = tracks[active].keys[i].curve;
+  let d = ""; for (let n = 0; n <= 60; n++) { const x = n / 60; d += `${n ? "L" : "M"}${gx(x).toFixed(2)} ${gy(ease(c, x)).toFixed(2)}`; }
+  svg.innerHTML = grid + (c.fn ? "" : `<path d="M${gx(0)} ${gy(0)}L${gx(c.p1.x)} ${gy(c.p1.y)}M${gx(1)} ${gy(1)}L${gx(c.p2.x)} ${gy(c.p2.y)}" stroke="#FF9F0A" stroke-opacity=".55" stroke-width=".8" vector-effect="non-scaling-stroke"/>`)
+    + `<path d="${d}" fill="none" stroke="#FF9F0A" stroke-width="2.2" vector-effect="non-scaling-stroke"/>`;
+  $("gval").textContent = c.fn ? c.fn : `${c.p1.x.toFixed(2)}, ${c.p1.y.toFixed(2)}, ${c.p2.x.toFixed(2)}, ${c.p2.y.toFixed(2)}`;
+  if (!c.fn) [[c.p1.x, c.p1.y], [c.p2.x, c.p2.y]].forEach(([x, y]) => dot($("graph"), gx(x), gy(y), "gh", 14));
+}
+function dot(parent, xp, yp, cls, size, filled) {
+  const h = document.createElement("i");
+  h.className = cls;
+  Object.assign(h.style, { position: "absolute", left: `${xp}%`, top: `${yp}%`, width: `${size}px`, height: `${size}px`, margin: `-${size / 2}px`, borderRadius: "50%",
+    border: "2.5px solid #FF9F0A", background: filled ? "#FF9F0A" : "#20232A", pointerEvents: "none" });
+  parent.appendChild(h);
+}
+(function smallGraphDrag() {
+  const g = $("graph"); let drag = null;
+  const unit = (ev) => { const r = g.getBoundingClientRect(); return [(((ev.clientX - r.left) / r.width) * 100 - PAD) / (100 - 2 * PAD), (100 - PAD - ((ev.clientY - r.top) / r.height) * 100) / (100 - 2 * PAD)]; };
+  g.addEventListener("pointerdown", (ev) => {
+    const i = curSegIdx(active); if (i < 0) return;
+    const c = tracks[active].keys[i].curve; if (c.fn) return;
+    const [x, y] = unit(ev);
+    drag = { i, side: Math.hypot(x - c.p1.x, y - c.p1.y) <= Math.hypot(x - c.p2.x, y - c.p2.y) ? "out" : "in" };
+    record(); g.setPointerCapture(ev.pointerId);
+  });
+  g.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const [x, y] = unit(ev), tr = tracks[active], a = tr.keys[drag.i], b = tr.keys[drag.i + 1];
+    const point = { t: a.t + Math.min(1, Math.max(0, x)) * (b.t - a.t), v: a.v + y * (b.v - a.v) };
+    if (drag.side === "out") moveHandle(tr, drag.i, "out", point); else moveHandle(tr, drag.i + 1, "in", point);
+    renderAll();
+  });
+  const end = () => { drag = null; };
+  g.addEventListener("pointerup", end); g.addEventListener("pointercancel", end);
+})();
+
+/* ---------- timeline ---------- */
+const PX = 36;
+function buildTimeline() {
+  const inner = $("tlInner"), clip = document.createElement("div");
+  clip.className = "clip"; clip.style.left = "0px"; clip.style.width = `${DUR * PX}px`;
+  const c = document.createElement("canvas"); c.width = DUR * PX * 2; c.height = 80;
+  const x = c.getContext("2d");
+  for (let i = 0; i < c.width; i += 72) {
+    const g = x.createRadialGradient(i + 36, 40, 4, i + 36, 40, 30);
+    g.addColorStop(0, "#050505"); g.addColorStop(0.3, "#ff8a1a"); g.addColorStop(0.55, "#00b7cc"); g.addColorStop(1, "#1a1210");
+    x.fillStyle = g; x.fillRect(i, 0, 72, 80); x.fillStyle = "rgba(0,0,0,.35)"; x.fillRect(i + 71, 0, 1, 80);
+  }
+  c.style.width = `${DUR * PX}px`;
+  clip.appendChild(c);
+  const fr = document.createElement("i"); fr.className = "frame"; clip.appendChild(fr);
+  for (const side of ["left", "right"]) { const gr = document.createElement("i"); gr.className = "grip"; gr.style[side] = "4px"; clip.appendChild(gr); }
+  inner.appendChild(clip); inner.style.width = `${DUR * PX}px`;
+  const sc = $("tlScroll"); let drag = null;
+  sc.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, t }; setPlaying(false); sc.setPointerCapture(e.pointerId); });
+  sc.addEventListener("pointermove", (e) => { if (drag) seek(drag.t - (e.clientX - drag.x) / PX); });
+  sc.addEventListener("pointerup", () => { drag = null; });
+}
+function renderTimeline() {
+  const sc = $("tlScroll"), inner = $("tlInner"), par = sc.parentElement;
+  inner.style.transform = `translate3d(${par.clientWidth / 2 - (sc.getBoundingClientRect().left - par.getBoundingClientRect().left) - t * PX}px,0,0)`;
+  inner.querySelectorAll(".kmark").forEach((m) => m.remove());
+  const marks = new Map();
+  for (const id in tracks) for (const k of tracks[id].keys) { const key = k.t.toFixed(3); marks.set(key, marks.get(key) || id === active); }
+  for (const [kt, act] of marks) { const m = document.createElement("i"); m.className = `kmark${act ? " acc" : ""}`; m.style.left = `${Number(kt) * PX}px`; inner.appendChild(m); }
+}
+
+/* ---------- playback ---------- */
+const fmt = (time) => { const s = Math.floor(time), f = Math.floor((time - s) * 30); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}:${String(f).padStart(2, "0")}`; };
+function seek(v) { t = Math.min(DUR, Math.max(0, v)); worker?.postMessage({ seek: t }); renderAll(); }
+let lastNow = 0;
+function setPlaying(v) {
+  playing = v;
+  $("playIcon").innerHTML = v ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
+  worker?.postMessage({ playing: v }); lastNow = performance.now();
+  if (v) requestAnimationFrame(tick);
+}
+function tick(now) { if (!playing) return; t += (now - lastNow) / 1000; lastNow = now; if (t >= DUR) { t = DUR; setPlaying(false); } renderAll(); requestAnimationFrame(tick); }
+$("play").onclick = () => setPlaying(!playing);
+
+/* ---------- views ---------- */
+let view = "main";
+function setView(v) {
+  view = v;
+  document.body.classList.toggle("v-transform", v === "transform");
+  document.body.classList.toggle("v-curve", v === "curve");
+  requestAnimationFrame(() => { sizePreview(); renderAll(); });
+}
+$("dock").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll(".dock button").forEach((x) => x.classList.toggle("on", x === b));
+  if (b === document.querySelector(".dock button")) setView("transform");
+  if (b.textContent.includes("Speed")) openCurve(active);
+};
+
+/* ---------- Move & Transform (as in the owner's screen recording) ---------- */
+let tfTool = "move", tfSel = 0, linked = true, pcurve = false;
+const TOOL = { move: ["positionX", "positionY", "positionZ"], rotate: ["rotation"], scale: ["scaleW", "scaleH"], skew: ["skewX", "skewY"], opacity: ["opacity"], time: ["timeRemap"] };
+const RULER_K = { scaleW: 0.25, scaleH: 0.25, skewX: 0.1, skewY: 0.1, opacity: 0.2, timeRemap: 0.005, positionZ: 2 };
+function renderTf() {
+  document.querySelectorAll("#ttools [data-t]").forEach((b) => b.classList.toggle("on", b.dataset.t === tfTool));
+  const ids = TOOL[tfTool];
+  tfSel = Math.min(tfSel, ids.length - 1);
+  let html = ids.map((id, i) => `<div class="tval ${ids.length > 1 && tfTool !== "move" && i === tfSel ? "sel" : ""}" data-sel="${i}"><b class="num">${fmtV(id, val(id))}</b><small>${P[id].name}${hasKey(id) ? " ◆" : ""}</small></div>`);
+  if (tfTool === "scale") html.splice(1, 0, `<button class="tval link ${linked ? "on" : ""}" id="linkBtn" aria-label="Связать">${linked ? "🔗" : "⛓"}</button>`);
+  $("tvals").innerHTML = html.join("");
+  const mode = pcurve ? "curve" : tfTool === "move" ? "pad" : tfTool === "rotate" ? "dial" : "ruler";
+  $("tpad").classList.toggle("hidden", mode !== "pad");
+  $("dialw").classList.toggle("hidden", mode !== "dial");
+  $("ruler2").classList.toggle("hidden", mode !== "ruler");
+  $("pcurve").classList.toggle("hidden", mode !== "curve");
+  $("ttools").classList.toggle("hidden", pcurve);
+  $("ppresets").classList.toggle("hidden", !pcurve);
+  $("tvals").classList.toggle("hidden", pcurve);
+  $("tfKey").classList.toggle("keyon", ids.every(hasKey));
+  if (mode === "dial") {
+    const a = val("rotation");
+    $("dialVal").textContent = `${a.toFixed(1)}°`;
+    const rad = (a - 90) * Math.PI / 180;
+    Object.assign($("dialKnob").style, { left: `${50 + 50 * Math.cos(rad)}%`, top: `${50 + 50 * Math.sin(rad)}%` });
+  }
+  if (mode === "ruler") $("ticks").style.backgroundPositionX = `${-val(ids[tfSel]) / (RULER_K[ids[tfSel]] || 1)}px`;
+  if (mode === "curve") renderPCurve();
+}
+$("ttools").onclick = (e) => { const b = e.target.closest("[data-t]"); if (b) { tfTool = b.dataset.t; tfSel = 0; renderTf(); } };
+$("tvals").onclick = (e) => {
+  if (e.target.closest("#linkBtn")) { linked = !linked; return renderTf(); }
+  const v = e.target.closest("[data-sel]"); if (v) { tfSel = Number(v.dataset.sel); renderTf(); }
+};
+$("tfBack").onclick = () => { if (pcurve) { pcurve = false; return renderTf(); } setView("main"); };
+$("tfMore").onclick = () => { if (pcurve) return openCurve(TOOL[tfTool][0]); record(); for (const id of TOOL[tfTool]) { tracks[id].keys = []; tracks[id].value = P[id].def; } renderAll(); };
+$("tfKey").onclick = () => {
+  record();
+  const ids = TOOL[tfTool], all = ids.every(hasKey);
+  for (const id of ids) { if (all) removeKey(tracks[id], t, TOL); else if (!hasKey(id)) setKey(tracks[id], t, val(id), TOL); }
+  renderAll();
+};
+$("tfCurve").onclick = () => { pcurve = !pcurve; renderTf(); };
+function setScale(id, v) {
+  if (!linked) return setVal(id, v);
+  const other = id === "scaleW" ? "scaleH" : "scaleW", k = v / (val(id) || 1);
+  setVal(id, v); setVal(other, val(other) * k);
+}
+(function pad() {
+  const pad = $("tpad"), pts = new Map(); let last = null;
+  pad.addEventListener("pointerdown", (e) => { record(); pad.setPointerCapture(e.pointerId); pts.set(e.pointerId, 1); last = { x: e.clientX, y: e.clientY, id: e.pointerId }; pad.classList.toggle("fine", pts.size > 1); });
+  pad.addEventListener("pointermove", (e) => {
+    if (!last || e.pointerId !== last.id) return;
+    const f = pts.size > 1 ? 0.1 : 1, dx = (e.clientX - last.x) * f, dy = (e.clientY - last.y) * f;
+    last = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    setVal("positionX", val("positionX") + dx * 1.6); setVal("positionY", val("positionY") - dy * 1.6);
+    renderAll();
+  });
+  const up = (e) => { pts.delete(e.pointerId); pad.classList.toggle("fine", pts.size > 1); if (!pts.size) last = null; };
+  pad.addEventListener("pointerup", up); pad.addEventListener("pointercancel", up);
+})();
+(function dial() {
+  const d = $("dial"); let last = null;
+  const ang = (e) => { const r = d.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI; };
+  d.addEventListener("pointerdown", (e) => { record(); d.setPointerCapture(e.pointerId); last = ang(e); });
+  d.addEventListener("pointermove", (e) => {
+    if (last === null) return;
+    const a = ang(e); let da = a - last; if (da > 180) da -= 360; if (da < -180) da += 360; last = a;
+    setVal("rotation", val("rotation") + da); renderAll();
+  });
+  d.addEventListener("pointerup", () => { last = null; });
+})();
+(function ruler() {
+  const r = $("ruler2"), pts = new Map(); let last = null;
+  r.addEventListener("pointerdown", (e) => { record(); r.setPointerCapture(e.pointerId); pts.set(e.pointerId, 1); last = { x: e.clientX, id: e.pointerId }; });
+  r.addEventListener("pointermove", (e) => {
+    if (!last || e.pointerId !== last.id) return;
+    const f = pts.size > 1 ? 0.1 : 1, dx = (last.x - e.clientX) * f; last = { x: e.clientX, id: e.pointerId };
+    const id = TOOL[tfTool][tfSel], nv = val(id) + dx * (RULER_K[id] || 1);
+    if (tfTool === "scale") setScale(id, nv); else setVal(id, nv);
+    if (navigator.vibrate && Math.floor(val(id) / 5) !== Math.floor((val(id) - dx * (RULER_K[id] || 1)) / 5)) navigator.vibrate(2);
+    renderAll();
+  });
+  const up = (e) => { pts.delete(e.pointerId); if (!pts.size) last = null; };
+  r.addEventListener("pointerup", up); r.addEventListener("pointercancel", up);
+})();
+
+/* in-panel curve (Alight Motion style): small square graph, presets column, ‹ › segments, ⇄ reverse */
+let pseg = 0;
+const PPRE = [PRESETS[0], PRESETS[1], PRESETS[2], PRESETS[3], PRESETS[4], PRESETS[5], ...LIBRARY.filter((x) => ["velocity", "spring", "hold"].includes(x.id))];
+function pTrack() { const ids = TOOL[tfTool]; return tracks[ids[tfSel]] .keys.length >= 2 ? ids[tfSel] : ids.find((id) => tracks[id].keys.length >= 2) || ids[0]; }
+function renderPCurve() {
+  const id = pTrack(), k = tracks[id].keys, svg = $("psvg");
+  $("pgraph").querySelectorAll(".gh").forEach((n) => n.remove());
+  if (k.length < 2) { svg.innerHTML = ""; $("pLbl").textContent = "Нужно 2 ключа ◆"; $("ppresets").innerHTML = ""; return; }
+  const segI = segmentIndex(tracks[id], t);
+  pseg = segI >= 0 ? segI : Math.min(pseg, k.length - 2);
+  const c = k[pseg].curve;
+  $("pLbl").textContent = `${P[id].name} · отрезок ${pseg + 1}/${k.length - 1}`;
+  const px = (v) => 8 + v * 84, py = (v) => 82 - v * 64;
+  let d = ""; for (let n = 0; n <= 60; n++) { const x = n / 60; d += `${n ? "L" : "M"}${px(x).toFixed(2)} ${py(ease(c, x)).toFixed(2)}`; }
+  svg.innerHTML = (c.fn ? "" : `<path d="M${px(0)} ${py(0)}L${px(c.p1.x)} ${py(c.p1.y)}M${px(1)} ${py(1)}L${px(c.p2.x)} ${py(c.p2.y)}" stroke="#FF9F0A" stroke-opacity=".6" stroke-width=".8" vector-effect="non-scaling-stroke"/>`)
+    + `<path d="${d}" fill="none" stroke="#FF9F0A" stroke-width="2.4" vector-effect="non-scaling-stroke"/>`;
+  if (!c.fn) [[c.p1.x, c.p1.y], [c.p2.x, c.p2.y]].forEach(([x, y]) => dot($("pgraph"), px(x), py(y), "gh", 16, true));
+  $("ppresets").innerHTML = PPRE.map((p) => `<button data-c='${JSON.stringify(p.curve)}' class="${same(c, p.curve) ? "on" : ""}" aria-label="${p.name}">${miniIcon(p.curve)}</button>`).join("");
+}
+function miniIcon(c) { let d = ""; for (let n = 0; n <= 24; n++) { const x = n / 24; d += `${n ? "L" : "M"}${(3 + x * 20).toFixed(1)} ${(19 - ease(c, x) * 15).toFixed(1)}`; } return `<svg viewBox="0 0 26 22"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`; }
+$("ppresets").onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; record(); tracks[pTrack()].keys[pseg].curve = cloneCurve(JSON.parse(b.dataset.c)); renderAll(); };
+$("pPrev").onclick = () => { const k = tracks[pTrack()].keys; if (pseg > 0) { pseg--; seek((k[pseg].t + k[pseg + 1].t) / 2); } };
+$("pNext").onclick = () => { const k = tracks[pTrack()].keys; if (pseg < k.length - 2) { pseg++; seek((k[pseg].t + k[pseg + 1].t) / 2); } };
+(function pdrag() {
+  const g = $("pgraph"); let drag = null;
+  const unit = (ev) => { const r = g.getBoundingClientRect(); return [(((ev.clientX - r.left) / r.width) * 100 - 8) / 84, (82 - ((ev.clientY - r.top) / r.height) * 100) / 64]; };
+  g.addEventListener("pointerdown", (ev) => {
+    const id = pTrack(), k = tracks[id].keys; if (k.length < 2) return;
+    const c = k[pseg].curve; if (c.fn) return;
+    const [x, y] = unit(ev);
+    drag = { id, side: Math.hypot(x - c.p1.x, y - c.p1.y) <= Math.hypot(x - c.p2.x, y - c.p2.y) ? "out" : "in" };
+    record(); g.setPointerCapture(ev.pointerId);
+  });
+  g.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const [x, y] = unit(ev), tr = tracks[drag.id], a = tr.keys[pseg], b = tr.keys[pseg + 1];
+    const point = { t: a.t + Math.min(1, Math.max(0, x)) * (b.t - a.t), v: a.v + y * (b.v - a.v) };
+    if (drag.side === "out") moveHandle(tr, pseg, "out", point); else moveHandle(tr, pseg + 1, "in", point);
+    renderAll();
+  });
+  const end = () => { drag = null; };
+  g.addEventListener("pointerup", end); g.addEventListener("pointercancel", end);
+})();
+
+/* ---------- full curve editor: all keys of a property, auto-scaled ---------- */
+let cvParam = "glowRadius", cvMode = "value", cvKey = 0, cvClip = null;
+let myCurves = []; try { myCurves = JSON.parse(localStorage.getItem("eraj.curves") || "[]"); } catch {}
+function openCurve(id) {
+  cvParam = tracks[id]?.keys.length >= 2 ? id : Object.keys(tracks).find((k) => tracks[k].keys.length >= 2) || id;
+  const k = tracks[cvParam].keys; cvKey = Math.max(0, k.findIndex((x) => x.t >= t - TOL)); if (cvKey >= k.length) cvKey = k.length - 1;
+  setView("curve");
+}
+// the segment whose numbers/presets are edited: out of the selected key (or into it for the last key)
+const segOf = () => { const k = tracks[cvParam].keys; if (k.length < 2) return -1; return Math.min(cvKey, k.length - 2); };
+let view2 = null;
+function frameOf() {
+  const tr = tracks[cvParam];
+  if (cvMode === "value") { const b = graphBounds(tr); return { t0: b.t0, t1: b.t1, y0: b.v0, y1: b.v1 }; }
+  const k = tr.keys, t0 = k[0].t, t1 = k[k.length - 1].t;
+  let lo = 0, hi = 0;
+  for (let n = 0; n <= 200; n++) { const s = speedAt(tr, t0 + ((t1 - t0) * n) / 200); lo = Math.min(lo, s); hi = Math.max(hi, s); }
+  for (let i = 0; i < k.length; i++) for (const side of ["in", "out"]) { const s = keySpeed(tr, i, side); lo = Math.min(lo, s); hi = Math.max(hi, s); }
+  const pad = (hi - lo || 1) * 0.15;
+  return { t0, t1, y0: lo - pad, y1: hi + pad };
+}
+const MX = 7, MY = 10;
+const X = (time) => MX + ((time - view2.t0) / (view2.t1 - view2.t0)) * (100 - 2 * MX);
+const Y = (v) => 100 - MY - ((v - view2.y0) / (view2.y1 - view2.y0)) * (100 - 2 * MY);
+const invX = (xp) => view2.t0 + ((xp - MX) / (100 - 2 * MX)) * (view2.t1 - view2.t0);
+const invY = (yp) => view2.y0 + ((100 - MY - yp) / (100 - 2 * MY)) * (view2.y1 - view2.y0);
+
+function handlesOfKey(tr, i) {
+  const out = [];
+  if (cvMode === "value") {
+    const o = outHandle(tr, i), n = inHandle(tr, i);
+    if (n) out.push({ side: "in", t: n.t, v: n.v });
+    if (o) out.push({ side: "out", t: o.t, v: o.v });
+  } else {
+    const k = tr.keys;
+    if (k[i - 1] && !k[i - 1].curve.fn) out.push({ side: "in", t: k[i].t - (1 - k[i - 1].curve.p2.x) * (k[i].t - k[i - 1].t), v: keySpeed(tr, i, "in") });
+    if (k[i + 1] && !k[i].curve.fn) out.push({ side: "out", t: k[i].t + k[i].curve.p1.x * (k[i + 1].t - k[i].t), v: keySpeed(tr, i, "out") });
+  }
+  return out;
+}
+
+function renderCv() {
+  const tr = tracks[cvParam], k = tr.keys, svg = $("cvSvg"), big = $("cvBig");
+  big.querySelectorAll(".bh").forEach((n) => n.remove());
+  $("cvTitle").textContent = `Кривая · ${P[cvParam].name}`;
+  $("cvProps").innerHTML = Object.keys(tracks).filter((id) => tracks[id].keys.length >= 2)
+    .map((id) => `<button data-p="${id}" class="${id === cvParam ? "on" : ""}">${P[id].name} ♦${tracks[id].keys.length}</button>`).join("") || `<button>Поставь 2 ключа ♦</button>`;
+  document.querySelectorAll("#cvMode button").forEach((b) => b.classList.toggle("on", b.dataset.m === cvMode));
+  if (k.length < 2) { svg.innerHTML = ""; $("cvSeg").textContent = "—"; $("cvHint").textContent = ""; renderPresets(null); return; }
+  cvKey = Math.min(cvKey, k.length - 1);
+  $("cvSeg").textContent = `${cvKey + 1}/${k.length}`;
+  document.querySelectorAll("#cvHandles button").forEach((b) => b.classList.toggle("on", b.dataset.h === (k[cvKey].handles || "smooth")));
+  view2 = frameOf();
+  // grid with labels: the grid follows the auto-scaled range
+  let grid = "";
+  const step = niceStep(view2.y1 - view2.y0);
+  for (let v = Math.ceil(view2.y0 / step) * step; v <= view2.y1; v += step) grid += `<path d="M0 ${Y(v)}H100" stroke="rgba(255,255,255,${Math.abs(v) < 1e-9 ? 0.18 : 0.06})" stroke-width=".4"/><text x="1" y="${Y(v) - 1}" fill="#8E95A2" font-size="3.2">${+v.toFixed(2)}</text>`;
+  for (const key of k) grid += `<path d="M${X(key.t)} 0V100" stroke="rgba(255,255,255,.05)" stroke-width=".4"/>`;
+  const N = 220; let d = "";
+  for (let n = 0; n <= N; n++) {
+    const time = k[0].t + ((k[k.length - 1].t - k[0].t) * n) / N;
+    const v = cvMode === "value" ? valueAt(tr, time) : speedAt(tr, time);
+    d += `${n ? "L" : "M"}${X(time).toFixed(2)} ${Y(v).toFixed(2)}`;
+  }
+  const fill = cvMode === "speed" ? `<path d="${d}L${X(k[k.length - 1].t)} ${Y(0)}L${X(k[0].t)} ${Y(0)}Z" fill="#FF9F0A" fill-opacity=".12"/>` : "";
+  let lines = "";
+  for (const h of handlesOfKey(tr, cvKey)) lines += `<path d="M${X(k[cvKey].t)} ${Y(cvMode === "value" ? k[cvKey].v : h.v)}L${X(h.t)} ${Y(h.v)}" stroke="#FF9F0A" stroke-opacity=".6" stroke-width=".8" vector-effect="non-scaling-stroke"/>`;
+  const ph = t >= k[0].t && t <= k[k.length - 1].t ? `<path d="M${X(t)} 0V100" stroke="#FF9F0A" stroke-opacity=".35" stroke-width=".6" vector-effect="non-scaling-stroke"/>` : "";
+  svg.innerHTML = grid + ph + fill + `<path d="${d}" fill="none" stroke="#FF9F0A" stroke-width="2.2" vector-effect="non-scaling-stroke"/>` + lines;
+  // keys (diamonds) and handles of the selected key
+  k.forEach((key, i) => {
+    const yv = cvMode === "value" ? key.v : keySpeed(tr, i, i === k.length - 1 ? "in" : "out");
+    const m = document.createElement("i");
+    m.className = "bh";
+    Object.assign(m.style, { position: "absolute", left: `${X(key.t)}%`, top: `${Y(yv)}%`, width: "11px", height: "11px", margin: "-5.5px", transform: "rotate(45deg)",
+      background: i === cvKey ? "#FF9F0A" : "#F3F4F6", pointerEvents: "none" });
+    big.appendChild(m);
+  });
+  for (const h of handlesOfKey(tr, cvKey)) dot(big, X(h.t), Y(h.v), "bh", 18);
+  $("cvHint").textContent = cvMode === "value" ? "Значение · тяни ручки, тап по ◆ — выбрать ключ" : "Скорость, ед./с · вверх-вниз — скорость, влево-вправо — влияние";
+  const si = segOf(), c = k[si].curve;
+  for (let n = 0; n < 4; n++) { const inp = $("n" + n); inp.disabled = !!c.fn; inp.value = c.fn ? "" : [c.p1.x, c.p1.y, c.p2.x, c.p2.y][n].toFixed(2); }
+  renderPresets(c);
+}
+function niceStep(range) { const r = range / 4, p = Math.pow(10, Math.floor(Math.log10(r))); return [1, 2, 5, 10].map((m) => m * p).find((s) => s >= r) || p * 10; }
+
+function libIcon(c) {
+  const ix = (v) => 4 + v * 32, iy = (v) => 26 - v * 22;
+  let d = ""; for (let n = 0; n <= 40; n++) { const x = n / 40; d += `${n ? "L" : "M"}${ix(x).toFixed(1)} ${iy(ease(c, x)).toFixed(1)}`; }
+  return `<svg viewBox="0 0 40 30"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6"/><circle r="2.4" fill="#FF9F0A" class="dot" style="offset-path:path('${d}')"/></svg>`;
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function renderPresets(cur) {
+  $("cvPresets").innerHTML = PRESETS.map((p) => `<button data-c='${JSON.stringify(p.curve)}' class="${cur && same(cur, p.curve) ? "on" : ""}">${p.name}</button>`).join("");
+  let html = "", g = "";
+  for (const x of LIBRARY) { if (x.g !== g) { g = x.g; html += `<span class="grp">${g}</span>`; } html += `<button data-c='${JSON.stringify(x.curve)}' class="${cur && same(cur, x.curve) ? "on" : ""}">${libIcon(x.curve)}${x.name}</button>`; }
+  if (myCurves.length) { html += `<span class="grp">Мои</span>`; myCurves.forEach((c, n) => { html += `<button data-c='${JSON.stringify(c)}' class="${cur && same(cur, c) ? "on" : ""}">${libIcon(c)}Моя ${n + 1}</button>`; }); }
+  $("cvLib").innerHTML = html;
+}
+function applyCurve(c) { const si = segOf(); if (si < 0) return; record(); tracks[cvParam].keys[si].curve = cloneCurve(c); renderAll(); }
+$("cvPresets").onclick = (e) => { const b = e.target.closest("[data-c]"); if (b) applyCurve(JSON.parse(b.dataset.c)); };
+$("cvLib").onclick = (e) => { const b = e.target.closest("[data-c]"); if (b) applyCurve(JSON.parse(b.dataset.c)); };
+$("cvProps").onclick = (e) => { const b = e.target.closest("[data-p]"); if (b) { cvParam = b.dataset.p; cvKey = 0; renderCv(); } };
+$("cvMode").onclick = (e) => { const b = e.target.closest("[data-m]"); if (b) { cvMode = b.dataset.m; renderCv(); } };
+$("cvHandles").onclick = (e) => { const b = e.target.closest("[data-h]"); if (!b || tracks[cvParam].keys.length < 2) return; record(); setHandleMode(tracks[cvParam], cvKey, b.dataset.h); renderAll(); };
+$("cvBack").onclick = () => setView("main");
+$("cvPrev").onclick = () => { if (cvKey > 0) { cvKey--; seek(tracks[cvParam].keys[cvKey].t); } };
+$("cvNext").onclick = () => { if (cvKey < tracks[cvParam].keys.length - 1) { cvKey++; seek(tracks[cvParam].keys[cvKey].t); } };
+$("cvCopy").onclick = () => { const si = segOf(); if (si >= 0) cvClip = cloneCurve(tracks[cvParam].keys[si].curve); };
+$("cvPaste").onclick = () => { if (cvClip) applyCurve(cvClip); };
+$("cvSave").onclick = () => { const si = segOf(); if (si < 0) return; myCurves.push(cloneCurve(tracks[cvParam].keys[si].curve)); try { localStorage.setItem("eraj.curves", JSON.stringify(myCurves)); } catch {} renderCv(); };
+$("cvAll").onclick = () => { const si = segOf(); if (si < 0) return; record(); const c = tracks[cvParam].keys[si].curve; tracks[cvParam].keys.forEach((k) => { k.curve = cloneCurve(c); }); renderAll(); };
+for (let n = 0; n < 4; n++) $("n" + n).addEventListener("change", (ev) => {
+  const si = segOf(); if (si < 0) return;
+  const c = tracks[cvParam].keys[si].curve; if (c.fn) return;
+  record();
+  const v = Number(ev.target.value), pts = [c.p1.x, c.p1.y, c.p2.x, c.p2.y];
+  pts[n] = v;
+  tracks[cvParam].keys[si].curve = curve(...pts); // x is clamped to [0,1], y stays free
+  renderAll();
+});
+(function bigDrag() {
+  const big = $("cvBig"); let drag = null;
+  const pos = (ev) => { const r = big.getBoundingClientRect(); return [((ev.clientX - r.left) / r.width) * 100, ((ev.clientY - r.top) / r.height) * 100]; };
+  big.addEventListener("pointerdown", (ev) => {
+    const tr = tracks[cvParam]; if (tr.keys.length < 2) return;
+    view2 = frameOf();
+    const [px, py] = pos(ev);
+    const hs = handlesOfKey(tr, cvKey).map((h) => ({ ...h, d: Math.hypot(px - X(h.t), (py - Y(h.v)) * 0.6) }));
+    const best = hs.sort((a, b) => a.d - b.d)[0];
+    if (best && best.d < 9) { drag = { side: best.side, frame: view2 }; record(); big.setPointerCapture(ev.pointerId); return; }
+    // otherwise: tap on a key selects it
+    let pick = -1, pd = 1e9;
+    tr.keys.forEach((k, i) => { const d = Math.abs(px - X(k.t)); if (d < pd) { pd = d; pick = i; } });
+    if (pick >= 0 && pd < 8) { cvKey = pick; seek(tr.keys[pick].t); }
+  });
+  big.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    view2 = drag.frame; // keep the scale steady while dragging, it re-fits on release
+    const [px, py] = pos(ev), tr = tracks[cvParam], k = tr.keys, i = cvKey;
+    if (cvMode === "value") moveHandle(tr, i, drag.side, { t: invX(px), v: invY(py) });
+    else {
+      const sp = invY(py);
+      if (drag.side === "out") setHandleSpeed(tr, i, "out", sp, (invX(px) - k[i].t) / (k[i + 1].t - k[i].t));
+      else setHandleSpeed(tr, i, "in", sp, (k[i].t - invX(px)) / (k[i].t - k[i - 1].t));
+    }
+    renderParams(); renderSmallGraph(); pushState(); renderCvKeepFrame();
+  });
+  const end = () => { if (drag) { drag = null; renderAll(); } };
+  big.addEventListener("pointerup", end); big.addEventListener("pointercancel", end);
+})();
+// redraw during a drag without re-fitting the axes (so the handle stays under the finger)
+let keepFrame = false;
+function renderCvKeepFrame() { keepFrame = true; renderCv(); keepFrame = false; }
+const _frameOf = frameOf;
+frameOf = function () { return keepFrame && view2 ? view2 : _frameOf(); };
+
+/* ---------- render ---------- */
+function renderAll() {
+  $("tc").textContent = fmt(t);
+  renderParams(); renderSmallGraph(); renderTimeline(); pushState();
+  if (view === "transform") renderTf();
+  if (view === "curve") renderCv();
+}
+buildParams();
+buildTimeline();
+sizePreview();
+addEventListener("resize", () => { sizePreview(); renderAll(); });
+renderAll();
+
+</script>
+</body>
+</html>

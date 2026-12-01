@@ -1,0 +1,59 @@
+name: Eraj APK
+
+on:
+  push:
+    paths:
+      - "apps/eraj/**"
+      - ".github/workflows/eraj-apk.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: eraj-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/eraj
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/eraj/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Copy web app into the Android project
+        run: npm run sync
+
+      - name: Use the fixed signing key (so updates install over the old app)
+        run: |
+          mkdir -p ~/.android
+          cp signing/eraj-debug.keystore ~/.android/debug.keystore
+
+      - name: Build APK
+        working-directory: apps/eraj/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          VERSION=$(node -p "require('../package.json').version")
+          cp app/build/outputs/apk/debug/app-debug.apk "../Eraj-$VERSION.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eraj-apk
+          path: apps/eraj/Eraj-*.apk
+          retention-days: 30

@@ -1,0 +1,304 @@
+/* Transform properties and keyframes for clips and layers.
+   Clips keep their transform in clip.tf; layers keep x/y/scale|size/rotation/opacity/skew/3D on themselves.
+   item.kf = { prop: [{ t, v, e? }] } — t in seconds from the item's start, e = cubic Bézier [x1, y1, x2, y2]
+   for the way from this key to the next (default: smooth in-out). */
+
+export const isClipItem = (item) => !!item && item.mediaId && !("start" in item) && item.type === undefined;
+
+/** Which field holds the size: text layers use `size`, everything else `scale`. */
+export const scaleKey = (item) => (item.type === "text" ? "size" : "scale");
+/** Props the transport ◆ keys at once. */
+export const PROPS = (item) => ["x", "y", scaleKey(item), "rotation", "opacity"];
+export const EXTRA = ["z", "skewX", "skewY", "rotX", "rotY", "sx", "sy"];
+export const ALL_PROPS = (item) => [...PROPS(item), ...EXTRA];
+
+const holder = (item) => {
+  if (isClipItem(item)) {
+    item.tf ??= { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1 };
+    return item.tf;
+  }
+  return item;
+};
+
+const DEFAULTS = { x: 0.5, y: 0.5, scale: 1, size: 0.1, rotation: 0, opacity: 1, z: 0, skewX: 0, skewY: 0, rotX: 0, rotY: 0, sx: 1, sy: 1, speed: 1 };
+export const SMOOTH = [0.65, 0, 0.35, 1];
+
+export const CURVE_PRESETS = [
+  { id: "linear", name: "Линейно", e: [0, 0, 1, 1] },
+  { id: "smooth", name: "Плавно", e: SMOOTH },
+  { id: "out", name: "Резкий старт", e: [0.1, 0.9, 0.2, 1] },
+  { id: "in", name: "Резкий стоп", e: [0.8, 0, 0.9, 0.1] },
+  { id: "spring", name: "Пружина", e: [0.3, 1.6, 0.55, 1] },
+  { id: "velocity", name: "Velocity", e: [0.95, 0, 0.05, 1] },
+];
+
+/** y of a cubic Bézier easing at progress x (Newton's method with a bisection fallback). */
+export function bezier(e, x) {
+  const [x1, y1, x2, y2] = e;
+  const bx = (t) => 3 * (1 - t) * (1 - t) * t * x1 + 3 * (1 - t) * t * t * x2 + t * t * t;
+  const by = (t) => 3 * (1 - t) * (1 - t) * t * y1 + 3 * (1 - t) * t * t * y2 + t * t * t;
+  const dx = (t) => 3 * (1 - t) * (1 - t) * x1 + 6 * (1 - t) * t * (x2 - x1) + 3 * t * t * (1 - x2);
+  let t = x;
+  for (let i = 0; i < 8; i++) {
+    const err = bx(t) - x, d = dx(t);
+    if (Math.abs(err) < 1e-5) return by(t);
+    if (Math.abs(d) < 1e-6) break;
+    t = Math.min(1, Math.max(0, t - err / d));
+  }
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 30; i++) { t = (lo + hi) / 2; if (bx(t) < x) lo = t; else hi = t; }
+  return by(t);
+}
+
+/** Curve types for the way from a key to the next (key.c): Bézier (default, key.e), bounce, elastic, steps (key.n). */
+export const CURVE_TYPES = [
+  { id: "bezier", name: "Безье" }, { id: "bounce", name: "Отскок" }, { id: "elastic", name: "Упругость" }, { id: "steps", name: "Ступени" },
+  { id: "esteps", name: "Упр. ступени" }, { id: "random", name: "Случайно" },
+];
+const elasticOut = (p) => (p <= 0 ? 0 : p >= 1 ? 1 : Math.pow(2, -10 * p) * Math.sin((p * 10 - 0.75) * (2 * Math.PI / 3)) + 1);
+/** Repeatable pseudo-random number 0..1 for step i of a key (same every frame and in export). */
+const rnd = (seed, i) => { const x = Math.sin((seed + 1) * 12.9898 + (i + 1) * 78.233) * 43758.5453; return x - Math.floor(x); };
+function bounceOut(p) {
+  const n = 7.5625, d = 2.75;
+  if (p < 1 / d) return n * p * p;
+  if (p < 2 / d) return n * (p -= 1.5 / d) * p + 0.75;
+  if (p < 2.5 / d) return n * (p -= 2.25 / d) * p + 0.9375;
+  return n * (p -= 2.625 / d) * p + 0.984375;
+}
+/** Eased progress 0..1 (may overshoot) of the segment that starts at key `k`, at linear progress p. */
+export function easeOf(k, p) {
+  if (k.c === "steps") { const n = Math.max(2, k.n || 4); return p >= 1 ? 1 : Math.floor(p * n) / n; }
+  if (k.c === "bounce") return bounceOut(p);
+  if (k.c === "elastic") return elasticOut(p);
+  if (k.c === "esteps") {   // steps with an elastic bounce at each step (Alight Motion's "Elastic Steps")
+    const n = Math.max(2, k.n || 4);
+    if (p >= 1) return 1;
+    const i = Math.floor(p * n), f = p * n - i;
+    return (i + elasticOut(Math.min(1, f * 3))) / n;
+  }
+  if (k.c === "random") {   // jumps to random values in n steps, lands on the next key
+    const n = Math.max(2, k.n || 8);
+    if (p >= 1) return 1;
+    return rnd(Math.round(k.t * 1000), Math.floor(p * n));
+  }
+  return bezier(k.e || SMOOTH, p);
+}
+
+function interp(keys, t) {
+  if (t <= keys[0].t) return keys[0].v;
+  const last = keys[keys.length - 1];
+  if (t >= last.t) return last.v;
+  for (let i = 0; i < keys.length - 1; i++) {
+    const a = keys[i], b = keys[i + 1];
+    if (t >= a.t && t <= b.t) return a.v + (b.v - a.v) * easeOf(a, (t - a.t) / (b.t - a.t || 1));
+  }
+  return last.v;
+}
+
+/** Value of `prop` at `local` seconds into the item, with keyframes applied. */
+export function getProp(item, prop, local) {
+  const keys = item.kf?.[prop]?.length ? item.kf[prop] : item.bk?.[prop];   // section keys win over the quick (base) key
+  if (keys?.length) return interp(keys, local);
+  if (prop.startsWith("adj.")) return item.adjust?.[prop.slice(4)] ?? (prop === "adj.lookAmt" ? 100 : 0);
+  if (prop === "volume") return item.volume ?? 1;
+  if (prop.startsWith("mask.")) return item.mask?.[prop.slice(5)] ?? MASK_DEF[prop.slice(5)] ?? 0;
+  const v = holder(item)[prop];
+  return v ?? DEFAULTS[prop];
+}
+const writePlain = (item, prop, value) => {
+  if (prop.startsWith("adj.")) { item.adjust ??= {}; item.adjust[prop.slice(4)] = value; }
+  else if (prop === "volume") item.volume = value;
+  else if (prop.startsWith("mask.")) { if (item.mask) item.mask[prop.slice(5)] = value; }
+  else holder(item)[prop] = value;
+};
+/** Settings the quick key (◆ in the panel) remembers besides the transform: colour settings and volume (owner: like CapCut). */
+export const ADJ_KEYS = ["brightness", "contrast", "saturation", "hue", "blur", "bw", "sepia", "vibrance", "sharpen", "clarity",
+  "highlights", "shadows", "whites", "blacks", "temp", "tint", "fade", "vignette", "grain", "lookAmt"];
+/* Маска (owner 2026-12-01): its numbers ride the star key too, so a mask can move between two stars like CapCut. */
+export const MASK_KEYS = ["x", "y", "w", "h", "rot", "feather", "round", "op", "exp"];
+export const MASK_DEF = { x: 0, y: 0, w: 0.6, h: 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0 };
+const baseKeyProps = (item) => [...ALL_PROPS(item), ...(item.type !== "audio" ? ADJ_KEYS.map((k) => "adj." + k) : []),
+  ...(item.mask && item.mask.type !== "pen" ? MASK_KEYS.map((k) => "mask." + k) : item.mask ? ["mask.x", "mask.y", "mask.rot", "mask.feather", "mask.op", "mask.exp"] : []),   // the star = every section (owner 2026-12-01)
+  ...((item.type === "media" && item.kind === "video") || item.type === "audio" ? ["volume"] : [])];
+
+/** All transform values at `local` seconds. */
+export function transformAt(item, local) {
+  const out = {};
+  for (const p of ALL_PROPS(item)) out[p] = getProp(item, p, local);
+  return out;
+}
+
+/** A layer copy with keyframed values baked in, for drawing and hit-testing. */
+export function layerAt(l, local) {
+  if (!l.kf && !l.bk) return l;
+  const out = { ...l, ...transformAt(l, local) };
+  const has = (p) => l.kf?.[p]?.length || l.bk?.[p]?.length;
+  if (ADJ_KEYS.some((k) => has("adj." + k))) out.adjust = { ...l.adjust, ...Object.fromEntries(ADJ_KEYS.map((k) => [k, getProp(l, "adj." + k, local)])) };   // keeps Кривые
+  if (has("volume")) out.volume = getProp(l, "volume", local);
+  if (l.mask && MASK_KEYS.some((k) => has("mask." + k))) out.mask = { ...l.mask, ...Object.fromEntries(MASK_KEYS.map((k) => [k, getProp(l, "mask." + k, local)])) };
+  return out;
+}
+
+const near = (a, b, fps) => Math.abs(a - b) < 0.5 / fps;
+/* key zone (owner): when the line is within a few pixels of a key, it holds that key - edits go into it, the key
+   button shows it - without pulling the line (no magnet). The editor sets the zone in seconds from the zoom. */
+let ZONE = 0;
+export const setKeyZone = (sec) => { ZONE = Math.max(0, sec || 0); };
+const nearEdit = (a, b, fps) => Math.abs(a - b) < Math.max(0.5 / fps, ZONE);
+export const keyNear = nearEdit;
+
+/**
+ * Sets `prop` at `local`. If the property is keyframed (or `forceKey`), the key at this time is created
+ * or updated; otherwise the plain value changes.
+ */
+export function setProp(item, prop, value, local, fps, forceKey = false) {
+  const keys = item.kf?.[prop];
+  // star keys like CapCut / Alight (owner 2026-12-01): once the object has a star, a change anywhere else makes a new FULL
+  // star there (every setting remembered as it is now), and only that star takes the change
+  if (!keys?.length && !forceKey && prop !== "speed" && item.bk && Object.keys(item.bk).length) {
+    const stars = baseTimes(item, fps);
+    if (!stars.some((x) => nearEdit(x, local, fps))) {
+      const now = baseKeyProps(item).filter((p) => p !== prop && !item.kf?.[p]?.length).map((p) => [p, getProp(item, p, local)]);
+      for (const [p, v] of now) starSet(item, p, v, local, fps, stars);
+    }
+    return starSet(item, prop, value, local, fps, stars);
+  }
+  // the line stands on a key and this setting has no keys yet: the change belongs to that key only (owner, like
+  // CapCut): the setting gets keys at every key time with its old value, then this key takes the new value, so the
+  // picture changes towards this key and comes back after it. Off a key, an unkeyed setting changes the whole video.
+  if (!keys?.length && !forceKey && prop !== "speed") {
+    const all = keyTimes(item, fps), here = all.find((x) => nearEdit(x, local, fps));
+    if (here !== undefined) {
+      const old = getProp(item, prop, local);
+      const baseHere = baseTimes(item, fps).some((x) => nearEdit(x, here, fps)) && !keyTimes({ kf: item.kf }, fps).some((x) => nearEdit(x, here, fps));
+      const times = baseHere ? baseTimes(item, fps) : all;
+      const store = baseHere ? (item.bk ??= {}) : (item.kf ??= {});
+      store[prop] = times.map((x) => ({ t: x, v: near(x, here, fps) ? value : old }));
+      return;
+    }
+  }
+  if (keys?.length || forceKey) {
+    item.kf ??= {};
+    const list = (item.kf[prop] ??= []);
+    const k = list.find((x) => nearEdit(x.t, local, fps));
+    if (k) k.v = value;
+    else { list.push({ t: local, v: value }); list.sort((a, b) => a.t - b.t); }
+  } else writePlain(item, prop, value);
+}
+
+/** The quick key (star in the panel, like CapCut) lives apart from the section keys: item.bk[prop] (owner: every
+    section has its own keys; Сдвиг keys never show in Поворот, the quick key never shows in any section). */
+/** One setting into the star key at `local`; a setting the stars never had gets keys at every star time with its old value. */
+function starSet(item, prop, value, local, fps, stars) {
+  item.bk ??= {};
+  if (!item.bk[prop]?.length) { const old = getProp(item, prop, local); item.bk[prop] = stars.map((t) => ({ t, v: old })); }
+  setBase(item, prop, value, local, fps);
+}
+function setBase(item, prop, value, local, fps) {
+  item.bk ??= {};
+  const list = (item.bk[prop] ??= []);
+  const k = list.find((x) => nearEdit(x.t, local, fps));
+  if (k) k.v = value;
+  else { list.push({ t: local, v: value }); list.sort((a, b) => a.t - b.t); }
+}
+const baseTimes = (item, fps) => keyTimes({ kf: item.bk }, fps);
+export const hasBaseKeyAt = (item, local, fps) => baseTimes(item, fps).some((t) => nearEdit(t, local, fps));
+
+/** Times (local) of all keyframes of an item (or of one prop), merged; without `prop` the quick keys count too. */
+export function keyTimes(item, fps, prop) {
+  const out = [];
+  const lists = prop ? [item.kf?.[prop] || []] : [...Object.values(item.kf || {}), ...Object.values(item.bk || {})];
+  for (const list of lists) for (const k of list) if (!out.some((t) => near(t, k.t, fps))) out.push(k.t);
+  return out.sort((a, b) => a - b);
+}
+
+export const hasKeyAt = (item, local, fps, prop) => keyTimes(item, fps, prop).some((t) => nearEdit(t, local, fps));
+
+function removeKeysAt(item, local, fps, props) {
+  for (const p of props) {
+    if (!item.kf?.[p]) continue;
+    const v = getProp(item, p, local);
+    item.kf[p] = item.kf[p].filter((k) => !nearEdit(k.t, local, fps));
+    if (!item.kf[p].length) { delete item.kf[p]; writePlain(item, p, v); }
+  }
+  if (item.kf && !Object.keys(item.kf).length) delete item.kf;
+}
+
+/** ◆ in the control bar: keys for the main props at `local`, or removes all keys there. */
+export function toggleKey(item, local, fps) {
+  if (hasBaseKeyAt(item, local, fps)) {
+    for (const p of Object.keys(item.bk)) {
+      const v = getProp(item, p, local);
+      item.bk[p] = item.bk[p].filter((k) => !nearEdit(k.t, local, fps));
+      if (!item.bk[p].length) { delete item.bk[p]; writePlain(item, p, v); }
+    }
+    if (!Object.keys(item.bk).length) delete item.bk;
+    return false;
+  }
+  const vals = baseKeyProps(item).map((p) => [p, getProp(item, p, local)]);
+  for (const [p, v] of vals) setBase(item, p, v, local, fps);
+  return true;
+}
+
+/** Old projects kept the quick key inside the section lists: a key time present on every base prop is moved to item.bk. */
+export function splitBaseKeys(item, fps) {
+  if (!item?.kf || item.bk) return;
+  const props = [...PROPS(item), ...(item.type === "media" || item.mediaId ? ADJ_KEYS.map((k) => "adj." + k) : [])];   // the old quick-key list
+  if (!props.every((p) => item.kf[p]?.length)) return;
+  const times = item.kf[props[0]].map((k) => k.t).filter((t) => props.every((p) => item.kf[p].some((k) => near(k.t, t, fps))));
+  if (!times.length) return;
+  for (const p of props) {
+    const mine = item.kf[p].filter((k) => times.some((t) => near(t, k.t, fps)));
+    item.kf[p] = item.kf[p].filter((k) => !mine.includes(k));
+    if (mine.length) { (item.bk ??= {})[p] = mine; }
+    if (!item.kf[p].length) delete item.kf[p];
+  }
+  if (!Object.keys(item.kf).length) delete item.kf;
+}
+
+/** ♦ next to one parameter: key or un-key just that parameter. */
+export function toggleKeyProp(item, prop, local, fps) {
+  if (hasKeyAt(item, local, fps, prop)) { removeKeysAt(item, local, fps, [prop]); return false; }
+  setProp(item, prop, getProp(item, prop, local), local, fps, true);
+  return true;
+}
+
+/** The key that starts the segment around `local` for `prop` (the one whose curve is edited), or null. */
+export function segmentAt(item, prop, local) {
+  const keys = item.kf?.[prop];
+  if (!keys || keys.length < 2) return null;
+  let i = keys.findIndex((k, j) => j < keys.length - 1 && local >= k.t && local < keys[j + 1].t);
+  if (i < 0) i = local < keys[0].t ? 0 : keys.length - 2;
+  return { from: keys[i], to: keys[i + 1], index: i };
+}
+
+/** Props of an item that have at least two keys (so a curve exists). */
+export const curvedProps = (item) => Object.keys(item.kf || {}).filter((p) => item.kf[p].length >= 2);
+
+/** Resets transform (and removes keyframes) to defaults. */
+export function resetTransform(item) {
+  delete item.kf;
+  if (isClipItem(item)) item.tf = { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1 };
+  else { item.x = 0.5; item.y = 0.5; item.rotation = 0; item.opacity = 1; for (const p of EXTRA) delete item[p]; }
+}
+
+/* ---------- time remap: speed with keys (owner: like Alight Motion's "Ремаппинг времени") ---------- */
+const remapCache = new WeakMap();
+const STEP = 1 / 120;
+/** Seconds into the source file at `local` seconds into the item: in + the integral of speed over time. */
+export function srcTime(l, local) {
+  const keys = l.kf?.speed;
+  if (!keys || keys.length < 1) return (l.in || 0) + local * (l.speed || 1);
+  const sig = JSON.stringify(keys) + "|" + l.duration;
+  let c = remapCache.get(l);
+  if (!c || c.sig !== sig) {
+    const n = Math.ceil(((l.duration || 0) + 1) / STEP) + 1, acc = new Float64Array(n);
+    for (let i = 1; i < n; i++) acc[i] = acc[i - 1] + STEP * Math.max(0.01, getProp(l, "speed", (i - 0.5) * STEP));
+    c = { sig, acc };
+    remapCache.set(l, c);
+  }
+  const x = Math.max(0, local) / STEP, i = Math.min(c.acc.length - 2, Math.floor(x)), f = x - i;
+  return (l.in || 0) + c.acc[i] + (c.acc[i + 1] - c.acc[i]) * f;
+}
+/** Speed at `local` (with keys). */
+export const speedAt = (l, local) => getProp(l, "speed", local) || 1;

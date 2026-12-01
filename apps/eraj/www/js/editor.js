@@ -1,0 +1,3916 @@
+/* Editor: gallery import (with permission), preview player, timeline (main track + layer rows),
+   clip and layer tools, + menu, 3D objects, text/subtitles, adjustments, project settings. */
+import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
+import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
+import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask } from "./layers.js";
+import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } from "./glfx.js";
+import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
+import { ANIMS, FILTERS } from "./anim.js";
+import { mountProjectForm } from "./projectform.js";
+import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt } from "./keyframes.js";
+import { SHAPES, MATERIALS, render3D } from "./three3d.js";
+import { isNative, Media, Gallery, App } from "./native.js";
+
+const $ = (s) => document.querySelector(s);
+let ui; // { save, toast, buzz, dialog, uid, frameSize, seg, settings, aspectOf }
+let project = null;
+let sel = null; // { type: "clip" | "layer", id }
+let pxPerSec = 60;
+let t = 0;
+let playing = false;
+let activeClipId = null;
+let lastFrameTs = 0;
+let lastScrollSet = -1, lastScrollLeft = 0;
+let pickMode = "main"; // what the file picker adds: "main" clips or an "overlay" layer
+const elements = new Map(); // mediaId -> <video>|<img> for the main track
+const layerEls = new Map(); // layerId -> <video>|<img> for overlay media
+
+const canvas = () => $("#preview");
+const total = () => projectDuration(project);
+const getClip = () => (sel?.type === "clip" ? project.clips.find((c) => c.id === sel.id) : null);
+const getLayer = () => (sel?.type === "layer" ? project.layers.find((l) => l.id === sel.id) : null);
+
+const ICON = {
+  done: '<path d="M20 6 9 17l-5-5" />',
+  adjust: '<line x1="21" x2="14" y1="4" y2="4" /> <line x1="10" x2="3" y1="4" y2="4" /> <line x1="21" x2="12" y1="12" y2="12" /> <line x1="8" x2="3" y1="12" y2="12" /> <line x1="21" x2="16" y1="20" y2="20" /> <line x1="12" x2="3" y1="20" y2="20" /> <line x1="14" x2="14" y1="2" y2="6" /> <line x1="8" x2="8" y1="10" y2="14" /> <line x1="16" x2="16" y1="18" y2="22" />',
+  trim: '<path d="M6 2v14a2 2 0 0 0 2 2h14" /> <path d="M18 22V8a2 2 0 0 0-2-2H2" />',
+  clock: '<line x1="10" x2="14" y1="2" y2="2" /> <line x1="12" x2="15" y1="14" y2="11" /> <circle cx="12" cy="14" r="8" />',
+  split: '<circle cx="6" cy="6" r="3" /> <path d="M8.12 8.12 12 12" /> <path d="M20 4 8.12 15.88" /> <circle cx="6" cy="18" r="3" /> <path d="M14.8 14.8 20 20" />',
+  fit: '<path d="M3 7V5a2 2 0 0 1 2-2h2" /> <path d="M17 3h2a2 2 0 0 1 2 2v2" /> <path d="M21 17v2a2 2 0 0 1-2 2h-2" /> <path d="M7 21H5a2 2 0 0 1-2-2v-2" />',
+  volume: '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" /> <path d="M16 9a5 5 0 0 1 0 6" /> <path d="M19.364 18.364a9 9 0 0 0 0-12.728" />',
+  left: '<path d="m15 18-6-6 6-6" />',
+  right: '<path d="m9 18 6-6-6-6" />',
+  up: '<path d="m5 12 7-7 7 7" /> <path d="M12 19V5" />',
+  down: '<path d="M12 5v14" /> <path d="m19 12-7 7-7-7" />',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />',
+  del: '<path d="M3 6h18" /> <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /> <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" /> <line x1="10" x2="10" y1="11" y2="17" /> <line x1="14" x2="14" y1="11" y2="17" />',
+  size: '<path d="M12 2v20" /> <path d="m15 19-3 3-3-3" /> <path d="m19 9 3 3-3 3" /> <path d="M2 12h20" /> <path d="m5 9-3 3 3 3" /> <path d="m9 5 3-3 3 3" />',
+  text: '<polyline points="4 7 4 4 20 4 20 7" /> <line x1="9" x2="15" y1="20" y2="20" /> <line x1="12" x2="12" y1="4" y2="20" />',
+  style: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor" /> <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" /> <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" /> <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" /> <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />',
+  cube: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /> <path d="m3.3 7 8.7 5 8.7-5" /> <path d="M12 22V12" />',
+  spin: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" />',
+  media: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />',
+  overlay: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" /> <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" /> <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />',
+  subs: '<rect width="18" height="14" x="3" y="5" rx="2" ry="2" /> <path d="M7 15h4M15 15h2M7 11h2M13 11h4" />',
+  filter: '<circle cx="12" cy="12" r="10" /> <path d="m14.31 8 5.74 9.94" /> <path d="M9.69 8h11.48" /> <path d="m7.38 12 5.74-9.94" /> <path d="M9.69 16 3.95 6.06" /> <path d="M14.31 16H2.83" /> <path d="m16.62 12-5.74 9.94" />',
+  anim: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" /> <path d="M20 3v4" /> <path d="M22 5h-4" /> <path d="M4 17v2" /> <path d="M5 18H3" />',
+  drop: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z" />',
+  spark: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />',
+  curve: '<path d="M3 3v16a2 2 0 0 0 2 2h16" /> <path d="M7 16c.5-2 1.5-7 4-7 2 0 2 3 4 3 2.5 0 4.5-5 5-7" />',
+  fade: '<circle cx="12" cy="12" r="4" /> <path d="M12 4h.01" /> <path d="M20 12h.01" /> <path d="M12 20h.01" /> <path d="M4 12h.01" /> <path d="M17.657 6.343h.01" /> <path d="M17.657 17.657h.01" /> <path d="M6.343 17.657h.01" /> <path d="M6.343 6.343h.01" />',
+  mirror: '<path d="m3 7 5 5-5 5V7" /> <path d="m21 7-5 5 5 5V7" /> <path d="M12 20v2" /> <path d="M12 14v2" /> <path d="M12 8v2" /> <path d="M12 2v2" />',
+  freeze: '<line x1="2" x2="22" y1="12" y2="12" /> <line x1="12" x2="12" y1="2" y2="22" /> <path d="m20 16-4-4 4-4" /> <path d="m4 8 4 4-4 4" /> <path d="m16 4-4 4-4-4" /> <path d="m8 20 4-4 4 4" />',
+  blend: '<circle cx="9" cy="9" r="7" /> <circle cx="15" cy="15" r="7" />',
+  border: '<path d="M5 3a2 2 0 0 0-2 2" /> <path d="M19 3a2 2 0 0 1 2 2" /> <path d="M21 19a2 2 0 0 1-2 2" /> <path d="M5 21a2 2 0 0 1-2-2" /> <path d="M9 3h1" /> <path d="M9 21h1" /> <path d="M14 3h1" /> <path d="M14 21h1" /> <path d="M3 9v1" /> <path d="M21 9v1" /> <path d="M3 14v1" /> <path d="M21 14v1" />',
+  replace: '<path d="M14 4a2 2 0 0 1 2-2" /> <path d="M16 10a2 2 0 0 1-2-2" /> <path d="M20 2a2 2 0 0 1 2 2" /> <path d="M22 8a2 2 0 0 1-2 2" /> <path d="m3 7 3 3 3-3" /> <path d="M6 10V5a3 3 0 0 1 3-3h1" /> <rect x="2" y="14" width="8" height="8" rx="2" />',
+  glue: '<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15" /> <path d="m5 8 4 4" /> <path d="m12 15 4 4" />',
+  speed: '<path d="m12 14 4-4" /> <path d="M3.34 19a10 10 0 1 1 17.32 0" />',
+  bgcut: '<path d="M2 21a8 8 0 0 1 11.873-7" /> <circle cx="10" cy="8" r="5" /> <path d="m17 17 5 5" /> <path d="m22 17-5 5" />',
+  chroma: '<path d="m2 22 1-1h3l9-9" /> <path d="M3 21v-3l9-9" /> <path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z" />',
+  mask: '<path d="M10.1 2.182a10 10 0 0 1 3.8 0" /> <path d="M13.9 21.818a10 10 0 0 1-3.8 0" /> <path d="M17.609 3.721a10 10 0 0 1 2.69 2.7" /> <path d="M2.182 13.9a10 10 0 0 1 0-3.8" /> <path d="M20.279 17.609a10 10 0 0 1-2.7 2.69" /> <path d="M21.818 10.1a10 10 0 0 1 0 3.8" /> <path d="M3.721 6.391a10 10 0 0 1 2.7-2.69" /> <path d="M6.391 20.279a10 10 0 0 1-2.69-2.7" />',
+  stab: '<circle cx="12" cy="12" r="3" /> <path d="M3 7V5a2 2 0 0 1 2-2h2" /> <path d="M17 3h2a2 2 0 0 1 2 2v2" /> <path d="M21 17v2a2 2 0 0 1-2 2h-2" /> <path d="M7 21H5a2 2 0 0 1-2-2v-2" />',
+  reverse: '<polygon points="11 19 2 12 11 5 11 19" /> <polygon points="22 19 13 12 22 5 22 19" />',
+  audio: '<path d="M2 10v3" /> <path d="M6 6v11" /> <path d="M10 3v18" /> <path d="M14 8v7" /> <path d="M18 5v13" /> <path d="M22 10v3" />',
+  denoise: '<path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2" />',
+  voice: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <line x1="12" x2="12" y1="19" y2="22" />',
+  autosubs: '<rect width="18" height="14" x="3" y="5" rx="2" ry="2" /> <path d="M7 15h4M15 15h2M7 11h2M13 11h4" />',
+  track: '<circle cx="12" cy="12" r="10" /> <line x1="22" x2="18" y1="12" y2="12" /> <line x1="6" x2="2" y1="12" y2="12" /> <line x1="12" x2="12" y1="6" y2="2" /> <line x1="12" x2="12" y1="22" y2="18" />',
+  plus: '<path d="M5 12h14" /> <path d="M12 5v14" />',
+  eyeoff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" />',
+  speedo: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  trimL: '<path d="M14 4v16"/><path d="M18 7h3v10h-3"/><path d="M3 7h7v10H3" stroke-dasharray="2.5 2.5"/>',
+  cut: '<path d="M12 3v18"/><path d="M3 7h6v10H3"/><path d="M21 7h-6v10h6"/>',
+  // glue: solid block = the piece it sticks to, dashed block = the selected piece, joined at the seam (owner's 4 buttons)
+  glueL: '<rect x="12.5" y="7" width="8.5" height="10" rx="1.5"/><rect x="3" y="7" width="8.5" height="10" rx="1.5" stroke-dasharray="2.4 2"/><path d="M6 3.5h3M6 3.5l1.5-1.5M6 3.5 7.5 5"/>',
+  glueR: '<rect x="3" y="7" width="8.5" height="10" rx="1.5"/><rect x="12.5" y="7" width="8.5" height="10" rx="1.5" stroke-dasharray="2.4 2"/><path d="M18 3.5h-3M18 3.5 16.5 2M18 3.5 16.5 5"/>',
+  magnet: '<path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M10 4v8a2 2 0 0 0 4 0V4"/><path d="M6 7.5h4M14 7.5h4"/>',
+  glueN: '<rect x="2.5" y="8" width="7.5" height="8" rx="1.5" stroke-dasharray="2.2 1.8"/><rect x="14" y="8" width="7.5" height="8" rx="1.5" stroke-dasharray="2.2 1.8"/><path d="M12 4v16"/><path d="M10 12H7.5M14 12h2.5"/>',
+  glueU: '<rect x="3" y="13" width="9" height="7" rx="1.5"/><rect x="12" y="4" width="9" height="7" rx="1.5" stroke-dasharray="2.4 2"/><path d="M12 11v2"/>',
+  glueD: '<rect x="3" y="4" width="9" height="7" rx="1.5"/><rect x="12" y="13" width="9" height="7" rx="1.5" stroke-dasharray="2.4 2"/><path d="M12 11v2"/>',
+  trimR: '<path d="M10 4v16"/><path d="M6 7H3v10h3"/><path d="M21 7h-7v10h7" stroke-dasharray="2.5 2.5"/>',
+  mute: '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>',
+  eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" />',
+};
+const KEY_STAR = "M12 1.6Q15.4 8.6 22.4 12Q15.4 15.4 12 22.4Q8.6 15.4 1.6 12Q8.6 8.6 12 1.6Z";   // owner's drawing: 4-point star, curved sides
+/* the star key = the star of our logo (owner 2026-12-01: «ключик на всех» - one key for every section) */
+const LOGO_STAR = "M12.00 1.00 L13.31 8.89 L16.83 7.17 L15.11 10.69 L23.00 12.00 L15.11 13.31 L16.83 16.83 L13.31 15.11 L12.00 23.00 L10.69 15.11 L7.17 16.83 L8.89 13.31 L1.00 12.00 L8.89 10.69 L7.17 7.17 L10.69 8.89Z";
+const STAR_SVG = `<svg viewBox="0 0 24 24" class="star-ico"><path d="${LOGO_STAR}"/></svg>`;
+const KEY_SVG = `<svg viewBox="0 0 24 24" class="key-ico"><path class="kd" d="${KEY_STAR}"/><path class="kp" d="M12 9.3v5.4M9.3 12h5.4"/><path class="km" d="M9.3 12h5.4"/></svg>`;
+const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
+
+/** Leaving the app (home button, another app, screen off) stops every sound and video (owner 2026-12-01:
+ *  music kept playing in the background until he came back or swiped the app away). */
+function stopForBackground() {
+  if (playing) pause();
+  try { stopListening(); } catch {}
+  document.querySelectorAll("video, audio").forEach((el) => { if (!el.paused) el.pause(); });
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopForBackground(); });
+window.addEventListener("pagehide", stopForBackground);
+App?.addListener?.("appStateChange", (st) => { if (!st?.isActive) stopForBackground(); });
+App?.addListener?.("pause", stopForBackground);
+
+export function initEditor(api) {
+  ui = api;
+  $("#file-input").addEventListener("change", onFilesPicked);
+  $("#tl-scroll").addEventListener("scroll", onScroll, { passive: true });
+  $("#track").addEventListener("click", onTrackClick);
+  $("#layer-rows").addEventListener("click", onLayerRowClick);
+  $("#obj-panel").addEventListener("click", onSelTool);
+  $("#pick-body").addEventListener("click", onPick);
+  setupPinch(); setupTrim(); setupKeyDrag(); setupRowDrag();
+  setupStageGestures();
+  $("#audio-input").addEventListener("change", onAudioPicked);
+  $("#add-panel").addEventListener("click", onAddPanel);
+  setupDrawing();
+  setupTransformPanel();
+  setupCurves();
+  setupGalleryFull();
+  setupEaseSheet();
+  setupMediaPreview();
+  window.addEventListener("resize", () => { if (project) { fitStage(); renderTimeline(); } });
+}
+
+export function openEditor(p) {
+  project = p;
+  project.clips ??= [];
+  project.layers ??= [];
+  if (migrateClips(project)) ui.save(project);   // every object on its own row (correction 6)
+  { const had = project.layers.some((l) => l.bk); project.layers.forEach((l) => splitBaseKeys(l, project.fps));
+    if (!had && project.layers.some((l) => l.bk)) ui.save(project); }   // quick keys apart from section keys
+  knownRows = new Set(project.layers.map((l) => l.id));
+  sel = null;
+  t = 0;
+  pause();
+  history = { undo: [], redo: [], last: snapshot() };
+  updateUndoButtons();
+  closeAddPanel();
+  gal.visual = gal.audio = null;
+  refreshHeader();
+  requestAnimationFrame(() => { fitStage(); renderTimeline(); seek(0); });
+}
+
+export function closeEditor() {
+  pause();
+  try { if (drawing) stopDrawing(false); } catch {}
+  closeTransform(); closeCurves(); closeAddPanel(); closeGalleryFull(); select(null);
+  for (const el of [...elements.values(), ...layerEls.values()]) if (el.tagName === "VIDEO") { el.pause(); el.removeAttribute("src"); el.load(); }
+  elements.clear();
+  layerEls.clear();
+  project = null;
+}
+
+export const currentProject = () => project;
+
+function refreshHeader() {
+  const p = project;
+  $("#editor-name").textContent = p.name;
+  $("#editor-meta").textContent = `${p.width}×${p.height} · ${p.fps} fps`;
+  const q = { 1440: "2K", 2160: "4K" }[p.quality] || `${p.quality}p`;
+  $("#proj-chip-text").textContent = ui.isCustomAspect(p.aspect) ? `${p.width}×${p.height}` : q;
+}
+
+/* ---------- gallery permission + import ---------- */
+function androidVersion() {
+  const m = navigator.userAgent.match(/Android (\d+)/);
+  return m ? Number(m[1]) : 0;
+}
+
+/** Asks Android for access to photos and videos before opening the gallery. */
+async function ensureGalleryPermission() {
+  if (!isNative) return true;
+  const alias = androidVersion() >= 13 ? "publicStorage13Plus" : "publicStorage";
+  try {
+    const st = await Media.checkPermissions();
+    if (st[alias] === "granted" || st[alias] === "limited") return true;
+    const ok = await ui.dialog({ title: "Доступ к галерее", ok: "Разрешить",
+      text: "Eframe нужен доступ к фото и видео, чтобы добавлять их в проект. Файлы остаются на телефоне и никуда не отправляются." });
+    if (!ok) return false;
+    const res = await Media.requestPermissions({ permissions: [alias] });
+    if (res[alias] === "granted" || res[alias] === "limited") return true;
+  } catch (err) {
+    console.error(err);
+  }
+  await ui.dialog({ title: "Нет доступа к галерее", ok: "Понятно",
+    text: "Открой Настройки → Приложения → Eframe → Разрешения → «Фото и видео» → Разрешить. Потом нажми + ещё раз." });
+  return false;
+}
+
+let replaceTarget = null;
+async function pickMedia(mode) {
+  pause();
+  if (!(await ensureGalleryPermission())) return;
+  pickMode = mode;
+  const input = $("#file-input");
+  input.multiple = mode === "main";
+  input.value = "";
+  input.click();
+}
+
+async function onFilesPicked(e) { await addFiles([...e.target.files]); }
+
+async function addFiles(files) {
+  if (!files.length || !project) return;
+  ui.toast(files.length > 1 ? `Добавляю ${files.length} файла…` : "Добавляю…");
+  const added = [], errors = [];
+  for (const file of files) {
+    try {
+      const mediaId = ui.uid();
+      added.push({ mediaId, info: await importFile(file, mediaId) });
+    } catch (err) {
+      errors.push(err.message || String(err));
+    }
+  }
+  if (pickMode === "replace" && added[0]) {   // new media, same row, place and length
+    const c = project.layers.find((x) => x.id === replaceTarget);
+    if (c) {
+      const { mediaId, info } = added[0];
+      const old = layerEls.get(c.id);
+      if (old?.tagName === "VIDEO") old.pause();
+      layerEls.delete(c.id);
+      Object.assign(c, { mediaId, kind: info.kind, name: info.name, w: info.width, h: info.height, thumb: info.thumb, srcDuration: info.srcDuration, hasAudio: info.hasAudio, freeze: false, in: 0 });
+      if (info.kind === "video") c.duration = Math.min(info.srcDuration, c.duration);
+      commit(); select({ type: "layer", id: c.id }); draw();
+      return ui.toast("Заменено");
+    }
+  }
+  if (pickMode === "overlay" && added[0]) {
+    const { mediaId, info } = added[0];
+    const len = info.kind === "video" ? Math.min(info.srcDuration, 5) : 3;
+    addLayer({ type: "media", mediaId, kind: info.kind, name: info.name, w: info.width, h: info.height, thumb: info.thumb,
+      srcDuration: info.srcDuration, in: 0, duration: len, x: 0.5, y: 0.5, scale: 0.55, rotation: 0, opacity: 1 });
+  } else if (added.length) {   // full-frame pictures, each on its own row, starting at the line (owner's choice)
+    const start = project.layers.length ? Math.min(t, total()) : 0;
+    const rows = added.map(({ mediaId, info }) => ({ id: ui.uid(), type: "media", mediaId, kind: info.kind, name: info.name, w: info.width, h: info.height,
+      thumb: info.thumb, srcDuration: info.srcDuration, hasAudio: info.hasAudio, in: 0, duration: info.kind === "video" ? info.srcDuration : 3,
+      start, fit: "contain", volume: 1, x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1 }));
+    project.layers.push(...rows);
+    commit();
+    select({ type: "layer", id: rows[rows.length - 1].id });
+    seek(start + 0.01);
+  }
+  if (errors.length) await ui.dialog({ title: "Не всё добавилось", text: errors.join("\n"), ok: "Понятно" });
+  else if (added.length) ui.toast(`Добавлено: ${added.length}`);
+}
+
+/* ---------- layers ---------- */
+function addLayer(l) {
+  l.id = ui.uid();
+  l.start ??= Math.min(t, Math.max(0, total() - 0.1));
+  if (!project.clips.length && !project.layers.length) l.start = 0;
+  if (l.type === "audio") project.layers.unshift(l);   // music and sounds go to the bottom row, under the picture (owner, like CapCut)
+  else project.layers.push(l);   // pictures, text, shapes: the top row, drawn over everything
+  commit();
+  select({ type: "layer", id: l.id });
+  seek(l.start + 0.01);
+}
+
+export async function addText(kind = "text") {
+  pause();
+  const text = await ui.dialog({ title: kind === "subs" ? "Субтитр" : "Текст", input: kind === "subs" ? "" : "ERAJ", ok: "Добавить",
+    text: "Новая строка — символ |" });
+  if (!text || !String(text).trim()) return;
+  const value = String(text).replace(/\s*\|\s*/g, "\n").trim();
+  if (kind === "subs") addLayer({ type: "text", text: value, style: "classic", size: 0.062, x: 0.5, y: 0.8, rotation: 0, opacity: 1, duration: 2 });
+  else addLayer({ type: "text", text: value, style: "neon", size: 0.11, x: 0.5, y: 0.45, rotation: 0, opacity: 1, duration: 3 });
+}
+
+/* ---------- preview ---------- */
+function fitStage() {
+  const wrap = $(".stage-wrap");
+  const availW = wrap.clientWidth - 28, availH = wrap.clientHeight - 28;
+  const s = Math.min(availW / project.width, availH / project.height);
+  const w = Math.floor(project.width * s), h = Math.floor(project.height * s);
+  const stage = $("#stage");
+  stage.style.width = `${w}px`;
+  stage.style.height = `${h}px`;
+  stage.classList.toggle("no-grid", !ui.settings().safeGrid);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas().width = Math.min(project.width, Math.round(w * dpr));
+  canvas().height = Math.min(project.height, Math.round(h * dpr));
+  draw();
+}
+
+function makeVideo(url) {
+  const el = document.createElement("video");
+  el.playsInline = true;
+  el.preload = "auto";
+  el.src = url;
+  el.addEventListener("seeked", () => { if (el._pendingSeek != null) { const v = el._pendingSeek; el._pendingSeek = null; el.currentTime = v; } else draw(); });
+  el.addEventListener("loadeddata", () => draw());
+  el.addEventListener("error", () => { if (!el._warned) { el._warned = true; ui.toast("Это видео телефон не может показать. Пришли его мне — разберусь"); } });
+  return el;
+}
+
+const loadingEl = new Map();   // one <video> per media even while IndexedDB is still reading (bug hunt #4)
+function elementFor(clip) {
+  const el = elements.get(clip.mediaId);
+  if (el) return Promise.resolve(el);
+  if (!loadingEl.has("c" + clip.mediaId)) loadingEl.set("c" + clip.mediaId, elementForLoad(clip).finally(() => loadingEl.delete("c" + clip.mediaId)));
+  return loadingEl.get("c" + clip.mediaId);
+}
+async function elementForLoad(clip) {
+  let el;
+  const url = await mediaUrl(clip.mediaId);
+  if (!url) return null;
+  if (clip.kind === "image") { el = new Image(); el.src = url; el.onload = () => draw(); }
+  else el = makeVideo(url);
+  elements.set(clip.mediaId, el);
+  return el;
+}
+
+function layerElement(l) {
+  const el = layerEls.get(l.id);
+  if (el) return Promise.resolve(el);
+  if (!loadingEl.has("l" + l.id)) loadingEl.set("l" + l.id, layerElementLoad(l).finally(() => loadingEl.delete("l" + l.id)));
+  return loadingEl.get("l" + l.id);
+}
+async function layerElementLoad(l) {
+  let el;
+  const url = await mediaUrl(l.mediaId);
+  if (!url) return null;
+  if (l.type === "audio") { el = new Audio(url); el.preload = "auto"; }
+  else if (l.kind === "image") { el = new Image(); el.src = url; el.onload = () => draw(); }
+  else { el = makeVideo(url); el.muted = true; }
+  layerEls.set(l.id, el);
+  return el;
+}
+
+function mediaSource(el) {
+  if (!el) return null;
+  if (el.tagName === "IMG") return el.complete && el.naturalWidth ? { img: el, w: el.naturalWidth, h: el.naturalHeight } : null;
+  if (el.readyState >= 2) { el._seen = true; return { img: el, w: el.videoWidth, h: el.videoHeight }; }
+  return el._seen && el.videoWidth ? { img: el, w: el.videoWidth, h: el.videoHeight } : null;   // seeking: keep the last picture, no black flash
+}
+
+/** Picture of another row with the same file (the other half after a cut), used until a new row's own video is ready. */
+function twinSource(l) {
+  for (const o of project.layers) {
+    if (o === l || o.mediaId !== l.mediaId) continue;
+    const src = mediaSource(layerEls.get(o.id));
+    if (src) return src;
+  }
+  return null;
+}
+
+let snapGuides = null;
+function draw() {
+  if (!project) return;
+  const c = canvas(), ctx = c.getContext("2d");
+  const W = c.width, H = c.height;
+  ctx.fillStyle = project.background;
+  ctx.fillRect(0, 0, W, H);
+  const main = layout(project.clips).total;
+  if (t < main || (t === main && main > 0 && !playing)) {
+    const hit = locate(project.clips, Math.min(t, main - 1e-4));
+    const src = hit && mediaSource(elements.get(hit.clip.mediaId));
+    if (src) drawMain(ctx, hit.clip, src, hit.local, W, H);
+  }
+  const selLayer = getLayer();
+  for (const l of project.layers) {
+    if (l.type === "audio" || l.hidden || !layerActive(l, t)) continue;
+    let src = l.type === "media" ? mediaSource(layerEls.get(l.id)) : null;
+    if (l.type === "media" && !src) src = twinSource(l);   // split/copy: borrow the twin's picture while its own video loads
+    if (l.type === "media" && !src) { layerElement(l); continue; }
+    drawLayer(ctx, l, W, H, t, src);
+  }
+  if (snapGuides && (snapGuides.v || snapGuides.h)) {
+    ctx.save(); ctx.strokeStyle = SNAP_RED; ctx.lineWidth = Math.max(1.5, W / 400);
+    ctx.beginPath();
+    if (snapGuides.v) { ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); }
+    if (snapGuides.h) { ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); }
+    ctx.stroke(); ctx.restore();
+  }
+  drawMotionPath(ctx, W, H);
+  if (false && selLayer && selLayer.type !== "audio" && layerActive(selLayer, t)) {   // no dashed outline around the selected object (owner 2026-11-29)
+    const cur = layerAt(selLayer, t - selLayer.start);
+    const box = layerBox(ctx, cur, W, H);
+    ctx.save();
+    ctx.translate(cur.x * W, cur.y * H);
+    ctx.rotate(((cur.rotation || 0) * Math.PI) / 180);
+    ctx.strokeStyle = "#d8bd8a"; ctx.lineWidth = Math.max(2, W / 300); ctx.setLineDash([W / 60, W / 90]);
+    const bw = box.w * (cur.sx ?? 1), bh = box.h * (cur.sy ?? 1);
+    ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
+    ctx.restore();
+  }
+}
+
+/** Thin red trajectory of the selected item while it has position keys (owner: "ниточка" like Alight Motion). */
+function drawMotionPath(ctx, W, H) {
+  const it = getLayer() || getClip();
+  if (!it || playing || !(it.kf?.x?.length > 1 || it.kf?.y?.length > 1 || it.bk?.x?.length > 1 || it.bk?.y?.length > 1)) return;
+  const len = isClipItem(it) ? clipLength(it) : it.duration;
+  ctx.save();
+  ctx.strokeStyle = SNAP_RED; ctx.lineWidth = Math.max(1.2, W / 500); ctx.globalAlpha = 0.9;
+  ctx.beginPath();
+  const N = Math.min(240, Math.max(30, Math.round(len * 30)));
+  for (let i = 0; i <= N; i++) {
+    const l = (len * i) / N, x = getProp(it, "x", l) * W, y = getProp(it, "y", l) * H;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.stroke();
+  ctx.fillStyle = "#fff";
+  for (const k of keyTimes(it, project.fps)) {
+    const x = getProp(it, "x", k) * W, y = getProp(it, "y", k) * H, r = Math.max(3, W / 160);
+    ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Jump to time `to` (seconds) while paused. */
+export async function seek(to, { scroll = true } = {}) {
+  if (!project) return;
+  t = Math.max(0, Math.min(to, total()));
+  updateClock(scroll);
+  syncLayerVideos(false);
+  const main = layout(project.clips).total;
+  const hit = t < main ? locate(project.clips, t) : null;
+  if (!hit) return draw();
+  const el = await elementFor(hit.clip);
+  if (!el) return;
+  if (hit.clip.kind === "video") {
+    const target = hit.clip.freeze ? hit.clip.in : Math.min(hit.clip.in + hit.local, hit.clip.out - 0.001);
+    if (Math.abs(el.currentTime - target) > 0.5 / project.fps) {
+      if (el.seeking) el._pendingSeek = target; else el.currentTime = target;
+    } else draw();
+  } else draw();
+}
+
+/** Keeps overlay videos at the right frame: seeks when paused, plays muted while the timeline plays. */
+function syncLayerVideos(isPlaying) {
+  for (const l of project.layers) {
+    const isAudio = l.type === "audio";
+    if (!isAudio && (l.type !== "media" || l.kind !== "video")) continue;
+    const el = layerEls.get(l.id);
+    if (!el) { if (layerActive(l, t)) layerElement(l); continue; }
+    if (!layerActive(l, t)) { if (!el.paused) el.pause(); continue; }
+    const vol = Math.max(0, Math.min(1, getProp(l, "volume", t - l.start)));
+    if (isAudio) el.volume = vol;
+    else { el.muted = !!el._noSound || !!l.hidden || !!l.muted || !l.hasAudio || vol === 0 || !!l.freeze; el.volume = vol; el.playbackRate = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))); }   // video rows play their own sound
+    if (l.hidden && isAudio) el.volume = 0;
+    if (isAudio) { el.muted = !!l.muted || !!l.hidden; el.playbackRate = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))); }
+    const target = l.freeze ? l.in : Math.min(srcTime(l, t - l.start), l.srcDuration - 0.001);
+    if (l.freeze) { if (!el.paused) el.pause(); if (Math.abs(el.currentTime - target) > 0.5 / project.fps) el.currentTime = target; continue; }
+    if (isPlaying) {
+      if (el.paused) {
+        el.currentTime = target;
+        // the phone may refuse to start a video with sound: then play it muted rather than leave it frozen
+        // only a real "sound not allowed" mutes it; any other refusal (a seek or pause racing the start, common after the end
+        // on Android) is retried with sound - it used to mute the row forever (owner 2026-12-01: sound gone on replay)
+        el.play().catch((err) => {
+          if (err?.name === "NotAllowedError" && !el.muted) { el.muted = true; el._noSound = true; el.play().catch(() => {}); }
+          else if (playing) setTimeout(() => { if (playing && el.paused && layerActive(l, t)) el.play().catch(() => {}); }, 60);
+        });
+      }
+      else if (Math.abs(el.currentTime - target) > (isAudio ? 1.2 : 0.6) && !el.seeking) el.currentTime = target;   // re-seeking every frame made the sound cut out
+    } else {
+      if (!el.paused) el.pause();
+      if (Math.abs(el.currentTime - target) > 0.5 / project.fps) { if (el.seeking) el._pendingSeek = target; else el.currentTime = target; }
+    }
+  }
+}
+
+function updateClock(scroll) {
+  setKeyZone(playing ? 0 : KEY_ZONE_PX / pxPerSec);   // the key zone follows the zoom
+  updateKfButton();
+  const lc = (getLayer() || getClip()) && localOf(getLayer() || getClip());
+  document.querySelectorAll(".kf-mark").forEach((m) => {
+    const on = keyNear(Number(m.dataset.kt), lc, project.fps);
+    if (on && !m.classList.contains("on")) {   // the line has just reached this key: a tick, no animation (owner)
+      if (!playing && navigator.vibrate && ui.settings().haptics) navigator.vibrate(4);
+    }
+    m.classList.toggle("on", on);
+  });
+  if (tfItem) paintTransform(true);
+  openMask._repaint?.();   // the mask frame follows the object while the line moves
+  if (cvItem) { const from = currentSeg()?.from || null; if (from !== updateClock._seg) { updateClock._seg = from; renderCurves(); } }
+  $("#timecode").textContent = `${fmtTime(t, project.fps)} / ${fmtTime(total(), project.fps)}`;
+  if (scroll) {
+    const sc = $("#tl-scroll");
+    const x = Math.round(t * pxPerSec);
+    if (Math.abs(sc.scrollLeft - x) >= 1) { lastScrollSet = x; sc.scrollLeft = x; }
+  }
+}
+
+/* ---------- playback ---------- */
+export function togglePlay() { playing ? pause() : play(); }
+
+function play() {
+  if (!project || total() <= 0) return ui.toast("Сначала добавь видео: кнопка +");
+  if (t >= total() - 0.01) t = 0;
+  for (const el of layerEls.values()) el._noSound = false;   // every ▶ gives the sound a fresh chance
+  playing = true;
+  activeClipId = null;
+  lastFrameTs = performance.now();
+  setPlayIcon();
+  requestAnimationFrame(tick);
+}
+
+export function pause() {
+  playing = false;
+  for (const el of [...elements.values(), ...layerEls.values()]) if ((el.tagName === "VIDEO" || el.tagName === "AUDIO") && !el.paused) el.pause();
+  activeClipId = null;
+  if (project) setPlayIcon();
+}
+
+function setPlayIcon() {
+  $("#play-btn .i-play").classList.toggle("hidden", playing);
+  $("#play-btn .i-pause").classList.toggle("hidden", !playing);
+}
+
+async function tick(now) {
+  if (!playing || !project) return;
+  const dt = Math.min(0.1, (now - lastFrameTs) / 1000);
+  lastFrameTs = now;
+  const end = total();
+  const main = layout(project.clips).total;
+  const hit = t < main ? locate(project.clips, t) : null;
+  const el = hit && elements.get(hit.clip.mediaId);
+  if (hit && !el) { await elementFor(hit.clip); requestAnimationFrame(tick); return; }
+
+  if ((hit?.clip.id ?? null) !== activeClipId) {
+    for (const other of elements.values()) if (other !== el && other.tagName === "VIDEO" && !other.paused) other.pause();
+    activeClipId = hit?.clip.id ?? null;
+    if (hit?.clip.kind === "video") {
+      el.currentTime = hit.clip.freeze ? hit.clip.in : hit.clip.in + hit.local;
+      el.volume = Math.min(1, hit.clip.volume ?? 1);
+      el.muted = (hit.clip.volume ?? 1) === 0;
+      if (hit.clip.freeze) el.pause(); else el.play().catch(() => {});
+    }
+  }
+
+  if (hit?.clip.kind === "video" && !hit.clip.freeze && !el.paused && !el.seeking && el.readyState >= 2) {
+    t = hit.start + (el.currentTime - hit.clip.in);
+    if (el.currentTime >= hit.clip.out - 0.02 || el.ended) t = hit.start + clipLength(hit.clip) + 1e-4;
+  } else if (!hit || hit.clip.kind === "image" || hit.clip.freeze) {
+    // a playing video row drives the clock (like the old main track): the picture never fights a separate timer
+    const m = videoMaster();
+    if (m) {
+      const nt = m.l.start + (m.el.currentTime - (m.l.in || 0)) / (m.l.speed || 1);
+      t = nt > t - 0.5 && nt < t + 0.5 ? Math.max(t, nt) : t + dt;   // never jumps back; a stalled video holds the line
+    } else t += dt;
+  }
+
+  if (t >= end) { t = end; pause(); updateClock(true); draw(); return; }
+  syncLayerVideos(true);
+  updateClock(true);
+  draw();
+  requestAnimationFrame(tick);
+}
+
+/** The video row that plays right now and can lead the clock (constant speed, not frozen, picture ready). */
+function videoMaster() {
+  for (let i = project.layers.length - 1; i >= 0; i--) {
+    const l = project.layers[i];
+    const isVid = l.type === "media" && l.kind === "video";
+    if ((!isVid && l.type !== "audio") || l.hidden || l.freeze || l.kf?.speed?.length || !layerActive(l, t)) continue;
+    const el = layerEls.get(l.id);
+    if (el && !el.paused && !el.seeking && el.readyState >= 2) return { l, el };
+  }
+  return null;
+}
+
+/* ---------- timeline ---------- */
+function renderTimeline() {
+  $("#screen-editor").classList.toggle("empty-project", !project?.clips.length && !project?.layers.length);
+  if (!project) return;
+  const sc = $("#tl-scroll");
+  const half = sc.clientWidth / 2;
+  const end = total();
+  $("#tl-inner").style.width = `${half * 2 + end * pxPerSec}px`;
+  const track = $("#track");
+  track.style.left = `${half}px`;
+  track.innerHTML = project.clips.map((c) => {
+    const len = clipLength(c);
+    const on = sel?.type === "clip" && sel.id === c.id;
+    return `<div class="clip ${on ? "sel" : ""} ${on && c.id !== lastSelDrawn ? "fresh-sel" : ""}" data-id="${c.id}" style="width:${Math.max(4, len * pxPerSec - 2)}px;background-image:url(${c.thumb})">
+      <span class="clip-kind">${c.kind === "video" ? (c.hasAudio ? "♪ видео" : "видео") : "фото"}</span>
+      <span class="clip-len">${len.toFixed(1)}s</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>`;
+  }).join("");
+  const rows = [...project.layers].reverse();   // top row = drawn on top
+  const fresh = new Set(rows.filter((l) => knownRows && !knownRows.has(l.id)).map((l) => l.id));
+  knownRows = new Set(rows.map((l) => l.id));
+  const ICO = { text: "text", shape: "spark", shape3d: "cube", audio: "audio", media: "media" };
+  $("#layer-rows").innerHTML = rows.map((l) => {
+    const on = sel?.type === "layer" && sel.id === l.id;
+    const label = l.type === "text" ? escapeHtml(l.text.split("\n")[0]).slice(0, 24)
+      : l.type === "shape3d" ? `3D ${SHAPES.find((s) => s.id === l.obj.shape)?.name || ""}`
+      : l.type === "shape" ? (SHAPES_2D.find((s) => s.id === l.shape)?.name || "Фигура")
+      : l.type === "audio" ? escapeHtml(l.name || "Звук").slice(0, 26)
+      : l.drawing ? "Рисунок" : l.fit ? (l.kind === "video" ? "Видео" : "Фото") : "Наложение";
+    const bg = l.type === "media" ? `background-image:url(${l.thumb})` : "";
+    const thumb = l.type === "media" && l.thumb ? `<i class="lthumb" style="background-image:url(${l.thumb})"></i>` : `<i class="lthumb ico">${svg(ICO[l.type] || "media")}</i>`;
+    return `<div class="lrow ${on ? "cur" : ""} ${l.hidden ? "off" : ""} ${fresh.has(l.id) ? "row-in" : ""}" data-row="${l.id}">
+      <div class="lhead"><button class="leye" data-eye="${l.id}" aria-label="Показать или скрыть">${svg(l.hidden ? "eyeoff" : "eye")}</button>${thumb}</div>
+      <div class="lbar ${l.type} ${on ? "sel" : ""} ${on && l.id !== lastSelDrawn ? "fresh-sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>
+      <button class="lgrip" data-grip="${l.id}" aria-label="Переставить"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 12h16M4 16h16"/></svg></button></div>`;
+  }).join("");
+  lastSelDrawn = sel?.id ?? null;   // edge handles pop in only for a newly picked object, not on every rebuild (audit 2026-11-30)
+  $("#tl-inner").style.height = `${36 + rows.length * 30 + 70}px`;
+  drawRuler(half, end);
+  renderKeyMarks();
+  const empty = !project.clips.length && !project.layers.length;
+
+
+  updateSelBar();
+  updateClock(true);
+}
+
+let knownRows = null, lastSelDrawn = null;   // rows already on screen: only new ones animate in
+const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function drawRuler(half, end) {
+  const ruler = $("#ruler");
+  ruler.style.width = $("#tl-inner").style.width;
+  const every = pxPerSec >= 120 ? 0.5 : pxPerSec >= 50 ? 1 : pxPerSec >= 25 ? 2 : 5;
+  let html = "";
+  const stop = Math.max(end, 1) + every;
+  for (let s = 0; s <= stop; s += every) {
+    const x = half + s * pxPerSec;
+    html += `<i class="major" style="left:${x}px"></i><em style="left:${x}px">${Number.isInteger(s) ? s : s.toFixed(1)}s</em>`;
+    html += `<i style="left:${x + (every * pxPerSec) / 2}px"></i>`;
+  }
+  ruler.innerHTML = html;
+}
+
+function onScroll() {
+  const sc = $("#tl-scroll");
+  if (sc.scrollLeft === lastScrollLeft) return; // vertical scroll only
+  lastScrollLeft = sc.scrollLeft;
+  if (Math.abs(sc.scrollLeft - lastScrollSet) < 1) return;
+  lastScrollSet = -1;
+  if (playing) pause();
+  seek(sc.scrollLeft / pxPerSec, { scroll: false });
+  // key zone (owner): when the line stops near a key of the selected object, it slides onto the key, so every
+  // change made now lands on that key
+}
+let keyCatchT = 0;
+const KEY_ZONE_PX = 14;
+function catchKey() {
+  if (playing || keyDrag || trimDrag || !project) return;
+  const it = getLayer() || getClip();
+  if (!it) return;
+  const start = t - localOf(it);
+  let best = null;
+  for (const k of sectionKeyTimes(it)) {
+    const d = Math.abs(start + k - t) * pxPerSec;
+    if (d > 0.5 && d < KEY_ZONE_PX && (!best || d < best.d)) best = { d, at: start + k };
+  }
+  if (!best) return;
+  if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(5);
+  glideTo(best.at);
+}
+
+/** Moves just the selected bar (and its keys) while a finger drags; the full timeline is rebuilt when the finger lets go. */
+let geomRaf = 0;
+function updateBarGeom(it) {
+  if (geomRaf) return;
+  geomRaf = requestAnimationFrame(() => {
+    geomRaf = 0;
+    const bar = document.querySelector(`.lbar[data-lid="${it.id}"]`);
+    if (!bar) return renderTimeline();
+    const half = $("#tl-scroll").clientWidth / 2;
+    bar.style.left = `${half + it.start * pxPerSec}px`;
+    bar.style.width = `${Math.max(24, it.duration * pxPerSec)}px`;
+    const end = total(), inner = $("#tl-inner");
+    const need = half * 2 + end * pxPerSec;
+    if (parseFloat(inner.style.width) < need) inner.style.width = `${need}px`;
+    renderKeyMarks();
+    draw();
+  });
+}
+/** Snaps a time to the line and to the edges of other rows (8 px), with a light tick. */
+function snapTime(v, it, state) {
+  const pts = [0, t, ...project.layers.filter((x) => x !== it).flatMap((x) => [x.start, x.start + x.duration])];
+  let hit = null;
+  for (const p of pts) if (Math.abs(v - p) * pxPerSec < 6) { hit = p; break; }
+  if (hit !== null && state.snap !== hit && navigator.vibrate && ui.settings().haptics) navigator.vibrate(6);
+  state.snap = hit;
+  return hit ?? v;
+}
+
+/* trim by dragging the edges of the selected item (owner: no "Длина" button, like CapCut) */
+let trimDrag = null, trimEndAt = 0;
+function setupTrim() {
+  const sc = $("#tl-scroll");
+  sc.addEventListener("pointerdown", (e) => {
+    const h = e.target.closest("[data-trim]");
+    if (!h || !project) return;
+    e.preventDefault(); e.stopPropagation();
+    pause();
+    const it = getClip() || getLayer();
+    if (!it) return;
+    trimDrag = { side: h.dataset.trim, x: e.clientX, id: e.pointerId, it, t0: t, s: structuredClone({ in: it.in, out: it.out, duration: it.duration, start: it.start, kf: it.kf, bk: it.bk }) };
+    h.setPointerCapture?.(e.pointerId);
+    $("#screen-editor").classList.add("trimming");
+  }, true);
+  sc.addEventListener("pointermove", (e) => {
+    if (!trimDrag || e.pointerId !== trimDrag.id) return;
+    e.preventDefault();
+    let d = (e.clientX - trimDrag.x) / pxPerSec;
+    const { it, s, side } = trimDrag;
+    if (!project.clips.includes(it)) {   // the moving edge sticks to the line / other rows
+      const edge = side === "l" ? s.start + d : s.start + s.duration + d;
+      d += snapTime(edge, it, trimDrag) - edge;
+    }
+    const isClip = !!project.clips.includes(it);
+    if (isClip && it.kind === "video") {
+      if (side === "l") it.in = Math.max(0, Math.min(s.out - MIN_CLIP, s.in + d));
+      else it.out = Math.max(s.in + MIN_CLIP, Math.min(it.srcDuration || s.out, s.out + d));
+    } else if (isClip) {
+      it.duration = Math.max(MIN_CLIP, Math.min(60, s.duration + (side === "l" ? -d : d)));
+    } else if (side === "l") {
+      const nd = Math.max(MIN_CLIP, Math.min(s.duration + s.start, s.duration - d));
+      it.start = s.start + (s.duration - nd); it.duration = nd;
+      if (it.kind === "video" && s.in != null) it.in = Math.max(0, s.in + (s.duration - nd) * (it.speed || 1));
+    } else {
+      const max = (it.kind === "video" || it.type === "audio") && it.srcDuration ? (it.srcDuration - (it.in || 0)) / (it.speed || 1) : 600;
+      it.duration = Math.max(MIN_CLIP, Math.min(max, s.duration + d));
+    }
+    // left edge: the keys stay where they were in the picture, so they shift inside the item
+    const shift = side !== "l" ? 0 : isClip ? (it.kind === "video" ? (it.in || 0) - (s.in || 0) : 0) : it.start - s.start;
+    if (s.kf) it.kf = Object.fromEntries(Object.entries(s.kf).map(([p, list]) => [p, list.map((k) => ({ ...k, t: k.t - shift }))]));
+    if (s.bk) it.bk = Object.fromEntries(Object.entries(s.bk).map(([p, list]) => [p, list.map((k) => ({ ...k, t: k.t - shift }))]));
+    const start = isClip ? layout(project.clips).starts[project.clips.indexOf(it)] : it.start;
+    const len = isClip ? clipLength(it) : it.duration;
+    const info = $("#kd-info");
+    info.innerHTML = `<span><small>Начало</small> ${fmtTime(start, project.fps)}</span><span><small>Конец</small> ${fmtTime(start + len, project.fps)}</span><span><small>Длина</small> ${fmtTime(len, project.fps)}</span>`;
+    info.classList.remove("hidden");
+    $("#screen-editor").classList.add("trimming");
+    updateBarGeom(it);
+    if (!project.clips.includes(it)) {   // show the frame at the edge being dragged, never a black picture
+      const edgeT = side === "l" ? it.start + 0.001 : it.start + it.duration - 1 / project.fps;
+      trimDrag.edgeT = edgeT;
+      if (!trimDrag.seekT) trimDrag.seekT = setTimeout(() => { if (trimDrag) { trimDrag.seekT = 0; seek(trimDrag.edgeT, { scroll: false }); } }, 120);
+    }
+  }, { capture: true, passive: false });
+  const end = (e) => {
+    if (!trimDrag || e.pointerId !== trimDrag.id) return;
+    const back = trimDrag.t0;
+    clearTimeout(trimDrag.seekT);
+    trimDrag = null; trimEndAt = Date.now();
+    setTimeout(() => seek(Math.min(back, total()), { scroll: false }), 40);   // the line returns where it was
+    $("#kd-info").classList.add("hidden");
+    $("#screen-editor").classList.remove("trimming");
+    commit(); renderTimeline(); draw();
+  };
+  sc.addEventListener("pointerup", end, true);
+  sc.addEventListener("pointercancel", end, true);
+}
+
+function onTrackClick(e) {
+  if (Date.now() - trimEndAt < 300 || e.target.closest("[data-trim]")) return;
+  const el = e.target.closest(".clip");
+  if (!el) return;
+  ui.buzz();
+  select(sel?.type === "clip" && sel.id === el.dataset.id ? null : { type: "clip", id: el.dataset.id });
+}
+
+function onLayerRowClick(e) {
+  if (Date.now() - trimEndAt < 300 || e.target.closest("[data-trim]") || e.target.closest("[data-grip]")) return;
+  const eye = e.target.closest("[data-eye]");
+  if (eye) {   // eye off: stays on its row, but not drawn, not exported, muted (correction 6)
+    ui.buzz();
+    const l = project.layers.find((x) => x.id === eye.dataset.eye);
+    l.hidden = !l.hidden;
+    if (!l.hidden) delete l.hidden;
+    commit(); syncLayerVideos(false); draw();
+    return ui.toast(l.hidden ? "Скрыто: не видно и не попадёт в видео" : "Снова видно");
+  }
+  const el = e.target.closest(".lbar") || e.target.closest(".lrow")?.querySelector(".lbar");
+  if (!el) return;
+  ui.buzz();
+  const id = el.dataset.lid;
+  if (sel?.type === "layer" && sel.id === id) return select(null);
+  select({ type: "layer", id });
+  const l = getLayer();
+  if (l && !layerActive(l, t)) seek(l.start + 0.01);
+}
+
+function select(s) {
+  if (tfItem && !(s && s.id === tfItem.id)) closeTransform();
+  if (cvItem && !(s && s.id === cvItem.id)) closeCurves();
+  sel = s;
+  document.querySelectorAll("#track .clip").forEach((c) => c.classList.toggle("sel", s?.type === "clip" && c.dataset.id === s.id));
+  document.querySelectorAll("#layer-rows .lbar").forEach((c) => c.classList.toggle("sel", s?.type === "layer" && c.dataset.lid === s.id));
+  updateSelBar();
+  updateKfButton();
+  renderKeyMarks();
+  draw();
+}
+
+/** Panel slides down; only then the layout changes, once, and the picture, transport and timeline glide to their new places. */
+function closeObjPanel(delay = 180) {
+  const panel = $("#obj-panel");
+  panel._hiding = true;
+  if (!panel.classList.contains("hidden")) panel.classList.add("closing");
+  clearTimeout(panel._hide);
+  panel._hide = setTimeout(() => {
+    panel._hiding = false;
+    panel.classList.remove("closing");
+    if (getLayer() || getClip()) return;   // something was picked meanwhile
+    relayoutSmooth(() => { panel.classList.add("hidden"); $("#screen-editor").classList.remove("has-sel"); });
+  }, panel.classList.contains("hidden") ? 0 : delay);
+}
+
+/** FLIP: measure, change the layout, then animate from the old places so nothing jumps. */
+function relayoutSmooth(apply) {
+  const scr = $("#screen-editor");
+  const els = [$("#stage"), $(".transport"), $(".timeline")];
+  const before = els.map((e) => e.getBoundingClientRect());
+  apply();
+  fitStage(); renderTimeline();
+  if (scr.classList.contains("tf-mode") || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const after = els.map((e) => e.getBoundingClientRect());
+  const opt = { duration: 280, easing: "cubic-bezier(.2,.9,.3,1)" };
+  const [b, a] = [before[0], after[0]];
+  if (a.width && b.width) {
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    els[0].animate([{ transform: `translate(${dx}px, ${dy}px) scale(${b.width / a.width})` }, { transform: "none" }], opt);
+  }
+  for (const i of [1, 2]) {
+    const dy = before[i].top - after[i].top;
+    if (Math.abs(dy) > 0.5) els[i].animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], opt);
+  }
+}
+
+function updateSelBar() {
+  const bar = $("#toolbar-sel");
+  const clip = getClip(), layer = getLayer();
+  const item = clip || layer;
+  const scr = $("#screen-editor");
+  const was = scr.classList.contains("has-sel");
+  if (item) scr.classList.add("has-sel");   // removed only once the panel is gone (closeObjPanel): no double jump (owner, delete bug)
+  const panel = $("#obj-panel");
+  if (item) {
+    const opening = panel.classList.contains("hidden") || panel._hiding;   // copy / delete / re-select must not replay the entrance (owner)
+    panel.classList.remove("closing"); clearTimeout(panel._hide); panel._hiding = false; panel.classList.remove("hidden");
+    if (opening) { panel.classList.add("opening"); clearTimeout(panel._open); panel._open = setTimeout(() => panel.classList.remove("opening"), 450); }
+  }
+  else if (!panel._hiding && (was || !panel.classList.contains("hidden"))) closeObjPanel();
+  if (item && !was) requestAnimationFrame(() => { fitStage(); renderTimeline(); });
+  if (!item) return;
+  let tools = [];
+  const SOON = (id, ic, name) => [id, ic, name, "soon"];
+  if (clip) {
+    $("#obj-name").textContent = clip.kind === "video" ? "Видео" : "Фото";   // never the file name (owner)
+    tools = [["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["adjust", "adjust", "Настроить"],
+      ["filters", "filter", "Фильтры"], ...(clip.kind === "video" ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
+      ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
+      ["fit", "fit", clip.fit === "cover" ? "Вписать" : "Заполнить"], ["replace", "replace", "Заменить"],
+      ["magic", "magic", "Колдовать", "magic"],
+      SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), SOON("mask", "mask", "Маска"), SOON("reverse", "reverse", "Реверс"),
+      SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), SOON("track", "track", "Захват объекта"),
+      ...(clip.kind === "video" ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
+      SOON("autosubs", "autosubs", "Автосубтитры")];
+  } else if (layer.type === "audio") {
+    $("#obj-name").textContent = "Звук";
+    tools = [["split", "split", "Разрезать"], ["volume", "volume", "Громкость"],
+      SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")];
+  } else if (layer.type === "media" && !layer.drawing) {   // video/photo rows: everything the old main track had
+    const v = layer.kind === "video";
+    $("#obj-name").textContent = layer.fit ? (v ? "Видео" : "Фото") : "Наложение";
+    tools = [["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["adjust", "adjust", "Настроить"],
+      ["filters", "filter", "Фильтры"], ...(v ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
+      ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
+      ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
+      ["magic", "magic", "Колдовать", "magic"],
+      SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), ["mask", "mask", "Маска"], SOON("reverse", "reverse", "Реверс"),
+      SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), SOON("track", "track", "Захват объекта"),
+      ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
+      SOON("autosubs", "autosubs", "Автосубтитры")];
+  } else {
+    const names = { text: "Текст", shape: "Фигура", shape3d: "3D-объект", media: layer.drawing ? "Рисунок" : "Наложение" };
+    $("#obj-name").textContent = names[layer.type];
+    const fx = [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];   // text and shapes get them too (owner 2026-11-30)
+    const specific = layer.type === "text" ? [["edit-text", "text", "Текст"], ["text-style", "style", "Стиль"], ["color", "drop", "Цвет"], ...fx]
+      : layer.type === "shape3d" ? [["obj3d", "cube", "Объект"], ["spin", "spin", "Вращение"]]
+      : layer.type === "shape" ? [["color", "drop", "Цвет и заливка"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"], ...fx]
+      : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
+    tools = [...specific, ["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"],
+      ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
+      ["up", "up", "Выше"], ["down", "down", "Ниже"], ["magic", "magic", "Колдовать", "magic"], ["mask", "mask", "Маска"], SOON("track", "track", "Захват объекта")];
+  }
+  // quick row like Alight Motion: speed, cut before / cut / cut after the line, mute, ◆ key
+  const it = clip || layer, isVid = it.kind === "video" || it.type === "audio";
+  // owner 2026-11-30: the short Перемещение pill takes the cut buttons' place; the cut + glue buttons get the pill's row
+  const q = [...(isVid ? [["speed", "speedo", "Скорость"]] : []), ...(isVid ? [["mute", "mute", it.muted ? "Включить звук" : "Без звука"]] : [])];
+  const pill = layer?.type === "audio" ? "" : `<button class="move-pill short" data-tool="transform">${svg("size")}<span>Перемещение</span></button>`;
+  const btn = ([id, ic, name]) => `<button data-tool="${id}" class="${id === "mute" && it.muted ? "on" : ""}" aria-label="${name}">${svg(ic)}</button>`;
+  $("#obj-quick").innerHTML = pill;   // top row: only Перемещение (owner); speed, sound and the key went down to the cut row
+  const keyBtn = it.type === "audio" ? "" : `<button data-tool="key" id="kf-btn" class="kf-btn star-btn" aria-label="Ключ на всё">${STAR_SVG}</button>`;
+  const cuts = [["trimL", "trimL", "Убрать до линии"], ["split", "cut", "Разрезать"], ["trimR", "trimR", "Убрать после линии"]];
+  // owner 2026-12-01: ← and → became one «по линии» button (side = where the line is) + a magnet that gathers split pieces
+  const glues = [["magnet", "magnet", "Магнит: собрать куски"], ["glueN", "glueN", "Склеить по линии"], ["glueU", "glueU", "Склеить сверху"], ["glueD", "glueD", "Склеить снизу"]];
+  tools = tools.filter((x) => x[0] !== "split" && x[0] !== "curves");   // Разрезать is in the quick row; Кривые removed (owner: the transport button + Перемещение cover it)
+  $("#obj-move").innerHTML = `<div class="cut-row">${q[0] ? btn(q[0]) : ""}${cuts.map(btn).join("")}${q.slice(1).map(btn).join("")}${keyBtn}<i class="cut-sep"></i>${glues.map(btn).join("")}</div>`;
+  bar.innerHTML = tools.map(([id, ic, name, kind]) => kind === "magic"
+    ? `<button data-tool="magic" class="magic"><img src="img/mark-clear.svg" alt=""><span>${name}</span></button>`
+    : `<button data-tool="${id}" class="${kind || ""}">${svg(ic)}<span>${name}</span>${kind === "soon" ? "<i>скоро</i>" : ""}</button>`).join("");
+}
+
+function setupPinch() {
+  const sc = $("#tl-scroll");
+  let startDist = 0, startPx = 0;
+  const dist = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  sc.addEventListener("touchstart", (e) => { if (e.touches.length === 2) { startDist = dist(e); startPx = pxPerSec; } }, { passive: true });
+  sc.addEventListener("touchmove", (e) => {
+    if (e.touches.length !== 2 || !startDist) return;
+    e.preventDefault();
+    pxPerSec = Math.max(8, Math.min(400, startPx * (dist(e) / startDist)));
+    renderTimeline();
+  }, { passive: false });
+  sc.addEventListener("touchend", () => { startDist = 0; });
+}
+
+/* ---------- moving layers (and the selected clip) with fingers on the preview ---------- */
+/** Seconds since the item started, at the playhead. */
+function localOf(item) {
+  if (!item) return 0;
+  if (isClipItem(item)) return t - (layout(project.clips).starts[project.clips.indexOf(item)] ?? 0);
+  return t - item.start;
+}
+
+function setupStageGestures() {
+  const stage = $(".stage-wrap");   // the whole picture area: fingers set wide to SHRINK land beside a narrow picture (owner, 4th bug)
+  const pts = new Map();
+  let drag = null;
+  const toFrame = (e) => {
+    const r = canvas().getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * canvas().width, y: ((e.clientY - r.top) / r.height) * canvas().height };
+  };
+  const startDrag = (item, e) => {
+    const local = localOf(item);
+    drag = { item, local, sx: e.clientX, sy: e.clientY, x0: getProp(item, "x", local), y0: getProp(item, "y", local), moved: false };
+  };
+  let missTap = false;
+  let pending = null;   // another object under the first finger: picked only on a tap or a one-finger drag, never stolen by a pinch
+  let raf = 0;   // one redraw per screen frame, not per finger event (pinch stutter on the phone)
+  const redraw = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); if (!$("#tf-panel").classList.contains("hidden")) paintTransform(); }); };
+  stage.addEventListener("pointerdown", (e) => {
+    if (!project || drawing) return;
+    stage.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) {
+      const p = toFrame(e), ctx = canvas().getContext("2d");
+      const W = canvas().width, H = canvas().height;
+      const inside = p.x >= 0 && p.y >= 0 && p.x <= W && p.y <= H;   // beside the picture nothing is picked, only a pinch or a deselect
+      const hit = (l) => inside && l.type !== "audio" && layerActive(l, t) && hitLayer(ctx, layerAt(l, t - l.start), W, H, p.x, p.y);
+      let target = getLayer();
+      if (!(target && hit(target))) target = [...project.layers].reverse().find(hit) || null;
+      if (target && getLayer() && getLayer() !== target) {
+        drag = null;
+        pending = { target, e: { clientX: e.clientX, clientY: e.clientY } };
+      } else if (target) {
+        if (!(sel?.type === "layer" && sel.id === target.id)) select({ type: "layer", id: target.id });   // a tap keeps it playing
+        startDrag(target, e);
+      } else if (getClip() && t < layout(project.clips).total) {
+        startDrag(getClip(), e); // the selected clip moves like a layer (CapCut-style)
+      } else {
+        drag = null;
+        missTap = sel?.type === "layer";   // deselect only if it stays a one-finger tap (a pinch may follow)
+      }
+    } else if (pts.size === 2 && !drag && getLayer()) {   // to SHRINK, fingers start wide - outside a small object (owner)
+      missTap = false; pending = null;
+      startDrag(getLayer(), e);
+      const [a, b] = [...pts.values()], sk = scaleKey(drag.item);
+      drag.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y), a0: Math.atan2(b.y - a.y, b.x - a.x),
+        scale0: getProp(drag.item, sk, drag.local), rot0: getProp(drag.item, "rotation", drag.local) };
+    } else if (pts.size === 2 && drag) {
+      missTap = false;
+      const [a, b] = [...pts.values()];
+      const sk = scaleKey(drag.item);
+      drag.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y), a0: Math.atan2(b.y - a.y, b.x - a.x),
+        scale0: getProp(drag.item, sk, drag.local), rot0: getProp(drag.item, "rotation", drag.local) };
+    }
+  });
+  stage.addEventListener("pointermove", (e) => {
+    if (pending && pts.size === 1 && pts.has(e.pointerId) && Math.hypot(e.clientX - pending.e.clientX, e.clientY - pending.e.clientY) > 8) {
+      const { target, e: e0 } = pending; pending = null;   // a one-finger drag on another object: pick it and move it
+      pause(); select({ type: "layer", id: target.id }); startDrag(target, e0);
+    }
+    if (!pts.has(e.pointerId) || !drag) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (playing && !drag.moved && (pts.size > 1 || Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6)) {   // moving the picture stops it, a tap does not
+      pause(); drag.local = localOf(drag.item);
+      if (drag.pinch) Object.assign(drag.pinch, { scale0: getProp(drag.item, scaleKey(drag.item), drag.local), rot0: getProp(drag.item, "rotation", drag.local) });
+    }
+    if (pts.size === 1 && !drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) <= 6) return;   // finger tremble on a tap is not a move
+    const r = canvas().getBoundingClientRect();
+    const { item, local } = drag;
+    if (pts.size === 1) {
+      let x = drag.x0 + (e.clientX - drag.sx) / r.width;
+      let y = drag.y0 + (e.clientY - drag.sy) / r.height;
+      // snap to the centre lines and show red guides while snapped
+      snapGuides = { v: Math.abs(x - 0.5) < 0.015, h: Math.abs(y - 0.5) < 0.015 };
+      if (snapGuides.v) x = 0.5;
+      if (snapGuides.h) y = 0.5;
+      if (snapGuides.v && navigator.vibrate && !drag.snapV) navigator.vibrate(4);
+      drag.snapV = snapGuides.v;
+      setProp(item, "x", x, local, project.fps);
+      setProp(item, "y", y, local, project.fps);
+    } else if (pts.size === 2 && drag.pinch) {
+      const [a, b] = [...pts.values()];
+      const k = Math.hypot(a.x - b.x, a.y - b.y) / drag.pinch.d0;
+      let ang = ((Math.atan2(b.y - a.y, b.x - a.x) - drag.pinch.a0) * 180) / Math.PI;
+      ang = ((ang + 540) % 360) - 180;
+      // zooming must not twist it (owner): rotation starts only after a clear 12° turn, then follows without a jump
+      if (!drag.pinch.rotOn && Math.abs(ang) > 12) drag.pinch.rotOn = Math.sign(ang) * 12;
+      // finger tremble: scale follows a smoothed distance, so it does not shake back and forth
+      drag.pinch.k = drag.pinch.k == null ? k : drag.pinch.k + (k - drag.pinch.k) * 0.5;
+      const sk = scaleKey(item), kk = drag.pinch.k;
+      const v = sk === "size" ? Math.max(0.015, Math.min(0.4, drag.pinch.scale0 * kk)) : Math.max(0.03, Math.min(5, drag.pinch.scale0 * kk));
+      setProp(item, sk, v, local, project.fps);
+      if (drag.pinch.rotOn) setProp(item, "rotation", Math.round((drag.pinch.rot0 + ang - drag.pinch.rotOn) * 10) / 10, local, project.fps);
+    }
+    drag.moved = true;
+    redraw();
+  });
+  const up = (e) => {
+    pts.delete(e.pointerId);
+    if (pts.size === 0 && pending) { const { target } = pending; pending = null; select({ type: "layer", id: target.id }); }   // a plain tap picks it
+    if (pts.size === 0 && missTap) { missTap = false; select(null); }
+    if (pts.size === 0 && drag) { snapGuides = null; if (drag.moved) commit(); drag = null; draw(); }
+    else if (drag && pts.size === 1) {
+      const [p] = [...pts.values()];
+      Object.assign(drag, { sx: p.x, sy: p.y, x0: getProp(drag.item, "x", drag.local), y0: getProp(drag.item, "y", drag.local), pinch: null });
+    }
+  };
+  stage.addEventListener("pointerup", up);
+  stage.addEventListener("pointercancel", up);
+}
+
+/* ---------- Перемещение и изменение: own screen (owner's correction 7, like Alight Motion) ----------
+   Header "← Перемещение и изменение" + zoom, only the selected row on the timeline with ‹ › between keys,
+   left column (back, ◆+, curve, •••), right column tools (move, rotate, scale, skew); 3D and opacity in •••. */
+let tfItem = null, tfTool = "move", tfCurve = false, tfZoom = 1, tfLink = true, tfActive = "w", tfClip = null;
+const SNAP_RED = "#c96a5b";   // guides: muted brick from the owner's red chart, still visible over video
+const TF_ZOOMS = [1, 1.5, 2, 3];
+const TF_PRESETS = [
+  { id: "linear", name: "Линейно", e: [0, 0, 1, 1] },
+  { id: "in", name: "Плавный старт", e: [0.42, 0, 1, 1] },
+  { id: "out", name: "Плавный стоп", e: [0, 0, 0.58, 1] },
+  { id: "inout", name: "Плавно", e: SMOOTH },
+];
+const TOOL_NAMES = { speed: "Скорость", move: "Положение", rotate: "Поворот", scale: "Размер", skew: "Наклон", tilt: "3D-поворот", opacity: "Прозрачность" };
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/** Parameter definitions: how a stored value shows in the panel. */
+function propDefs(item) {
+  const W = project.width, H = project.height, sk = scaleKey(item);
+  const isText = sk === "size";
+  return {
+    x: { label: "X", unit: "", min: -W * 3, max: W * 3, per: 1, toUi: (v) => Math.round((v - 0.5) * W), fromUi: (u) => 0.5 + u / W },
+    y: { label: "Y", unit: "", min: -H * 3, max: H * 3, per: 1, toUi: (v) => Math.round((0.5 - v) * H), fromUi: (u) => 0.5 - u / H },
+    z: { label: "Z", unit: "", min: -2000, max: 2000, per: 1, toUi: (v) => Math.round(v), fromUi: (u) => u },
+    rotation: { label: "Угол", unit: "°", min: -3600, max: 3600, per: 4, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
+    [sk]: isText
+      ? { label: "Размер", unit: "", min: 5, max: 400, per: 4, toUi: (v) => Math.round(v * 1000), fromUi: (u) => u / 1000 }
+      : { label: "Масштаб", unit: "%", min: 1, max: 1000, per: 4, toUi: (v) => Math.round(v * 100), fromUi: (u) => u / 100 },
+    skewX: { label: "Наклон X", unit: "°", min: -70, max: 70, per: 6, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
+    skewY: { label: "Наклон Y", unit: "°", min: -70, max: 70, per: 6, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
+    rotX: { label: "3D X", unit: "°", min: -85, max: 85, per: 6, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
+    rotY: { label: "3D Y", unit: "°", min: -85, max: 85, per: 6, toUi: (v) => Math.round(v * 10) / 10, fromUi: (u) => u },
+    opacity: { label: "Видимость", unit: "%", min: 0, max: 100, per: 6, toUi: (v) => Math.round(v * 100), fromUi: (u) => u / 100 },
+    speed: { label: "Скорость", unit: "×", min: 0.1, max: 10, per: 1, toUi: (v) => Math.round(v * 100) / 100, fromUi: (u) => u },
+  };
+}
+
+/** Channels = what a field, ruler or touchpad edits, in panel units. Ширина/Высота combine the size with sx/sy. */
+function tfChannel(id) {
+  const it = tfItem, defs = propDefs(it), sk = scaleKey(it), fps = project.fps;
+  if (id === "w" || id === "h") {
+    const d = defs[sk], axis = id === "w" ? "sx" : "sy", other = id === "w" ? "sy" : "sx";
+    const base = () => d.toUi(getProp(it, sk, localOf(it)));
+    return {
+      label: id === "w" ? "Ширина" : "Высота", unit: d.unit, min: d.min, max: d.max * 2, per: d.per, keys: [sk, "sx", "sy"],
+      get: () => Math.round(base() * getProp(it, axis, localOf(it))),
+      set: (u) => {
+        u = clampN(u, 1, d.max * 2);
+        const local = localOf(it);
+        if (tfLink) setProp(it, sk, d.fromUi(clampN(u / getProp(it, axis, local), d.min, d.max)), local, fps);
+        else setProp(it, axis, Math.max(0.01, u / Math.max(1e-6, base())), local, fps);
+        void other;
+      },
+    };
+  }
+  const d = defs[id];
+  return { label: d.label, unit: d.unit, min: d.min, max: d.max, per: d.per, keys: [id],
+    get: () => d.toUi(getProp(it, id, localOf(it))),
+    set: (u) => setProp(it, id, d.fromUi(clampN(u, d.min, d.max)), localOf(it), fps) };
+}
+
+/** What each tool shows: value fields, and the control under them. */
+const TF_TOOLS = {
+  move: { fields: ["x", "y", "z"], view: "pad", pad: ["x", "y"], hint: "Проведите здесь, чтобы двигать" },
+  rotate: { fields: ["rotation"], view: "dial" },
+  scale: { fields: ["w", "h"], view: "ruler", link: true },
+  skew: { fields: [], view: "rulers", rows: ["skewX", "skewY"] },
+  tilt: { fields: ["rotY", "rotX"], view: "pad", pad: ["rotY", "rotX"], hint: "Проведите здесь — 3D-поворот" },
+  opacity: { fields: ["opacity"], view: "ruler" },
+  speed: { fields: [], rows: ["speed"], view: "speed" },
+};
+const toolChannels = (tool) => { const d = TF_TOOLS[tool]; return [...d.fields, ...(d.rows || [])]; };
+function toolKeys(tool, item) {
+  const keep = tfItem;
+  if (item) tfItem = item;
+  try { return [...new Set(toolChannels(tool).flatMap((c) => tfChannel(c).keys))]; } finally { tfItem = keep; }
+}
+const rulerChannel = () => (tfTool === "scale" ? tfActive : TF_TOOLS[tfTool].fields[0]);
+
+function openTransform(item) {
+  pause();
+  tfItem = item; tfCurve = false;
+  if (!TF_TOOLS[tfTool]) tfTool = "move";
+  closeAddPanel();
+  closeCurves();
+  const scr = $("#screen-editor");
+  scr.classList.add("tf-mode");
+  scr.classList.toggle("tf-clip", !!isClipItem(item));
+  scr.classList.toggle("tf-layer", !isClipItem(item));
+  $("#tf-panel").classList.remove("hidden");
+  $("#tf-top").classList.remove("hidden");
+  renderTransform();
+  requestAnimationFrame(() => { fitStage(); renderTimeline(); });
+}
+
+function closeTransform() {
+  if ($("#tf-panel").classList.contains("hidden")) return false;
+  $("#tf-panel").classList.add("hidden");
+  $("#tf-top").classList.add("hidden");
+  $("#tf-menu").classList.add("hidden");
+  $("#screen-editor").classList.remove("tf-mode", "tf-clip", "tf-layer");
+  setTfZoom(1);
+  if (tfTool === "speed") tfTool = "move";
+  tfItem = null;
+  commit();
+  requestAnimationFrame(() => { if (project) { fitStage(); renderTimeline(); } });
+  return true;
+}
+
+function setTfZoom(z) {
+  tfZoom = z;
+  const st = $("#stage");
+  if (z === 1) { st.style.transform = ""; st.style.transformOrigin = ""; }
+  else {
+    const it = tfItem, local = it ? localOf(it) : 0;
+    const ox = it ? clampN(getProp(it, "x", local), 0, 1) : 0.5, oy = it ? clampN(getProp(it, "y", local), 0, 1) : 0.5;
+    st.style.transformOrigin = `${ox * 100}% ${oy * 100}%`;
+    st.style.transform = `scale(${z})`;
+  }
+  $("#tf-zoom-v").textContent = z === 1 ? "" : `×${z}`;
+  $("#tf-zoom")?.classList.toggle("on", z !== 1);
+}
+
+const fieldHtml = (c) => {
+  const ch = tfChannel(c);
+  return `<div class="tf-val ${tfTool === "scale" && c === tfActive && !tfLink ? "act" : ""}" data-ch="${c}"><button class="num" data-num="${c}"><small>${ch.label}</small><b data-v="${c}"></b></button>
+    <button class="pk" data-pk="${c}" aria-label="Ключ"><svg viewBox="0 0 24 24"><path d="M12 4l7 8-7 8-7-8z"/></svg></button></div>`;
+};
+const rulerHtml = (c) => {
+  const ch = tfChannel(c), span = (ch.max - ch.min) * ch.per;
+  return `<div class="dial"><div class="dial-scroll" data-dial="${c}"><div class="dial-strip" style="width:calc(100% + ${span}px);--minor:${ch.per * (ch.per >= 4 ? 1 : 10)}px;--major:${ch.per * (ch.per >= 4 ? 10 : 100)}px;background-position-x:calc(50% - ${span / 2}px)"></div></div><i class="dial-needle"></i></div>`;
+};
+const LINK_ICON = (on) => on
+  ? '<svg viewBox="0 0 24 24"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/></svg>'
+  : '<svg viewBox="0 0 24 24"><path d="M9 17H7A5 5 0 0 1 7 7"/><path d="M15 7h2a5 5 0 0 1 4 8"/><line x1="8" x2="12" y1="12" y2="12"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
+
+function renderTransform() {
+  if (!tfItem) return;
+  $("#tf-top b").textContent = tfTool === "speed" ? "Скорость" : "Перемещение и изменение";
+  $("#tf-panel").classList.toggle("speed", tfTool === "speed");
+  document.querySelectorAll("#tf-panel [data-tool2]").forEach((b) => b.classList.toggle("on", b.dataset.tool2 === tfTool));
+  $("#tf-more").classList.toggle("on", tfTool === "tilt" || tfTool === "opacity");
+  $("#tf-curve").classList.toggle("on", tfCurve);
+  const box = $("#tf-center");
+  box.classList.toggle("curve", tfCurve);
+  if (tfCurve) { renderTfCurve(); return; }
+  box.classList.remove("still");
+  const def = TF_TOOLS[tfTool];
+  let html = "";
+  if (def.fields.length) {
+    const fields = def.fields.map(fieldHtml);
+    if (def.link) fields.splice(1, 0, `<button class="tf-link ${tfLink ? "on" : ""}" data-tf="link" aria-label="Связать ширину и высоту">${LINK_ICON(tfLink)}</button>`);
+    html += `<div class="tf-values">${fields.join("")}</div>`;
+  }
+  if (def.view === "pad") html += `<div id="tf-pad" class="tf-pad"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span>${def.hint}</span></div>`;
+  if (def.view === "speed") html += `<div class="spd-modes">${SPD_MODES.map(([id, name, ic]) => `<button data-spm="${id}" class="${id === tfSpeedMode ? "on" : ""}" aria-label="${name}">${ic}</button>`).join("")}</div>
+    <div class="spd"><b id="spd-v"></b><div class="spd-row"><i class="spd-ico">${SPD_SLOW}</i>
+    <div class="spd-track"><input type="range" id="spd-r" min="-1" max="1" step="0.005"><div class="spd-ticks">${[0.1, 0.25, 0.5, 1, 2, 4, 10].map((v) => `<i style="left:${((Math.log10(v) + 1) / 2) * 100}%"><em>${v}×</em></i>`).join("")}</div></div>
+    <i class="spd-ico">${SPD_FAST}</i></div><small id="spd-len"></small></div>`;
+  if (def.view === "dial") html += `<div class="rot-wrap"><svg id="tf-rot" class="rot-dial" viewBox="0 0 120 120"></svg></div>`;
+  if (def.view === "ruler") html += `<div class="tf-rulers">${rulerHtml(rulerChannel())}</div>`;
+  if (def.view === "rulers") html += `<div class="tf-rulers rows">${def.rows.map((c) => `<div class="ruler-row">${fieldHtml(c)}${rulerHtml(c)}</div>`).join("")}</div>`;
+  box.innerHTML = html;
+  bindTfControls();
+  paintTransform(true);
+}
+
+/** Wires the ruler strips, touchpad and rotation dial that renderTransform just drew. */
+function bindTfControls() {
+  const box = $("#tf-center");
+  box.querySelectorAll("[data-dial]").forEach((sc) => {
+    const ch = tfChannel(sc.dataset.dial);
+    let lastTick = null;
+    sc.addEventListener("scroll", () => {
+      if (sc._programmatic) { sc._programmatic = false; return; }
+      const u = clampN(Math.round(ch.min + sc.scrollLeft / ch.per), ch.min, ch.max);
+      ch.set(u);
+      const tick = Math.round(u / 10);
+      if (tick !== lastTick) { lastTick = tick; if (ui.settings().haptics && navigator.vibrate) navigator.vibrate(2); }
+      paintTransform(false); draw();
+    }, { passive: true });
+    sc.addEventListener("pointerup", () => commit());
+    sc.addEventListener("touchend", () => setTimeout(commit, 400), { passive: true });
+  });
+  const pad = $("#tf-pad");
+  if (pad) setupPad(pad);
+  const spd = $("#spd-r");
+  if (spd) {
+    spd.addEventListener("input", () => {
+      let v = Math.pow(10, Number(spd.value));
+      if (Math.abs(v - 1) < 0.04) v = 1;   // sticks to normal speed
+      v = Math.round(v * 100) / 100;
+      const it = tfItem, local = localOf(it);
+      spdBefore ??= remapSnapshot(it);
+      if (it.kf?.speed?.length) setProp(it, "speed", v, local, project.fps);
+      else { it.speed = v; if (v === 1) delete it.speed; }   // length is set when the finger lets go (applySpeedMode)
+      paintTransform(false); draw();
+    });
+    spd.addEventListener("pointerdown", () => { spdBefore = remapSnapshot(tfItem); });
+    spd.addEventListener("change", () => { if (spdBefore) applySpeedMode(tfItem, spdBefore); spdBefore = null; commit(); renderKeyMarks(); renderTimeline(); paintTransform(true); draw(); });
+  }
+  const rot = $("#tf-rot");
+  if (rot) setupRotDial(rot);
+}
+
+function setupPad(pad) {
+  const pts = new Map();
+  let last = null, raw = null;
+  pad.addEventListener("pointerdown", (e) => {
+    pad.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    last = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    const [a, b] = TF_TOOLS[tfTool].pad;
+    raw = { a: tfChannel(a).get(), b: tfChannel(b).get() };
+    pad.classList.add("active");
+    pad.classList.toggle("fine", pts.size >= 2);
+  });
+  pad.addEventListener("pointermove", (e) => {
+    if (!tfItem || !pts.has(e.pointerId) || !last || e.pointerId !== last.id) return;
+    const fine = pts.size >= 2 ? 0.1 : 1;
+    const dx = (e.clientX - last.x) * fine, dy = (e.clientY - last.y) * fine;
+    last = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    const [a, b] = TF_TOOLS[tfTool].pad, ca = tfChannel(a), cb = tfChannel(b);
+    if (tfTool === "move") {
+      const k = project.width / (canvas().getBoundingClientRect().width || 1) * 0.6;
+      raw.a += dx * k; raw.b -= dy * k;
+      // snap to the centre lines; red guides while snapped
+      const tol = project.width * 0.015;
+      snapGuides = { v: Math.abs(raw.a) < tol, h: Math.abs(raw.b) < tol };
+      if (snapGuides.v && navigator.vibrate && !pad._snapV) navigator.vibrate(4);
+      pad._snapV = snapGuides.v;
+      ca.set(snapGuides.v ? 0 : raw.a); cb.set(snapGuides.h ? 0 : raw.b);
+    } else {
+      raw.a += dx * 0.35; raw.b -= dy * 0.35;
+      ca.set(raw.a); cb.set(raw.b);
+    }
+    paintTransform(true);
+    draw();
+  });
+  const up = (e) => {
+    pts.delete(e.pointerId);
+    pad.classList.toggle("fine", pts.size >= 2);
+    if (!pts.size) { pad.classList.remove("active"); last = null; snapGuides = null; draw(); commit(); }
+    else { const [id, p] = [...pts.entries()][0]; last = { x: p.x, y: p.y, id }; }
+  };
+  pad.addEventListener("pointerup", up);
+  pad.addEventListener("pointercancel", up);
+}
+
+/** Round rotation dial: drag around the centre; turns add up past 360°. */
+function setupRotDial(svgEl) {
+  let drag = null;
+  const ang = (e) => { const r = svgEl.getBoundingClientRect(); return (Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180) / Math.PI; };
+  svgEl.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("[data-num]")) return;
+    svgEl.setPointerCapture(e.pointerId);
+    drag = { a: ang(e), v: tfChannel("rotation").get(), tick: null };
+  });
+  svgEl.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const a = ang(e);
+    let d = a - drag.a;
+    if (d > 180) d -= 360; if (d < -180) d += 360;
+    drag.a = a; drag.v += d;
+    let v = Math.round(drag.v * 10) / 10;
+    const near45 = Math.round(v / 45) * 45;
+    if (Math.abs(v - near45) < 1.5) v = near45;   // light snap to 0/45/90…
+    tfChannel("rotation").set(v);
+    const tick = Math.round(v / 15);
+    if (tick !== drag.tick) { drag.tick = tick; if (ui.settings().haptics && navigator.vibrate) navigator.vibrate(2); }
+    paintTransform(false); draw();
+  });
+  const end = () => { if (drag) { drag = null; commit(); } };
+  svgEl.addEventListener("pointerup", end);
+  svgEl.addEventListener("pointercancel", end);
+}
+
+function paintRotDial(v) {
+  const svgEl = $("#tf-rot");
+  if (!svgEl) return;
+  let ticks = "";
+  for (let i = 0; i < 72; i++) {
+    const a = (i * 5 * Math.PI) / 180, long = i % 9 === 0, r1 = long ? 47 : 50;
+    ticks += `<line x1="${60 + Math.cos(a) * r1}" y1="${60 + Math.sin(a) * r1}" x2="${60 + Math.cos(a) * 54}" y2="${60 + Math.sin(a) * 54}" stroke="${long ? "#c9ccd6" : "#ffffff40"}" stroke-width="${long ? 1.4 : 0.8}"/>`;
+  }
+  const a = ((v - 90) * Math.PI) / 180;
+  const kx = 60 + Math.cos(a) * 40, ky = 60 + Math.sin(a) * 40;
+  const turns = Math.trunc(v / 360);
+  svgEl.innerHTML = `<circle cx="60" cy="60" r="44" fill="#ffffff08" stroke="#ffffff1c"/>${ticks}
+    <line x1="${60 + Math.cos(a) * 20}" y1="${60 + Math.sin(a) * 20}" x2="${kx}" y2="${ky}" stroke="#d8bd8a" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="${kx}" cy="${ky}" r="7" fill="#fff" stroke="#d8bd8a" stroke-width="2.5"/>
+    <text x="60" y="64" text-anchor="middle" fill="#fff" font-size="13" font-weight="600">${v}°</text>
+    ${turns ? `<text x="60" y="78" text-anchor="middle" fill="#8e8f99" font-size="8">${turns > 0 ? "+" : ""}${turns} об.</text>` : ""}`;
+}
+
+/** Updates numbers, green "keyed" states, ♦ and (when `scroll`) ruler positions from the item's current values. */
+function paintTransform(scroll = true) {
+  if (tfItem) {   // a change may have made a new star (CapCut-like): light the star button and show it on the row at once
+    const n = keyTimes({ kf: tfItem.bk }, project.fps).length;
+    if (n !== paintTransform._stars) { paintTransform._stars = n; renderKeyMarks(); }
+    updateKfButton();
+  }
+  if (!tfItem) return;
+  const local = localOf(tfItem), fps = project.fps;
+  if (tfCurve) { const s = tfSeg(); const sig = s ? `${s.prop}:${s.index}` : ""; if (sig !== paintTransform._seg) { paintTransform._seg = sig; renderTfCurve(); } else if (s) drawTfCurve(s); }
+  for (const c of toolChannels(tfTool)) {
+    const ch = tfChannel(c), u = ch.get();
+    const el = document.querySelector(`#tf-center [data-v="${c}"]`);
+    if (el) countTo(el, u, ch.unit);
+    const on = ch.keys.slice(0, c === "w" || c === "h" ? 1 : 99).every((p) => hasKeyAt(tfItem, local, fps, p));
+    document.querySelector(`#tf-center [data-ch="${c}"]`)?.classList.toggle("keyed", on);
+    document.querySelector(`#tf-center [data-pk="${c}"]`)?.classList.toggle("on", on);
+  }
+  if (scroll) document.querySelectorAll("#tf-center [data-dial]").forEach((sc) => {
+    const ch = tfChannel(sc.dataset.dial); sc._programmatic = true; sc.scrollLeft = (ch.get() - ch.min) * ch.per;
+  });
+  if (tfTool === "rotate" && !tfCurve) paintRotDial(tfChannel("rotation").get());
+  if (tfTool === "speed" && !tfCurve && $("#spd-r")) {
+    const v = speedAt(tfItem, local);
+    $("#spd-v").textContent = `${v.toFixed(2)}×`;
+    if (scroll) $("#spd-r").value = Math.log10(v);
+    $("#spd-len").textContent = tfItem.kf?.speed?.length ? "Скорость меняется по ключам" : `Длина ${tfItem.duration.toFixed(2)} с`;
+  }
+  const keys = toolKeys(tfTool);
+  $("#tf-key").classList.toggle("on", keys.every((p) => hasKeyAt(tfItem, local, fps, p)));
+}
+
+/* the 4 buttons above the speed slider (Alight's time remap): what stays in place when the speed changes */
+let tfSpeedMode = "center", spdBefore = null;
+const spIco = (p) => `<svg viewBox="0 0 32 24"><path d="${p}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const SPD_MODES = [
+  ["start", "Начало на месте, ключи справа сдвигаются", spIco("M4 4v16M18 8l4 4-4 4-4-4zM12 12H7M9 9.5 6.5 12 9 14.5")],
+  ["center", "Ключ на месте, соседи раздвигаются", spIco("M16 4v16M23 8l4 4-4 4-4-4zM9 8l4 4-4 4-4-4z")],
+  ["end", "Конец на месте, ключи слева сдвигаются", spIco("M28 4v16M14 8l4 4-4 4-4-4zM20 12h5M23 9.5 25.5 12 23 14.5")],
+  ["none", "Ничего не сдвигается, длина та же", spIco("M4 4v16M28 4v16M16 8l4 4-4 4-4-4z")],
+];
+/** What the picture is at each speed key and at the end, before the change. */
+function remapSnapshot(l) {
+  const keys = l.kf?.speed || [];
+  return { start: l.start, duration: l.duration, speed: l.speed || 1, src: keys.map((k) => srcTime(l, k.t)), end: srcTime(l, l.duration), keys: keys.map((k) => k) };
+}
+/** After a speed change: moves the other speed keys / edges so the chosen side stays (owner: like Alight Motion). */
+function applySpeedMode(l, b) {
+  if (tfSpeedMode === "none") return;
+  const keys = l.kf?.speed || [];
+  const solve = (target, lo) => {   // timeline time where the picture reaches `target`
+    const keep = l.duration; l.duration = Math.max(keep, b.duration) * 12 + 20;
+    let a = lo, z = l.duration;
+    for (let i = 0; i < 40; i++) { const m = (a + z) / 2; if (srcTime(l, m) < target) a = m; else z = m; }
+    l.duration = keep;
+    return (a + z) / 2;
+  };
+  if (keys.length) {   // keep the picture under every key after the one that changed
+    const local = localOf(l);
+    let prev = 0;
+    keys.forEach((k, i) => {
+      if (k.t > local + 0.5 / project.fps && b.src[b.keys.indexOf(k)] != null) k.t = solve(b.src[b.keys.indexOf(k)], prev);
+      prev = k.t;
+    });
+  }
+  const newDur = Math.max(MIN_CLIP, solve(b.end, 0));
+  const grow = newDur - b.duration;
+  l.duration = newDur;
+  if (tfSpeedMode === "end") l.start = Math.max(0, b.start - grow);
+  if (tfSpeedMode === "center") l.start = Math.max(0, b.start - grow / 2);
+  if (l.start !== b.start && (l.kf || l.bk)) {   // the edge moved: keys keep their place on the timeline
+    const d = l.start - b.start;
+    for (const p of Object.keys(l.kf)) if (p !== "speed") l.kf[p] = l.kf[p].map((k) => ({ ...k, t: k.t - d }));
+    if (l.bk) for (const p of Object.keys(l.bk)) l.bk[p] = l.bk[p].map((k) => ({ ...k, t: k.t - d }));
+  }
+}
+
+const SPD_SLOW = '<svg viewBox="0 0 24 24"><path d="M3 15h1.5a5 5 0 0 1 4.9-4h3.2a5 5 0 0 1 4.9 4H20a1.5 1.5 0 0 0 0-3h-.5"/><path d="M6 15v3M16 15v3"/><path d="M19.5 12a2 2 0 1 0 0-4"/></svg>';
+const SPD_FAST = '<svg viewBox="0 0 24 24"><path d="M13 16a3 3 0 0 1 2.24 5"/><path d="M18 12h.01"/><path d="M18 21h-8a4 4 0 0 1-4-4 7 7 0 0 1 7-7h.2L9.6 6.4a1 1 0 1 1 2.8-2.8L15.8 7h.2c3.3 0 6 2.7 6 6v1a2 2 0 0 1-2 2h-1a3 3 0 0 0-3 3"/><path d="M20 8.54V4a2 2 0 1 0-4 0v3"/></svg>';
+
+/** Number on the transform screen: counts to the new value when it jumps (key / undo), follows at once under a finger. */
+let fingerDown = false;
+document.addEventListener("pointerdown", () => { fingerDown = true; }, true);
+document.addEventListener("pointerup", () => { fingerDown = false; }, true);
+document.addEventListener("pointercancel", () => { fingerDown = false; }, true);
+function countTo(el, to, unit) {
+  const from = Number(el.dataset.n);
+  el.dataset.n = to;
+  cancelAnimationFrame(el._raf);
+  if (fingerDown || !Number.isFinite(from) || from === to) { el.textContent = `${to}${unit}`; return; }
+  const t0 = performance.now(), D = 200, dec = Number.isInteger(to) && Number.isInteger(from) ? 0 : 1;
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - p, 3);
+    el.textContent = p < 1 ? `${(from + (to - from) * e).toFixed(dec)}${unit}` : `${to}${unit}`;
+    if (p < 1) el._raf = requestAnimationFrame(step);
+  };
+  el._raf = requestAnimationFrame(step);
+}
+
+/* curve view inside the screen: types, presets, Bézier graph, segment name with ‹ › */
+const nearT = (a, b) => Math.abs(a - b) < 0.5 / project.fps;
+function tfSeg() {
+  const props = toolKeys(tfTool).filter((p) => tfItem.kf?.[p]?.length >= 2);
+  if (!props.length) return null;
+  const s = segmentAt(tfItem, props[0], localOf(tfItem));
+  return s && { ...s, prop: props[0], props, keys: tfItem.kf[props[0]] };
+}
+/** Applies `fn(key)` to the segment start key of every keyed prop of the tool at the same time. */
+function eachSegKey(s, fn) {
+  for (const p of s.props) {
+    const list = tfItem.kf[p], i = list.findIndex((k) => nearT(k.t, s.from.t));
+    if (i >= 0 && i < list.length - 1) fn(list[i]);
+  }
+}
+function renderTfCurve() {
+  const box = $("#tf-center"), s = tfSeg();
+  if (!s) {
+    box.innerHTML = `<div class="tfc-empty"><b>Нужно 2 ключа ◆</b>Поставь ключ (◆+ слева), передвинь линию времени, измени объект — между ключами появится кривая.</div>`;
+    return;
+  }
+  // a refresh of the curve already on screen must not replay the rise-in animation (owner's video: the panel blinked
+  // after every release of a handle)
+  box.classList.toggle("still", !!box.querySelector("#tfc-graph"));
+  const typesScroll = box.querySelector(".tfc-types")?.scrollLeft || 0;   // the type row keeps its place (it jumped back to Безье)
+  const c = s.from.c || "bezier", e = s.from.e || SMOOTH;
+  const side = c === "bezier"
+    ? TF_PRESETS.map((p) => `<button data-tfpre="${p.id}" class="${JSON.stringify(p.e) === JSON.stringify(e) ? "on" : ""}">${presetIcon(p.e)}<span>${p.name}</span></button>`).join("")
+    : ["steps", "esteps", "random"].includes(c) ? `<div class="tfc-steps"><small>Шагов</small><div><button data-tf="steps-">−</button><b>${Math.max(2, s.from.n || (c === "random" ? 8 : 4))}</b><button data-tf="steps+">+</button></div></div>` : "";
+  box.innerHTML = `<div class="tfc-types v3">${CURVE_TYPES.map((t) => `<button data-tfc="${t.id}" class="${t.id === c ? "on" : ""}">${t.name}</button>`).join("")}</div>
+    <div class="tfc-main"><div class="tfc-graph" id="tfc-graph"><svg viewBox="-10 -40 120 180" preserveAspectRatio="none" id="tfc-svg"></svg></div>${side ? `<div class="tfc-side">${side}</div>` : ""}</div>
+    <div class="tfc-seg"><button data-tf="sprev" aria-label="Прошлый отрезок" ${s.index > 0 ? "" : "disabled"}>${svg("left")}</button>
+      <span><b>${TOOL_NAMES[tfTool]}</b> · ключ ${s.index + 1} → ${s.index + 2} <small>${s.from.t.toFixed(2)}–${s.to.t.toFixed(2)} с</small></span>
+      <button data-tf="snext" aria-label="Следующий отрезок" ${s.index < s.keys.length - 2 ? "" : "disabled"}>${svg("right")}</button></div>`;
+  drawTfCurve(s);
+  setupTfGraph();
+  const row = box.querySelector(".tfc-types"), on = row?.querySelector(".on");
+  if (row) {
+    row.scrollLeft = typesScroll;
+    if (on && (on.offsetLeft < row.scrollLeft || on.offsetLeft + on.offsetWidth > row.scrollLeft + row.clientWidth))   // chosen type always in sight
+      row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2, behavior: "smooth" });
+    // a sideways swipe over the row must not pick the type under the finger when it lifts
+    row.addEventListener("pointerdown", (ev) => { row._x = ev.clientX; row._moved = false; row._down = true; });
+    row.addEventListener("pointermove", (ev) => { if (row._down && Math.abs(ev.clientX - row._x) > 8) row._moved = true; });
+    row.addEventListener("scroll", () => { if (row._down) row._moved = true; }, { passive: true });
+    for (const t of ["pointerup", "pointercancel"]) row.addEventListener(t, () => { setTimeout(() => { row._down = false; }, 0); });
+    row.addEventListener("click", (ev) => { if (row._moved) { ev.stopPropagation(); ev.preventDefault(); row._moved = false; } }, true);
+  }
+}
+/* graph in real pixels so the handles are round; everything stays inside the box (owner: "у кривой есть пределы") */
+const TFC_PAD = 16;
+function tfcGeom() {
+  const g = $("#tfc-graph"), r = g.getBoundingClientRect();
+  const w = Math.max(60, r.width), h = Math.max(60, r.height);
+  const f = tfSeg()?.from, over = !!f?.o || ["elastic", "esteps"].includes(f?.c), lo = over ? -0.45 : 0, hi = over ? 1.45 : 1;   // elastic swings past the box: show the whole swing   // overshoot: more room above and below
+  const sy = (h - 2 * TFC_PAD) / (hi - lo);
+  return { r, w, h, X: (v) => TFC_PAD + v * (w - 2 * TFC_PAD), Y: (v) => h - TFC_PAD - (v - lo) * sy,
+    inv: (cx, cy) => [(cx - r.left - TFC_PAD) / (w - 2 * TFC_PAD), (h - TFC_PAD - (cy - r.top)) / sy + lo] };
+}
+function drawTfCurve(s) {
+  const svgEl = $("#tfc-svg");
+  if (!svgEl) return;
+  const { w, h, X, Y } = tfcGeom();
+  svgEl.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svgEl.setAttribute("preserveAspectRatio", "none");
+  // calm look (owner: no bright colours, plain, pretty and clear; the grid stays): one soft accent, quiet grid
+  const c = s.from.c || "bezier", e = s.from.e || SMOOTH;
+  const val = (p) => (c === "bezier" ? easeOf({ t: 0, e }, p) : Math.max(-0.45, Math.min(1.45, easeOf(s.from, p))));
+  let d = "";
+  if (c === "bezier") d = `M${X(0)} ${Y(0)}C${X(e[0])} ${Y(e[1])} ${X(e[2])} ${Y(e[3])} ${X(1)} ${Y(1)}`;
+  else for (let i = 0; i <= 120; i++) { const p = i / 120; d += `${i ? "L" : "M"}${X(p).toFixed(1)} ${Y(val(p)).toFixed(1)}`; }
+  let grid = "";
+  for (let i = 0; i <= 8; i++) { const gx = X(i / 8), gy = Y(i / 8); grid += `<path d="M${gx} ${Y(0)}V${Y(1)}M${X(0)} ${gy}H${X(1)}" stroke="#ffffff${i % 4 ? "0a" : "17"}" stroke-width="1"/>`; }
+  const levels = `<text x="${X(0) + 4}" y="${Y(1) - 5}" class="tfc-lv" stroke="none">конец</text><text x="${X(0) + 4}" y="${Y(0) + 13}" class="tfc-lv" stroke="none">начало</text>`;
+  let body = `<path d="${d}" fill="none" stroke="#e2c99c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (c === "bezier") body += `<path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="${X(e[0])}" cy="${Y(e[1])}" r="13" fill="#fff" stroke="none"/><circle cx="${X(e[2])}" cy="${Y(e[3])}" r="13" fill="#fff" stroke="none"/>`;   // handles as before (owner)
+  const dia = (x, y) => `<path d="M${x} ${y - 6}L${x + 6} ${y}L${x} ${y + 6}L${x - 6} ${y}Z" fill="#e6e8ee" stroke="#16181f" stroke-width="2"/>`;
+  const pos = (localOf(tfItem) - s.from.t) / ((s.to.t - s.from.t) || 1);
+  const now = pos > 0 && pos < 1 ? `<path d="M${X(pos)} ${Y(0)}V${Y(1)}" stroke="#ffffff70" stroke-width="1.2" stroke-dasharray="4 3"/>` : "";
+  svgEl.innerHTML = `${grid}${levels}${now}${body}${dia(X(0), Y(0))}${dia(X(1), Y(1))}`;
+}
+function setupTfGraph() {
+  const graph = $("#tfc-graph");
+  if (!graph) return;
+  let drag = null;
+  graph.addEventListener("pointerdown", (ev) => {
+    const s = tfSeg();
+    if (!s || (s.from.c || "bezier") !== "bezier") return;
+    const geo = tfcGeom();
+    const [px, py] = geo.inv(ev.clientX, ev.clientY);
+    const e = s.from.e || SMOOTH;
+    const h = Math.hypot(px - e[0], py - e[1]) <= Math.hypot(px - e[2], py - e[3]) ? 1 : 2;
+    const hx = e[h === 1 ? 0 : 2], hy = e[h === 1 ? 1 : 3];
+    drag = { h, s, geo, ox: hx - px, oy: hy - py };   // the handle keeps its distance to the finger (no jump)
+    graph.setPointerCapture(ev.pointerId);
+  });
+  graph.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const [x, y] = drag.geo.inv(ev.clientX, ev.clientY);
+    const e = [...(drag.s.from.e || SMOOTH)];
+    const over = !!drag.s.from.o;   // "Выход за пределы" (Alight's Enable Overshoot) lets the handles leave the box
+    const cx = clampN(x + drag.ox, 0, 1), cy = over ? clampN(y + drag.oy, -0.45, 1.45) : clampN(y + drag.oy, 0, 1);
+    if (drag.h === 1) { e[0] = cx; e[1] = cy; } else { e[2] = cx; e[3] = cy; }
+    const ee = e.map((v) => Math.round(v * 1000) / 1000);
+    eachSegKey(drag.s, (k) => { k.e = [...ee]; delete k.c; if (over) k.o = true; });
+    drawTfCurve(drag.s); draw();
+  });
+  const end = () => { if (drag) { drag = null; commit(); renderTfCurve(); } };
+  graph.addEventListener("pointerup", end);
+  graph.addEventListener("pointercancel", end);
+}
+
+/** Jumps the playhead to the previous/next keyframe of the item (any parameter). */
+function jumpKey(dir) {
+  const it = tfItem || getLayer() || getClip();
+  if (!it) return;
+  pause();
+  const local = localOf(it), start = t - local, eps = 0.5 / project.fps;
+  const ks = markTimes(it).map((x) => x.t);   // star keys too
+  const k = dir < 0 ? [...ks].reverse().find((x) => x < local - eps) : ks.find((x) => x > local + eps);
+  if (k === undefined) return ui.toast(ks.length ? (dir < 0 ? "Это первый ключ" : "Это последний ключ") : "Ключей пока нет — нажми ◆+");
+  ui.buzz();
+  glideTo(start + k);
+}
+/** Moves the line smoothly to `to` (about 0.22 s) instead of jumping. */
+let glideRaf = 0;
+function glideTo(to) {
+  cancelAnimationFrame(glideRaf);
+  const from = t, t0 = performance.now(), D = 220;
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - p, 3);
+    seek(from + (to - from) * e);
+    if (p < 1) glideRaf = requestAnimationFrame(step);
+  };
+  glideRaf = requestAnimationFrame(step);
+}
+
+function setupTransformPanel() {
+  const onClick = async (e) => {
+    const tool = e.target.closest("[data-tool2]");
+    if (tool) { ui.buzz(); tfTool = tool.dataset.tool2; tfCurve = false; $("#tf-menu").classList.add("hidden"); renderKeyMarks(); return renderTransform(); }
+    const m = e.target.closest("[data-tfm]");
+    if (m) {
+      ui.buzz(); $("#tf-menu").classList.add("hidden");
+      if (m.dataset.tfm === "reset") {
+        const ok = await ui.dialog({ title: "Сбросить всё?", text: "Положение, размер, поворот, наклон и их ключи вернутся к началу.", ok: "Сбросить", danger: true });
+        if (ok) { resetTransform(tfItem); commit(); draw(); renderTransform(); renderKeyMarks(); }
+        return;
+      }
+      const s = tfSeg(), cm = m.dataset.tfm;
+      const curveOf = (k) => ({ c: k.c, e: k.e && [...k.e], n: k.n, o: k.o });
+      const putCurve = (k, c) => { for (const f of ["c", "e", "n", "o"]) { if (c[f] === undefined) delete k[f]; else k[f] = Array.isArray(c[f]) ? [...c[f]] : c[f]; } };
+      if (cm === "ccopy") { if (s) { tfClip = curveOf(s.from); ui.toast("Кривая скопирована"); } return; }
+      if (cm === "cpaste" || cm === "cpasteall") {
+        if (!tfClip) return ui.toast("Сначала скопируй кривую");
+        if (!s) return;
+        if (cm === "cpaste") eachSegKey(s, (k) => putCurve(k, tfClip));
+        else for (const p of s.props) tfItem.kf[p].slice(0, -1).forEach((k) => putCurve(k, tfClip));   // every pair of this section
+        commit(); draw(); renderTfCurve();
+        return ui.toast(cm === "cpaste" ? "Кривая вставлена" : "Кривая вставлена во все ключи");
+      }
+      if (cm === "cover") {
+        if (!s) return;
+        const on = !s.from.o;
+        eachSegKey(s, (k) => { if (on) k.o = true; else { delete k.o; if (k.e) k.e = [k.e[0], clampN(k.e[1], 0, 1), k.e[2], clampN(k.e[3], 0, 1)]; } });
+        commit(); draw(); renderTfCurve();
+        return ui.toast(on ? "Выход за пределы: включён" : "Выход за пределы: выключен");
+      }
+      tfTool = cm; tfCurve = false; renderKeyMarks(); return renderTransform();
+    }
+    const pk = e.target.closest("[data-pk]");
+    if (pk) {
+      ui.buzz();
+      const local = localOf(tfItem), keys = tfChannel(pk.dataset.pk).keys;
+      const all = keys.slice(0, 1).every((p) => hasKeyAt(tfItem, local, project.fps, p));
+      for (const p of keys) if (all === hasKeyAt(tfItem, local, project.fps, p)) toggleKeyProp(tfItem, p, local, project.fps);
+      commit(); draw(); paintTransform(true); renderKeyMarks();
+      return ui.toast(all ? "Ключ удалён" : "◆ Ключ");
+    }
+    const num = e.target.closest("[data-num]");
+    if (num) {
+      const c = num.dataset.num, ch = tfChannel(c);
+      if (tfTool === "scale" && !tfLink && tfActive !== c) { ui.buzz(); tfActive = c; return renderTransform(); }
+      const v = await ui.dialog({ title: ch.label, input: String(ch.get()), ok: "OK", text: `${ch.min} … ${ch.max}` });
+      const n = Number(String(v).replace(",", "."));
+      if (v !== null && v !== true && Number.isFinite(n)) { ch.set(n); commit(); draw(); paintTransform(true); }
+      return;
+    }
+    const spm = e.target.closest("[data-spm]");
+    if (spm) {
+      ui.buzz(); tfSpeedMode = spm.dataset.spm;
+      document.querySelectorAll("#tf-center [data-spm]").forEach((x) => x.classList.toggle("on", x === spm));
+      return ui.toast(SPD_MODES.find((m) => m[0] === tfSpeedMode)[1]);
+    }
+    const tc = e.target.closest("[data-tfc]");
+    if (tc) {
+      const s = tfSeg(); if (!s) return;
+      ui.buzz();
+      eachSegKey(s, (k) => { if (tc.dataset.tfc === "bezier") delete k.c; else k.c = tc.dataset.tfc; });
+      commit(); draw(); return renderTfCurve();
+    }
+    const pre = e.target.closest("[data-tfpre]");
+    if (pre) {
+      const s = tfSeg(); if (!s) return;
+      ui.buzz();
+      const ee = TF_PRESETS.find((p) => p.id === pre.dataset.tfpre).e;
+      eachSegKey(s, (k) => { k.e = [...ee]; delete k.c; });
+      commit(); draw(); return renderTfCurve();
+    }
+    const b = e.target.closest("[data-tf]");
+    if (!b || !tfItem) return;
+    ui.buzz();
+    const v = b.dataset.tf;
+    if (v === "done") return closeTransform();
+    if (v === "zoom") return setTfZoom(TF_ZOOMS[(TF_ZOOMS.indexOf(tfZoom) + 1) % TF_ZOOMS.length]);
+    if (v === "more") {
+      const menu = $("#tf-menu"), s = tfCurve && tfSeg();
+      menu.innerHTML = s
+        ? `<button data-tfm="ccopy">Копировать кривую</button><button data-tfm="cpaste">Вставить кривую</button>
+           <button data-tfm="cpasteall">Вставить кривую во все ключи</button>
+           <button data-tfm="cover" class="${s.from.o ? "on" : ""}">Выход за пределы ${s.from.o ? "✓" : ""}</button>`
+        : `<button data-tfm="tilt">3D-поворот</button><button data-tfm="opacity">Прозрачность</button><button data-tfm="reset">Сбросить всё</button>`;
+      return menu.classList.toggle("hidden");
+    }
+    if (v === "curves") {
+      if (!tfCurve && !tfSeg()) return needKeysDialog();   // like Alight Motion: a window instead of an empty graph
+      tfCurve = !tfCurve; paintTransform._seg = null; return renderTransform();
+    }
+    if (v === "link") { tfLink = !tfLink; tfActive = "w"; return renderTransform(); }
+    if (v === "kprev" || v === "knext") return jumpKey(v === "kprev" ? -1 : 1);
+    if (v === "sprev" || v === "snext") {
+      const s = tfSeg(); if (!s) return;
+      const i = s.index + (v === "sprev" ? -1 : 1);
+      if (i < 0 || i > s.keys.length - 2) return;
+      pause();
+      return seek(t - localOf(tfItem) + s.keys[i].t + 1e-3);
+    }
+    if (v === "steps-" || v === "steps+") {
+      const s = tfSeg(); if (!s) return;
+      const n = clampN(Math.max(2, s.from.n || (s.from.c === "random" ? 8 : 4)) + (v === "steps+" ? 1 : -1), 2, 30);
+      eachSegKey(s, (k) => { k.n = n; });
+      commit(); draw(); return renderTfCurve();
+    }
+    if (v === "star") {   // the star key: one key for every section at once (owner 2026-12-01)
+      const local = localOf(tfItem);
+      const added = toggleKey(tfItem, local, project.fps);
+      commit(); draw(); paintTransform(true); renderKeyMarks(); updateKfButton();
+      return;   // no caption (owner 2026-12-01): the star lighting up says it
+    }
+    if (v === "key") {
+      const local = localOf(tfItem), props = toolKeys(tfTool);
+      const all = props.every((p) => hasKeyAt(tfItem, local, project.fps, p));
+      for (const p of props) if (all === hasKeyAt(tfItem, local, project.fps, p)) toggleKeyProp(tfItem, p, local, project.fps);
+      commit(); draw(); paintTransform(true); renderKeyMarks();
+      return ui.toast(all ? "Ключ удалён" : "◆ Ключ");
+    }
+  };
+  $("#tf-panel").addEventListener("click", onClick);
+  $("#tf-top").addEventListener("click", onClick);
+  document.querySelectorAll(".kf-nav").forEach((b) => b.addEventListener("click", onClick));
+}
+
+/* ---------- curves: parameters on the left, a small Bézier graph on the right ---------- */
+let cvItem = null, cvProp = null, cvClipboard = null;
+const PROP_NAMES = { x: "Положение X", y: "Положение Y", z: "Глубина Z", scale: "Масштаб", size: "Размер", rotation: "Поворот",
+  opacity: "Прозрачность", skewX: "Наклон X", skewY: "Наклон Y", rotX: "3D X", rotY: "3D Y" };
+/** Eframe's own curve look (owner: «too much like Alight Motion — change the design, not the convenience»). */
+const SHORT_TYPE = { bezier: "Кривая", bounce: "Отскок", elastic: "Пружина", steps: "Шаги", esteps: "Пр.шаги", random: "Хаос" };
+const typeGlyph = (id) => {
+  const k = { t: 0, c: id === "bezier" ? undefined : id, e: SMOOTH, n: 4 };
+  let d = "";
+  for (let i = 0; i <= 32; i++) { const p = i / 32, v = Math.max(-0.3, Math.min(1.3, easeOf(k, p))); d += `${i ? "L" : "M"}${(2 + p * 20).toFixed(1)} ${(19 - v * 14).toFixed(1)}`; }
+  return `<svg viewBox="0 0 24 24"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+};
+const presetIcon = (e) => `<svg viewBox="-2 -6 28 36"><path d="M0 24C${e[0] * 24} ${24 - e[1] * 24} ${e[2] * 24} ${24 - e[3] * 24} 24 0" fill="none" stroke="currentColor"/></svg>`;
+
+/** Same words as Alight Motion when there is no curve yet. */
+const needKeysDialog = () => ui.dialog({ title: "Требуются ключевые кадры", ok: "OK", single: true,
+  text: "Перед настройкой замедления анимации нужно сначала создать как минимум два ключевых кадра ◆.\n\nЕсли ключевые кадры уже есть в другом свойстве (Поворот, Размер, Наклон), выбери это свойство справа перед настройкой замедления." });
+
+/** "Кривые" tool: needs two keys (Alight Motion asks the same), then opens the curve view of the transform screen. */
+function openCurvesTool(item) {
+  pause();
+  const keyed = Object.keys(TF_TOOLS).find((tool) => toolKeys.call(null, tool, item).some((p) => item.kf?.[p]?.length >= 2));
+  if (!keyed) return needKeysDialog();
+  tfTool = keyed;
+  openTransform(item);
+  tfCurve = true; paintTransform._seg = null;
+  renderTransform();
+}
+
+function openCurves(item) {
+  cvItem = item;
+  const props = curvedProps(item);
+  if (!props.includes(cvProp)) cvProp = props[0] || null;
+  $("#curve-panel").classList.remove("hidden");
+  renderCurves();
+}
+function closeCurves() {
+  if ($("#curve-panel").classList.contains("hidden")) return false;
+  $("#curve-panel").classList.add("hidden");
+  $("#curve-panel").classList.remove("big");
+  cvItem = null;
+  commit();
+  return true;
+}
+
+function currentSeg() { return cvItem && cvProp ? segmentAt(cvItem, cvProp, localOf(cvItem)) : null; }
+
+function renderCurves() {
+  const props = curvedProps(cvItem);
+  $("#cv-params").innerHTML = props.length
+    ? props.map((p) => `<button class="cv-param ${p === cvProp ? "on" : ""}" data-cvp="${p}">${PROP_NAMES[p] || p}<i>♦ ${cvItem.kf[p].length}</i></button>`).join("")
+    : `<p class="cv-empty"><b>Как сделать плавное движение</b>1. Поставь линию в начало и нажми ◆ внизу<br>2. Передвинь линию, измени объект (Перемещение и изменение)<br>3. Вернись сюда — здесь появится кривая скорости между ключами</p>`;
+  const seg = currentSeg();
+  const e = seg?.from.e || SMOOTH;
+  $("#cv-presets").innerHTML = CURVE_PRESETS.map((c) => `<button data-cvpre="${c.id}" class="${seg && JSON.stringify(c.e) === JSON.stringify(e) ? "on" : ""}">${presetIcon(c.e)}${c.name}</button>`).join("");
+  drawCurve();
+}
+
+function drawCurve() {
+  const svgEl = $("#cv-svg");
+  const seg = currentSeg();
+  if (!seg) { svgEl.innerHTML = `<text x="50" y="55" text-anchor="middle" fill="#8e8f99" font-size="9">—</text>`; return; }
+  const e = seg.from.e || SMOOTH;
+  const X = (v) => v * 100, Y = (v) => 100 - v * 100;
+  const grid = [0, 25, 50, 75, 100].map((g) => `<path d="M${g} -40V140M-10 ${g}H110" stroke="#ffffff10" stroke-width=".6"/>`).join("");
+  svgEl.innerHTML = `${grid}<rect x="0" y="0" width="100" height="100" fill="none" stroke="#ffffff22" stroke-width=".8"/>
+    <path d="M${X(0)} ${Y(0)}L${X(e[0])} ${Y(e[1])}M${X(1)} ${Y(1)}L${X(e[2])} ${Y(e[3])}" stroke="#d8bd8a99" stroke-width="1"/>
+    <path d="M${X(0)} ${Y(0)}C${X(e[0])} ${Y(e[1])} ${X(e[2])} ${Y(e[3])} ${X(1)} ${Y(1)}" fill="none" stroke="#d8bd8a" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+    <circle cx="0" cy="100" r="3" fill="#fff"/><circle cx="100" cy="0" r="3" fill="#fff"/>
+    <circle data-h="1" cx="${X(e[0])}" cy="${Y(e[1])}" r="6" fill="#d8bd8a" stroke="#fff" stroke-width="1.5"/>
+    <circle data-h="2" cx="${X(e[2])}" cy="${Y(e[3])}" r="6" fill="#d8bd8a" stroke="#fff" stroke-width="1.5"/>`;
+}
+
+function setupCurves() {
+  const panel = $("#curve-panel");
+  panel.addEventListener("click", (ev) => {
+    const p = ev.target.closest("[data-cvp]");
+    if (p) { ui.buzz(); cvProp = p.dataset.cvp; return renderCurves(); }
+    const pre = ev.target.closest("[data-cvpre]");
+    if (pre) {
+      const seg = currentSeg();
+      if (!seg) return ui.toast("Сначала поставь 2 ключа ◆ — в начале и в конце движения");
+      ui.buzz();
+      seg.from.e = [...CURVE_PRESETS.find((c) => c.id === pre.dataset.cvpre).e];
+      commit(); draw(); return renderCurves();
+    }
+    const b = ev.target.closest("[data-cv]");
+    if (!b) return;
+    ui.buzz();
+    if (b.dataset.cv === "close") return closeCurves();
+    const seg = currentSeg();
+    if (b.dataset.cv === "copy") { if (!seg) return ui.toast("Нет кривой"); cvClipboard = [...(seg.from.e || SMOOTH)]; return ui.toast("Кривая скопирована"); }
+    if (b.dataset.cv === "paste") {
+      if (!cvClipboard || !seg) return ui.toast(cvClipboard ? "Нет кривой" : "Сначала скопируй кривую");
+      seg.from.e = [...cvClipboard]; commit(); draw(); renderCurves(); return ui.toast("Кривая вставлена");
+    }
+  });
+  const graph = $("#cv-graph");
+  let drag = null, lastTap = 0;
+  graph.addEventListener("pointerdown", (ev) => {
+    const now = Date.now();
+    if (now - lastTap < 300) { panel.classList.toggle("big"); lastTap = 0; setTimeout(drawCurve, 220); return; }
+    lastTap = now;
+    const seg = currentSeg();
+    if (!seg) return;
+    const r = graph.getBoundingClientRect();
+    const toBox = (cx, cy) => [(((cx - r.left) / r.width) * 120 - 10) / 100, 1 - (((cy - r.top) / r.height) * 180 - 40) / 100];
+    const [px, py] = toBox(ev.clientX, ev.clientY);
+    const e = seg.from.e || SMOOTH;
+    const d1 = Math.hypot(px - e[0], py - e[1]), d2 = Math.hypot(px - e[2], py - e[3]);
+    drag = { h: d1 <= d2 ? 1 : 2, seg, toBox };
+    graph.setPointerCapture(ev.pointerId);
+  });
+  graph.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const [x, y] = drag.toBox(ev.clientX, ev.clientY);
+    const e = [...(drag.seg.from.e || SMOOTH)];
+    const cx = Math.max(0, Math.min(1, x)), cy = Math.max(-0.6, Math.min(1.6, y));
+    if (drag.h === 1) { e[0] = cx; e[1] = cy; } else { e[2] = cx; e[3] = cy; }
+    drag.seg.from.e = e.map((v) => Math.round(v * 1000) / 1000);
+    drawCurve(); draw();
+  });
+  const end = () => { if (drag) { drag = null; commit(); renderCurves(); } };
+  graph.addEventListener("pointerup", end);
+  graph.addEventListener("pointercancel", end);
+}
+
+/** ◆: add or remove a keyframe for the selected item at the playhead. */
+function keyframeAction() {
+  pause();
+  const item = getLayer() || getClip();
+  if (!item || item.type === "audio") return ui.toast("Выбери клип или слой");
+  const local = localOf(item);
+  const len = isClipItem(item) ? clipLength(item) : item.duration;
+  if (local < 0 || local > len) return ui.toast("Линия вне выбранного клипа");
+  const added = toggleKey(item, local, project.fps);
+  commit();
+  draw();
+  if (tfItem === item) paintTransform(true);
+  void added;   // no caption (owner): the lit star says it
+}
+
+function updateKfButton() {
+  const btn = $("#kf-btn");
+  if (!btn || !project) return;
+  const item = getLayer() || getClip();
+  const usable = item && item.type !== "audio";
+  btn.classList.toggle("off", !usable);
+  btn.classList.toggle("on", !!(usable && hasBaseKeyAt(item, localOf(item), project.fps)));
+  btn.setAttribute("aria-label", btn.classList.contains("on") ? "Удалить ключ" : "Добавить ключ");
+  const ts = $("#tf-star");
+  if (ts) ts.classList.toggle("on", !!(usable && hasBaseKeyAt(item, localOf(item), project.fps)));
+}
+/** Key marks for the row: star keys (item.bk, every section) as stars, section keys as diamonds. */
+function markTimes(item) {
+  const eps = 0.5 / project.fps;
+  const stars = keyTimes({ kf: item.bk }, project.fps);
+  const sec = tfItem === item ? sectionKeyTimes(item) : keyTimes({ kf: item.kf }, project.fps);
+  const out = stars.map((t) => ({ t, star: true }));
+  for (const t of sec) if (!stars.some((x) => Math.abs(x - t) < eps)) out.push({ t, star: false });
+  return out.sort((a, b) => a.t - b.t);
+}
+
+/** Gives children of `el` an index so they fade in one after another (0.04 s apart). */
+function stagger(el) {
+  if (!el) return;
+  el.classList.add("stagger");
+  [...el.children].forEach((c, i) => c.style.setProperty("--i", Math.min(i, 14)));
+}
+
+/* ---------- toolbar actions ---------- */
+/** The clip under the playhead, or the selected item if there is one. */
+function targetItem() {
+  const sel_ = getLayer() || getClip();
+  if (sel_) return sel_;
+  const hit = [...project.layers].reverse().find((l) => l.type !== "audio" && !l.hidden && layerActive(l, t));
+  if (!hit) return null;
+  select({ type: "layer", id: hit.id });
+  return hit;
+}
+
+export function mainAction(a) {
+  if (!project) return;
+  if (a === "curves-sheet") return openEaseSheet();
+  if (a === "add-menu") return openAddPanel();
+  if (a === "overlay") return pickMedia("overlay");
+  if (a === "add-3d") return openAddPanel("3d");
+  if (a === "subtitles") return addText("subs");
+  if (a === "add-text") return addText("text");
+  if (a === "music") return pickAudio();
+  if (a === "keyframe") return keyframeAction();
+  if (a === "fullscreen") {
+    const on = $("#screen-editor").classList.toggle("big-preview");
+    $("#fs-btn").classList.toggle("on", on);
+    return requestAnimationFrame(() => { fitStage(); renderTimeline(); });
+  }
+  if (a === "undo") return undo();
+  if (a === "redo") return redo();
+  if (a === "to-start") { pause(); return glideTo(0); }
+  if (a === "to-end") { pause(); return glideTo(total()); }
+  if (a === "project-settings") return openProjectSheet();
+  if (["adjust", "filters", "anim"].includes(a)) {
+    const item = targetItem();
+    if (!item) return ui.toast("Сначала добавь видео: кнопка +");
+    if (a === "adjust") return openAdjust(item);
+    if (a === "filters") return openFilters(item);
+    return openAnims(item);
+  }
+}
+
+/* ---------- undo / redo ---------- */
+let history = { undo: [], redo: [], last: "" };
+const snapshot = () => JSON.stringify({ clips: project.clips, layers: project.layers, aspect: project.aspect, quality: project.quality,
+  fps: project.fps, width: project.width, height: project.height, background: project.background });
+
+function recordHistory() {
+  const now = snapshot();
+  if (now === history.last) return;
+  history.undo.push(history.last);
+  if (history.undo.length > 60) history.undo.shift();
+  history.redo = [];
+  history.last = now;
+  updateUndoButtons();
+}
+
+function restore(state) {
+  closeTransform(); closeCurves();   // they held the old objects; edits after undo were lost (bug hunt #2)
+  Object.assign(project, JSON.parse(state));
+  history.last = state;
+  sel = null;
+  ui.save(project);
+  refreshHeader();
+  fitStage();
+  renderTimeline();
+  seek(Math.min(t, total()));
+  updateUndoButtons();
+}
+
+function undo() {
+  pause();
+  if (!history.undo.length) return ui.toast("Нечего отменять");
+  history.redo.push(history.last);
+  restore(history.undo.pop());
+  historyFlash();
+}
+function historyFlash() {
+  const scr = $("#screen-editor");
+  scr.classList.remove("histo"); void scr.offsetWidth; scr.classList.add("histo");
+  setTimeout(() => scr.classList.remove("histo"), 320);
+}
+
+function redo() {
+  pause();
+  if (!history.redo.length) return ui.toast("Нечего повторять");
+  history.undo.push(history.last);
+  restore(history.redo.pop());
+  historyFlash();
+}
+
+function updateUndoButtons() {
+  $("#undo-btn").disabled = !history.undo.length;
+  $("#redo-btn").disabled = !history.redo.length;
+}
+
+/* ---------- + panel ---------- */
+let apTab = "media", ap3DMat = "redchrome";
+export function openAddPanel(tab) {
+  pause();
+  if (tab) apTab = tab;
+  select(null);
+  $("#add-panel").classList.remove("hidden");
+  $("#screen-editor").classList.add("panel-open");
+  renderAddTab();
+}
+function closeAddPanel() { stopListening?.(); closeMediaPreview?.(); $("#add-panel").classList.add("hidden"); $("#screen-editor").classList.remove("panel-open"); }
+
+let shapeCat = "basic";
+const chunk = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
+
+function pagesHtml(pages, cls = "") {
+  return `<div class="pages">${pages.map((p) => `<div class="page ${cls}">${p}</div>`).join("")}</div>
+    <div class="dots">${pages.length > 1 ? pages.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("") : ""}</div>`;
+}
+
+/** Each tab is built once into its own pane and then only shown/hidden: switching tabs never redraws the gallery
+ *  or the music list, thumbnails and scroll stay (owner, 0.20.7). force = rebuild the current tab (material, permission). */
+function renderAddTab(force = false) {
+  document.querySelectorAll("#add-panel [data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === apTab));
+  const host = $("#ap-body");
+  let body = host.querySelector(`:scope > .ap-pane[data-pane="${apTab}"]`);
+  if (!host.querySelector(":scope > .ap-pane")) host.innerHTML = "";
+  host.querySelectorAll(":scope > .ap-pane").forEach((x) => { if (x !== body) x.hidden = true; });
+  if (body && !force) {
+    if (body.hidden) { body.hidden = false; body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: "ease-out" }); }
+    return;
+  }
+  if (!body) { body = document.createElement("div"); body.className = "ap-pane"; body.dataset.pane = apTab; host.append(body);
+    body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: "ease-out" }); }
+  body.hidden = false;
+  if (apTab === "shape") {
+    // all shapes on pages of 6×3, swiped sideways with dots - no category chips (owner: like Alight Motion)
+    const shapes = SHAPE_CATS.flatMap((c) => c.ids).map((id) => SHAPES_2D.find((x) => x.id === id)).filter(Boolean);
+    body.innerHTML = pagesHtml(chunk(shapes, 18).map((p) => p.map((x) => `<button data-shape="${x.id}" aria-label="${x.name}">${shapeSvg(x)}</button>`).join("")));
+  }
+  if (apTab === "media" || apTab === "sound") renderGalleryTab(body, apTab === "sound" ? "audio" : "visual");
+  if (apTab === "3d") {
+    const mats = MATERIALS.map((m) => `<button data-mat="${m.id}" class="${m.id === ap3DMat ? "on" : ""}"><i class="sw" style="background:${m.swatch}"></i>${m.name}</button>`).join("");
+    const objs = SHAPES.map((x) => `<button class="obj3" data-obj="${x.id}"><img src="${thumb3D(x.id, ap3DMat)}" alt="">${x.name}</button>`);
+    body.innerHTML = `<div class="mat-row">${mats}</div>` + pagesHtml(chunk(objs, 10).map((p) => p.join("")), "cols5");
+  }
+  if (apTab === "tpl") {
+    const anims = ANIMS.filter((x) => x.id !== "none").map((x) => `<button data-tpl="${x.id}"><i class="tpl-${x.id}"></i>${x.name}</button>`);
+    body.innerHTML = pagesHtml(chunk(anims, 8).map((p) => `<div class="tpl-row">${p.join("")}</div>`), "block");
+  }
+  const pages = body.querySelector(".pages");
+  if (pages) pages.onscroll = () => {
+    const i = Math.round(pages.scrollLeft / pages.clientWidth);
+    body.querySelectorAll(".dots i").forEach((d, k) => d.classList.toggle("on", k === i));
+  };
+}
+
+async function onAddPanel(e) {
+  const tab = e.target.closest("[data-tab]");
+  if (tab) { ui.buzz(); apTab = tab.dataset.tab; return renderAddTab(); }
+  const cat = e.target.closest("[data-cat]");
+  if (cat) { ui.buzz(); shapeCat = cat.dataset.cat; return renderAddTab(true); }
+  const side = e.target.closest("[data-side]");
+  if (side) {
+    ui.buzz();
+    const v = side.dataset.side;
+    closeAddPanel();
+    if (v === "draw") return startDrawing();
+    if (v === "text") return addText("text");
+    if (v === "subs") return addText("subs");
+    return;
+  }
+  const shape = e.target.closest("[data-shape]");
+  if (shape) {
+    ui.buzz();
+    closeAddPanel();
+    return addLayer({ type: "shape", shape: shape.dataset.shape, color: "#ff1f3d", outline: false, glow: false, duration: 3, x: 0.5, y: 0.5, scale: 0.35, rotation: 0, opacity: 1 });
+  }
+  if (await onGalleryClick(e)) return;
+  const ap = e.target.closest("[data-ap]");
+  if (ap) {
+    ui.buzz();
+    closeAddPanel();
+    if (ap.dataset.ap === "music") return pickAudio();
+    return pickMedia(ap.dataset.ap);
+  }
+  const mat = e.target.closest("[data-mat]");
+  if (mat) { ui.buzz(); ap3DMat = mat.dataset.mat; return renderAddTab(true); }
+  const obj = e.target.closest("[data-obj]");
+  if (obj) {
+    ui.buzz();
+    closeAddPanel();
+    return addLayer({ type: "shape3d", obj: { shape: obj.dataset.obj, material: ap3DMat, spin: 0.35, wobble: 0.25 }, duration: 3, x: 0.5, y: 0.5, scale: 0.6, rotation: 0, opacity: 1 });
+  }
+  const tpl = e.target.closest("[data-tpl]");
+  if (tpl) {
+    ui.buzz();
+    const item = targetItem();
+    if (!item) return ui.toast("Сначала добавь видео или слой");
+    item.anim = { id: tpl.dataset.tpl, dur: item.anim?.dur || 0.4 };
+    commit();
+    closeAddPanel();
+    previewAnim(item);
+    return ui.toast(`Анимация: ${ANIMS.find((x) => x.id === tpl.dataset.tpl).name}`);
+  }
+}
+
+/* ---------- phone gallery inside the + panel (owner's correction 2: no jump to the system gallery) ---------- */
+let apDest = "main";   // Медиа tab: to the main track or as an overlay
+const gal = { visual: null, audio: null };   // recent items, cached while the editor is open
+const galFull = { kind: "visual", bucket: null, items: [], done: false, loading: false };
+const fmtDur = (s) => { s = Math.round(s || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const fileUrl = (path) => window.Capacitor?.convertFileSrc?.(path) || path;
+const permAlias = (kind) => (androidVersion() >= 13 ? (kind === "audio" ? "audio" : "visual") : "storage");
+
+async function galleryState(kind) {
+  if (!isNative || !Gallery) return "web";
+  try {
+    const st = await Gallery.checkPermissions();
+    const v = st[permAlias(kind)];
+    return v === "granted" || v === "limited" ? "ok" : "ask";
+  } catch { return "web"; }
+}
+async function askGallery(kind) {
+  try {
+    const res = await Gallery.requestPermissions({ permissions: [permAlias(kind)] });
+    const v = res[permAlias(kind)];
+    if (v === "granted" || v === "limited") return true;
+  } catch (err) { console.error(err); }
+  await ui.dialog({ title: "Нет доступа", ok: "Понятно",
+    text: `Открой Настройки → Приложения → Eframe → Разрешения → «${kind === "audio" ? "Музыка и аудио" : "Фото и видео"}» → Разрешить.` });
+  return false;
+}
+
+const visualTile = (it, i, src) => `<div class="gal-tile" data-gv="${i}" role="button" aria-label="${escapeHtml(it.name || "")}"><img data-tid="${it.id}" alt=""${src ? ` src="${src}"` : ""}>${it.type === "video" ? `<i>${fmtDur(it.duration)}</i>` : ""}<button class="gal-add" data-gi="${i}" aria-label="Добавить">${svg("plus")}</button></div>`;
+const audioRow = (it, i) => `<div class="mus ${listen?.id === it.id && !listen.audio.paused ? "playing" : ""}" data-ai="${i}"><span class="mus-ico"><i class="mi-wave">${svg("audio")}</i><i class="mi-play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></i><i class="mi-pause"><svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></i></span>
+  <span class="mus-t"><b>${escapeHtml(it.title || it.name || "Звук")}</b><small>${escapeHtml(it.artist && it.artist !== "<unknown>" ? it.artist + " · " : "")}${fmtDur(it.duration)}</small></span>
+  <button class="mus-add" data-ai-add="${i}" aria-label="Добавить">${svg("plus")}</button></div>`;
+
+async function renderGalleryTab(body, kind) {
+  const audio = kind === "audio";
+  const head = audio ? "" : `<div class="gal-dest"><button data-dest="main" class="${apDest === "main" ? "on" : ""}">На дорожку</button><button data-dest="overlay" class="${apDest === "overlay" ? "on" : ""}">Наложением</button></div>`;
+  const allBtn = audio ? `<button class="mus-all" data-gal="all">${svg("audio")}<span>Показать все</span>${svg("right")}</button>`
+    : `<button class="gal-all" data-gal="all">${svg("media")}<span>Все</span></button>`;
+  const state = await galleryState(kind);   // writes into its own pane, so a tab switch meanwhile is fine
+  if (state === "web") {   // browser preview: no phone gallery, the system picker opens instead
+    body.innerHTML = head + (audio ? `<div class="mus-list">${allBtn}</div>` : `<div class="gal-grid">${allBtn}</div>`);
+    return;
+  }
+  if (state === "ask") {
+    body.innerHTML = head + `<div class="gal-perm"><b>${audio ? "Музыка с телефона" : "Фото и видео с телефона"}</b><small>Покажем последние файлы прямо здесь. Они остаются на телефоне.</small><button data-gal="perm">Разрешить доступ</button></div>`;
+    return;
+  }
+  if (!gal[kind]) {
+    body.innerHTML = head + `<div class="gal-loading">Загружаю…</div>`;
+    try { gal[kind] = (await Gallery.list({ kind, limit: 60 })).items; } catch (err) { gal[kind] = []; console.error(err); }
+    galDone[kind] = gal[kind].length < 60;
+  }
+  const items = gal[kind];
+  if (audio) body.innerHTML = `<div class="mus-list">${allBtn}${items.map(audioRow).join("") || `<p class="gal-none">На телефоне нет музыки</p>`}</div>`;
+  else {
+    body.innerHTML = head + `<div class="gal-grid">${allBtn}${items.map((it, i) => visualTile(it, i)).join("")}</div>`;
+    loadThumbs(items, body);
+  }
+  // all files, not only the newest: more load while scrolling (sideways for media, down for music)
+  const box = body.querySelector(audio ? ".mus-list" : ".gal-grid");
+  box?.addEventListener("scroll", () => {
+    const near = box.scrollTop + box.clientHeight > box.scrollHeight - 300;   // both lists scroll down now (owner)
+    if (near) galMore(kind, box);
+  }, { passive: true });
+}
+
+const galDone = { visual: false, audio: false }, galBusy = { visual: false, audio: false };
+async function galMore(kind, box) {
+  if (galDone[kind] || galBusy[kind] || !gal[kind]) return;
+  galBusy[kind] = true;
+  try {
+    const from = gal[kind].length;
+    const { items } = await Gallery.list({ kind, limit: 60, offset: from });
+    if (items.length < 60) galDone[kind] = true;
+    gal[kind].push(...items);
+    box.insertAdjacentHTML("beforeend", items.map((it, i) => (kind === "audio" ? audioRow(it, from + i) : visualTile(it, from + i, thumbCache.get(it.id)))).join(""));
+    if (kind !== "audio") loadThumbs(items, box);
+  } catch (err) { console.error(err); galDone[kind] = true; }
+  galBusy[kind] = false;
+}
+
+const thumbCache = new Map();
+async function loadThumbs(items, root) {
+  const need = items.filter((it) => !thumbCache.has(it.id));
+  const paint = () => root.querySelectorAll("img[data-tid]").forEach((img) => { const p = thumbCache.get(Number(img.dataset.tid)); if (p && !img.src) img.src = p; });
+  paint();
+  for (let i = 0; i < need.length; i += 12) {
+    try {
+      const { paths } = await Gallery.thumbs({ items: need.slice(i, i + 12).map((it) => ({ id: it.id, type: it.type })) });
+      for (const [id, p] of Object.entries(paths)) thumbCache.set(Number(id), fileUrl(p));
+    } catch (err) { console.error(err); }
+    paint();
+  }
+}
+
+/** Copies the phone file into the app and adds it like a picked file. */
+async function addFromGallery(it) {
+  ui.toast("Добавляю…");
+  let file;
+  try {
+    const { path } = await Gallery.copy({ uri: it.uri, name: it.name || "media" });
+    const blob = await (await fetch(fileUrl(path))).blob();
+    file = new File([blob], it.name || "media", { type: it.mime || blob.type });
+  } catch (err) {
+    return ui.dialog({ title: "Файл не открылся", text: err.message || String(err), ok: "Понятно" });
+  }
+  closeAddPanel(); closeGalleryFull();
+  if (it.type === "audio") return addAudioFile(file);
+  pickMode = apDest;
+  return addFiles([file]);
+}
+
+/* full list with folders ("Все" / "Показать все") */
+async function openGalleryFull(kind) {
+  if (!isNative || !Gallery) { closeAddPanel(); return kind === "audio" ? pickAudio() : pickMedia(apDest); }
+  Object.assign(galFull, { kind, bucket: null, items: [], done: false, loading: false });
+  const el = $("#gal-full");
+  el.classList.toggle("audio", kind === "audio");
+  $("#gal-title").textContent = kind === "audio" ? "Музыка" : "Фото и видео";
+  $("#gal-items").innerHTML = "";
+  $("#gal-folders").innerHTML = "";
+  el.classList.remove("hidden");
+  try {
+    const { buckets } = await Gallery.buckets({ kind });
+    $("#gal-folders").innerHTML = `<button data-bucket="" class="on">Все</button>` + buckets.map((b) => `<button data-bucket="${escapeHtml(b.name)}">${escapeHtml(b.name)} <small>${b.count}</small></button>`).join("");
+  } catch (err) { console.error(err); }
+  loadMoreFull();
+}
+function closeGalleryFull() {
+  stopListening();
+  const el = $("#gal-full");
+  if (!el || el.classList.contains("hidden")) return false;
+  el.classList.add("hidden");
+  return true;
+}
+async function loadMoreFull() {
+  if (galFull.loading || galFull.done) return;
+  galFull.loading = true;
+  const audio = galFull.kind === "audio";
+  try {
+    const { items } = await Gallery.list({ kind: galFull.kind, limit: 60, offset: galFull.items.length, ...(galFull.bucket ? { bucket: galFull.bucket } : {}) });
+    const from = galFull.items.length;
+    galFull.items.push(...items);
+    if (items.length < 60) galFull.done = true;
+    const box = $("#gal-items");
+    box.insertAdjacentHTML("beforeend", items.map((it, i) => (audio ? audioRow(it, from + i) : visualTile(it, from + i, thumbCache.get(it.id)))).join(""));
+    if (!galFull.items.length) box.innerHTML = `<p class="gal-none">Здесь пусто</p>`;
+    if (!audio) loadThumbs(items, box);
+  } catch (err) { console.error(err); galFull.done = true; }
+  galFull.loading = false;
+}
+function setupGalleryFull() {
+  const el = $("#gal-full");
+  el.addEventListener("click", async (e) => {
+    if (e.target.closest("[data-galx]")) { ui.buzz(); return closeGalleryFull(); }
+    const b = e.target.closest("[data-bucket]");
+    if (b) {
+      ui.buzz();
+      el.querySelectorAll("[data-bucket]").forEach((x) => x.classList.toggle("on", x === b));
+      Object.assign(galFull, { bucket: b.dataset.bucket || null, items: [], done: false });
+      $("#gal-items").innerHTML = "";
+      $("#gal-items").scrollTop = 0;
+      return loadMoreFull();
+    }
+    const lis = e.target.closest(".mus[data-ai]");
+    if (lis && !e.target.closest("[data-ai-add]")) { ui.buzz(); return listenTrack(galFull.items[Number(lis.dataset.ai)], lis); }
+    const pv = e.target.closest("[data-gv]");
+    if (pv && !e.target.closest("[data-gi]")) { ui.buzz(); return openMediaPreview(galFull.items[Number(pv.dataset.gv)]); }
+    const t = e.target.closest("[data-gi], [data-ai], [data-ai-add]");
+    if (t) { ui.buzz(); stopListening(); const i = Number(t.dataset.gi ?? t.dataset.ai ?? t.dataset.aiAdd); return addFromGallery(galFull.items[i]); }
+  });
+  $("#gal-items").addEventListener("scroll", (e) => {
+    const sc = e.currentTarget;
+    if (sc.scrollTop + sc.clientHeight > sc.scrollHeight - 400) loadMoreFull();
+  }, { passive: true });
+}
+
+/* watch a video / see a photo before adding it (owner): a player over the preview, "Добавить" adds it */
+let mediaPrev = null;
+async function openMediaPreview(it) {
+  if (!it) return;
+  if (mediaPrev === it) return closeMediaPreview();   // tap the same tile again = stop the preview
+  stopListening(); closeMediaPreview(); pause();
+  const box = $("#gal-prev");
+  mediaPrev = it;
+  box.querySelector(".gp-name").textContent = it.name || "";
+  // only over the editor's picture, the size of the preview (owner: not the whole screen)
+  const full = !$("#gal-full").classList.contains("hidden");
+  const sw = $(".stage-wrap").getBoundingClientRect(), sc = $("#screen-editor").getBoundingClientRect();
+  box.classList.toggle("full", full);
+  if (!full) {   // plays right in the editor's picture, exactly where the project shows (owner)
+    const st = $("#stage").getBoundingClientRect();
+    Object.assign(box.style, { top: `${st.top - sc.top}px`, left: `${st.left - sc.left}px`, width: `${st.width}px`, height: `${st.height}px`, bottom: "auto", right: "auto" });
+  } else Object.assign(box.style, { top: "", left: "", width: "", height: "", bottom: "", right: "" });
+  document.querySelectorAll("[data-gv]").forEach((x) => x.classList.toggle("previewing", Number(x.dataset.gv) >= 0 && (full ? galFull.items : gal.visual)?.[Number(x.dataset.gv)] === it));
+  const stage = box.querySelector(".gp-stage");
+  stage.innerHTML = `<div class="gp-wait">Загружаю…</div>`;
+  box.classList.remove("hidden");
+  try {
+    const url = isNative && Gallery ? fileUrl((await Gallery.copy({ uri: it.uri, name: it.name || "media" })).path) : it.uri;
+    if (mediaPrev !== it) return;
+    stage.innerHTML = it.type === "video" ? `<video src="${url}" autoplay playsinline loop></video>` : `<img src="${url}" alt="">`;
+  } catch (err) { console.error(err); stage.innerHTML = `<div class="gp-wait">Этот файл не открывается</div>`; }
+}
+function closeMediaPreview() {
+  const box = $("#gal-prev");
+  if (!box || box.classList.contains("hidden")) return false;
+  box.querySelector("video")?.pause();
+  box.querySelector(".gp-stage").innerHTML = "";
+  box.classList.add("hidden");
+  document.querySelectorAll(".previewing").forEach((x) => x.classList.remove("previewing"));
+  mediaPrev = null;
+  return true;
+}
+function setupMediaPreview() {
+  $("#gal-prev").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-gp]");
+    if (!b) return;
+    ui.buzz();
+    if (b.dataset.gp === "add" && mediaPrev) { const it = mediaPrev; closeMediaPreview(); return addFromGallery(it); }
+    closeMediaPreview();
+  });
+}
+
+/* listen to a track before adding it: tap the row = play / pause, "+" adds (owner) */
+let listen = null;   // { audio, id, row }
+function stopListening() {
+  if (!listen) return;
+  listen.audio.pause(); listen.audio.removeAttribute("src"); listen.audio.load();
+  listen.row?.classList.remove("playing");
+  listen = null;
+}
+async function listenTrack(it, row) {
+  if (!it) return;
+  if (listen?.id === it.id) {   // same row: pause / play
+    if (listen.audio.paused) { listen.audio.play().catch(() => {}); row.classList.add("playing"); }
+    else { listen.audio.pause(); row.classList.remove("playing"); }
+    return;
+  }
+  stopListening();
+  pause();
+  row.classList.add("playing", "loading");
+  const audio = new Audio();
+  listen = { audio, id: it.id, row };
+  try {
+    let url;
+    if (isNative && Gallery) url = fileUrl((await Gallery.copy({ uri: it.uri, name: it.name || "track" })).path);
+    else url = it.uri;
+    if (listen?.audio !== audio) return;
+    audio.src = url;
+    audio.onended = () => { row.classList.remove("playing"); };
+    await audio.play();
+  } catch (err) { console.error(err); ui.toast("Этот трек не проигрывается"); stopListening(); }
+  row.classList.remove("loading");
+}
+
+/** Clicks inside the Медиа / Звук tabs. Returns true when handled. */
+async function onGalleryClick(e) {
+  const d = e.target.closest("[data-dest]");
+  if (d) { ui.buzz(); apDest = d.dataset.dest; document.querySelectorAll("#ap-body [data-dest]").forEach((x) => x.classList.toggle("on", x === d)); return true; }
+  const g = e.target.closest("[data-gal]");
+  if (g) {
+    ui.buzz();
+    const kind = apTab === "sound" ? "audio" : "visual";
+    if (g.dataset.gal === "perm") { if (await askGallery(kind)) { gal[kind] = null; renderAddTab(true); } return true; }
+    if (g.dataset.gal === "all") { openGalleryFull(kind); return true; }
+  }
+  const lis = e.target.closest(".mus[data-ai]");
+  if (lis && !e.target.closest("[data-ai-add]")) { ui.buzz(); listenTrack(gal.audio?.[Number(lis.dataset.ai)], lis); return true; }
+  const pv = e.target.closest("[data-gv]");
+  if (pv && !e.target.closest("[data-gi]")) { ui.buzz(); openMediaPreview(gal.visual?.[Number(pv.dataset.gv)]); return true; }
+  const t = e.target.closest("[data-gi], [data-ai], [data-ai-add]");
+  if (t) {
+    ui.buzz();
+    stopListening();
+    const kind = t.dataset.gi != null ? "visual" : "audio";
+    const it = gal[kind]?.[Number(t.dataset.gi ?? t.dataset.ai ?? t.dataset.aiAdd)];
+    if (it) addFromGallery(it);
+    return true;
+  }
+  return false;
+}
+
+/** Plays the first second of an item so the new animation is visible right away. */
+function previewAnim(item) {
+  const start = item.start ?? layout(project.clips).starts[project.clips.indexOf(item)] ?? 0;
+  seek(start).then(() => play());
+  setTimeout(() => { if (playing) pause(); }, 1200);
+}
+
+/* ---------- music ---------- */
+function pickAudio() {
+  pause();
+  const input = $("#audio-input");
+  input.value = "";
+  input.click();
+}
+
+async function onAudioPicked(e) { await addAudioFile(e.target.files[0]); }
+
+async function addAudioFile(file) {
+  if (!file || !project) return;
+  ui.toast("Добавляю звук…");
+  try {
+    const mediaId = ui.uid();
+    const info = await importAudio(file, mediaId);
+    addLayer({ type: "audio", mediaId, name: info.name, srcDuration: info.srcDuration, in: 0,
+      duration: info.srcDuration, volume: 1 });   // the whole track (owner: a 3-minute song must not be cut)
+    ui.toast("Звук добавлен");
+  } catch (err) {
+    ui.dialog({ title: "Звук не добавился", text: err.message || String(err), ok: "Понятно" });
+  }
+}
+
+/* ---------- filters, animations, colours ---------- */
+/* ---------- Маска (owner 2026-12-01): CapCut shapes + Перо (own shape by finger), finger on the picture + exact numbers,
+   keyed through the star. A yellow frame on the picture: drag = move, two fingers = size/turn, side handles = width/
+   height, the arrow below = feather; in Перо a tap adds a point, drag moves it, double tap removes it. ---------- */
+const MASK_SHAPES = [["none", "Нет", '<circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/>'],
+  ["line", "Линия", '<path d="M3 12h18"/><path d="M5 12v7h14v-7" stroke-dasharray="2 2.4"/>'],
+  ["mirror", "Зеркало", '<path d="M3 8h18M3 16h18"/>'], ["circle", "Круг", '<circle cx="12" cy="12" r="8"/>'],
+  ["rect", "Прямоуг.", '<rect x="4" y="6" width="16" height="12" rx="2"/>'],
+  ["heart", "Сердце", '<path d="M12 19s-7-4.4-7-9.2A3.8 3.8 0 0 1 12 7.6a3.8 3.8 0 0 1 7 2.2C19 14.6 12 19 12 19z"/>'],
+  ["star", "Звезда", '<path d="M12 3.5l2.6 5.6 6 .7-4.5 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6L3.4 9.8l6-.7z"/>'],
+  ["pen", "Перо", '<path d="M4 20l4-1 10.5-10.5-3-3L5 16z"/><path d="M14 7l3 3"/>']];
+let maskTab = "feather", maskClip = null;   // copied mask (Копировать / Вставить) stays while the app is open
+function openMask(item) {
+  const sheet = $("#sheet-pick"), body = $("#pick-body");
+  const fps = project.fps, local = () => localOf(item);
+  const val = (k) => getProp(item, "mask." + k, local());
+  const set = (k, v) => { if (item.mask) { setProp(item, "mask." + k, v, local(), fps); draw(); paintOv(); paint(); } };
+  const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  /* variant A (owner 2026-12-01): thin shape icons, chips with values, one ruler dial like Перемещение */
+  const PRM = { x: ["X", -100, 100, 100, "%"], y: ["Y", -100, 100, 100, "%"], w: ["Ширина", 2, 300, 100, "%"], h: ["Высота", 2, 300, 100, "%"],
+    rot: ["Поворот", -180, 180, 1, "°"], feather: ["Растушёвка", 0, 100, 1, ""], round: ["Скругление", 0, 100, 1, ""],
+    op: ["Прозрачность", 0, 100, 1, "%"], exp: ["Расширение", -100, 100, 1, ""] };
+  const chipsFor = (t) => t === "line" || t === "pen" ? ["x", "y", "rot", "feather", "exp", "op"] : t === "mirror" ? ["x", "y", "h", "rot", "feather", "exp", "op"]
+    : ["x", "y", "w", "h", "rot", "feather", ...(t === "rect" ? ["round"] : []), "exp", "op"];
+  const INV = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>';
+  const CP = '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
+  const PS = '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2"/><path d="M9 12h6M9 16h4"/></svg>';
+  body.dataset.title = "mask";
+  body.innerHTML = `<div class="fx-head"><b>Маска</b><button class="mk-ib" data-mk="copy" aria-label="Копировать маску">${CP}</button><button class="mk-ib" data-mk="paste" aria-label="Вставить маску">${PS}</button>
+      <button class="mk-ib mk-inv" data-mk="invert" aria-label="Инверсия">${INV}</button><button class="adj-ok" data-mk="done" aria-label="Готово">${OK}</button></div>
+    <div class="mk-row">${MASK_SHAPES.map(([k, n, ic]) => `<button data-mshape="${k}"><svg viewBox="0 0 24 24">${ic}</svg><span>${n}</span></button>`).join("")}</div>
+    <div class="mk-chips" id="mk-chips"></div>
+    <div class="mk-dialbox"><div class="mk-dial" id="mk-dial"><div class="mk-strip" id="mk-strip"></div></div><i class="mk-needle"></i></div>
+    <p class="mk-hint" id="mk-hint"></p>`;
+  const PER = 4;   // ruler: px per unit
+  const dial = $("#mk-dial"), strip = $("#mk-strip");
+  const fmtV = (k) => { const [, , , mul, u] = PRM[k]; return `${Math.round(val(k) * mul)}${u}`; };
+  const paint = () => {
+    const m = item.mask, type = m?.type || "none";
+    body.querySelectorAll("[data-mshape]").forEach((b) => b.classList.toggle("on", b.dataset.mshape === type));
+    body.querySelector(".mk-inv").classList.toggle("on", !!m?.invert);
+    for (const b of body.querySelectorAll("[data-mk=invert],[data-mk=copy]")) b.disabled = !m;
+    body.querySelector("[data-mk=paste]").disabled = !maskClip;
+    const list = m ? chipsFor(type) : [];
+    if (!list.includes(maskTab)) maskTab = list.includes("feather") ? "feather" : list[0] || "x";
+    const chips = $("#mk-chips");
+    if (chips.dataset.sig !== type) { chips.dataset.sig = type; chips.innerHTML = list.map((k) => `<button data-mkp="${k}">${PRM[k][0]}<b></b></button>`).join(""); }
+    chips.querySelectorAll("[data-mkp]").forEach((b) => { b.classList.toggle("on", b.dataset.mkp === maskTab); b.querySelector("b").textContent = fmtV(b.dataset.mkp); });
+    dial.classList.toggle("off", !m);
+    if (m) {
+      const [, mn, mx, mul] = PRM[maskTab];
+      const w = (mx - mn) * PER;
+      if (strip.dataset.k !== maskTab) {   // ticks every 5 units, long ones every 25; the needle sits in the middle
+        strip.dataset.k = maskTab;
+        const cw = dial.clientWidth || 360;
+        strip.style.width = `${cw + w}px`;
+        let html = "";
+        for (let u = Math.ceil(mn / 5) * 5; u <= mx; u += 5) html += `<i style="left:${cw / 2 + (u - mn) * PER}px" class="${u % 25 === 0 ? "l" : ""}${u === 0 ? " z" : ""}"></i>`;
+        strip.innerHTML = html;
+      }
+      const want = (clampN(val(maskTab) * mul, mn, mx) - mn) * PER;
+      if (!dial._touch && Math.abs(dial.scrollLeft - want) > 1) { dial._prog = true; dial.scrollLeft = want; }
+    }
+    $("#mk-hint").textContent = !m ? "Выбери форму" : type === "pen" ? (m.pts?.length || 0) < 3 ? "Нажимай на картинку — ставь точки (минимум 3)" : "Тащи точки. Двойной тап по точке — удалить"
+      : "Тащи рамку пальцем, два пальца — размер и поворот";
+  };
+  dial.addEventListener("scroll", () => {
+    if (dial._prog) { dial._prog = false; return; }
+    if (!item.mask) return;
+    const [, mn, mx, mul] = PRM[maskTab];
+    const u = clampN(Math.round(mn + dial.scrollLeft / PER), mn, mx);
+    if (Math.round(val(maskTab) * mul) !== u) { set(maskTab, u / mul); if (ui.settings().haptics && navigator.vibrate && u % 10 === 0) navigator.vibrate(2); }
+  }, { passive: true });
+  dial.addEventListener("pointerdown", () => { dial._touch = true; });
+  dial.addEventListener("pointerup", () => { dial._touch = false; commit(); });
+  dial.addEventListener("touchend", () => { dial._touch = false; setTimeout(commit, 300); }, { passive: true });
+  /* ---- the frame on the picture ---- */
+  let ov = $("#mask-ov");
+  if (!ov) { ov = document.createElementNS("http://www.w3.org/2000/svg", "svg"); ov.id = "mask-ov"; $(".stage-wrap").appendChild(ov); }
+  ov.classList.remove("hidden");
+  const geo = () => {   // layer box on screen: centre, rotation, scale from frame px to screen px
+    const c = canvas(), W = c.width, H = c.height, r = c.getBoundingClientRect(), wr = $(".stage-wrap").getBoundingClientRect();
+    const L = layerAt(item, local()), box = layerBox(c.getContext("2d"), L, W, H), k = r.width / W;
+    return { cx: r.left - wr.left + L.x * W * k, cy: r.top - wr.top + L.y * H * k, rot: (L.rotation || 0) * Math.PI / 180, sx: (L.sx ?? 1) * k, sy: (L.sy ?? 1) * k, bw: box.w, bh: box.h };
+  };
+  const toScr = (g, bx, by) => { const x = bx * g.sx, y = by * g.sy; return [g.cx + x * Math.cos(g.rot) - y * Math.sin(g.rot), g.cy + x * Math.sin(g.rot) + y * Math.cos(g.rot)]; };
+  const toBox = (g, X, Y) => { const dx = X - g.cx, dy = Y - g.cy; const x = dx * Math.cos(-g.rot) - dy * Math.sin(-g.rot), y = dx * Math.sin(-g.rot) + dy * Math.cos(-g.rot); return [x / g.sx, y / g.sy]; };
+  function paintOv() {
+    const m = item.mask;
+    if (!m || !hasMaskShape(m)) { ov.innerHTML = m?.type === "pen" ? penDots() : ""; return; }
+    const g = geo(), mx = val("x") * g.bw, my = val("y") * g.bh, mr = val("rot") * Math.PI / 180;
+    const local2 = (px, py) => { const x = px * Math.cos(mr) - py * Math.sin(mr) + mx, y = px * Math.sin(mr) + py * Math.cos(mr) + my; return toScr(g, x, y); };
+    const path = new Path2DRecorder(); maskPath(path, { ...m, w: val("w"), h: val("h"), round: val("round") }, g.bw, g.bh);
+    const d = path.svg(local2, Math.max(g.bw, g.bh));
+    const base = Math.min(g.bw, g.bh), w = val("w") * base, h = val("h") * (m.type === "mirror" ? g.bh : base);
+    const hw = local2(w / 2 + 14 / g.sx, 0), hh = local2(0, -h / 2 - 14 / g.sy), c = local2(0, 0);
+    const fe = local2(0, (m.type === "line" ? 0 : h / 2) + (26 + val("feather") * 0.5) / g.sy);
+    ov.innerHTML = `<path d="${d}" class="mk-line"/>${m.type === "pen" ? penDots() : ""}<circle cx="${c[0]}" cy="${c[1]}" r="4" class="mk-c"/>
+      ${["circle", "rect", "heart", "star"].includes(m.type) ? `<circle cx="${hw[0]}" cy="${hw[1]}" r="7" class="mk-h" data-h="w"/>` : ""}
+      ${["circle", "rect", "heart", "star", "mirror"].includes(m.type) ? `<circle cx="${hh[0]}" cy="${hh[1]}" r="7" class="mk-h" data-h="h"/>` : ""}
+      <path d="M${fe[0] - 7} ${fe[1] - 4}L${fe[0]} ${fe[1] + 4}L${fe[0] + 7} ${fe[1] - 4}" class="mk-f" data-h="f"/><circle cx="${fe[0]}" cy="${fe[1]}" r="14" class="mk-hit" data-h="f"/>`;
+  }
+  function penDots() {
+    const g = geo(), mx = val("x") * g.bw, my = val("y") * g.bh, mr = val("rot") * Math.PI / 180;
+    return (item.mask?.pts || []).map(([a, b], i) => { const px = a * g.bw, py = b * g.bh;
+      const [X, Y] = toScr(g, px * Math.cos(mr) - py * Math.sin(mr) + mx, px * Math.sin(mr) + py * Math.cos(mr) + my);
+      return `<circle cx="${X}" cy="${Y}" r="7" class="mk-pt" data-pt="${i}"/>`; }).join("");
+  }
+  const hasMaskShape = (m) => hasMask(m);
+  /* gestures on the frame */
+  const pts = new Map(); let drag = null, lastTap = { t: 0, i: -1 };
+  ov.onpointerdown = (e) => {
+    e.stopPropagation(); if (!item.mask) return;
+    ov.setPointerCapture(e.pointerId);
+    const wr = $(".stage-wrap").getBoundingClientRect(), X = e.clientX - wr.left, Y = e.clientY - wr.top;
+    pts.set(e.pointerId, { X, Y });
+    const g = geo(), m = item.mask;
+    if (pts.size === 2) {   // two fingers: size and turn
+      const [a, b] = [...pts.values()];
+      drag = { kind: "pinch", d0: Math.hypot(a.X - b.X, a.Y - b.Y), a0: Math.atan2(b.Y - a.Y, b.X - a.X), w0: val("w"), h0: val("h"), r0: val("rot") };
+      return;
+    }
+    const hd = e.target.dataset?.h, pi = e.target.dataset?.pt;
+    if (pi != null) {
+      const now = performance.now();
+      if (now - lastTap.t < 320 && lastTap.i === Number(pi)) { m.pts.splice(Number(pi), 1); commit(); draw(); paintOv(); paint(); drag = null; return; }
+      lastTap = { t: now, i: Number(pi) };
+      drag = { kind: "pt", i: Number(pi) }; return;
+    }
+    if (hd) { drag = { kind: hd, X0: X, Y0: Y, w0: val("w"), h0: val("h"), f0: val("feather") }; return; }
+    if (m.type === "pen") {   // a tap adds a point (in box parts around the mask centre)
+      const [bx, by] = toBox(g, X, Y), mx = val("x") * g.bw, my = val("y") * g.bh, mr = -val("rot") * Math.PI / 180;
+      const dx = bx - mx, dy = by - my;
+      m.pts ??= []; m.pts.push([(dx * Math.cos(mr) - dy * Math.sin(mr)) / g.bw, (dx * Math.sin(mr) + dy * Math.cos(mr)) / g.bh]);
+      ui.buzz(); draw(); paintOv(); paint(); drag = { kind: "pt", i: m.pts.length - 1 }; return;
+    }
+    drag = { kind: "move", X0: X, Y0: Y, x0: val("x"), y0: val("y") };
+  };
+  ov.onpointermove = (e) => {
+    if (!pts.has(e.pointerId) || !drag) return;
+    e.stopPropagation();
+    const wr = $(".stage-wrap").getBoundingClientRect(), X = e.clientX - wr.left, Y = e.clientY - wr.top;
+    pts.set(e.pointerId, { X, Y });
+    const g = geo();
+    if (drag.kind === "pinch" && pts.size === 2) {
+      const [a, b] = [...pts.values()], k = Math.hypot(a.X - b.X, a.Y - b.Y) / drag.d0;
+      let ang = ((Math.atan2(b.Y - a.Y, b.X - a.X) - drag.a0) * 180) / Math.PI; ang = ((ang + 540) % 360) - 180;
+      set("w", clampN(drag.w0 * k, 0.02, 2)); set("h", clampN(drag.h0 * k, 0.02, 2)); set("rot", Math.round((drag.r0 + ang) * 10) / 10);
+      return;
+    }
+    if (drag.kind === "move") {
+      const [b0x, b0y] = toBox(g, drag.X0, drag.Y0), [b1x, b1y] = toBox(g, X, Y);
+      set("x", clampN(drag.x0 + (b1x - b0x) / g.bw, -1, 1)); set("y", clampN(drag.y0 + (b1y - b0y) / g.bh, -1, 1)); return;
+    }
+    if (drag.kind === "pt") {
+      const [bx, by] = toBox(g, X, Y), mx = val("x") * g.bw, my = val("y") * g.bh, mr = -val("rot") * Math.PI / 180, dx = bx - mx, dy = by - my;
+      item.mask.pts[drag.i] = [(dx * Math.cos(mr) - dy * Math.sin(mr)) / g.bw, (dx * Math.sin(mr) + dy * Math.cos(mr)) / g.bh];
+      draw(); paintOv(); return;
+    }
+    const [b0x, b0y] = toBox(g, drag.X0, drag.Y0), [b1x, b1y] = toBox(g, X, Y), mr = -val("rot") * Math.PI / 180;
+    const ddx = (b1x - b0x) * Math.cos(mr) - (b1y - b0y) * Math.sin(mr), ddy = (b1x - b0x) * Math.sin(mr) + (b1y - b0y) * Math.cos(mr);
+    const base = Math.min(g.bw, g.bh);
+    if (drag.kind === "w") set("w", clampN(drag.w0 + (2 * ddx) / base, 0.02, 3));
+    if (drag.kind === "h") set("h", clampN(drag.h0 - (2 * ddy) / (item.mask.type === "mirror" ? g.bh : base), 0.02, 3));
+    if (drag.kind === "f") set("feather", clampN(drag.f0 + ddy * g.sy * 0.6, 0, 100));
+  };
+  ov.onpointerup = ov.onpointercancel = (e) => { pts.delete(e.pointerId); if (!pts.size) { if (drag) commit(); drag = null; } };
+  body.onclick = (e) => {
+    const sh = e.target.closest("[data-mshape]");
+    if (sh) {
+      ui.buzz();
+      const t = sh.dataset.mshape;
+      if (t === "none") item.mask = undefined;
+      else if (!item.mask) item.mask = { type: t, x: 0, y: 0, w: t === "mirror" ? 1 : 0.6, h: t === "mirror" ? 0.3 : 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0, invert: false, pts: [] };
+      else item.mask.type = t;
+      if (item.mask?.type === "mirror" && val("h") > 1) set("h", 0.3);
+      commit(); draw(); paintOv(); paint(); return;
+    }
+    const cp = e.target.closest("[data-mkp]");
+    if (cp) { ui.buzz(); maskTab = cp.dataset.mkp; return paint(); }
+    const a = e.target.closest("[data-mk]")?.dataset.mk;
+    if (a === "copy" && item.mask) { ui.buzz(); maskClip = structuredClone(item.mask); paint(); return ui.toast("Маска скопирована"); }
+    if (a === "paste" && maskClip) { ui.buzz(); item.mask = structuredClone(maskClip); commit(); draw(); paintOv(); paint(); return ui.toast("Маска вставлена"); }
+    if (a === "invert" && item.mask) { ui.buzz(); item.mask.invert = !item.mask.invert; commit(); draw(); paint(); return; }
+    if (a === "done") { ui.buzz(); closePick(); }
+  };
+  sheet.classList.add("fx-mode", "mask-mode");
+  sheet.classList.remove("hidden");
+  $("#sheet-pick")._target = item;
+  $("#sheet-pick")._onHide = () => { ov.classList.add("hidden"); ov.innerHTML = ""; sheet.classList.remove("mask-mode"); openMask._repaint = null; commit(); };
+  if (!sheet._maskObs) {   // closed any other way (tap beside, back): the frame goes too
+    sheet._maskObs = new MutationObserver(() => { if (sheet.classList.contains("hidden")) { sheet._onHide?.(); sheet._onHide = null; } });
+    sheet._maskObs.observe(sheet, { attributes: true, attributeFilter: ["class"] });
+  }
+  paint(); paintOv();
+  openMask._repaint = paintOv;
+}
+/** Records canvas path calls so the same mask outline can be drawn as an SVG frame on the picture. */
+class Path2DRecorder {
+  constructor() { this.ops = []; }
+  moveTo(x, y) { this.ops.push(["M", x, y]); } lineTo(x, y) { this.ops.push(["L", x, y]); } closePath() { this.ops.push(["Z"]); }
+  rect(x, y, w, h) { this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); this.closePath(); }
+  roundRect(x, y, w, h, r) { const n = 6; r = Math.min(r, w / 2, h / 2); const c = [[x + w - r, y + r, -90], [x + w - r, y + h - r, 0], [x + r, y + h - r, 90], [x + r, y + r, 180]];
+    c.forEach(([cx, cy, a0], i) => { for (let k = 0; k <= n; k++) { const a = (a0 + (90 * k) / n) * Math.PI / 180; (i || k ? this.lineTo : this.moveTo).call(this, cx + r * Math.cos(a), cy + r * Math.sin(a)); } }); this.closePath(); }
+  ellipse(cx, cy, rx, ry) { for (let k = 0; k <= 48; k++) { const a = (k / 48) * Math.PI * 2; (k ? this.lineTo : this.moveTo).call(this, cx + rx * Math.cos(a), cy + ry * Math.sin(a)); } this.closePath(); }
+  quadraticCurveTo(qx, qy, x, y) { const [px, py] = this.last(); for (let k = 1; k <= 8; k++) { const t = k / 8, u = 1 - t; this.lineTo(u * u * px + 2 * u * t * qx + t * t * x, u * u * py + 2 * u * t * qy + t * t * y); } }
+  bezierCurveTo(a, b, c, d, x, y) { const [px, py] = this.last(); for (let k = 1; k <= 12; k++) { const t = k / 12, u = 1 - t; this.lineTo(u * u * u * px + 3 * u * u * t * a + 3 * u * t * t * c + t * t * t * x, u * u * u * py + 3 * u * u * t * b + 3 * u * t * t * d + t * t * t * y); } }
+  last() { for (let i = this.ops.length - 1; i >= 0; i--) if (this.ops[i].length === 3) return [this.ops[i][1], this.ops[i][2]]; return [0, 0]; }
+  svg(map, big) { const lim = 3 * big; return this.ops.map(([o, x, y]) => o === "Z" ? "Z" : `${o}${map(clampN(x, -lim, lim), clampN(y, -lim, lim)).map((v) => v.toFixed(1)).join(" ")}`).join(""); }
+}
+
+/* Фильтры (owner 2026-12-01): 12 looks from his list on our shader + the old 11 in «База»; tags on top, a strip of
+   tiles showing this frame, strength slider for looks; the picture glides into a new look (0.25 s). */
+const FX_TAGS = [["all", "Все"], ["edit", "Эдиты"], ["mood", "Атмосфера"], ["winter", "Зима"], ["base", "База"]];
+let fxTag = "all";
+function lookThumb(src, id) {
+  const out = applyGL(src, src.width, src.height, { look: id, lookAmt: 100 });
+  const c = document.createElement("canvas"); c.width = src.width; c.height = src.height;
+  c.getContext("2d").drawImage(out || src, 0, 0);
+  return c.toDataURL("image/jpeg", 0.75);
+}
+/* Owner's photoreal preview pictures (2026-12-01): used when the frame is too dark or empty, one per tab. */
+const FX_PICS = { edit: "football", mood: "lake", winter: "winter", base: "neon", "*": "winter" };
+const fxPicImg = Object.fromEntries([...new Set(Object.values(FX_PICS))].map((n) => { const im = new Image(); im.src = `img/fx/${n}.jpg`; return [n, im]; }));
+function fxPicCanvas(tag) {
+  const im = fxPicImg[FX_PICS[tag] || "winter"];
+  if (!im?.complete || !im.naturalWidth) return null;
+  const c = document.createElement("canvas"); c.width = 120; c.height = 120;
+  c.getContext("2d").drawImage(im, 0, 0, 120, 120);
+  return c;
+}
+/** True when a thumbnail source shows almost nothing (black start, fade, empty project). */
+function frameIsEmpty(c) {
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  let sum = 0, sq = 0, n = 0;
+  for (let i = 0; i < d.length; i += 16) { const l = (d[i] * 0.2126 + d[i + 1] * 0.7152 + d[i + 2] * 0.0722) / 255; sum += l; sq += l * l; n++; }
+  const mean = sum / n, varr = sq / n - mean * mean;
+  return mean < 0.1 || varr < 0.002;
+}
+function fadeLoop() { draw(); if (lookFading()) requestAnimationFrame(fadeLoop); }
+function openFilters(item) {
+  const sheet = $("#sheet-pick"), body = $("#pick-body");
+  const keep = item.adjust;   // thumbnails show this frame without the object's own filter
+  item.adjust = { ...(keep || {}) }; delete item.adjust.look; draw();
+  const src = filterThumbSource();
+  item.adjust = keep; draw();
+  const curOf = () => (item.adjust?.look ? `look:${item.adjust.look}` : `filter:${item.filter && !item.filter.startsWith("look") ? item.filter : "none"}`);
+  const usePics = frameIsEmpty(src);   // dark or empty frame: the owner's pictures instead
+  const srcFor = (tag) => (usePics && fxPicCanvas(tag)) || src;
+  const tiles = [{ id: "filter:none", name: "Оригинал", tag: "*", img: filterThumb(srcFor("*"), FILTERS[0]) },
+    ...LOOKS.map((l) => ({ id: `look:${l.id}`, name: l.name, tag: l.tag, img: lookThumb(srcFor(l.tag), l.id) })),
+    ...FILTERS.slice(1).map((f) => ({ id: `filter:${f.id}`, name: f.name, tag: "base", img: filterThumb(srcFor("base"), f) }))];
+  const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  body.dataset.title = "fx";
+  body.innerHTML = `<div class="fx-head"><b>Фильтры</b><button class="adj-ok" data-fxact="done" aria-label="Готово">${OK}</button></div>
+    <div class="fx-tags">${FX_TAGS.map(([k, n]) => `<button data-fxtag="${k}" class="${k === fxTag ? "on" : ""}">${n}</button>`).join("")}<i class="fx-ink"></i></div>
+    <div class="fx-strip">${tiles.map((x, k) => `<button data-fx="${x.id}" data-tag="${x.tag}" style="--i:${Math.min(k, 10)}"><span class="fx-img"><img src="${x.img}" alt=""></span><span class="fx-name">${x.name}</span></button>`).join("")}</div>
+    <div class="fx-amt"><span>Сила</span><input type="range" class="range adj-range" id="fx-amt" min="0" max="100" step="1"><b id="fx-amt-v"></b></div>`;
+  const strip = body.querySelector(".fx-strip"), ink = body.querySelector(".fx-ink"), amt = body.querySelector("#fx-amt");
+  const paint = () => {
+    const cur = curOf();
+    body.querySelectorAll("[data-fx]").forEach((b) => b.classList.toggle("on", b.dataset.fx === cur));
+    const isLook = cur.startsWith("look:");
+    body.querySelector(".fx-amt").classList.toggle("open", isLook);
+    if (isLook) {
+      const v = Math.round(getProp(item, "adj.lookAmt", localOf(item)));
+      amt.value = v; $("#fx-amt-v").textContent = `${v}%`;
+      amt.style.setProperty("--a", "0%"); amt.style.setProperty("--b", `${v}%`);
+    }
+  };
+  const showTag = (anim) => {
+    body.querySelectorAll("[data-fxtag]").forEach((b) => b.classList.toggle("on", b.dataset.fxtag === fxTag));
+    body.querySelectorAll("[data-fx]").forEach((b) => { b.hidden = !(fxTag === "all" || b.dataset.tag === "*" || b.dataset.tag === fxTag); });
+    const on = body.querySelector(`[data-fxtag="${fxTag}"]`);
+    if (on) { ink.style.width = `${on.offsetWidth - 16}px`; ink.style.transform = `translateX(${on.offsetLeft + 8}px)`; }
+    if (anim) { strip.scrollLeft = 0; strip.animate([{ opacity: 0, transform: "translateX(14px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.9,.3,1)" }); }
+  };
+  body.onclick = (e) => {
+    const tg = e.target.closest("[data-fxtag]");
+    if (tg) { ui.buzz(); fxTag = tg.dataset.fxtag; return showTag(true); }
+    if (e.target.closest("[data-fxact]")) { ui.buzz(); return closePick(); }
+    const b = e.target.closest("[data-fx]");
+    if (!b || b.classList.contains("on")) return;
+    ui.buzz();
+    const [kind, id] = b.dataset.fx.split(":");
+    fadeLook(item.id, item.adjust?.look, item.adjust?.lookAmt);   // the picture glides from the old look
+    if (kind === "look") { item.adjust = { ...(item.adjust || {}), look: id, lookAmt: 100 }; item.filter = undefined; }
+    else { const f = FILTERS.find((x) => x.id === id); item.filter = id; item.adjust = { ...f.a }; }
+    commit(); fadeLoop(); paint();
+    b.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
+  };
+  amt.oninput = () => { setProp(item, "adj.lookAmt", Number(amt.value), localOf(item), project.fps); paint(); draw(); renderKeyMarks(); };
+  amt.onchange = () => commit();
+  sheet.classList.add("fx-mode");
+  sheet.classList.remove("hidden");
+  $("#sheet-pick")._target = item;
+  paint();
+  requestAnimationFrame(() => { showTag(false); body.querySelector("[data-fx].on")?.scrollIntoView({ inline: "center", block: "nearest" }); });
+}
+
+function filterThumbSource() {
+  const c = document.createElement("canvas");
+  const src = canvas();
+  c.width = 90; c.height = Math.round((90 * src.height) / src.width);
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+
+function filterThumb(srcCanvas, f) {
+  const c = document.createElement("canvas");
+  c.width = srcCanvas.width; c.height = srcCanvas.height;
+  const ctx = c.getContext("2d");
+  ctx.filter = filterCss(f.a);
+  ctx.drawImage(srcCanvas, 0, 0);
+  return c.toDataURL("image/jpeg", 0.7);
+}
+
+const filterCss = (a) => {
+  const f = [];
+  if (a.brightness) f.push(`brightness(${1 + a.brightness / 100})`);
+  if (a.contrast) f.push(`contrast(${1 + a.contrast / 100})`);
+  if (a.saturation) f.push(`saturate(${1 + a.saturation / 100})`);
+  if (a.hue) f.push(`hue-rotate(${a.hue}deg)`);
+  if (a.bw) f.push(`grayscale(${a.bw / 100})`);
+  if (a.sepia) f.push(`sepia(${a.sepia / 100})`);
+  return f.join(" ") || "none";
+};
+
+function openAnims(item) {
+  const cur = item.anim?.id || "none";
+  openPick("Анимация появления", `<div class="tpl-grid">${ANIMS.map((x) => `<button data-pick="anim:${x.id}" class="${x.id === cur ? "on" : ""}"><i class="tpl-${x.id}"></i>${x.name}</button>`).join("")}</div>
+    <div class="slider-block" style="margin-top:14px"><div class="slider-head"><span>Длительность</span><b id="anim-dur-v">${(item.anim?.dur || 0.4).toFixed(1)} с</b></div>
+    <input type="range" class="range" id="anim-dur" min="0.1" max="2" step="0.1" value="${item.anim?.dur || 0.4}"></div>`);
+  $("#sheet-pick")._target = item;
+  $("#anim-dur").oninput = (e) => {
+    item.anim = { id: item.anim?.id || "none", dur: Number(e.target.value) };
+    $("#anim-dur-v").textContent = `${item.anim.dur.toFixed(1)} с`;
+  };
+  $("#anim-dur").onchange = () => commit();
+}
+
+const PALETTE = ["#ff1f3d", "#ffffff", "#000000", "#ffe600", "#ff7a00", "#00e5ff", "#2f6bff", "#b026ff", "#ff2bd6", "#00ff66", "#9a9aa8", "#ffd1d8"];
+function openColors(item) {
+  const cur = item.color || "#ffffff";
+  openPick("Цвет", `<div class="color-grid">${PALETTE.map((c) => `<button data-pick="color:${c}" class="${c === cur ? "on" : ""}" style="background:${c}" aria-label="${c}"></button>`).join("")}
+    <label title="Свой цвет"><input type="color" id="own-color" value="${cur}"></label></div>`);
+  $("#sheet-pick")._target = item;
+  $("#own-color").oninput = (e) => { item.color = e.target.value; draw(); };
+  $("#own-color").onchange = () => commit();
+}
+
+function openPick(title, html) {
+  const body = $("#pick-body");
+  $("#sheet-pick").classList.remove("fx-mode", "mask-mode"); body.onclick = null;
+  $("#sheet-pick")._onHide?.(); $("#sheet-pick")._onHide = null;
+  const wasOpen = !$("#sheet-pick").classList.contains("hidden");
+  if (wasOpen && body.dataset.title === title) {   // a choice inside the open window: update only the marks, never redraw it (audit 2026-11-30)
+    const tmp = document.createElement("div"); tmp.innerHTML = html;
+    const a = [...body.querySelectorAll("*")], b = [...tmp.querySelectorAll("*")];
+    if (a.length === b.length && a.every((e, i) => e.tagName === b[i].tagName)) {
+      a.forEach((e, i) => {
+        if (e.getAttribute("class") !== b[i].getAttribute("class")) e.setAttribute("class", b[i].getAttribute("class") || "");
+        if (!e.children.length && e.tagName !== "IMG" && e.textContent !== b[i].textContent) e.textContent = b[i].textContent;
+        if (e.tagName === "INPUT" && e.value !== b[i].value && document.activeElement !== e) e.value = b[i].value;
+      });
+      return;
+    }
+  }
+  body.dataset.title = title;
+  $("#pick-title").textContent = title;
+  body.innerHTML = html;
+  if (!wasOpen) $("#pick-body").querySelectorAll(".pick-grid, .filter-grid, .tpl-grid, .color-grid").forEach(stagger);
+  $("#sheet-pick").classList.remove("hidden");
+}
+const closePick = () => { const s = $("#sheet-pick"); s.classList.add("hidden"); s._onHide?.(); s._onHide = null; };
+
+let edit3D = null; // layer being edited in the 3D picker, or null when adding
+const thumbs3D = new Map();
+function thumb3D(shape, material) {
+  const key = `${shape}|${material}`;
+  if (!thumbs3D.has(key)) {
+    const c = render3D({ obj: { shape, material, spin: 0, wobble: 0 } }, 0.6, 108);
+    thumbs3D.set(key, c.toDataURL());
+  }
+  return thumbs3D.get(key);
+}
+
+function open3DPicker(layer) {
+  pause();
+  edit3D = layer;
+  const cur = layer?.obj || { shape: "cube", material: "redchrome" };
+  const shapes = SHAPES.map((s) => `<button class="tile ${s.id === cur.shape && layer ? "on" : ""}" data-pick="shape:${s.id}"><img src="${thumb3D(s.id, cur.material)}" width="54" height="54" alt="">${s.name}</button>`).join("");
+  const mats = MATERIALS.map((m) => `<button class="tile ${m.id === cur.material ? "on" : ""}" data-pick="mat:${m.id}"><span class="sw" style="background:${m.swatch}"></span>${m.name}</button>`).join("");
+  openPick(layer ? "3D-объект" : "Добавить 3D-объект", `<div class="pick-label">Материал</div><div class="pick-grid cols3">${mats}</div>
+    <div class="pick-label">Форма${layer ? "" : " — нажми, чтобы добавить"}</div><div class="pick-grid">${shapes}</div>`);
+  $("#sheet-pick")._mat = cur.material;
+}
+
+function openTextStyles(layer) {
+  openPick("Стиль текста", `<div class="pick-grid cols3">${TEXT_STYLES.map((s) =>
+    `<button class="tile ${layer.style === s.id ? "on" : ""}" data-pick="tstyle:${s.id}"><span class="ico tstyle-${s.id}">Aa</span>${s.name}</button>`).join("")}</div>`);
+}
+
+function onPick(e) {
+  const b = e.target.closest("[data-pick]");
+  if (!b) return;
+  ui.buzz();
+  const [kind, v] = b.dataset.pick.split(/:(.*)/s);
+  const target = $("#sheet-pick")._target;
+  if (kind === "mirror" && target) { const k = v === "x" ? "flipX" : "flipY"; target[k] = !target[k]; commit(); draw(); return lookTool("mirror", target); }
+  if (kind === "blend" && target) { target.blend = v === "source-over" ? undefined : v; commit(); draw(); return lookTool("blend", target); }
+  if (kind === "filter" && target) {
+    const f = FILTERS.find((x) => x.id === v);
+    target.filter = v;
+    target.adjust = { ...f.a };
+    commit(); draw();
+    return openFilters(target);
+  }
+  if (kind === "anim" && target) {
+    target.anim = { id: v, dur: target.anim?.dur || 0.4 };
+    commit();
+    document.querySelectorAll("#pick-body .tpl-grid button").forEach((x) => x.classList.toggle("on", x === b));
+    previewAnim(target);
+    return;
+  }
+  if (kind === "color" && target) {
+    target.color = v;
+    commit(); draw();
+    return openColors(target);
+  }
+  if (kind === "add") {
+    closePick();
+    if (v === "main") return pickMedia("main");
+    if (v === "overlay") return pickMedia("overlay");
+    if (v === "3d") return open3DPicker(null);
+    if (v === "text") return addText("text");
+    if (v === "subs") return addText("subs");
+  }
+  if (kind === "mat") {
+    $("#sheet-pick")._mat = v;
+    if (edit3D) { edit3D.obj.material = v; commit(); draw(); }
+    return open3DPicker(edit3D) ;
+  }
+  if (kind === "shape") {
+    const material = $("#sheet-pick")._mat || "redchrome";
+    if (edit3D) { edit3D.obj.shape = v; edit3D.obj.material = material; commit(); draw(); return open3DPicker(edit3D); }
+    closePick();
+    return addLayer({ type: "shape3d", obj: { shape: v, material, spin: 0.35, wobble: 0.25 }, duration: 3, x: 0.5, y: 0.5, scale: 0.6, rotation: 0, opacity: 1 });
+  }
+  if (kind === "tstyle") {
+    const l = getLayer();
+    if (l) { l.style = v; commit(); draw(); openTextStyles(l); }
+  }
+}
+
+async function onSelTool(e) {
+  const b = e.target.closest("[data-tool]");
+  if (!b || !project) return;
+  ui.buzz();   // no pause here: only ▶, catching the line, dragging the picture or a key/transform screen stop the video (owner)
+  const tool = b.dataset.tool;
+  if (tool === "close") return select(null);
+  if (b.classList.contains("soon")) return ui.toast(`«${b.querySelector("span").textContent}» — скоро`);
+  if (tool === "magic") return ui.toast("Колдовать: свечение глаз и магия — скоро");
+  if (tool === "key") return keyframeAction();
+  const qt = getLayer();
+  if (qt && ["trimL", "trimR", "mute", "speed"].includes(tool)) return quickTool(tool, qt);
+  if (qt && tool === "magnet") return magnetTool(qt);
+  if (qt && ["glueL", "glueR", "glueN", "glueU", "glueD"].includes(tool)) return glueTool(tool, qt);
+  const target = getLayer() || getClip();
+  if (target && ["fade", "mirror", "blend", "border"].includes(tool)) return lookTool(tool, target);
+  const layer = getLayer();
+  if (layer) return layerTool(tool, layer);
+  const clip = getClip();
+  if (clip) return clipTool(tool, clip);
+}
+
+/* ---------- "Кривые": ready curves for the keys around the line (owner: like CapCut, clear and professional) ---------- */
+const EASES = [
+  { id: "none", name: "Нет", k: { e: [0, 0, 1, 1] } },
+  { id: "linear", name: "Прямая", k: { e: [0, 0, 1, 1] } },
+  { id: "smooth", name: "Плавный", k: { e: SMOOTH } },
+  { id: "quadin", name: "Квадрат вход", k: { e: [0.55, 0.085, 0.68, 0.53] } },
+  { id: "cubicin", name: "Вход-куб", k: { e: [0.55, 0.055, 0.675, 0.19] } },
+  { id: "out", name: "Наружу", k: { e: [0.25, 0.46, 0.45, 0.94] } },
+  { id: "cubicout", name: "Наружу-куб", k: { e: [0.215, 0.61, 0.355, 1] } },
+  { id: "expo", name: "Экспо", k: { e: [0.95, 0.05, 0.05, 0.95] } },
+  { id: "back", name: "Замах", k: { e: [0.68, -0.55, 0.265, 1.55], o: true } },
+  { id: "bounce", name: "Отскок", k: { c: "bounce" } },
+  { id: "elastic", name: "Упругость", k: { c: "elastic" } },
+  { id: "steps", name: "Ступени", k: { c: "steps", n: 4 } },
+];
+let easeTarget = null;
+/** The keys whose curve the sheet edits: every keyed prop of the selected item whose segment holds the line. */
+function easeKeys() {
+  const it = getLayer() || getClip();
+  if (!it?.kf && !it?.bk) return [];
+  const local = localOf(it), out = [];
+  for (const list of [...Object.values(it.kf || {}), ...Object.values(it.bk || {})]) {
+    if (list.length < 2) continue;
+    const i = list.findIndex((k, j) => j < list.length - 1 && local >= k.t - 1e-6 && local < list[j + 1].t);
+    if (i >= 0) out.push(list[i]);
+  }
+  return out;
+}
+const easeIcon = (k) => {
+  const W = 56, H = 52, pad = 6, X = (v) => pad + v * (W - 2 * pad), Y = (v) => H - pad - v * (H - 2 * pad);
+  let d = "";
+  for (let i = 0; i <= 40; i++) { const p = i / 40; d += `${i ? "L" : "M"}${X(p).toFixed(1)} ${Y(Math.max(-0.25, Math.min(1.25, easeOf({ t: 0, ...k }, p)))).toFixed(1)}`; }
+  return `<svg viewBox="0 0 ${W} ${H}"><path d="M0 ${Y(0)}H${W}M0 ${Y(0.5)}H${W}M0 ${Y(1)}H${W}" stroke="#ffffff2e" stroke-width=".7" stroke-dasharray="2.5 2.5"/>
+    <path d="${d}" fill="none" stroke="#f4f4f5" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+};
+const easeMatch = (key, e) => (e.k.c || "bezier") === (key.c || "bezier") && (e.k.c ? true : JSON.stringify(e.k.e) === JSON.stringify(key.e || SMOOTH));
+function openEaseSheet() {
+  pause();
+  const keys = easeKeys();
+  if (!keys.length) return needKeysDialog();
+  easeTarget = keys;
+  const cur = keys[0];
+  $("#ease-tiles").innerHTML = EASES.map((e) => `<button data-ease="${e.id}" class="${e.id !== "none" && easeMatch(cur, e) ? "on" : ""}">
+    <i>${e.id === "none" ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m6.5 6.5 11 11"/></svg>' : easeIcon(e.k)}<em class="ease-edit"><svg viewBox="0 0 24 24"><path d="M4 8h10M18 8h2M4 16h4M12 16h8"/><circle cx="16" cy="8" r="2"/><circle cx="10" cy="16" r="2"/></svg>Настроить</em></i><span>${e.name}</span></button>`).join("")
+;
+  $("#ease-hint").textContent = `${keys.length > 1 ? keys.length + " свойства" : "1 свойство"} · отрезок у линии`;
+  $("#ease-sheet").classList.remove("hidden");
+  runEaseBall(EASES.find((x) => x.id !== "none" && easeMatch(cur, x)) || EASES[2]);
+}
+let easeRun = null;
+function runEaseBall(ease) {
+  cancelAnimationFrame(easeRun?.raf);
+  const ball = $("#ease-ball"), name = $("#ease-name");
+  name.textContent = ease ? ease.name : "";
+  if (!ease) { ball.style.left = "8%"; return; }
+  const k = { t: 0, ...(ease.id === "none" ? { e: [0, 0, 1, 1] } : ease.k) };
+  const t0 = performance.now(), D = 1300, P = 500;
+  const step = (now) => {
+    const ph = (now - t0) % (D + P), p = Math.min(1, ph / D);
+    const v = easeOf(k, p);
+    ball.style.left = `${8 + v * 84}%`;
+    easeRun = { raf: requestAnimationFrame(step) };
+  };
+  easeRun = { raf: requestAnimationFrame(step) };
+}
+function closeEaseSheet() {
+  cancelAnimationFrame(easeRun?.raf);
+  if ($("#ease-sheet").classList.contains("hidden")) return false;
+  $("#ease-sheet").classList.add("hidden"); easeTarget = null; commit();
+  return true;
+}
+function setupEaseSheet() {
+  $("#ease-sheet").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-ease]");
+    if (!b) return;
+    ui.buzz();
+    const id = b.dataset.ease;
+    if (id === "done") return closeEaseSheet();
+    if (id === "custom") { const it = getLayer() || getClip(); closeEaseSheet(); return openCurvesTool(it); }
+    if (b.classList.contains("editing")) { const it = getLayer() || getClip(); closeEaseSheet(); return openCurvesTool(it); }   // "Настроить" on the chosen tile
+    if (b.classList.contains("on") && id !== "none") { b.classList.add("editing"); return; }   // second tap: show "Настроить" (like CapCut)
+    document.querySelectorAll("#ease-tiles .editing").forEach((x) => x.classList.remove("editing"));
+    const ease = EASES.find((x) => x.id === id);
+    for (const k of easeTarget || []) { for (const f of ["c", "e", "n", "o"]) delete k[f]; if (ease.id !== "none" && ease.id !== "linear") Object.assign(k, structuredClone(ease.k)); else k.e = [0, 0, 1, 1]; }
+    document.querySelectorAll("#ease-tiles [data-ease]").forEach((x) => x.classList.toggle("on", x === b && id !== "none"));
+    runEaseBall(ease);
+    draw();
+    const it = getLayer() || getClip();   // play the piece so the curve is visible at once
+    const seg = easeTarget?.[0];
+    if (it && seg) { const list = [...Object.values(it.kf || {}), ...Object.values(it.bk || {})].find((l) => l.includes(seg)); const nxt = list[list.indexOf(seg) + 1]; const st = t - localOf(it);
+      seek(st + seg.t).then(() => { play(); setTimeout(() => { if (playing) pause(); }, Math.max(300, (nxt.t - seg.t) * 1000 + 150)); }); }
+  });
+}
+
+/* ---------- smooth cuts (owner: the result of the cut buttons jumped) ---------- */
+/** Before a cut: remembers the selected bar and every row's place on screen. */
+function cutSnapshot(l) {
+  const bar = document.querySelector(`.lbar[data-lid="${l.id}"]`);
+  const tops = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
+  return { bar: bar?.cloneNode(true), left: bar?.offsetLeft, width: bar?.offsetWidth, tops };
+}
+/** The cut-away part fades and sinks where it was, the rest stays (trim before/after the line). */
+function cutGhost(snap, l, side, px) {
+  const row = document.querySelector(`.lrow[data-row="${l.id}"]`);
+  if (!snap.bar || !row || reduceMotion()) return;
+  const g = snap.bar;
+  g.querySelectorAll(".trim-h, .kf-clip, .kf-mark").forEach((x) => x.remove());
+  g.classList.remove("sel"); g.classList.add("cut-ghost");
+  g.removeAttribute("data-lid");
+  g.style.left = `${snap.left}px`; g.style.width = `${snap.width}px`;
+  g.style.clipPath = side === "r" ? `inset(0 0 0 ${px}px round 7px)` : `inset(0 ${snap.width - px}px 0 0 round 7px)`;
+  g.style.transformOrigin = side === "r" ? `${px}px 50%` : `${px}px 50%`;
+  row.appendChild(g);
+  g.addEventListener("animationend", () => g.remove(), { once: true });
+  setTimeout(() => g.remove(), 600);
+  const bar = document.querySelector(`.lbar[data-lid="${l.id}"]`);
+  bar?.classList.add("cut-edge", side === "r" ? "cut-r" : "cut-l");
+  setTimeout(() => bar?.classList.remove("cut-edge", "cut-r", "cut-l"), 400);
+}
+/** After a split: the new piece glides up from where it was cut, the rows above slide up to make room. */
+function cutFlip(snap, from, to) {
+  if (reduceMotion()) return;
+  document.querySelectorAll(".lrow[data-row]").forEach((r) => {
+    const id = r.dataset.row;
+    r.classList.remove("row-in");
+    const before = id === to ? snap.tops.get(from) : snap.tops.get(id);
+    if (before == null) return;
+    const dy = before - r.getBoundingClientRect().top;
+    if (!dy) return;
+    r.style.transition = "none"; r.style.transform = `translateY(${dy}px)`;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      r.style.transition = "transform .3s cubic-bezier(.2,.9,.3,1)"; r.style.transform = "";
+      setTimeout(() => { r.style.transition = ""; }, 340);
+    }));
+  });
+  const bar = document.querySelector(`.lbar[data-lid="${to}"]`);
+  bar?.classList.add("cut-new");
+  setTimeout(() => bar?.classList.remove("cut-new"), 450);
+}
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Four glue buttons (owner 2026-11-30): the selected piece jumps flush against its nearest neighbour.
+    ← ends where the neighbour starts; → starts where it ends; сверху / снизу start where it ends, on the row right
+    above / below the neighbour. Sound glues to sound, pictures to pictures. */
+function glueTool(tool, l) {
+  const audio = l.type === "audio";
+  const others = project.layers.filter((x) => x !== l && (x.type === "audio") === audio);
+  if (!others.length) return ui.toast("Не к чему склеить: нужен второй кусок");
+  const end = (x) => x.start + x.duration;
+  let before = tool === "glueL", target;
+  if (tool === "glueN") {   // by the line: line in the right half = glue to the piece on the right, left half = to the left one
+    before = t >= l.start + l.duration / 2;
+    let cands = others.filter((x) => (before ? x.start > l.start + 1e-6 : x.start < l.start - 1e-6));
+    if (!cands.length) return ui.toast(before ? "Справа нет куска для склейки" : "Слева нет куска для склейки");
+    const kin = cands.filter((x) => famOf(x) === famOf(l));   // pieces of the same video first
+    if (kin.length) cands = kin;
+    target = cands.reduce((a, x) => (!a || (before ? x.start < a.start : end(x) > end(a)) ? x : a), null);
+  } else target = others.reduce((a, x) => {
+    const d = before ? Math.abs(end(l) - x.start) : Math.abs(l.start - end(x));
+    return !a || d < a.d ? { x, d } : a;
+  }, null).x;
+  const at = before ? target.start - l.duration : end(target);
+  if (at < -1e-6) return ui.toast("Слева нет места: кусок упрётся в начало");
+  // where every bar and row is now, to glide them to the new place
+  const bars = new Map([...document.querySelectorAll(".lbar[data-lid]")].map((b) => [b.dataset.lid, b.getBoundingClientRect()]));
+  const rows = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
+  l.start = Math.max(0, Math.round(at * project.fps) / project.fps);
+  if (tool === "glueU" || tool === "glueD") {
+    project.layers.splice(project.layers.indexOf(l), 1);
+    const ti = project.layers.indexOf(target);
+    project.layers.splice(tool === "glueU" ? ti + 1 : ti, 0, l);   // rows are shown top = last
+  }
+  commit(); draw();
+  if (!reduceMotion()) {
+    const b = document.querySelector(`.lbar[data-lid="${l.id}"]`), old = bars.get(l.id);
+    if (b && old) {
+      const now = b.getBoundingClientRect();
+      b.style.transition = "none"; b.style.transform = `translate(${old.left - now.left}px, ${old.top - now.top}px)`;
+      requestAnimationFrame(() => requestAnimationFrame(() => { b.style.transition = "transform .3s cubic-bezier(.2,.9,.3,1)"; b.style.transform = "";
+        setTimeout(() => { b.style.transition = ""; }, 340); }));
+    }
+    document.querySelectorAll(".lrow[data-row]").forEach((r) => {
+      if (r.dataset.row === l.id) return;
+      const dy = (rows.get(r.dataset.row) ?? 0) - r.getBoundingClientRect().top;
+      if (!dy) return;
+      r.style.transition = "none"; r.style.transform = `translateY(${dy}px)`;
+      requestAnimationFrame(() => requestAnimationFrame(() => { r.style.transition = "transform .3s cubic-bezier(.2,.9,.3,1)"; r.style.transform = "";
+        setTimeout(() => { r.style.transition = ""; }, 340); }));
+    });
+  }
+  ui.buzz();
+  ui.toast(tool === "glueN" ? (before ? "Склеено с куском справа" : "Склеено с куском слева")
+    : { glueL: "Склеено слева", glueR: "Склеено справа", glueU: "Склеено сверху", glueD: "Склеено снизу" }[tool]);
+}
+
+/** Pieces cut from one object: split marks them with fam; older projects fall back to the same video/music file. */
+const famOf = (x) => x.fam || ((x.type === "media" || x.type === "audio") && x.mediaId ? "m:" + x.mediaId : x.id);
+
+/** Магнит (owner 2026-12-01): every piece of this object comes back together end to end, in their original order,
+ *  each on its own row like right after cutting; the bars glide there. */
+function magnetTool(l) {
+  const fam = famOf(l);
+  const group = project.layers.filter((x) => x.type === l.type && famOf(x) === fam);
+  if (group.length < 2) return ui.toast("Собирать нечего: у этого объекта нет других кусков");
+  const order = [...group].sort((a, b) => (a.in ?? 0) - (b.in ?? 0) || a.start - b.start);
+  const bars = new Map([...document.querySelectorAll(".lbar[data-lid]")].map((b) => [b.dataset.lid, b.getBoundingClientRect()]));
+  const rows = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
+  let at = Math.min(...group.map((x) => x.start));
+  for (const x of order) { x.start = Math.round(at * project.fps) / project.fps; at = x.start + x.duration; }
+  const first = Math.min(...group.map((x) => project.layers.indexOf(x)));
+  for (const x of group) project.layers.splice(project.layers.indexOf(x), 1);
+  project.layers.splice(first, 0, ...order);   // first piece lowest, the next right above it (rows are shown top = last)
+  commit(); draw();
+  if (!reduceMotion()) {
+    for (const x of group) {
+      const b = document.querySelector(`.lbar[data-lid="${x.id}"]`), old = bars.get(x.id);
+      if (!b || !old) continue;
+      const now = b.getBoundingClientRect();
+      b.style.transition = "none"; b.style.transform = `translate(${old.left - now.left}px, ${old.top - now.top}px)`;
+      requestAnimationFrame(() => requestAnimationFrame(() => { b.style.transition = "transform .34s cubic-bezier(.2,.9,.3,1)"; b.style.transform = "";
+        setTimeout(() => { b.style.transition = ""; }, 380); }));
+    }
+    document.querySelectorAll(".lrow[data-row]").forEach((r) => {
+      if (group.some((x) => x.id === r.dataset.row)) return;
+      const dy = (rows.get(r.dataset.row) ?? 0) - r.getBoundingClientRect().top;
+      if (!dy) return;
+      r.style.transition = "none"; r.style.transform = `translateY(${dy}px)`;
+      requestAnimationFrame(() => requestAnimationFrame(() => { r.style.transition = "transform .3s cubic-bezier(.2,.9,.3,1)"; r.style.transform = "";
+        setTimeout(() => { r.style.transition = ""; }, 340); }));
+    });
+  }
+  ui.buzz();
+  ui.toast(`Магнит: собрано кусков — ${group.length}`);
+}
+
+/** Quick row: cut away before / after the line, mute, speed (0.1×–10×). */
+function quickTool(tool, l) {
+  const local = t - l.start, sp = l.speed || 1;
+  if (tool === "trimL" || tool === "trimR") {
+    if (local <= MIN_CLIP / 2 || local >= l.duration - MIN_CLIP / 2) return ui.toast("Поставь линию внутрь выбранного объекта");
+    const snap = cutSnapshot(l), px = local * pxPerSec;
+    if (tool === "trimR") l.duration = local;
+    else {
+      l.start += local; l.duration -= local;
+      if (l.in != null && !l.freeze) l.in = srcTime(l, local);
+      for (const kf of [l.kf, l.bk]) if (kf) for (const p of Object.keys(kf)) kf[p] = kf[p].map((k) => ({ ...k, t: k.t - local }));   // keys stay where they were in the picture
+    }
+    commit(); draw();
+    cutGhost(snap, l, tool === "trimR" ? "r" : "l", px);
+    return ui.toast(tool === "trimL" ? "Убрано до линии" : "Убрано после линии");
+  }
+  if (tool === "mute") {
+    l.muted = !l.muted; if (!l.muted) delete l.muted;
+    commit(); syncLayerVideos(false); updateSelBar();
+    return ui.toast(l.muted ? "Звук выключен" : "Звук включён");
+  }
+  if (tool === "speed") { tfTool = "speed"; return openTransform(l); }
+  if (tool === "speed-old") {
+    const span = l.duration * sp;   // the piece of the source stays the same, its length on the timeline changes
+    return openSlider("Скорость", [{ label: "Скорость", min: 0.1, max: 10, step: 0.1, value: sp, fmt: (v) => `${v.toFixed(1)}× · ${(span / v).toFixed(2)} с`,
+      set: (v) => { l.speed = v; l.duration = Math.max(MIN_CLIP, span / v); if (Math.abs(v - 1) < 1e-6) delete l.speed; }, preview: () => { renderTimeline(); draw(); } }]);
+  }
+}
+
+/* after a cut: each half keeps only its own keys (second half shifted to its new start), the appear animation and
+   fade-in stay on the first half, the fade-out on the second (bug hunt #3) */
+function splitKeys(first, second, local) {
+  const walk = (kf, fn) => { if (kf && typeof kf === "object") for (const k of Object.keys(kf)) if (Array.isArray(kf[k])) kf[k] = fn(kf[k]); };
+  walk(first.kf, (arr) => arr.filter((key) => (key.t ?? key.time ?? 0) <= local + 1e-6));
+  walk(first.bk, (arr) => arr.filter((key) => key.t <= local + 1e-6));
+  walk(second.bk, (arr) => arr.filter((key) => key.t >= local - 1e-6).map((key) => ({ ...key, t: key.t - local })));
+  walk(second.kf, (arr) => arr.filter((key) => (key.t ?? key.time ?? 0) >= local - 1e-6).map((key) => ("t" in key ? { ...key, t: key.t - local } : "time" in key ? { ...key, time: key.time - local } : key)));
+  second.anim = null; second.fadeIn = 0; first.fadeOut = 0;
+}
+
+function clipTool(tool, clip) {
+  const i = project.clips.indexOf(clip);
+  const { starts } = layout(project.clips);
+  if (tool === "adjust") return openAdjust(clip);
+  if (tool === "filters") return openFilters(clip);
+  if (tool === "anim") return openAnims(clip);
+  if (tool === "transform") return openTransform(clip);
+  if (tool === "curves") return openCurvesTool(clip);
+  if (tool === "fit") { clip.fit = clip.fit === "cover" ? "contain" : "cover"; commit(); draw(); return ui.toast(clip.fit === "cover" ? "Заполняет кадр" : "Видно целиком"); }
+  if (tool === "left" && i > 0) { [project.clips[i - 1], project.clips[i]] = [clip, project.clips[i - 1]]; commit(); return seek(layout(project.clips).starts[i - 1]); }
+  if (tool === "right" && i < project.clips.length - 1) { [project.clips[i + 1], project.clips[i]] = [clip, project.clips[i + 1]]; commit(); return seek(layout(project.clips).starts[i + 1]); }
+  if (tool === "copy") { const copy = structuredClone(clip); copy.id = ui.uid(); project.clips.splice(i + 1, 0, copy); commit(); select({ type: "clip", id: copy.id }); return ui.toast("Копия добавлена"); }
+  if (tool === "delete") { project.clips.splice(i, 1); sel = null; commit(); return seek(Math.min(t, total())); }
+  if (tool === "split") {
+    const local = t - starts[i];
+    if (local < MIN_CLIP || local > clipLength(clip) - MIN_CLIP) return ui.toast("Поставь линию внутрь выбранного клипа");
+    const second = structuredClone(clip);
+    second.id = ui.uid();
+    if (clip.kind === "video") { second.in = clip.in + local; clip.out = second.in; }
+    else { second.duration = clip.duration - local; clip.duration = local; }
+    splitKeys(clip, second, local);
+    project.clips.splice(i + 1, 0, second);
+    commit();
+    select({ type: "clip", id: second.id });
+    return ui.toast("Разрезано");
+  }
+  if (tool === "trim") return openTrim(clip, starts[i]);
+  if (tool === "freeze") {   // stop-frame: 1 s of the frame under the line, inserted right there
+    if (clip.kind !== "video") return;
+    const local = Math.max(0, Math.min(t - starts[i], clipLength(clip) - 0.001));
+    const at = clip.in + local;
+    const still = { ...structuredClone(clip), id: ui.uid(), freeze: true, in: at, out: at + 1, anim: null, kf: undefined, fadeIn: 0, fadeOut: 0 };
+    if (local > MIN_CLIP && local < clipLength(clip) - MIN_CLIP) {   // split, then put the still between the halves
+      const second = structuredClone(clip); second.id = ui.uid(); second.in = at; clip.out = at; splitKeys(clip, second, local);
+      project.clips.splice(i + 1, 0, still, second);
+    } else project.clips.splice(local <= MIN_CLIP ? i : i + 1, 0, still);
+    commit(); select({ type: "clip", id: still.id });
+    return ui.toast("Стоп-кадр 1 с добавлен");
+  }
+  if (tool === "replace") { replaceTarget = clip.id; return pickMedia("replace"); }
+  if (tool === "length") return openSlider("Длина фото", [{ label: "Секунд", min: 0.2, max: 15, step: 0.1, value: clip.duration, fmt: (v) => `${v.toFixed(1)} с`,
+    set: (v) => { clip.duration = v; } }], () => seek(starts[i]));
+  if (tool === "volume") return openSlider("Громкость", [{ label: "Громкость", min: 0, max: 100, step: 1, value: Math.round((clip.volume ?? 1) * 100), fmt: (v) => `${v}%`,
+    set: (v) => { clip.volume = v / 100; } }]);
+}
+
+const BLENDS = [["source-over", "Обычный"], ["screen", "Экран"], ["lighter", "Добавление"], ["multiply", "Умножение"], ["overlay", "Перекрытие"],
+  ["soft-light", "Мягкий свет"], ["hard-light", "Жёсткий свет"], ["color-dodge", "Осветление"], ["difference", "Разница"], ["color", "Цвет"], ["luminosity", "Яркость"]];
+function lookTool(tool, it) {
+  const len = it.duration ?? clipLength(it);
+  if (tool === "fade") return openSlider("Затемнение", [
+    { label: "Появление из чёрного", min: 0, max: Math.min(5, len / 2), step: 0.05, value: it.fadeIn || 0, fmt: (v) => `${v.toFixed(2)} с`, set: (v) => { it.fadeIn = v; }, preview: draw },
+    { label: "Уход в чёрный", min: 0, max: Math.min(5, len / 2), step: 0.05, value: it.fadeOut || 0, fmt: (v) => `${v.toFixed(2)} с`, set: (v) => { it.fadeOut = v; }, preview: draw }]);
+  if (tool === "mirror") {
+    $("#sheet-pick")._target = it;
+    return openPick("Отразить", `<div class="pick-grid two">
+      <button data-pick="mirror:x" class="${it.flipX ? "on" : ""}">${svg("mirror")}По горизонтали</button>
+      <button data-pick="mirror:y" class="${it.flipY ? "on" : ""}"><svg viewBox="0 0 24 24" style="transform:rotate(90deg)">${ICON.mirror}</svg>По вертикали</button></div>`);
+  }
+  if (tool === "blend") {
+    $("#sheet-pick")._target = it;
+    const cur = it.blend || "source-over";
+    return openPick("Режим наложения", `<div class="pick-grid">${BLENDS.map(([v, n]) => `<button data-pick="blend:${v}" class="${v === cur ? "on" : ""}">${n}</button>`).join("")}</div>`);
+  }
+  if (tool === "border") return openSlider("Граница", [
+    { label: "Толщина", min: 0, max: 40, step: 1, value: it.border?.w || 0, fmt: (v) => `${v} px`, set: (v) => { it.border = { ...(it.border || { c: "#ffffff" }), w: v }; }, preview: draw },
+    { label: "Скругление", min: 0, max: 50, step: 1, value: it.border?.r || 0, fmt: (v) => `${v}%`, set: (v) => { it.border = { ...(it.border || { c: "#ffffff", w: 0 }), r: v }; }, preview: draw }]);
+}
+
+async function layerTool(tool, l) {
+  const i = project.layers.indexOf(l);
+  const local = t - l.start;
+  if (tool === "split") {   // the second piece goes to its own row just above (like Alight Motion)
+    if (local < MIN_CLIP || local > l.duration - MIN_CLIP) return ui.toast("Поставь линию внутрь выбранного объекта");
+    const snap = cutSnapshot(l);
+    const second = structuredClone(l);
+    second.id = ui.uid();
+    second.fam = l.fam ??= l.id;   // remembers it was cut from the same object (Магнит)
+    second.start = l.start + local; second.duration = l.duration - local;
+    if (l.in != null) second.in = l.freeze ? l.in : srcTime(l, local);
+    l.duration = local;
+    splitKeys(l, second, local);
+    project.layers.splice(i + 1, 0, second);
+    commit(); select({ type: "layer", id: second.id });
+    cutFlip(snap, l.id, second.id);
+    return ui.toast("Разрезано: кусок на новой строке");
+  }
+  if (tool === "freeze") {   // stop-frame 1 s on its own row at the line; the rest of the video moves 1 s later
+    if (l.kind !== "video" || local < 0 || local > l.duration) return;
+    const at = (l.in || 0) + local;
+    const still = { ...structuredClone(l), id: ui.uid(), freeze: true, in: at, start: t, duration: 1, anim: null, kf: undefined, fadeIn: 0, fadeOut: 0 };
+    if (local > MIN_CLIP && local < l.duration - MIN_CLIP) {
+      const second = structuredClone(l); second.id = ui.uid(); second.fam = l.fam ??= l.id; second.in = at; second.start = t + 1; second.duration = l.duration - local;
+      l.duration = local; splitKeys(l, second, local);
+      project.layers.splice(i + 1, 0, still, second);
+    } else project.layers.splice(i + 1, 0, still);
+    commit(); select({ type: "layer", id: still.id });
+    return ui.toast("Стоп-кадр 1 с добавлен");
+  }
+  if (tool === "fit" && l.fit) { l.fit = l.fit === "cover" ? "contain" : "cover"; commit(); draw(); updateSelBar(); return ui.toast(l.fit === "cover" ? "Заполняет кадр" : "Видно целиком"); }
+  if (tool === "replace") { replaceTarget = l.id; return pickMedia("replace"); }
+  if (tool === "glue") {   // stick right after the piece that ends last before it (owner's "прилепить")
+    const ends = project.layers.filter((x) => x !== l && x.start <= l.start).map((x) => x.start + x.duration);
+    const to = ends.length ? Math.max(...ends) : 0;
+    if (Math.abs(to - l.start) < 0.001) return ui.toast("Уже вплотную");
+    l.start = to; commit(); renderTimeline?.(); seek(l.start + 0.01);
+    return ui.toast(`Прилеплено к ${to.toFixed(2)} с`);
+  }
+  if (tool === "adjust") return openAdjust(l);
+  if (tool === "filters") return openFilters(l);
+  if (tool === "mask") return openMask(l);
+  if (tool === "anim") return openAnims(l);
+  if (tool === "color") return openColors(l);
+  if (tool === "outline") { l.outline = !l.outline; commit(); return draw(); }
+  if (tool === "glow") { l.glow = !l.glow; commit(); return draw(); }
+  if (tool === "volume") return openSlider("Громкость", [{ label: "Громкость", min: 0, max: 100, step: 1, value: Math.round(getProp(l, "volume", t - l.start) * 100), fmt: (v) => `${v}%`,
+    set: (v) => { setProp(l, "volume", v / 100, t - l.start, project.fps); syncLayerVideos(false); }, preview: () => renderKeyMarks() }]);
+  if (tool === "edit-text") {
+    const text = await ui.dialog({ title: "Текст", input: l.text.replace(/\n/g, " | "), ok: "Сохранить", text: "Новая строка — символ |" });
+    if (text && String(text).trim()) { l.text = String(text).replace(/\s*\|\s*/g, "\n").trim(); commit(); draw(); }
+    return;
+  }
+  if (tool === "text-style") return openTextStyles(l);
+  if (tool === "obj3d") return open3DPicker(l);
+  if (tool === "spin") return openSlider("Вращение", [
+    { label: "Скорость", min: -2, max: 2, step: 0.05, value: l.obj.spin, fmt: (v) => `${v.toFixed(2)} об/с`, set: (v) => { l.obj.spin = v; }, preview: draw },
+    { label: "Покачивание", min: 0, max: 1, step: 0.05, value: l.obj.wobble, fmt: (v) => `${Math.round(v * 100)}%`, set: (v) => { l.obj.wobble = v; }, preview: draw },
+  ]);
+  if (tool === "time") {
+    const sliders = [
+      { label: "Начало", min: 0, max: Math.max(total(), l.start + l.duration) + 5, step: 1 / project.fps, value: l.start, fmt: (v) => fmtTime(v, project.fps),
+        set: (v) => { l.start = v; }, preview: () => seek(l.start + 0.01) },
+      { label: "Длина", min: 0.2, max: Math.max(30, l.duration), step: 0.1, value: l.duration, fmt: (v) => `${v.toFixed(1)} с`,
+        set: (v) => { l.duration = v; }, preview: () => seek(l.start + l.duration - 0.05) },
+    ];
+    if ((l.type === "media" && l.kind === "video") || l.type === "audio")
+      sliders.push({ label: l.type === "audio" ? "С какого места трека" : "С какого места видео", min: 0, max: Math.max(0, l.srcDuration - 0.1), step: 1 / project.fps, value: l.in, fmt: (v) => fmtTime(v, project.fps),
+        set: (v) => { l.in = v; }, preview: () => seek(l.start + 0.01) });
+    return openSlider("Время", sliders);
+  }
+  if (tool === "transform") return openTransform(l);
+  if (tool === "curves") return openCurvesTool(l);
+  if (tool === "up" && i < project.layers.length - 1) { [project.layers[i], project.layers[i + 1]] = [project.layers[i + 1], l]; commit(); return draw(); }
+  if (tool === "down" && i > 0) { [project.layers[i], project.layers[i - 1]] = [project.layers[i - 1], l]; commit(); return draw(); }
+  if (tool === "copy") {
+    const copy = structuredClone(l);
+    copy.id = ui.uid();
+    delete copy.fam;   // a copy is a new object, not a piece of this one (Магнит)
+    copy.x = Math.min(0.95, l.x + 0.04); copy.y = Math.min(0.95, l.y + 0.04);
+    project.layers.splice(i + 1, 0, copy);
+    commit(); select({ type: "layer", id: copy.id });
+    return ui.toast("Копия добавлена");
+  }
+  if (tool === "delete") {
+    const row = document.querySelector(`.lrow[data-row="${l.id}"]`);
+    if (row && !row._out) {   // only this row folds away (rows below glide up), the panel slides down; the rest stays put (owner)
+      row._out = true;
+      row.classList.add("row-gone");   // a transition: .lrow height is !important, animations cannot touch it
+      closeObjPanel(210);
+      return setTimeout(() => layerTool("delete", l), 200);
+    }
+    if (!project.layers.includes(l)) return;
+    project.layers.splice(project.layers.indexOf(l), 1);
+    const el = layerEls.get(l.id);
+    if (el?.tagName === "VIDEO") el.pause();
+    layerEls.delete(l.id);
+    sel = null; commit(); return seek(Math.min(t, total()));
+  }
+}
+
+/* Настроить like CapCut (owner 2026-11-30): a row of round icons, one slider for the chosen one, Сброс / Ко всем.
+   Opens from below without dimming, so the picture shows every change at once. */
+const ADJ_IC = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  contrast: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
+  drop: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+  vib: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/><path d="M9 14a3 3 0 0 0 3 3"/>',
+  sharp: '<path d="M12 3l9 16H3z"/>',
+  clarity: '<path d="M12 3l9 16H3z"/><path d="M12 9v5"/>',
+  hi: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 9 9H3a9 9 0 0 1 9-9z" fill="currentColor"/>',
+  sh: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18a9 9 0 0 1-18 0z" fill="currentColor"/>',
+  wh: '<rect x="4" y="4" width="16" height="16" rx="4"/>',
+  bl: '<rect x="4" y="4" width="16" height="16" rx="4" fill="currentColor"/>',
+  temp: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>',
+  tint: '<circle cx="9" cy="10" r="5"/><circle cx="15" cy="14" r="5"/>',
+  fade: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 16l16-8"/>',
+  vig: '<rect x="3" y="5" width="18" height="14" rx="3"/><ellipse cx="12" cy="12" rx="5" ry="3.5"/>',
+  grain: '<circle cx="7" cy="7" r="1"/><circle cx="13" cy="6" r="1"/><circle cx="17" cy="11" r="1"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="17" r="1"/><circle cx="6" cy="18" r="1"/>',
+  hue: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>',
+  blur: '<circle cx="12" cy="12" r="8" stroke-dasharray="2 3"/>',
+  bw: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/>',
+  sepia: '<path d="M5 20h14M7 20c0-6 2-12 5-12s5 6 5 12"/>',
+};
+let adjPick = "brightness";
+function openAdjust(target) {
+  target.adjust ??= {};
+  const sheet = $("#sheet-slider");
+  const val = (d) => Math.round(getProp(target, "adj." + d.key, localOf(target)));
+  const fmt = (d, v) => (v > 0 && d.min < 0 ? `+${v}` : `${v}`);
+  $("#ss-title").textContent = "Настроить";
+  const body = $("#ss-body");
+  const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  body.innerHTML = `<div class="adj-head"><b>Настроить</b><button data-adjact="reset">Сброс</button><button data-adjact="all">Ко всем</button>
+      <button class="adj-ok" data-adjact="done" aria-label="Готово">${OK}</button></div>
+    <div class="adj-sl" id="adj-sl"><div class="adj-top"><span id="adj-name"></span><b id="adj-num"></b></div>
+    <input type="range" class="range adj-range" id="adj-range" step="1"></div>
+    <div class="adj-curve hidden" id="adj-curve"><div class="cv-ch">${CURVE_CH.map((k) => `<button data-cvch="${k}" class="c-${k}" aria-label="${k}"></button>`).join("")}
+      <small>Нажми на линию — новая точка. Утащи точку вниз за край — удалить.</small></div><canvas id="adj-graph"></canvas></div>
+    <div class="adj-hsl hidden" id="adj-hsl"><div class="hsl-dots">${HSL_COLORS.map(([k, , col]) => `<button data-hslc="${k}" style="--c:${col}" aria-label="${k}"></button>`).join("")}</div>
+      ${["Тон", "Насыщенность", "Яркость"].map((n, i) => `<div class="hsl-line"><span>${n}</span><input type="range" class="range adj-range" data-hsli="${i}" min="-100" max="100" step="1"><b id="hsl-v${i}"></b></div>`).join("")}</div>
+    <div class="adj-row" id="adj-row">${ADJUST.map((d) => `<button data-adj="${d.key}"><i><svg viewBox="0 0 24 24">${ADJ_IC[d.ic] || ""}</svg></i><span>${d.short || d.name}</span><b class="v"></b></button>`).join("")}
+      <button data-adj="hsl"><i><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="4"/><circle cx="16" cy="9" r="4"/><circle cx="12" cy="16" r="4"/></svg></i><span>HSL</span><b class="v"></b></button>
+      <button data-adj="curves"><i><svg viewBox="0 0 24 24"><path d="M4 20C10 20 9 4 20 4"/><path d="M4 4v16h16"/></svg></i><span>Кривые</span><b class="v"></b></button></div>`;
+  const range = $("#adj-range");
+  const isCurve = () => adjPick === "curves", isHsl = () => adjPick === "hsl";
+  let hslC = "red";
+  const hslVals = () => { target.adjust.hsl ??= {}; return (target.adjust.hsl[hslC] ??= [0, 0, 0]); };
+  const hslSet = () => Object.values(target.adjust.hsl || {}).some((v) => v.some((x) => x));
+  const paintHsl = () => {
+    body.querySelectorAll("[data-hslc]").forEach((b) => { b.classList.toggle("on", b.dataset.hslc === hslC); b.classList.toggle("set", (target.adjust.hsl?.[b.dataset.hslc] || []).some((x) => x)); });
+    const v = hslVals(), col = HSL_COLORS.find(([k]) => k === hslC)[2];
+    body.querySelectorAll("[data-hsli]").forEach((r) => {
+      const i = Number(r.dataset.hsli), x = v[i]; r.value = x;
+      const p = (x + 100) / 2; r.style.setProperty("--a", `${Math.min(p, 50)}%`); r.style.setProperty("--b", `${Math.max(p, 50)}%`); r.style.setProperty("--fill", col);
+      $(`#hsl-v${i}`).textContent = x > 0 ? `+${x}` : `${x}`;
+    });
+  };
+  const curveSet = () => CURVE_CH.some((k) => (target.adjust.curves?.[k] || []).some(([x, y]) => Math.abs(x - y) > 0.002));
+  const showVals = () => body.querySelectorAll("[data-adj]").forEach((b) => {   // the number instead of a dot (owner: looked childish)
+    const d = ADJUST.find((x) => x.key === b.dataset.adj), v = d ? val(d) : 0;
+    b.querySelector(".v").textContent = d ? (v ? fmt(d, v) : "") : (b.classList.contains("set") ? "вкл" : "");
+  });
+  const paint = () => { paintInner(); showVals(); };
+  const paintInner = () => {
+    $("#adj-sl").classList.toggle("hidden", isCurve() || isHsl());
+    $("#adj-curve").classList.toggle("hidden", !isCurve());
+    $("#adj-hsl").classList.toggle("hidden", !isHsl());
+    body.querySelector('[data-adj="hsl"]').classList.toggle("on", isHsl());
+    body.querySelector('[data-adj="hsl"]').classList.toggle("set", hslSet());
+    body.querySelector('[data-adj="curves"]').classList.toggle("on", isCurve());
+    body.querySelector('[data-adj="curves"]').classList.toggle("set", curveSet());
+    const others = () => body.querySelectorAll("[data-adj]:not([data-adj=curves]):not([data-adj=hsl])");
+    if (isHsl()) { others().forEach((b) => { b.classList.remove("on"); b.classList.toggle("set", val(ADJUST.find((x) => x.key === b.dataset.adj)) !== 0); }); return paintHsl(); }
+    if (isCurve()) { others().forEach((b) => { b.classList.remove("on"); b.classList.toggle("set", val(ADJUST.find((x) => x.key === b.dataset.adj)) !== 0); }); return paintCurve(); }
+    const d = ADJUST.find((x) => x.key === adjPick) || ADJUST[0];
+    const v = val(d);
+    $("#adj-name").textContent = d.name;
+    $("#adj-num").textContent = fmt(d, v);
+    range.min = d.min; range.max = d.max; range.value = v;
+    const p = (x) => ((x - d.min) / (d.max - d.min)) * 100;   // bipolar settings fill from the middle
+    range.style.setProperty("--a", `${Math.min(p(v), p(Math.max(d.min, 0)))}%`);
+    range.style.setProperty("--b", `${Math.max(p(v), p(Math.max(d.min, 0)))}%`);
+    body.querySelectorAll("[data-adj]:not([data-adj=curves]):not([data-adj=hsl])").forEach((b) => {
+      const dd = ADJUST.find((x) => x.key === b.dataset.adj);
+      b.classList.toggle("on", b.dataset.adj === d.key);
+      b.classList.toggle("set", val(dd) !== 0);
+    });
+  };
+  range.oninput = () => {
+    setProp(target, "adj." + adjPick, Number(range.value), localOf(target), project.fps);
+    if (target.filter && target.filter !== "none") target.filter = "custom";
+    paint(); draw(); renderKeyMarks();
+  };
+  /* Кривые: one graph, channel dots (all / red / green / blue), drag points; tap the line = a new point */
+  let cvCh = "rgb";
+  const graph = $("#adj-graph");
+  const pts = () => { target.adjust.curves ??= {}; return (target.adjust.curves[cvCh] ??= [[0, 0], [1, 1]]); };
+  const CV_COL = { rgb: "#e2c99c", r: "#d4574e", g: "#aac07f", b: "#8ea6bf" };
+  function paintCurve() {
+    body.querySelectorAll("[data-cvch]").forEach((b) => b.classList.toggle("on", b.dataset.cvch === cvCh));
+    const dpr = Math.min(2, devicePixelRatio || 1), W = graph.clientWidth, H = graph.clientHeight;
+    if (!W) return;
+    if (graph.width !== Math.round(W * dpr)) { graph.width = Math.round(W * dpr); graph.height = Math.round(H * dpr); }
+    const g = graph.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const P = 10, w = W - P * 2, h = H - P * 2, X = (x) => P + x * w, Y = (y) => P + (1 - y) * h;
+    g.strokeStyle = "#ffffff14"; g.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(X(i / 4), Y(0)); g.lineTo(X(i / 4), Y(1)); g.moveTo(X(0), Y(i / 4)); g.lineTo(X(1), Y(i / 4)); g.stroke(); }
+    g.setLineDash([3, 4]); g.beginPath(); g.moveTo(X(0), Y(0)); g.lineTo(X(1), Y(1)); g.stroke(); g.setLineDash([]);
+    for (const k of CURVE_CH) {   // other channels faint under the chosen one
+      if (k === cvCh || !target.adjust.curves?.[k]) continue;
+      const f = curveFn(target.adjust.curves[k]); g.strokeStyle = CV_COL[k] + "55"; g.lineWidth = 1.5; g.beginPath();
+      for (let i = 0; i <= 64; i++) { const x = i / 64; i ? g.lineTo(X(x), Y(f(x))) : g.moveTo(X(x), Y(f(x))); } g.stroke();
+    }
+    const f = curveFn(pts());
+    g.strokeStyle = CV_COL[cvCh]; g.lineWidth = 2.2; g.beginPath();
+    for (let i = 0; i <= 128; i++) { const x = i / 128, y = Math.max(0, Math.min(1, f(x))); i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)); }
+    g.stroke();
+    for (const [x, y] of pts()) { g.beginPath(); g.arc(X(x), Y(y), 6, 0, Math.PI * 2); g.fillStyle = "#f3efe4"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#1b1813"; g.stroke(); }
+    graph._map = { P, w, h };
+  }
+  let cvDrag = null;
+  graph.onpointerdown = (e) => {
+    const r = graph.getBoundingClientRect(), { P, w, h } = graph._map;
+    const x = Math.max(0, Math.min(1, (e.clientX - r.left - P) / w)), y = Math.max(0, Math.min(1, 1 - (e.clientY - r.top - P) / h));
+    const list = pts();
+    let i = list.findIndex(([px, py]) => Math.hypot((px - x) * w, (py - y) * h) < 22);
+    if (i < 0) {   // a new point on the line where the finger is
+      const ny = Math.max(0, Math.min(1, curveFn(list)(x)));
+      list.push([x, ny]); list.sort((a, b) => a[0] - b[0]); i = list.findIndex((p) => p[0] === x && p[1] === ny); ui.buzz();
+    }
+    graph.setPointerCapture(e.pointerId);
+    cvDrag = { i, sx: e.clientX, sy: e.clientY, x0: list[i][0], y0: list[i][1] };
+  };
+  graph.onpointermove = (e) => {
+    if (!cvDrag) return;
+    const { w, h } = graph._map, list = pts(), i = cvDrag.i, last = list.length - 1;
+    let x = cvDrag.x0 + (e.clientX - cvDrag.sx) / w, y = cvDrag.y0 - (e.clientY - cvDrag.sy) / h;   // follows the finger 1:1
+    cvDrag.out = i > 0 && i < last && y < -0.25;   // dragged far below: it will be removed on release
+    if (i === 0 || i === last) x = list[i][0];   // ends move only up and down
+    else x = Math.max(list[i - 1][0] + 0.02, Math.min(list[i + 1][0] - 0.02, x));
+    list[i] = [x, Math.max(0, Math.min(1, y))];
+    graph.style.opacity = cvDrag.out ? ".6" : "";
+    paintCurve(); draw();
+  };
+  graph.onpointerup = graph.onpointercancel = () => {
+    if (!cvDrag) return;
+    if (cvDrag.out) { pts().splice(cvDrag.i, 1); ui.buzz(); }
+    cvDrag = null; graph.style.opacity = ""; paint(); draw();
+  };
+  body.querySelectorAll("[data-hsli]").forEach((r) => {
+    r.oninput = () => { hslVals()[Number(r.dataset.hsli)] = Number(r.value); paintHsl(); draw();
+      body.querySelector('[data-adj="hsl"]').classList.toggle("set", hslSet()); };
+  });
+  range.ondblclick = () => { setProp(target, "adj." + adjPick, 0, localOf(target), project.fps); paint(); draw(); };
+  body.onclick = (e) => {
+    const b = e.target.closest("[data-adj]");
+    if (b) { ui.buzz(); adjPick = b.dataset.adj; paint(); return; }
+    const hc = e.target.closest("[data-hslc]");
+    if (hc) { ui.buzz(); hslC = hc.dataset.hslc; paintHsl(); return; }
+    const ch = e.target.closest("[data-cvch]");
+    if (ch) { ui.buzz(); cvCh = ch.dataset.cvch; paintCurve(); return; }
+    const act = e.target.closest("[data-adjact]")?.dataset.adjact;
+    if (act === "done") { ui.buzz(); return closeSliderSheet(); }
+    if (act === "reset") {   // every setting of this object back to zero, its colour keys too
+      ui.buzz(); target.adjust = {}; target.filter = undefined;
+      for (const box of [target.kf, target.bk]) if (box) for (const k of Object.keys(box)) if (k.startsWith("adj.")) delete box[k];
+      paint(); draw(); renderKeyMarks(); return ui.toast("Настройки сброшены");
+    }
+    if (act === "all") {   // same kind only: video/photo with video/photo, text with text, shapes with shapes
+      ui.buzz();
+      const kindOf = (x) => (isClipItem(x) || x.type === "media" ? "media" : x.type);
+      const all = [...project.clips, ...project.layers].filter((x) => x !== target && x.type !== "audio" && kindOf(x) === kindOf(target));
+      const values = Object.fromEntries(ADJUST.map((d) => [d.key, val(d)]).filter(([, v]) => v));
+      all.forEach((x) => { x.adjust = { ...values, ...(target.adjust.curves ? { curves: structuredClone(target.adjust.curves) } : {}), ...(target.adjust.hsl ? { hsl: structuredClone(target.adjust.hsl) } : {}) }; x.filter = target.filter; });
+      commit(); draw();
+      return ui.toast(all.length ? `Применено к ${all.length}` : "Других таких объектов нет");
+    }
+  };
+  paint();
+  requestAnimationFrame(() => body.querySelector("[data-adj].on")?.scrollIntoView({ inline: "center", block: "nearest" }));
+  sheet.classList.add("adj-mode");
+  sheet.classList.remove("hidden");
+  sheet._onClose?.();
+  sheet._onClose = () => commit();   // adj-mode stays while the sheet slides away; openSlider removes it (✓ looked like a reset)
+}
+
+function commit() { recordHistory(); ui.save(project); renderTimeline(); }
+
+function openTrim(clip, start) {
+  const step = 1 / project.fps;
+  openSlider("Обрезка", [
+    { label: "Начало", min: 0, max: clip.srcDuration, step, value: clip.in, fmt: (v) => fmtTime(v, project.fps),
+      set: (v, all) => { clip.in = Math.min(v, clip.out - MIN_CLIP); all[0].value = clip.in; }, preview: () => seek(start) },
+    { label: "Конец", min: 0, max: clip.srcDuration, step, value: clip.out, fmt: (v) => fmtTime(v, project.fps),
+      set: (v, all) => { clip.out = Math.max(v, clip.in + MIN_CLIP); all[1].value = clip.out; }, preview: () => seek(start + clipLength(clip) - step) },
+  ], () => seek(start));
+}
+
+/** A bottom sheet with sliders; changes apply live, the timeline redraws when the sheet closes. */
+function openSlider(title, sliders, onClose) {
+  $("#sheet-slider").classList.remove("adj-mode");
+  $("#ss-body").onclick = null;
+  $("#ss-title").textContent = title;
+  const body = $("#ss-body");
+  body.innerHTML = sliders.map((s, k) => `<div class="slider-block"><div class="slider-head"><span>${s.label}</span><b id="ss-v${k}"></b></div>
+    <input type="range" class="range" id="ss-r${k}" min="${s.min}" max="${s.max}" step="${s.step}"></div>`).join("");
+  const paint = () => sliders.forEach((s, k) => {
+    const r = $(`#ss-r${k}`);
+    r.value = s.value;
+    r.style.setProperty("--p", `${((s.value - s.min) / (s.max - s.min || 1)) * 100}%`);
+    $(`#ss-v${k}`).textContent = s.fmt(Number(s.value));
+  });
+  sliders.forEach((s, k) => {
+    $(`#ss-r${k}`).oninput = (e) => {
+      const v = Number(e.target.value);
+      s.value = v;
+      s.set(v, sliders); // a setter may clamp s.value (trim keeps start < end)
+      paint();
+      updateClock(false);
+      s.preview?.();
+    };
+  });
+  paint();
+  const sheet = $("#sheet-slider");
+  sheet.classList.remove("hidden");
+  sheet._onClose?.();   // a slider window opened over another one: keep the first one's changes (bug hunt #13)
+  sheet._onClose = () => { commit(); onClose?.(); };
+}
+
+export function closeSliderSheet() {
+  const sheet = $("#sheet-slider");
+  if (sheet.classList.contains("hidden")) return;
+  sheet.classList.add("hidden");
+  sheet._onClose?.();
+  sheet._onClose = null;
+}
+
+/* ---------- project settings while editing ---------- */
+function openProjectSheet() {
+  pause();
+  mountProjectForm($("#ps-form"), {
+    get: () => project,
+    set: (patch, live) => {
+      Object.assign(project, patch);
+      const { width, height } = ui.frameSize(project.aspect, project.quality);
+      project.width = width;
+      project.height = height;
+      if (live) { ui.save(project); return draw(); }
+      commit();
+      refreshHeader();
+      fitStage();
+    },
+    frameSize: ui.frameSize,
+    buzz: ui.buzz,
+  });
+  $("#sheet-project").classList.remove("hidden");
+}
+
+/* ---------- free drawing ---------- */
+let drawing = false;
+const drawState = { strokes: [], color: "#ff1f3d", size: 8, tool: "brush" };
+const DRAW_COLORS = ["#ff1f3d", "#ffffff", "#000000", "#ffe600", "#ff7a00", "#00ff66", "#00e5ff", "#2f6bff", "#b026ff", "#ff2bd6", "#9a9aa8", "#7a0014", "#ffd1d8"];
+
+function setupDrawing() {
+  const dc = $("#draw-canvas");
+  let cur = null;
+  const norm = (e) => { const r = dc.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  dc.addEventListener("pointerdown", (e) => {
+    if (!drawing) return;
+    dc.setPointerCapture(e.pointerId);
+    cur = { tool: drawState.tool, color: drawState.color, size: drawState.size, pts: [norm(e)] };
+    drawState.strokes.push(cur);
+    paintStrokes(dc, dc.width, dc.height);
+  });
+  dc.addEventListener("pointermove", (e) => {
+    if (!cur) return;
+    for (const ev of e.getCoalescedEvents?.() || [e]) cur.pts.push(norm(ev));
+    paintStrokes(dc, dc.width, dc.height);
+  });
+  const end = () => { cur = null; };
+  dc.addEventListener("pointerup", end);
+  dc.addEventListener("pointercancel", end);
+
+  $("#draw-size").addEventListener("input", (e) => { drawState.size = Number(e.target.value); paintDrawUi(); });
+  $("#draw-ui").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-draw]");
+    const col = e.target.closest("[data-dcolor]");
+    if (col) { ui.buzz(); drawState.color = col.dataset.dcolor; if (drawState.tool === "eraser") drawState.tool = "brush"; return paintDrawUi(); }
+    if (!b) return;
+    ui.buzz();
+    const v = b.dataset.draw;
+    if (v === "cancel") return stopDrawing(false);
+    if (v === "done") return stopDrawing(true);
+    if (v === "undo") { drawState.strokes.pop(); return paintStrokes(dc, dc.width, dc.height); }
+    drawState.tool = v;
+    paintDrawUi();
+  });
+}
+
+function paintDrawUi() {
+  $("#draw-colors").innerHTML = DRAW_COLORS.map((c) => `<button data-dcolor="${c}" class="${c === drawState.color && drawState.tool !== "eraser" ? "on" : ""}" style="background:${c}" aria-label="${c}"></button>`).join("")
+    + `<label title="Свой цвет"><input type="color" id="draw-own" value="${drawState.color}"></label>`;
+  $("#draw-own").oninput = (e) => { drawState.color = e.target.value; if (drawState.tool === "eraser") drawState.tool = "brush"; };
+  document.querySelectorAll(".draw-tools [data-draw]").forEach((b) => b.classList.toggle("on", b.dataset.draw === drawState.tool));
+  $("#draw-size").value = drawState.size;
+  $("#draw-size").style.setProperty("--p", `${((drawState.size - 1) / 59) * 100}%`);
+  $("#draw-size-v").textContent = drawState.size;
+  $("#draw-dot").style.setProperty("--d", `${Math.max(3, drawState.size / 2)}px`);
+  $("#draw-dot").style.setProperty("--c", drawState.tool === "eraser" ? "#666" : drawState.color);
+}
+
+/** Draws all strokes into canvas `c` of size W×H (points are stored as fractions, so any size works). */
+function paintStrokes(c, W, H) {
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, W, H);
+  for (const s of drawState.strokes) {
+    const lw = (s.size * W) / 540;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.globalCompositeOperation = s.tool === "eraser" ? "destination-out" : "source-over";
+    const path = new Path2D();
+    s.pts.forEach(([x, y], i) => (i ? path.lineTo(x * W, y * H) : path.moveTo(x * W, y * H)));
+    if (s.pts.length === 1) path.lineTo(s.pts[0][0] * W + 0.1, s.pts[0][1] * H);
+    if (s.tool === "neon") {
+      ctx.shadowColor = s.color; ctx.shadowBlur = lw * 2.5;
+      ctx.strokeStyle = s.color; ctx.lineWidth = lw; ctx.stroke(path);
+      ctx.shadowBlur = 0; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = lw * 0.35; ctx.stroke(path);
+    } else {
+      ctx.strokeStyle = s.tool === "eraser" ? "#000" : s.color; ctx.lineWidth = lw; ctx.stroke(path);
+    }
+    ctx.restore();
+  }
+}
+
+function startDrawing() {
+  pause();
+  select(null);
+  drawing = true;
+  drawState.strokes = [];
+  const dc = $("#draw-canvas");
+  dc.width = canvas().width;
+  dc.height = canvas().height;
+  dc.classList.remove("hidden");
+  $("#draw-ui").classList.remove("hidden");
+  $("#screen-editor").classList.add("screen-editor-drawing");
+  paintDrawUi();
+  paintStrokes(dc, dc.width, dc.height);
+}
+
+async function stopDrawing(keep) {
+  drawing = false;
+  $("#draw-canvas").classList.add("hidden");
+  $("#draw-ui").classList.add("hidden");
+  $("#screen-editor").classList.remove("screen-editor-drawing");
+  if (!keep || !drawState.strokes.length) return;
+  const W = project.width, H = project.height;
+  const out = document.createElement("canvas");
+  out.width = W; out.height = H;
+  paintStrokes(out, W, H);
+  const blob = await new Promise((r) => out.toBlob(r, "image/png"));
+  const mediaId = ui.uid();
+  await putDrawing(mediaId, blob);
+  const th = document.createElement("canvas");
+  th.width = 60; th.height = Math.round((60 * H) / W);
+  const tctx = th.getContext("2d");
+  tctx.fillStyle = "#1c1c25"; tctx.fillRect(0, 0, th.width, th.height);
+  tctx.drawImage(out, 0, 0, th.width, th.height);
+  addLayer({ type: "media", kind: "image", drawing: true, mediaId, name: "Рисунок", w: W, h: H, thumb: th.toDataURL("image/jpeg", 0.7),
+    srcDuration: 0, in: 0, duration: 3, x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1 });
+  ui.toast("Рисунок добавлен");
+}
+
+/** Android back inside the editor: closes the drawing or the + panel first. Returns true when handled. */
+export function editorBack() {
+  if (drawing) { stopDrawing(false); return true; }
+  if (closeMediaPreview()) return true;
+  if (closeGalleryFull()) return true;
+  if (closeEaseSheet()) return true;
+  if (closeCurves()) return true;
+  if (closeTransform()) return true;
+  if (!$("#add-panel").classList.contains("hidden")) { closeAddPanel(); return true; }
+  return false;
+}
+
+/** Big diamonds on the selected item's row, one per keyframe; drag along time, tap = jump (like Alight Motion). */
+function renderKeyMarks() {
+  document.querySelectorAll(".kf-mark, .kf-clip").forEach((m) => m.remove());
+  const item = getLayer() || getClip();
+  if (!item?.kf && !item?.bk) return;
+  const bar = isClipItem(item) ? document.querySelector(`#track .clip[data-id="${item.id}"]`) : document.querySelector(`.lbar[data-lid="${item.id}"]`);
+  if (!bar) return;
+  const local = localOf(item), eps = 0.5 / project.fps;
+  const len = isClipItem(item) ? clipLength(item) : item.duration;
+  const box = document.createElement("div");   // clips the diamonds to the bar (the trim caps stay outside)
+  box.className = "kf-clip";
+  bar.appendChild(box);
+  for (const { t: k, star } of markTimes(item)) {
+    if (k < -eps || k > len + eps) continue;   // cut off by trimming: hidden (owner, like Alight Motion)
+    const m = document.createElement("i");
+    m.className = `kf-mark${star ? " kf-star" : ""}${keyNear(k, local, project.fps) ? " on" : ""}`;
+    m.dataset.kt = k;
+    if (star) m.dataset.star = "1";
+    m.style.left = `${keyX(k)}px`;
+    box.appendChild(m);
+  }
+}
+
+/* ---------- rows: drag the selected bar along time, ≡ moves a row up/down (correction 6, like Alight Motion) ---------- */
+let rowDrag = null;
+function setupRowDrag() {
+  const sc = $("#tl-scroll");
+  sc.addEventListener("pointerdown", (e) => {
+    if (!project || e.target.closest("[data-trim], .kf-mark")) return;
+    const grip = e.target.closest("[data-grip]");
+    const bar = e.target.closest(".lbar.sel");
+    if (!grip && !bar) return;
+    const l = project.layers.find((x) => x.id === (grip ? grip.dataset.grip : bar.dataset.lid));
+    if (!l) return;
+    if (grip) e.preventDefault();   // no pause on touch: only when the bar is really moved (owner)
+    rowDrag = { kind: grip ? "order" : "time", l, id: e.pointerId, x: e.clientX, y: e.clientY, start0: l.start,
+      index0: project.layers.indexOf(l), moved: false, armed: !!grip };
+    // the bar itself (owner): a swipe scrolls the timeline like anywhere else; hold it a moment (0.28 s) to move it
+    if (!grip) rowDrag.timer = setTimeout(() => {
+      if (!rowDrag || rowDrag.l !== l) return;
+      rowDrag.armed = true;
+      if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(10);
+      document.querySelector(`.lbar[data-lid="${l.id}"]`)?.classList.add("held");
+    }, 280);
+  }, true);
+  // once the bar is held, the finger moves it and the timeline must not scroll under it
+  sc.addEventListener("touchmove", (e) => { if (rowDrag?.armed || keyDrag) e.preventDefault(); }, { passive: false });   // a held key too
+  const move = (e) => {
+    if (!rowDrag || e.pointerId !== rowDrag.id) return;
+    const dx = e.clientX - rowDrag.x, dy = e.clientY - rowDrag.y;
+    if (!rowDrag.moved && Math.hypot(dx, dy) < 7) return;
+    if (!rowDrag.armed) { clearTimeout(rowDrag.timer); rowDrag = null; return; }   // moved before the hold: it is a scroll
+    // the bar itself: sideways = time, up/down = another row (like Alight Motion); decided by the first move
+    if (!rowDrag.moved && rowDrag.kind === "time" && Math.abs(dy) > Math.abs(dx) * 1.3) rowDrag.kind = "order";
+    if (!rowDrag.moved && playing) pause();
+    rowDrag.moved = true;
+    e.preventDefault();
+    const { l } = rowDrag;
+    if (rowDrag.kind === "time") {
+      let st = Math.max(0, rowDrag.start0 + dx / pxPerSec);
+      // snap to 0, the line and the ends of other rows (8 px)
+      const snaps = [0, t, ...project.layers.filter((x) => x !== l).flatMap((x) => [x.start, x.start + x.duration])];
+      for (const sp of snaps) {
+        if (Math.abs(st - sp) * pxPerSec < 8) { st = sp; break; }
+        if (Math.abs(st + l.duration - sp) * pxPerSec < 8) { st = sp - l.duration; break; }
+      }
+      l.start = Math.max(0, Math.round(st * project.fps) / project.fps);
+      const info = $("#kd-info");
+      info.innerHTML = `<span><small>Начало</small> ${fmtTime(l.start, project.fps)}</span><span><small>Конец</small> ${fmtTime(l.start + l.duration, project.fps)}</span>`;
+      info.classList.remove("hidden");
+      document.querySelector(`.lbar[data-lid="${l.id}"]`)?.classList.add("moving");
+      updateBarGeom(l);
+    } else {
+      // rows are shown top = last; moving the finger down moves the row down (towards the bottom of the stack)
+      const n = project.layers.length;
+      const disp0 = n - 1 - rowDrag.index0;
+      const disp = Math.max(0, Math.min(n - 1, disp0 + Math.round(dy / 30)));
+      const to = n - 1 - disp, from = project.layers.indexOf(l);
+      if (to !== from) {
+        const before = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
+        project.layers.splice(from, 1);
+        project.layers.splice(to, 0, l);
+        if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(4);
+        renderTimeline(); draw();
+        document.querySelectorAll(".lrow[data-row]").forEach((r) => {   // rows glide to their new place
+          const dy = (before.get(r.dataset.row) ?? 0) - r.getBoundingClientRect().top;
+          if (!dy || r.dataset.row === l.id) return;
+          r.style.transition = "none"; r.style.transform = `translateY(${dy}px)`;
+          requestAnimationFrame(() => { r.style.transition = "transform .2s cubic-bezier(.2,.9,.3,1)"; r.style.transform = ""; });
+        });
+      }
+      document.querySelector(`.lrow[data-row="${l.id}"]`)?.classList.add("lifting");
+    }
+  };
+  const end = (e) => {
+    if (!rowDrag || e.pointerId !== rowDrag.id) return;
+    const moved = rowDrag.moved;
+    clearTimeout(rowDrag.timer);
+    document.querySelectorAll(".lbar.held").forEach((b) => b.classList.remove("held"));
+    rowDrag = null;
+    $("#kd-info").classList.add("hidden");
+    if (moved) { trimEndAt = Date.now(); ui.buzz(); commit(); draw(); }
+  };
+  window.addEventListener("pointermove", move, { passive: false });
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
+}
+
+/** Diamond position on the bar: keys on the very edges are pushed inside so they never stick out (owner). */
+const keyX = (k) => k * pxPerSec;   // real place; the bar's edge cuts the diamond like Alight Motion
+
+/** Key times shown on the row: on the transform screen only the open section's (Сдвиг / Поворот / ...), like Alight Motion. */
+function sectionKeyTimes(item) {
+  if (tfItem === item) {
+    const props = toolKeys(tfTool), out = [];
+    for (const p of props) for (const k of item.kf?.[p] || []) if (!out.some((x) => Math.abs(x - k.t) < 0.5 / project.fps)) out.push(k.t);
+    return out.sort((a, b) => a - b);
+  }
+  return keyTimes(item, project.fps);
+}
+
+let keyDrag = null;
+function setupKeyDrag() {
+  const sc = $("#tl-scroll");
+  sc.addEventListener("pointerdown", (e) => {
+    if (!project || e.target.closest("[data-trim]")) return;
+    let m = e.target.closest(".kf-mark");
+    const row = e.target.closest(".lrow");
+    if (!m && (e.target.closest(".lbar.sel") || row?.querySelector(".lbar.sel"))) {   // a finger is wide: the nearest key within 12 px (24 grabbed keys when the owner only wanted to scroll and jumped the line back)
+      let best = 12;
+      document.querySelectorAll(".lbar.sel .kf-mark").forEach((k) => {
+        const r = k.getBoundingClientRect(), dist = Math.abs(r.left + r.width / 2 - e.clientX);
+        if (dist < best) { best = dist; m = k; }
+      });
+    }
+    if (!m) return;
+    const it = getLayer() || getClip();
+    if (!it?.kf && !it?.bk) return;
+    e.preventDefault(); e.stopImmediatePropagation();   // the bar must not move together with the key
+    m.classList.add("grab");
+    m.closest(".lbar")?.classList.add("keygrab");   // the held key is never cut by the bar's edge
+    if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(8);
+    pause();
+    m.setPointerCapture?.(e.pointerId);
+    const ghost = document.createElement("i");   // hollow mark stays where the key was taken from (owner)
+    ghost.className = "kf-ghost"; ghost.style.left = m.style.left;
+    m.parentElement.appendChild(ghost);
+    keyDrag = { m, it, ghost, id: e.pointerId, x: e.clientX, lastX: e.clientX, y: e.clientY, pos: Number(m.dataset.kt), t0: Number(m.dataset.kt), moved: false };
+  }, true);
+  sc.addEventListener("pointermove", (e) => {
+    if (!keyDrag || e.pointerId !== keyDrag.id) return;
+    e.preventDefault();
+    const dx = e.clientX - keyDrag.x;
+    if (!keyDrag.moved && Math.abs(dx) < 4) return;
+    if (!keyDrag.moved) keyDrag.lastX = e.clientX;   // starts from where it is: no jump after the dead zone
+    keyDrag.moved = true;
+    const len = isClipItem(keyDrag.it) ? clipLength(keyDrag.it) : keyDrag.it.duration;
+    const step = 1 / project.fps;
+    // precise mode: finger moved up away from the row = the key goes 5× slower (owner)
+    const fine = keyDrag.y - e.clientY > 44;
+    if (fine !== !!keyDrag.fine) { keyDrag.fine = fine; if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(6); }
+    keyDrag.pos = Math.max(0, Math.min(len, keyDrag.pos + ((e.clientX - keyDrag.lastX) / pxPerSec) * (fine ? 0.2 : 1)));
+    keyDrag.lastX = e.clientX;
+    const raw = Math.max(0, Math.min(len, keyDrag.pos + (keyDrag.scrolled || 0)));
+    let nt = Math.round(raw / step) * step;
+    let shown = raw;   // track phase is 1:1 with the finger (Emil's gestures rule); the frame grid applies on release
+    const startT = t - localOf(keyDrag.it);
+    const others = sectionKeyTimes(keyDrag.it).filter((k) => Math.abs(k - keyDrag.t0) > 1e-6);
+    keyDrag.snap = null;
+    for (const p of [t - startT, ...others]) if (Math.abs(raw - p) * pxPerSec < 8) { if (keyDrag.lastSnap !== p && navigator.vibrate && ui.settings().haptics) navigator.vibrate(5); keyDrag.snap = p; nt = p; shown = p; break; }
+    keyDrag.lastSnap = keyDrag.snap;
+    const W = sc.clientWidth, er = sc.getBoundingClientRect();   // near an edge the timeline scrolls by itself
+    keyDrag.edge = e.clientX < er.left + 36 ? -1 : e.clientX > er.left + W - 36 ? 1 : 0;
+    if (keyDrag.edge && !keyDrag.auto) {
+      const tickScroll = () => {
+        if (!keyDrag?.edge) { if (keyDrag) keyDrag.auto = 0; return; }
+        sc.scrollLeft += keyDrag.edge * 5; keyDrag.scrolled = (keyDrag.scrolled || 0) + (keyDrag.edge * 5) / pxPerSec;
+        keyDrag.auto = requestAnimationFrame(tickScroll);
+      };
+      keyDrag.auto = requestAnimationFrame(tickScroll);
+    }
+    keyDrag.nt = nt;
+    keyDrag.m.classList.add("drag");
+    keyDrag.m.style.left = `${keyX(shown)}px`;
+    keyDrag.m.classList.toggle("fine", fine);
+    const fl = $("#kd-float"), tr = $(".timeline").getBoundingClientRect();   // big diamond rides on the ruler (Alight)
+    fl.style.left = `${Math.max(14, Math.min(tr.width - 14, e.clientX - tr.left))}px`;
+    $("#screen-editor").classList.add("keydrag");
+    fl.classList.remove("hidden");
+    const d = nt - keyDrag.t0, info = $("#kd-info");
+    info.innerHTML = `<span><svg viewBox="0 0 24 24" class="kd-dia"><path d="M12 3.5 20.5 12 12 20.5 3.5 12z"/></svg> ${fmtTime(nt, project.fps)} <small>(${Math.round((nt / (len || 1)) * 1000) / 10}%)</small></span><span><svg viewBox="0 0 24 24" class="kd-dia"><path d="M4 8h15l-3-3M20 16H5l3 3"/></svg> ${d >= 0 ? "+" : "−"}${fmtTime(Math.abs(d), project.fps)}</span>${fine ? '<span class="kd-fine">Точно ×0.2</span>' : ""}`;
+    info.classList.remove("hidden");
+  }, { capture: true, passive: false });
+  const end = (e) => {
+    if (!keyDrag || e.pointerId !== keyDrag.id) return;
+    const { it, t0, nt, moved, m: km, ghost } = keyDrag;
+    cancelAnimationFrame(keyDrag.auto || 0);
+    if (ghost) { ghost.classList.add("gone"); setTimeout(() => ghost.remove(), 200); }
+    km?.classList.remove("grab", "drag", "fine");
+    km?.closest(".lbar")?.classList.remove("keygrab");
+    if (km && nt !== undefined) {   // release: a short glide onto the frame (a transition, never a keyframe animation)
+      km.style.transition = "left .12s cubic-bezier(.2,.9,.3,1)"; km.style.left = `${keyX(nt)}px`;
+    }
+    keyDrag = null;
+    $("#kd-info").classList.add("hidden");
+    $("#kd-float").classList.add("hidden");
+    $("#screen-editor").classList.remove("keydrag");
+    trimEndAt = Date.now();
+    const start = t - localOf(it);
+    if (!moved || nt === undefined) { ui.buzz(); return seek(start + t0); }
+    const eps = 0.5 / project.fps;
+    const lists = m.dataset.star ? Object.values(it.bk || {})   // a star moves the star key in every section
+      : tfItem === it ? toolKeys(tfTool).map((p) => it.kf?.[p]).filter(Boolean) : Object.values(it.kf || {});
+    for (const list of lists) {
+      const k = list.find((x) => Math.abs(x.t - t0) < eps);
+      if (!k) continue;
+      if (list.some((x) => x !== k && Math.abs(x.t - nt) < eps)) continue;   // another key already there
+      k.t = nt;
+      list.sort((a, b) => a.t - b.t);
+    }
+    ui.buzz();
+    commit(); draw();
+    seek(start + nt);
+  };
+  sc.addEventListener("pointerup", end, true);
+  sc.addEventListener("pointercancel", end, true);
+}

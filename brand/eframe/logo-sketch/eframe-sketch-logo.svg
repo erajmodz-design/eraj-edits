@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 10 470 580">
+<defs>
+ <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E8352C" stop-opacity=".55"/><stop offset="1" stop-color="#FF9F0A" stop-opacity=".75"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F6D77A"/><stop offset=".5" stop-color="#D4A12A"/><stop offset="1" stop-color="#A97A12"/></linearGradient>
+ <radialGradient id="sky"><stop offset="0" stop-color="#9FE4FF" stop-opacity=".95"/><stop offset=".45" stop-color="#6CCBFF" stop-opacity=".45"/><stop offset="1" stop-color="#6CCBFF" stop-opacity="0"/></radialGradient>
+</defs>
+<!-- film strip above the E -->
+<g transform="rotate(-8 210 80)">
+ <rect x="96" y="54" width="230" height="58" rx="6" fill="#22304F"/>
+ <rect x="104" y="58" width="9" height="7" rx="1.5" fill="#fff"/><rect x="104" y="101" width="9" height="7" rx="1.5" fill="#fff"/><rect x="122" y="58" width="9" height="7" rx="1.5" fill="#fff"/><rect x="122" y="101" width="9" height="7" rx="1.5" fill="#fff"/><rect x="140" y="58" width="9" height="7" rx="1.5" fill="#fff"/><rect x="140" y="101" width="9" height="7" rx="1.5" fill="#fff"/><rect x="158" y="58" width="9" height="7" rx="1.5" fill="#fff"/><rect x="158" y="101" width="9" height="7" rx="1.5" fill="#fff"/><rect x="176" y="58" width="9" height="7" rx="1.5" fill="#fff"/><rect x="176" y="101" width="9" height="7" rx="1.5" fill="#fff"/><rect x="194" y="58" width="9" height="7" rx="1.5" fill="#fff"/><rect x="194" y="101" width="9" height="7" rx="1.5" fill="#fff"/><rect x="212" y="58" width="9" height="7" rx="1.5" fill="#fff"/><rect x="212" y="101" width="9" height="7" rx="1.5" fill="#fff"/><rect x="230" y="58" width="9" height="7" rx="1.5" fill="#fff"/><rect x="230" y="101" width="9" height="7" rx="1.5" fill="#fff"/><rect x="248" y="58" width="9" height="7" rx="1.5" fill="#fff"/><rect x="248" y="101" width="9" height="7" rx="1.5" fill="#fff"/><rect x="266" y="58" width="9" height="7" rx="1.5" fill="#fff"/><rect x="266" y="101" width="9" height="7" rx="1.5" fill="#fff"/><rect x="284" y="58" width="9" height="7" rx="1.5" fill="#fff"/><rect x="284" y="101" width="9" height="7" rx="1.5" fill="#fff"/><rect x="302" y="58" width="9" height="7" rx="1.5" fill="#fff"/><rect x="302" y="101" width="9" height="7" rx="1.5" fill="#fff"/>
+ <rect x="104" y="69" width="64" height="28" rx="3" fill="#FFD9A0"/><rect x="178" y="69" width="64" height="28" rx="3" fill="#FFD9A0"/><rect x="252" y="69" width="64" height="28" rx="3" fill="#FFD9A0"/>
+</g>
+<!-- wave under the E -->
+<path d="M70 520 C120 492 170 548 230 524 C290 500 340 528 392 518 C420 512 446 514 472 528 C444 530 418 534 392 546 C340 570 292 536 232 560 C172 584 120 548 70 520 Z" fill="url(#wave)"/>
+<!-- the E -->
+<path d="M126 470 V236 Q126 176 186 168 L292 158 Q330 154 344 122 L366 136 Q352 192 300 202 L200 210 Q182 212 182 230 V300 H336 L372 292 L344 344 H182 V430 Q182 452 204 452 H296 Q344 452 370 486 L392 528 Q350 506 300 508 H186 Q126 508 126 470 Z" fill="#FF9F0A" fill-opacity=".78" stroke="#22304F" stroke-width="7" stroke-linejoin="round"/>
+<!-- sky-blue glow at the cut -->
+<circle cx="352" cy="128" r="52" fill="url(#sky)"/>
+<!-- gold where the blades bite -->
+<path d="M340 124 L368 138 L376 120 L352 110 Z" fill="url(#gold)" stroke="#22304F" stroke-width="4" stroke-linejoin="round"/>
+<!-- scissors: two blades open around the E's tip, pivot screw, two finger rings -->
+<g><path d="M384.0 104.0 L414.0 74.0" stroke="#111418" stroke-width="9" stroke-linecap="round"/><circle cx="426.0" cy="68.0" r="16" fill="none" stroke="#111418" stroke-width="8"/><path d="M384.0 104.0 L428.0 108.0" stroke="#111418" stroke-width="9" stroke-linecap="round"/><circle cx="440.0" cy="102.0" r="16" fill="none" stroke="#111418" stroke-width="8"/><path d="M384.0 107.6 L326.0 104.0 Q352.1 95.9 384.0 95.0 Z" fill="#1A1E24"/><path d="M386.7 106.4 L342.0 152.0 Q354.8 125.1 377.2 98.1 Z" fill="#2A3038"/><circle cx="384" cy="104" r="6" fill="#D4A12A" stroke="#111418" stroke-width="2"/></g>
+<!-- snip sound dashes -->
+<g stroke="#22304F" stroke-width="5" stroke-linecap="round">
+ <path d="M392 52 L388 34"/><path d="M412 46 L418 30"/><path d="M372 62 L358 50"/>
+</g>
+</svg>

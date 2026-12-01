@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="eframe_icon_bg">#1E2327</color>
+    <color name="eframe_splash_bg">#0E0F12</color>   <!-- = menu graphite: the launch fades into the menu without any black (owner, 0.11.15) -->
+    <color name="eframe_home_bg">#0E0F12</color>
+</resources>

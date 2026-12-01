@@ -1,0 +1,77 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Ten lockup prototypes on top of variant H (owner 2026-11-27): figure colour changes, the figure standing in for one of
+     the letters, a letter touched by the wand turning gold. Straight raised arm, no star. draw(n) renders proto n (1..10). -->
+<style>html,body{margin:0}canvas{display:block}</style>
+<canvas id="c" width="1080" height="2400"></canvas>
+<script>
+const W = 1080, H = 2400, CY = 1200, ctx = document.getElementById("c").getContext("2d");
+const GLYPHS = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+const BOX = [[8.2, 54.1], [61.4, 97], [104.9, 138.7], [142.8, 192.8], [206.4, 291.1], [301.3, 356.5]];   // E f r a m e (x, glyph units)
+const WHITE = "#F5F6F8", GOLD = "#FFC83D", RED = "#FF1F3D", BG = "#0E0F12";
+const CAP = 124, SW = CAP / 73, BASE = CY + CAP / 2;
+const rad = (d) => d * Math.PI / 180, at = (o, a, l) => [o[0] + l * Math.cos(rad(a)), o[1] + l * Math.sin(rad(a))];
+const SH = [211, 244], ARM = -47, ARM_LEN = 94, WAND = 80;
+const TIP_X = SH[0] + (ARM_LEN + WAND) * Math.cos(rad(ARM));
+const figWidth = (s) => (TIP_X - 139) * s;
+
+function figure(x0, s, o) {   // x0 = left edge of the figure box, feet on BASE
+  const FX = x0 + (210 - 139) * s, FY = BASE - 11 * s;
+  const P = ([x, y]) => [FX + (x - 210) * s, FY + (y - 445) * s];
+  const line = (pts, col) => {
+    ctx.beginPath(); pts.map(P).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.strokeStyle = col; ctx.lineWidth = (o.outline ? 22 : 22) * s; ctx.lineCap = ctx.lineJoin = "round"; ctx.stroke();
+  };
+  const hand = at(SH, ARM, ARM_LEN), tip = at(hand, ARM, WAND), start = at(hand, ARM, -8);
+  const [ax, ay] = P(start), [bx, by] = P(tip);
+  let wandStyle = o.wand;
+  if (o.wand === "gold") { const g = ctx.createLinearGradient(ax, ay, bx, by); g.addColorStop(0, "#B8913A"); g.addColorStop(.55, "#F2D58A"); g.addColorStop(1, "#FFF4D1"); wandStyle = g; }
+  ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.strokeStyle = wandStyle; ctx.lineWidth = 9 * s; ctx.lineCap = "round"; ctx.stroke();
+  let body = o.body;
+  if (o.body === "goldgrad") { const g = ctx.createLinearGradient(0, P([0, 146])[1], 0, P([0, 445])[1]); g.addColorStop(0, "#FFE9A3"); g.addColorStop(1, "#C8932B"); body = g; }
+  const parts = [[[200, 300], [184, 368], [170, 426], [188, 434]], [[200, 300], [226, 366], [244, 430], [264, 432]], [[200, 300], [211, 186]], [[207, 224], [172, 252], [150, 284]], [SH, hand]];
+  parts.forEach((p) => line(p, body));
+  const [hx, hy] = P([212, 177]); ctx.beginPath(); ctx.arc(hx, hy, 31 * s, 0, Math.PI * 2); ctx.fillStyle = body; ctx.fill();
+  if (o.outline) {   // hollow figure: punch the inside back to the background
+    ctx.save(); ctx.globalCompositeOperation = "source-atop";
+    parts.forEach((p) => { ctx.beginPath(); p.map(P).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.strokeStyle = BG; ctx.lineWidth = 11 * s; ctx.lineCap = ctx.lineJoin = "round"; ctx.stroke(); });
+    ctx.beginPath(); ctx.arc(hx, hy, 31 * s - 5.5 * s, 0, Math.PI * 2); ctx.fillStyle = BG; ctx.fill(); ctx.restore();
+  }
+}
+
+function glyph(i, x, col) {
+  ctx.save(); ctx.translate(x - BOX[i][0] * SW, BASE); ctx.scale(SW, SW); ctx.fillStyle = col; ctx.fill(new Path2D(GLYPHS[i])); ctx.restore();
+}
+
+// n: [label, figure options, replaced letter index or null, letter colours]
+const PROTOS = {
+  1: ["H, золотой человечек", { body: GOLD, wand: WHITE }, null],
+  2: ["H, красный человечек", { body: RED, wand: "gold" }, null],
+  3: ["H, золотой с переливом", { body: "goldgrad", wand: WHITE }, null],
+  4: ["H, контурный человечек", { body: WHITE, wand: "gold", outline: true }, null],
+  5: ["Человечек вместо E", { body: WHITE, wand: "gold" }, 0],
+  6: ["Красный человечек вместо E", { body: RED, wand: "gold" }, 0],
+  7: ["Человечек вместо f", { body: WHITE, wand: "gold" }, 1],
+  8: ["Золотой человечек вместо f", { body: GOLD, wand: WHITE }, 1],
+  9: ["H, палочка «позолотила» E", { body: WHITE, wand: "gold" }, null, { 0: GOLD }],
+  10: ["H, красный человечек, красная E", { body: RED, wand: "gold" }, null, { 0: RED }],
+};
+
+window.draw = (n) => {
+  const [label, o, rep, colors = {}] = PROTOS[n];
+  ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H);
+  const items = [];
+  if (rep === null) items.push({ fig: CAP * .75 / 299 });
+  BOX.forEach((b, i) => items.push(i === rep ? { fig: CAP / 299 } : { g: i }));
+  const gapAfter = (i) => i < 5 ? (BOX[i + 1][0] - BOX[i][1]) * SW : 0;
+  const widthOf = (it) => it.fig ? figWidth(it.fig) : (BOX[it.g][1] - BOX[it.g][0]) * SW;
+  const gapOf = (k) => { const it = items[k]; if (k === items.length - 1) return 0; return it.fig ? (rep === null ? 2 : 10 * SW) : gapAfter(it.g) * (items[k + 1].fig ? 1.2 : 1); };
+  let total = 0; items.forEach((it, k) => total += widthOf(it) + gapOf(k));
+  let x = (W - total) / 2;
+  items.forEach((it, k) => {
+    if (it.fig) figure(x, it.fig, o); else glyph(it.g, x, colors[it.g] || WHITE);
+    x += widthOf(it) + gapOf(k);
+  });
+  return label;
+};
+</script>

@@ -1,0 +1,24 @@
+/* Eframe colour roles from the owner's charts (2026-11-30). Muted on graphite, one meaning per colour:
+   green  = create / add        (Sage #aac07f, pressed Asparagus #749649, deep Darkest Green #285f40)
+   sand   = brand, chosen, keys (Antique White family #d8bd8a, as before)
+   blue   = media, templates, info (серо-голубой #8ea6bf, deep #2b3644)
+   copper = magic, NEW, presets (карамельный/медный #c47a55)
+   red    = delete only        (ализариновый muted #d4574e)
+   text   = Whitetail #f3efe4; surfaces = stepped neutral greys (owner's dark chart). Nothing bright, no glows. */
+:root { --add: #aac07f; --add-2: #749649; --add-ink: #18200f; --info: #8ea6bf; --magic: #c47a55; --del: #d4574e; }
+
+/* home: dock + and the + menu */
+.nav-plus { color: var(--add-ink); background: radial-gradient(circle at 30% 25%, #c3d4a2, var(--add) 50%, #98ae6d 100%);
+  box-shadow: 0 0 0 4px #0b0c10, 0 0 0 5px #ffffff17, 0 10px 22px #00000066, inset 0 1px 1px #ffffff66; }
+/* + menu: all four icons in one brand colour, sand (owner 2026-11-30: «единый, наш фирменный») */
+.plus-menu svg { background: #d8bd8a1f; color: #d8bd8a; box-shadow: inset 0 0 0 1px #d8bd8a33; }
+.tool-badge { background: var(--magic) !important; color: #1b1310 !important; box-shadow: none !important; }
+
+/* new project: Создать проект */
+:is(#sheet-new, #sheet-project) .primary-btn { background: linear-gradient(180deg, #c3d4a2 0%, var(--add) 50%, #98ae6d 100%) !important; color: var(--add-ink) !important;
+  box-shadow: inset 0 1px 0 #ffffff66, 0 8px 18px #0000004d !important; }
+
+/* editor: + and gallery add */
+.fab { background: var(--add); color: var(--add-ink); }
+.fab:active { background: var(--add-2); }
+.gal-add { background: var(--add); color: var(--add-ink); box-shadow: 0 2px 8px #0008; }
