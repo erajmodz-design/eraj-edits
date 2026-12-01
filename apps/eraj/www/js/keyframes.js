@@ -101,18 +101,24 @@ export function getProp(item, prop, local) {
   if (keys?.length) return interp(keys, local);
   if (prop.startsWith("adj.")) return item.adjust?.[prop.slice(4)] ?? (prop === "adj.lookAmt" ? 100 : 0);
   if (prop === "volume") return item.volume ?? 1;
+  if (prop.startsWith("mask.")) return item.mask?.[prop.slice(5)] ?? MASK_DEF[prop.slice(5)] ?? 0;
   const v = holder(item)[prop];
   return v ?? DEFAULTS[prop];
 }
 const writePlain = (item, prop, value) => {
   if (prop.startsWith("adj.")) { item.adjust ??= {}; item.adjust[prop.slice(4)] = value; }
   else if (prop === "volume") item.volume = value;
+  else if (prop.startsWith("mask.")) { if (item.mask) item.mask[prop.slice(5)] = value; }
   else holder(item)[prop] = value;
 };
 /** Settings the quick key (◆ in the panel) remembers besides the transform: colour settings and volume (owner: like CapCut). */
 export const ADJ_KEYS = ["brightness", "contrast", "saturation", "hue", "blur", "bw", "sepia", "vibrance", "sharpen", "clarity",
   "highlights", "shadows", "whites", "blacks", "temp", "tint", "fade", "vignette", "grain", "lookAmt"];
-const baseKeyProps = (item) => [...ALL_PROPS(item), ...(item.type !== "audio" ? ADJ_KEYS.map((k) => "adj." + k) : []),   // the star = every section (owner 2026-12-01)
+/* Маска (owner 2026-12-01): its numbers ride the star key too, so a mask can move between two stars like CapCut. */
+export const MASK_KEYS = ["x", "y", "w", "h", "rot", "feather", "round"];
+export const MASK_DEF = { x: 0, y: 0, w: 0.6, h: 0.6, rot: 0, feather: 0, round: 0 };
+const baseKeyProps = (item) => [...ALL_PROPS(item), ...(item.type !== "audio" ? ADJ_KEYS.map((k) => "adj." + k) : []),
+  ...(item.mask && item.mask.type !== "pen" ? MASK_KEYS.map((k) => "mask." + k) : item.mask ? ["mask.x", "mask.y", "mask.rot", "mask.feather"] : []),   // the star = every section (owner 2026-12-01)
   ...((item.type === "media" && item.kind === "video") || item.type === "audio" ? ["volume"] : [])];
 
 /** All transform values at `local` seconds. */
@@ -129,6 +135,7 @@ export function layerAt(l, local) {
   const has = (p) => l.kf?.[p]?.length || l.bk?.[p]?.length;
   if (ADJ_KEYS.some((k) => has("adj." + k))) out.adjust = { ...l.adjust, ...Object.fromEntries(ADJ_KEYS.map((k) => [k, getProp(l, "adj." + k, local)])) };   // keeps Кривые
   if (has("volume")) out.volume = getProp(l, "volume", local);
+  if (l.mask && MASK_KEYS.some((k) => has("mask." + k))) out.mask = { ...l.mask, ...Object.fromEntries(MASK_KEYS.map((k) => [k, getProp(l, "mask." + k, local)])) };
   return out;
 }
 

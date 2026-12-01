@@ -248,7 +248,8 @@ export function drawLayer(ctx, l, W, H, t, source) {
   drawTransformed(ctx, box.w, box.h, {
     x: l.x * W + st.dx * W, y: l.y * H + st.dy * H, rotation: (l.rotation || 0) + st.rot, scale: st.scale,
     skewX: l.skewX, skewY: l.skewY, rotX: l.rotX, rotY: l.rotY, z: l.z, sx: l.sx, sy: l.sy, alpha: (l.opacity ?? 1) * st.alpha * fadeK(l, t - l.start, l.duration), ...look(l),
-  }, W, (c) => {
+  }, W, (c0) => {
+   const paint = (c) => {
     if (l.type === "text" || l.type === "shape") c.filter = filterOf(l.adjust, W);   // Фильтры / Настроить on text and shapes too (owner)
     if ((l.type === "text" || l.type === "shape") && needsGL(l.adjust, l.id)) {   // drawn apart (with room for glow), graded, then placed
       const pw = Math.ceil(box.w * 1.6 + 40), ph = Math.ceil(box.h * 1.6 + 40);
@@ -263,9 +264,74 @@ export function drawLayer(ctx, l, W, H, t, source) {
     else if (l.type === "shape3d") c.drawImage(render3D(l, t - l.start, box.w * st.scale), -box.w / 2, -box.h / 2, box.w, box.h);
     else { c.filter = filterOf(l.adjust, W); c.drawImage(graded(source.img, Math.min(box.w, W * 1.5), Math.min(box.h, H * 1.5), l.adjust, seedOf(t), l.id), -box.w / 2, -box.h / 2, box.w, box.h); }
     c.filter = "none";
+   };
+    if (!hasMask(l.mask)) return paint(c0);
+    // Маска: the layer is drawn apart (room for glow), the mask cuts its shape with a soft edge, then it is placed
+    const pad = l.type === "media" ? 1 : 1.6, pw = Math.ceil(box.w * pad + (pad > 1 ? 40 : 0)), ph = Math.ceil(box.h * pad + (pad > 1 ? 40 : 0));
+    const k = Math.min(1, 2048 / Math.max(pw, ph));
+    const tc = maskScratch(0, Math.ceil(pw * k), Math.ceil(ph * k)), x = tc.getContext("2d");
+    x.save(); x.translate(tc.width / 2, tc.height / 2); x.scale(k, k); paint(x); x.restore();
+    applyMask(tc, l.mask, box.w * k, box.h * k);
+    c0.drawImage(tc, -pw / 2, -ph / 2, pw, ph);
   });
   flashOver(ctx, st, W, H);
   return box;
+}
+
+/* ---------- Маска (owner 2026-12-01): CapCut shapes + own shape by finger; x/y/w/h are parts of the layer box ---------- */
+export const MASK_TYPES = ["line", "mirror", "circle", "rect", "heart", "star", "pen"];
+export const hasMask = (m) => !!m && MASK_TYPES.includes(m.type) && (m.type !== "pen" || (m.pts?.length || 0) >= 3);
+const mScr = [null, null];
+function maskScratch(i, w, h) {
+  if (!mScr[i]) mScr[i] = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : document.createElement("canvas");
+  const c = mScr[i];
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else c.getContext("2d").clearRect(0, 0, w, h);
+  return c;
+}
+/** The mask outline around (0,0) in box pixels (bw × bh = the layer box); used for drawing and for the on-picture frame. */
+export function maskPath(x, m, bw, bh) {
+  const base = Math.min(bw, bh);   // a circle stays a circle on a tall picture (owner: like CapCut)
+  const w = (m.w ?? 0.6) * base, h = (m.h ?? 0.6) * (m.type === "mirror" ? bh : base), BIG = 8 * Math.max(bw, bh);
+  if (m.type === "line") { x.rect(-BIG, 0, 2 * BIG, BIG); return; }   // everything below the line stays
+  if (m.type === "mirror") { x.rect(-BIG, -h / 2, 2 * BIG, h); return; }   // a band through the centre
+  if (m.type === "circle") { x.ellipse(0, 0, Math.max(1, w / 2), Math.max(1, h / 2), 0, 0, Math.PI * 2); return; }
+  if (m.type === "rect") { const r = ((m.round || 0) / 100) * Math.min(w, h) / 2; x.roundRect(-w / 2, -h / 2, w, h, r); return; }
+  if (m.type === "heart") {
+    x.moveTo(0, h * 0.35);
+    x.bezierCurveTo(-w * 0.55, -h * 0.05, -w * 0.45, -h * 0.55, 0, -h * 0.25);
+    x.bezierCurveTo(w * 0.45, -h * 0.55, w * 0.55, -h * 0.05, 0, h * 0.35);
+    x.closePath(); return;
+  }
+  if (m.type === "star") {
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 0.4 : 1;
+      const px = Math.cos(a) * r * w / 2, py = Math.sin(a) * r * h / 2;
+      i ? x.lineTo(px, py) : x.moveTo(px, py);
+    }
+    x.closePath(); return;
+  }
+  if (m.type === "pen") {   // own shape: points in box parts around the mask centre, smooth corners
+    const P = (m.pts || []).map(([a, b]) => [a * bw, b * bh]);
+    if (P.length < 3) return;
+    const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    let s = mid(P[P.length - 1], P[0]); x.moveTo(s[0], s[1]);
+    for (let i = 0; i < P.length; i++) { const n = mid(P[i], P[(i + 1) % P.length]); x.quadraticCurveTo(P[i][0], P[i][1], n[0], n[1]); }
+    x.closePath();
+  }
+}
+/** Cuts the content of `tc` (its centre = the layer centre) to the mask, with a soft edge (feather) and inversion. */
+export function applyMask(tc, m, bw, bh) {
+  const mc = maskScratch(1, tc.width, tc.height), x = mc.getContext("2d");
+  const fr = ((m.feather || 0) / 100) * 0.25 * Math.min(bw, bh);
+  x.save();
+  if (m.invert) { x.fillStyle = "#fff"; x.fillRect(0, 0, mc.width, mc.height); x.globalCompositeOperation = "destination-out"; }
+  if (fr > 0.5) x.filter = `blur(${fr}px)`;
+  x.translate(tc.width / 2 + (m.x || 0) * bw, tc.height / 2 + (m.y || 0) * bh);
+  x.rotate((m.rot || 0) * DEG);
+  x.fillStyle = "#fff"; x.beginPath(); maskPath(x, m, bw, bh); x.fill();
+  x.restore();
+  const t = tc.getContext("2d");
+  t.save(); t.globalCompositeOperation = "destination-in"; t.drawImage(mc, 0, 0); t.restore();
 }
 
 /** True if frame point (px, py) is inside the rotated layer box. */

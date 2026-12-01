@@ -2,7 +2,7 @@
    clip and layer tools, + menu, 3D objects, text/subtitles, adjustments, project settings. */
 import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
-import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES } from "./layers.js";
+import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask } from "./layers.js";
 import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } from "./glfx.js";
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
@@ -482,6 +482,7 @@ function updateClock(scroll) {
     m.classList.toggle("on", on);
   });
   if (tfItem) paintTransform(true);
+  openMask._repaint?.();   // the mask frame follows the object while the line moves
   if (cvItem) { const from = currentSeg()?.from || null; if (from !== updateClock._seg) { updateClock._seg = from; renderCurves(); } }
   $("#timecode").textContent = `${fmtTime(t, project.fps)} / ${fmtTime(total(), project.fps)}`;
   if (scroll) {
@@ -874,7 +875,7 @@ function updateSelBar() {
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
       ["magic", "magic", "Колдовать", "magic"],
-      SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), SOON("mask", "mask", "Маска"), SOON("reverse", "reverse", "Реверс"),
+      SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), ["mask", "mask", "Маска"], SOON("reverse", "reverse", "Реверс"),
       SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), SOON("track", "track", "Захват объекта"),
       ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
       SOON("autosubs", "autosubs", "Автосубтитры")];
@@ -888,7 +889,7 @@ function updateSelBar() {
       : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
     tools = [...specific, ["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"],
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
-      ["up", "up", "Выше"], ["down", "down", "Ниже"], ["magic", "magic", "Колдовать", "magic"], SOON("mask", "mask", "Маска"), SOON("track", "track", "Захват объекта")];
+      ["up", "up", "Выше"], ["down", "down", "Ниже"], ["magic", "magic", "Колдовать", "magic"], ["mask", "mask", "Маска"], SOON("track", "track", "Захват объекта")];
   }
   // quick row like Alight Motion: speed, cut before / cut / cut after the line, mute, ◆ key
   const it = clip || layer, isVid = it.kind === "video" || it.type === "audio";
@@ -2380,6 +2381,191 @@ async function addAudioFile(file) {
 }
 
 /* ---------- filters, animations, colours ---------- */
+/* ---------- Маска (owner 2026-12-01): CapCut shapes + Перо (own shape by finger), finger on the picture + exact numbers,
+   keyed through the star. A yellow frame on the picture: drag = move, two fingers = size/turn, side handles = width/
+   height, the arrow below = feather; in Перо a tap adds a point, drag moves it, double tap removes it. ---------- */
+const MASK_SHAPES = [["none", "Нет", '<circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/>'],
+  ["line", "Линия", '<path d="M3 12h18"/><path d="M5 12v7h14v-7" stroke-dasharray="2 2.4"/>'],
+  ["mirror", "Зеркало", '<path d="M3 8h18M3 16h18"/>'], ["circle", "Круг", '<circle cx="12" cy="12" r="8"/>'],
+  ["rect", "Прямоуг.", '<rect x="4" y="6" width="16" height="12" rx="2"/>'],
+  ["heart", "Сердце", '<path d="M12 19s-7-4.4-7-9.2A3.8 3.8 0 0 1 12 7.6a3.8 3.8 0 0 1 7 2.2C19 14.6 12 19 12 19z"/>'],
+  ["star", "Звезда", '<path d="M12 3.5l2.6 5.6 6 .7-4.5 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6L3.4 9.8l6-.7z"/>'],
+  ["pen", "Перо", '<path d="M4 20l4-1 10.5-10.5-3-3L5 16z"/><path d="M14 7l3 3"/>']];
+let maskTab = "pos";
+function openMask(item) {
+  const sheet = $("#sheet-pick"), body = $("#pick-body");
+  const fps = project.fps, local = () => localOf(item);
+  const val = (k) => getProp(item, "mask." + k, local());
+  const set = (k, v) => { if (item.mask) { setProp(item, "mask." + k, v, local(), fps); draw(); paintOv(); paint(); } };
+  const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const TABS = [["pos", "Положение"], ["rot", "Поворот"], ["feather", "Растушёвка"], ["size", "Размер"], ["round", "Скругление"]];
+  body.dataset.title = "mask";
+  body.innerHTML = `<div class="fx-head"><b>Маска</b><button class="mk-inv" data-mk="invert">Инверсия</button><button class="adj-ok" data-mk="done" aria-label="Готово">${OK}</button></div>
+    <div class="mk-shapes">${MASK_SHAPES.map(([k, n, ic]) => `<button data-mshape="${k}"><i><svg viewBox="0 0 24 24">${ic}</svg></i><span>${n}</span></button>`).join("")}</div>
+    <div class="mk-tabs">${TABS.map(([k, n]) => `<button data-mtab="${k}">${n}</button>`).join("")}</div>
+    <div class="mk-sliders" id="mk-sl"></div><p class="mk-hint" id="mk-hint"></p>`;
+  const SL = {
+    pos: [["x", "X", -50, 50, 100], ["y", "Y", -50, 50, 100]], rot: [["rot", "Поворот", -180, 180, 1]],
+    feather: [["feather", "Растушёвка", 0, 100, 1]], size: [["w", "Ширина", 2, 200, 100], ["h", "Высота", 2, 200, 100]], round: [["round", "Скругление", 0, 100, 1]],
+  };
+  const paint = () => {
+    const m = item.mask, type = m?.type || "none";
+    body.querySelectorAll("[data-mshape]").forEach((b) => b.classList.toggle("on", b.dataset.mshape === type));
+    body.querySelector(".mk-inv").classList.toggle("on", !!m?.invert);
+    body.querySelector(".mk-inv").disabled = !m;
+    const okTabs = !m ? [] : TABS.map(([k]) => k).filter((k) => !(k === "round" && type !== "rect") && !(k === "size" && (type === "line" || type === "pen")) && !(k === "rot" && false));
+    if (type === "mirror") { const i = okTabs.indexOf("size"); if (i >= 0) okTabs.splice(i, 1, "size"); }
+    if (!okTabs.includes(maskTab)) maskTab = okTabs[0] || "pos";
+    body.querySelectorAll("[data-mtab]").forEach((b) => { b.hidden = !okTabs.includes(b.dataset.mtab); b.classList.toggle("on", b.dataset.mtab === maskTab); });
+    const box = $("#mk-sl");
+    const list = m ? SL[maskTab].filter(([k]) => !(type === "mirror" && k === "w")) : [];
+    if (box.dataset.tab !== maskTab + type || box.children.length !== list.length) {
+      box.dataset.tab = maskTab + type;
+      box.innerHTML = list.map(([k, n, mn, mx]) => `<div class="hsl-line"><span>${n}</span><input type="range" class="range adj-range" data-mk-k="${k}" min="${mn}" max="${mx}" step="1"><b data-mk-v="${k}"></b></div>`).join("");
+      box.querySelectorAll("[data-mk-k]").forEach((r) => { r.oninput = () => { const d = list.find(([k]) => k === r.dataset.mkK); set(d[0], Number(r.value) / d[4]); }; r.onchange = () => commit(); });
+    }
+    for (const [k, , mn, mx, mul] of list) {
+      const r = box.querySelector(`[data-mk-k="${k}"]`), v = Math.round(val(k) * mul);
+      if (document.activeElement !== r) r.value = v;
+      const p = ((v - mn) / (mx - mn)) * 100, z = ((Math.max(mn, 0) - mn) / (mx - mn)) * 100;
+      r.style.setProperty("--a", `${Math.min(p, z)}%`); r.style.setProperty("--b", `${Math.max(p, z)}%`);
+      box.querySelector(`[data-mk-v="${k}"]`).textContent = k === "rot" ? `${v}°` : mul === 100 ? `${v}%` : `${v}`;
+    }
+    $("#mk-hint").textContent = !m ? "Выбери форму" : type === "pen" ? (m.pts?.length || 0) < 3 ? "Нажимай на картинку — ставь точки (минимум 3)" : "Тащи точки. Двойной тап по точке — удалить" : "Тащи пальцем, два пальца — размер и поворот";
+  };
+  /* ---- the frame on the picture ---- */
+  let ov = $("#mask-ov");
+  if (!ov) { ov = document.createElementNS("http://www.w3.org/2000/svg", "svg"); ov.id = "mask-ov"; $(".stage-wrap").appendChild(ov); }
+  ov.classList.remove("hidden");
+  const geo = () => {   // layer box on screen: centre, rotation, scale from frame px to screen px
+    const c = canvas(), W = c.width, H = c.height, r = c.getBoundingClientRect(), wr = $(".stage-wrap").getBoundingClientRect();
+    const L = layerAt(item, local()), box = layerBox(c.getContext("2d"), L, W, H), k = r.width / W;
+    return { cx: r.left - wr.left + L.x * W * k, cy: r.top - wr.top + L.y * H * k, rot: (L.rotation || 0) * Math.PI / 180, sx: (L.sx ?? 1) * k, sy: (L.sy ?? 1) * k, bw: box.w, bh: box.h };
+  };
+  const toScr = (g, bx, by) => { const x = bx * g.sx, y = by * g.sy; return [g.cx + x * Math.cos(g.rot) - y * Math.sin(g.rot), g.cy + x * Math.sin(g.rot) + y * Math.cos(g.rot)]; };
+  const toBox = (g, X, Y) => { const dx = X - g.cx, dy = Y - g.cy; const x = dx * Math.cos(-g.rot) - dy * Math.sin(-g.rot), y = dx * Math.sin(-g.rot) + dy * Math.cos(-g.rot); return [x / g.sx, y / g.sy]; };
+  function paintOv() {
+    const m = item.mask;
+    if (!m || !hasMaskShape(m)) { ov.innerHTML = m?.type === "pen" ? penDots() : ""; return; }
+    const g = geo(), mx = val("x") * g.bw, my = val("y") * g.bh, mr = val("rot") * Math.PI / 180;
+    const local2 = (px, py) => { const x = px * Math.cos(mr) - py * Math.sin(mr) + mx, y = px * Math.sin(mr) + py * Math.cos(mr) + my; return toScr(g, x, y); };
+    const path = new Path2DRecorder(); maskPath(path, { ...m, w: val("w"), h: val("h"), round: val("round") }, g.bw, g.bh);
+    const d = path.svg(local2, Math.max(g.bw, g.bh));
+    const base = Math.min(g.bw, g.bh), w = val("w") * base, h = val("h") * (m.type === "mirror" ? g.bh : base);
+    const hw = local2(w / 2 + 14 / g.sx, 0), hh = local2(0, -h / 2 - 14 / g.sy), c = local2(0, 0);
+    const fe = local2(0, (m.type === "line" ? 0 : h / 2) + (26 + val("feather") * 0.5) / g.sy);
+    ov.innerHTML = `<path d="${d}" class="mk-line"/>${m.type === "pen" ? penDots() : ""}<circle cx="${c[0]}" cy="${c[1]}" r="4" class="mk-c"/>
+      ${["circle", "rect", "heart", "star"].includes(m.type) ? `<circle cx="${hw[0]}" cy="${hw[1]}" r="7" class="mk-h" data-h="w"/>` : ""}
+      ${["circle", "rect", "heart", "star", "mirror"].includes(m.type) ? `<circle cx="${hh[0]}" cy="${hh[1]}" r="7" class="mk-h" data-h="h"/>` : ""}
+      <path d="M${fe[0] - 7} ${fe[1] - 4}L${fe[0]} ${fe[1] + 4}L${fe[0] + 7} ${fe[1] - 4}" class="mk-f" data-h="f"/><circle cx="${fe[0]}" cy="${fe[1]}" r="14" class="mk-hit" data-h="f"/>`;
+  }
+  function penDots() {
+    const g = geo(), mx = val("x") * g.bw, my = val("y") * g.bh, mr = val("rot") * Math.PI / 180;
+    return (item.mask?.pts || []).map(([a, b], i) => { const px = a * g.bw, py = b * g.bh;
+      const [X, Y] = toScr(g, px * Math.cos(mr) - py * Math.sin(mr) + mx, px * Math.sin(mr) + py * Math.cos(mr) + my);
+      return `<circle cx="${X}" cy="${Y}" r="7" class="mk-pt" data-pt="${i}"/>`; }).join("");
+  }
+  const hasMaskShape = (m) => hasMask(m);
+  /* gestures on the frame */
+  const pts = new Map(); let drag = null, lastTap = { t: 0, i: -1 };
+  ov.onpointerdown = (e) => {
+    e.stopPropagation(); if (!item.mask) return;
+    ov.setPointerCapture(e.pointerId);
+    const wr = $(".stage-wrap").getBoundingClientRect(), X = e.clientX - wr.left, Y = e.clientY - wr.top;
+    pts.set(e.pointerId, { X, Y });
+    const g = geo(), m = item.mask;
+    if (pts.size === 2) {   // two fingers: size and turn
+      const [a, b] = [...pts.values()];
+      drag = { kind: "pinch", d0: Math.hypot(a.X - b.X, a.Y - b.Y), a0: Math.atan2(b.Y - a.Y, b.X - a.X), w0: val("w"), h0: val("h"), r0: val("rot") };
+      return;
+    }
+    const hd = e.target.dataset?.h, pi = e.target.dataset?.pt;
+    if (pi != null) {
+      const now = performance.now();
+      if (now - lastTap.t < 320 && lastTap.i === Number(pi)) { m.pts.splice(Number(pi), 1); commit(); draw(); paintOv(); paint(); drag = null; return; }
+      lastTap = { t: now, i: Number(pi) };
+      drag = { kind: "pt", i: Number(pi) }; return;
+    }
+    if (hd) { drag = { kind: hd, X0: X, Y0: Y, w0: val("w"), h0: val("h"), f0: val("feather") }; return; }
+    if (m.type === "pen") {   // a tap adds a point (in box parts around the mask centre)
+      const [bx, by] = toBox(g, X, Y), mx = val("x") * g.bw, my = val("y") * g.bh, mr = -val("rot") * Math.PI / 180;
+      const dx = bx - mx, dy = by - my;
+      m.pts ??= []; m.pts.push([(dx * Math.cos(mr) - dy * Math.sin(mr)) / g.bw, (dx * Math.sin(mr) + dy * Math.cos(mr)) / g.bh]);
+      ui.buzz(); draw(); paintOv(); paint(); drag = { kind: "pt", i: m.pts.length - 1 }; return;
+    }
+    drag = { kind: "move", X0: X, Y0: Y, x0: val("x"), y0: val("y") };
+  };
+  ov.onpointermove = (e) => {
+    if (!pts.has(e.pointerId) || !drag) return;
+    e.stopPropagation();
+    const wr = $(".stage-wrap").getBoundingClientRect(), X = e.clientX - wr.left, Y = e.clientY - wr.top;
+    pts.set(e.pointerId, { X, Y });
+    const g = geo();
+    if (drag.kind === "pinch" && pts.size === 2) {
+      const [a, b] = [...pts.values()], k = Math.hypot(a.X - b.X, a.Y - b.Y) / drag.d0;
+      let ang = ((Math.atan2(b.Y - a.Y, b.X - a.X) - drag.a0) * 180) / Math.PI; ang = ((ang + 540) % 360) - 180;
+      set("w", clampN(drag.w0 * k, 0.02, 2)); set("h", clampN(drag.h0 * k, 0.02, 2)); set("rot", Math.round((drag.r0 + ang) * 10) / 10);
+      return;
+    }
+    if (drag.kind === "move") {
+      const [b0x, b0y] = toBox(g, drag.X0, drag.Y0), [b1x, b1y] = toBox(g, X, Y);
+      set("x", clampN(drag.x0 + (b1x - b0x) / g.bw, -1, 1)); set("y", clampN(drag.y0 + (b1y - b0y) / g.bh, -1, 1)); return;
+    }
+    if (drag.kind === "pt") {
+      const [bx, by] = toBox(g, X, Y), mx = val("x") * g.bw, my = val("y") * g.bh, mr = -val("rot") * Math.PI / 180, dx = bx - mx, dy = by - my;
+      item.mask.pts[drag.i] = [(dx * Math.cos(mr) - dy * Math.sin(mr)) / g.bw, (dx * Math.sin(mr) + dy * Math.cos(mr)) / g.bh];
+      draw(); paintOv(); return;
+    }
+    const [b0x, b0y] = toBox(g, drag.X0, drag.Y0), [b1x, b1y] = toBox(g, X, Y), mr = -val("rot") * Math.PI / 180;
+    const ddx = (b1x - b0x) * Math.cos(mr) - (b1y - b0y) * Math.sin(mr), ddy = (b1x - b0x) * Math.sin(mr) + (b1y - b0y) * Math.cos(mr);
+    const base = Math.min(g.bw, g.bh);
+    if (drag.kind === "w") set("w", clampN(drag.w0 + (2 * ddx) / base, 0.02, 3));
+    if (drag.kind === "h") set("h", clampN(drag.h0 - (2 * ddy) / (item.mask.type === "mirror" ? g.bh : base), 0.02, 3));
+    if (drag.kind === "f") set("feather", clampN(drag.f0 + ddy * g.sy * 0.6, 0, 100));
+  };
+  ov.onpointerup = ov.onpointercancel = (e) => { pts.delete(e.pointerId); if (!pts.size) { if (drag) commit(); drag = null; } };
+  body.onclick = (e) => {
+    const sh = e.target.closest("[data-mshape]");
+    if (sh) {
+      ui.buzz();
+      const t = sh.dataset.mshape;
+      if (t === "none") item.mask = undefined;
+      else if (!item.mask) item.mask = { type: t, x: 0, y: 0, w: t === "mirror" ? 1 : 0.6, h: t === "mirror" ? 0.3 : 0.6, rot: 0, feather: 0, round: 0, invert: false, pts: [] };
+      else item.mask.type = t;
+      if (item.mask?.type === "mirror" && val("h") > 1) set("h", 0.3);
+      commit(); draw(); paintOv(); paint(); return;
+    }
+    const tb = e.target.closest("[data-mtab]");
+    if (tb) { ui.buzz(); maskTab = tb.dataset.mtab; return paint(); }
+    const a = e.target.closest("[data-mk]")?.dataset.mk;
+    if (a === "invert" && item.mask) { ui.buzz(); item.mask.invert = !item.mask.invert; commit(); draw(); paint(); return; }
+    if (a === "done") { ui.buzz(); closePick(); }
+  };
+  sheet.classList.add("fx-mode", "mask-mode");
+  sheet.classList.remove("hidden");
+  $("#sheet-pick")._target = item;
+  $("#sheet-pick")._onHide = () => { ov.classList.add("hidden"); ov.innerHTML = ""; sheet.classList.remove("mask-mode"); openMask._repaint = null; commit(); };
+  if (!sheet._maskObs) {   // closed any other way (tap beside, back): the frame goes too
+    sheet._maskObs = new MutationObserver(() => { if (sheet.classList.contains("hidden")) { sheet._onHide?.(); sheet._onHide = null; } });
+    sheet._maskObs.observe(sheet, { attributes: true, attributeFilter: ["class"] });
+  }
+  paint(); paintOv();
+  openMask._repaint = paintOv;
+}
+/** Records canvas path calls so the same mask outline can be drawn as an SVG frame on the picture. */
+class Path2DRecorder {
+  constructor() { this.ops = []; }
+  moveTo(x, y) { this.ops.push(["M", x, y]); } lineTo(x, y) { this.ops.push(["L", x, y]); } closePath() { this.ops.push(["Z"]); }
+  rect(x, y, w, h) { this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); this.closePath(); }
+  roundRect(x, y, w, h, r) { const n = 6; r = Math.min(r, w / 2, h / 2); const c = [[x + w - r, y + r, -90], [x + w - r, y + h - r, 0], [x + r, y + h - r, 90], [x + r, y + r, 180]];
+    c.forEach(([cx, cy, a0], i) => { for (let k = 0; k <= n; k++) { const a = (a0 + (90 * k) / n) * Math.PI / 180; (i || k ? this.lineTo : this.moveTo).call(this, cx + r * Math.cos(a), cy + r * Math.sin(a)); } }); this.closePath(); }
+  ellipse(cx, cy, rx, ry) { for (let k = 0; k <= 48; k++) { const a = (k / 48) * Math.PI * 2; (k ? this.lineTo : this.moveTo).call(this, cx + rx * Math.cos(a), cy + ry * Math.sin(a)); } this.closePath(); }
+  quadraticCurveTo(qx, qy, x, y) { const [px, py] = this.last(); for (let k = 1; k <= 8; k++) { const t = k / 8, u = 1 - t; this.lineTo(u * u * px + 2 * u * t * qx + t * t * x, u * u * py + 2 * u * t * qy + t * t * y); } }
+  bezierCurveTo(a, b, c, d, x, y) { const [px, py] = this.last(); for (let k = 1; k <= 12; k++) { const t = k / 12, u = 1 - t; this.lineTo(u * u * u * px + 3 * u * u * t * a + 3 * u * t * t * c + t * t * t * x, u * u * u * py + 3 * u * u * t * b + 3 * u * t * t * d + t * t * t * y); } }
+  last() { for (let i = this.ops.length - 1; i >= 0; i--) if (this.ops[i].length === 3) return [this.ops[i][1], this.ops[i][2]]; return [0, 0]; }
+  svg(map, big) { const lim = 3 * big; return this.ops.map(([o, x, y]) => o === "Z" ? "Z" : `${o}${map(clampN(x, -lim, lim), clampN(y, -lim, lim)).map((v) => v.toFixed(1)).join(" ")}`).join(""); }
+}
+
 /* Фильтры (owner 2026-12-01): 12 looks from his list on our shader + the old 11 in «База»; tags on top, a strip of
    tiles showing this frame, strength slider for looks; the picture glides into a new look (0.25 s). */
 const FX_TAGS = [["all", "Все"], ["edit", "Эдиты"], ["mood", "Атмосфера"], ["winter", "Зима"], ["base", "База"]];
@@ -2522,7 +2708,8 @@ function openColors(item) {
 
 function openPick(title, html) {
   const body = $("#pick-body");
-  $("#sheet-pick").classList.remove("fx-mode"); body.onclick = null;
+  $("#sheet-pick").classList.remove("fx-mode", "mask-mode"); body.onclick = null;
+  $("#sheet-pick")._onHide?.(); $("#sheet-pick")._onHide = null;
   const wasOpen = !$("#sheet-pick").classList.contains("hidden");
   if (wasOpen && body.dataset.title === title) {   // a choice inside the open window: update only the marks, never redraw it (audit 2026-11-30)
     const tmp = document.createElement("div"); tmp.innerHTML = html;
@@ -2542,7 +2729,7 @@ function openPick(title, html) {
   if (!wasOpen) $("#pick-body").querySelectorAll(".pick-grid, .filter-grid, .tpl-grid, .color-grid").forEach(stagger);
   $("#sheet-pick").classList.remove("hidden");
 }
-const closePick = () => $("#sheet-pick").classList.add("hidden");
+const closePick = () => { const s = $("#sheet-pick"); s.classList.add("hidden"); s._onHide?.(); s._onHide = null; };
 
 let edit3D = null; // layer being edited in the 3D picker, or null when adding
 const thumbs3D = new Map();
@@ -3029,6 +3216,7 @@ async function layerTool(tool, l) {
   }
   if (tool === "adjust") return openAdjust(l);
   if (tool === "filters") return openFilters(l);
+  if (tool === "mask") return openMask(l);
   if (tool === "anim") return openAnims(l);
   if (tool === "color") return openColors(l);
   if (tool === "outline") { l.outline = !l.outline; commit(); return draw(); }
