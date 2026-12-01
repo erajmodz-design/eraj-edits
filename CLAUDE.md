@@ -15,6 +15,8 @@ The owner writes Russian from a phone and is not a programmer: answer in short R
   7) SQL/NoSQL injection: parameterised queries / Firestore rules, never glue user input into a query.
   Checked 0.20.1: all user text in the UI is escaped or textContent.
   ONE admin only = the owner (2026-11-29): admin is fixed to his single account id on the server (Firebase custom claim set by hand in the console / a fixed UID in security rules); no request, app screen or field can ever grant admin or VIP-admin rights; the admin panel checks this on the server, never in the app.
+- **Text rule (owner, all designs/bots/apps):** never let one or two words fall onto their own line - shorten the text or rebalance so each line is whole (CSS `text-wrap: balance`, check phone width ~30 chars).
+- **FlashMuz** (owner's Telegram music bot @FlashMuz_bot, started 2026-12-01): code `tools/flashmuz/` (aiogram, Jamendo first, YouTube/links via yt-dlp, shazamio recognition, favourites, authors, limits 10/5 per day), brand + mockups `brand/flashmuz/` (logo A play+bolt yellow, mini app v5: black, sky blue #38bdf8, green #22c55e download, yellow only logo/PRO). Paid tier is called **PRO** (47 ⭐ first month, 97 ⭐ after), offered at the moment the user hits the limit; PRO badge on the avatar. Recognize button = sky circle with a sound wave, no idle glow. Server: OVHcloud VPS-1 Warsaw, Ubuntu 24.04, account in the CANADIAN branch (login manager.ca.ovhcloud.com). Never commit passwords/tokens; keys live in `.env` on the server.
 - **Ask before building:** when a request is unclear (especially UI for the Eraj app), ask short tap-to-answer questions
   (AskUserQuestion with options) first, then build. The owner asked for this explicitly.
 
