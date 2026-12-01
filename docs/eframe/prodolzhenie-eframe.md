@@ -3,7 +3,7 @@
 Read this first in a new chat about Eframe, together with `CLAUDE.md` (memory) and `docs/eframe/editor-corrections.md`.
 The owner reads Russian; this note is for the next Claude session.
 
-## Done 2026-12-01 (not built yet, waiting for «собирай» -> 0.20.9)
+## Done 2026-12-01 - BUILT as 0.20.9 (versionCode 68) and sent; waiting for the owner's phone test
 - **Star key «на всех»** (owner): the main-panel quick key (item.bk) now looks like the LOGO star (8 rays, a bit fuller)
   and is also a button in Перемещение (left column under ◆+, #tf-star). It keys EVERY section at once: x, y, size,
   rotation, opacity, z, skew X/Y, 3D X/Y, width/height + all Настроить values. Row marks: star keys = logo stars
