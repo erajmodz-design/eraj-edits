@@ -262,6 +262,12 @@ def relevant(tracks: list, q: str) -> list:
     need = max(1, round(len(ws) * 0.6))
     return [t for t in tracks if sum(w in f"{t.artist} {t.title}".lower() for w in ws) >= need]
 
+MIX_RE = re.compile(r"(?i)\b(mix|mixtape|playlist|full album|compilation|hour|hours|час|часа|часов|сборник|подборка|non.?stop|top \d+|топ \d+)\b")
+def songlike(t, lo: int = 60, hi: int = 900) -> bool:
+    """A single song, not a cut or an hour-long mix. YouTube search often gives NO duration (0): then judge by the title."""
+    if t.dur: return lo <= t.dur <= hi
+    return not MIX_RE.search(t.title or "")
+
 def main_artist(artist: str) -> str:
     """'h6itam, Penkramin & SNYSTA' -> 'h6itam' (re-uploads and slowed versions rarely list every artist)."""
     return re.split(r"\s*(?:,|&|\bfeat\.?|\bft\.?|\bx\b)\s*", artist or "", maxsplit=1, flags=re.I)[0].strip()
@@ -275,7 +281,7 @@ def song_match(tracks: list, artist: str, title: str, need: list | None = None) 
     for t in tracks:
         text = f"{t.artist} {t.title}".lower()
         if all(w in text for w in tw) and (len(tw) >= 2 or any(w in text for w in aw)) \
-           and all(w in t.title.lower() for w in (need or [])) and 60 <= (t.dur or 0) <= 900:
+           and all(w in t.title.lower() for w in (need or [])) and songlike(t):
             out.append(t)
     return out
 

@@ -423,7 +423,7 @@ async def full_version(msg: Message, t: S.Track, uid: int = 0):
         try: tr += await job
         except Exception as e: logging.warning("full version: %s", e)
     want = S.relevant(tr, q)
-    same = [x for x in want if x.key != t.key and (x.dur or 0) >= 60]
+    same = [x for x in want if x.key != t.key and S.songlike(x)]
     same.sort(key=lambda x: -(x.dur or 0))
     for x in same[:5]:
         remember(x)
@@ -495,7 +495,7 @@ async def version(c: CallbackQuery):
         else: tr += r
     words = v.split()
     good = S.song_match(tr, artist, base, need=words) if artist else \
-           [x for x in S.relevant(tr, base) if all(w in x.title.lower() for w in words) and (x.dur or 0) >= 60]
+           [x for x in S.relevant(tr, base) if all(w in x.title.lower() for w in words) and S.songlike(x)]
     good.sort(key=lambda x: -(x.dur or 0) if v == "slowed" else 0)
     for t in good[:4]:   # the first that turns out to be a real full track is sent
         remember(t)

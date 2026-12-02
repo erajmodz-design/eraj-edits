@@ -35,7 +35,7 @@ async def for_you(B, uid: int, limit=20) -> dict:
     if not mine:
         res = await asyncio.gather(S.youtube("новые хиты 2026", limit=12), S.audius(trending=True, limit=limit), return_exceptions=True)
         y, a = [[] if isinstance(r, Exception) else r for r in res]
-        y = [t for t in y if 90 <= (t.dur or 0) <= 480]
+        y = [t for t in y if S.songlike(t, 90, 480)]
         trend = ([x for pair in zip(y, a) for x in pair] + y[len(a):] + a[len(y):])[:limit]
         return {"tracks": trend, "why": "Слушай и сохраняй треки — подборка подстроится под тебя", "personal": False}
     have = set(mine) | {k for (k,) in B.DB.execute("SELECT key FROM favs WHERE uid=?", (uid,))}
@@ -52,7 +52,7 @@ async def for_you(B, uid: int, limit=20) -> dict:
     for res in results:
         if isinstance(res, Exception): continue
         for t in res:
-            if t.src in ("yt", "sc") and not (60 <= (t.dur or 0) <= 600): continue   # no cuts, no mixes
+            if t.src in ("yt", "sc") and not S.songlike(t, 60, 600): continue   # no cuts, no mixes
             if B.DB.execute("SELECT 1 FROM snipped WHERE key=?", (t.key,)).fetchone(): continue
             pool.setdefault(t.key, t)
             text = f"{t.artist} {t.title}".lower()   # YouTube channels are named «ArtistVEVO», «Artist - Topic»...

@@ -47,7 +47,7 @@ async def build_home():
         res = await asyncio.gather(S.audius(trending=True, limit=10), S.audius(query="phonk", limit=12),
                                    S.youtube("новые хиты 2026", limit=14), S.youtube("phonk 2026", limit=12), return_exceptions=True)
         a_trend, a_phonk, y_top, y_phonk = [[] if isinstance(r, Exception) else r for r in res]
-        song = lambda ts: [t for t in ts if 90 <= (t.dur or 0) <= 480]   # songs, not mixes or shorts
+        song = lambda ts: [t for t in ts if S.songlike(t, 90, 480)]   # songs, not mixes or shorts (YouTube often gives no duration)
         y_top, y_phonk = song(y_top), song(y_phonk)
         mix = lambda a, b: [x for pair in zip(a, b) for x in pair] + a[len(b):] + b[len(a):]
         trend = mix(y_top[:5], a_trend[:5])
@@ -90,7 +90,7 @@ async def search(req):
         yt, sc, lg = await asyncio.gather(S.youtube(q, limit=10), S.soundcloud(q, limit=8), B.legal(q, limit=6), return_exceptions=True)
         ok = lambda r: [] if isinstance(r, Exception) else r
         snipped = lambda t: B.DB.execute("SELECT 1 FROM snipped WHERE key=?", (t.key,)).fetchone()
-        yt = [t for t in ok(yt) if 0 < (t.dur or 0) <= 900]                 # no hour-long mixes
+        yt = [t for t in ok(yt) if S.songlike(t)]                            # no hour-long mixes
         sc = [t for t in ok(sc) if (t.dur or 0) > 31 and not snipped(t)]    # no 30-second cuts
         tr, seen = [], set()
         for t in [x for trio in zip(yt, sc + [None] * len(yt), ok(lg) + [None] * len(yt)) for x in trio if x] + yt + sc + ok(lg):
