@@ -5,6 +5,7 @@ Wants=network-online.target
 
 [Service]
 User=ubuntu
+Environment=PATH=/home/ubuntu/.deno/bin:/usr/local/bin:/usr/bin:/bin
 WorkingDirectory=/home/ubuntu/eraj-edits/tools/flashmuz
 EnvironmentFile=/home/ubuntu/eraj-edits/tools/flashmuz/.env
 ExecStart=/home/ubuntu/eraj-edits/tools/flashmuz/.venv/bin/python bot.py

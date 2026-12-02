@@ -172,7 +172,10 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
             count(uid, "dl")
         except Exception as e:
             logging.warning("download %s: %s", t.key, e)
-            await msg.answer("Не получилось загрузить этот трек. Попробуй другой из списка.")
+            if "confirm you" in str(e) and "bot" in str(e):   # YouTube asks the server to prove it is not a bot
+                await msg.answer("YouTube сейчас не отдаёт этот трек. Пришли ссылку из TikTok или Instagram, или напиши название — найду в другом месте.")
+            else:
+                await msg.answer("Не получилось загрузить этот трек. Попробуй другой из списка.")
             return
         finally:
             await note.delete()
