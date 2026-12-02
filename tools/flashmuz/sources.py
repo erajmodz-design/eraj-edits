@@ -164,6 +164,18 @@ async def recognize(path: str) -> tuple[str, str] | None:
     tr = (out or {}).get("track")
     return (tr.get("subtitle", ""), tr.get("title", "")) if tr else None
 
+async def recognize_full(path: str) -> dict | None:
+    """Shazam result with its own 30-second preview and cover (so «Слушать» always works)."""
+    from shazamio import Shazam
+    out = await Shazam().recognize(path)
+    tr = (out or {}).get("track")
+    if not tr: return None
+    preview = ""
+    for a in ((tr.get("hub") or {}).get("actions") or []):
+        if str(a.get("uri", "")).startswith("http") and (a.get("type") == "uri" or ".m4a" in a.get("uri", "")): preview = a["uri"]; break
+    return {"artist": tr.get("subtitle", ""), "title": tr.get("title", ""), "preview": preview,
+            "cover": (tr.get("images") or {}).get("coverarthq") or (tr.get("images") or {}).get("coverart") or ""}
+
 async def yt_title(url: str) -> str:
     """Title of a YouTube video through the public oEmbed page (works even when downloads are blocked)."""
     try:

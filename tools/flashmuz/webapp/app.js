@@ -89,14 +89,21 @@ const LEN = 30;
 function play(t, from) {
   haptic();
   cur = t; list = from || [t];
-  audio.src = `/api/preview/${encodeURIComponent(t.key)}?init=${encodeURIComponent(INIT)}`;
+  audio.src = t.preview || `/api/preview/${encodeURIComponent(t.key)}?init=${encodeURIComponent(INIT)}`;
+  setLoading(true);
   startAt = 0;
   audio.onloadedmetadata = () => {   // free streams are whole songs: start in the middle, like a real preview
     if (isFinite(audio.duration) && audio.duration > 75) { startAt = Math.min(30, audio.duration - LEN); audio.currentTime = startAt; }
   };
-  audio.play().catch(() => toast("Не получилось включить трек"));
+  audio.play().catch((e) => { if (e.name !== "AbortError") { setLoading(false); toast("Не получилось включить трек"); } });
   showMini(); fillPlayer(); markPlaying();
 }
+function setLoading(on) {   // SoundCloud tracks take a few seconds on the server: show it instead of a dead button
+  document.body.classList.toggle("loading-track", on);
+  $("#mini-sub").textContent = on ? "Загружаю…" : $("#mini-sub").textContent;
+}
+audio.addEventListener("playing", () => setLoading(false));
+audio.addEventListener("error", () => setLoading(false));
 function toggle(t, from) {
   if (cur?.key === t.key) { audio.paused ? audio.play() : audio.pause(); haptic(); }
   else play(t, from);
@@ -117,7 +124,7 @@ const knob = document.createElement("i"); knob.className = "knob"; $("#pl-prog .
 audio.addEventListener("play", () => { cancelAnimationFrame(rafP); rafP = requestAnimationFrame(progressLoop); });
 audio.addEventListener("seeked", () => requestAnimationFrame(progressLoop));
 audio.onplay = audio.onpause = () => { const ic = audio.paused ? ICON.play : ICON.pause; $("#mini-pp").innerHTML = ic; $("#pl-pp").innerHTML = ic; markPlaying(); };
-audio.onerror = () => { if (cur) toast("Этот трек сейчас не играет, попробуй другой"); };
+audio.onerror = () => { if (cur) toast("Этот трек сейчас не играет, попробуй другой"); setLoading(false); };
 function markPlaying() {
   document.querySelectorAll(".row").forEach((r) => {
     const on = r.dataset.key === cur?.key; r.classList.toggle("on", on);
@@ -226,7 +233,7 @@ async function showFavs() {
   rowsInto($("#recent-list"), lib.recent, "Здесь появятся треки, которые ты скачал");
 }
 $("#pl-star").onclick = async () => {
-  if (!cur) return; haptic();
+  if (!cur || cur.src === "shazam") return; haptic();
   try { const r = await api("/api/fav", { key: cur.key }); r.fav ? favSet.add(cur.key) : favSet.delete(cur.key); fillPlayer(); const st = $("#pl-star"); st.classList.remove("pop"); void st.offsetWidth; st.classList.add("pop"); toast(r.fav ? "Добавлено в избранное" : "Убрано из избранного"); }
   catch (e) { toast("Нет связи с ботом"); }
 };
@@ -296,11 +303,10 @@ async function micStream() {   // Telegram asks for the microphone once per open
   mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   return mic;
 }
-function micIdle() {   // keep it a little for the next tap, then really free the microphone
+function micIdle() {   // keep the permission for the whole opening: Telegram would ask again for a new microphone stream
   if (!mic) return; mic.getTracks().forEach((t) => (t.enabled = false));
-  clearTimeout(micTimer); micTimer = setTimeout(() => { mic?.getTracks().forEach((t) => t.stop()); mic = null; }, 120000);
 }
-document.addEventListener("visibilitychange", () => { if (document.hidden && mic) { mic.getTracks().forEach((t) => t.stop()); mic = null; } });
+addEventListener("pagehide", () => { mic?.getTracks().forEach((t) => t.stop()); mic = null; });
 async function openRec() {
   haptic("medium");
   const box = $("#rec"); box.classList.remove("hidden"); box.classList.add("listening");
@@ -340,10 +346,16 @@ function showFound(r) {
   const two = document.createElement("div"); two.className = "two";
   const t = r.tracks[0];
   const lis = document.createElement("button"); lis.className = "lis"; lis.innerHTML = ICON.play; lis.append("Слушать");
-  const gt = document.createElement("button"); gt.className = "gt"; gt.innerHTML = ICON.dl; gt.append("Скачать");
-  if (t) { lis.onclick = () => { closeRec(); play(t, r.tracks); openPlayer(); }; gt.onclick = () => download(t, null); }
-  else { lis.disabled = gt.disabled = true; lis.style.opacity = gt.style.opacity = ".4"; }
-  two.append(lis, gt); f.append(ok, b, s, two);
+  const gt = document.createElement("button"); gt.className = "gt"; gt.innerHTML = ICON.dl; gt.append(t ? "Скачать" : "Найти");
+  const shz = r.preview ? { key: `shz:${r.title}`, title: r.title, artist: r.artist, img: r.cover, src: "shazam", preview: r.preview, dur: 30 } : null;
+  const listenTo = shz || t;
+  if (listenTo) lis.onclick = () => { closeRec(); play(listenTo, shz ? [shz, ...r.tracks] : r.tracks); openPlayer(); };
+  else { lis.disabled = true; lis.style.opacity = ".4"; }
+  gt.onclick = () => {
+    if (t) return download(t, null);
+    closeRec(); tab("home"); $("#q").value = `${r.artist} ${r.title}`; $("#search-form").requestSubmit();
+  };
+  if (r.cover) { const cv = document.createElement("div"); cv.className = "fcov"; cv.style.backgroundImage = `url("${encodeURI(r.cover)}")`; f.append(cv); }  two.append(lis, gt); f.append(ok, b, s, two);
 }
 function closeRec() { if (rec && rec.state === "recording") { rec.cancelled = true; rec.stop(); } rec = null; $("#rec").classList.add("hidden"); if (!$("#player").classList.contains("open")) tg?.BackButton?.hide(); }
 $("#rec-x").onclick = closeRec;
@@ -458,8 +470,8 @@ $("#pl-dl").innerHTML = ICON.dl; $("#pl-dl").append("Скачать в чат");
 $("#mini-pp").onclick = (e) => { e.stopPropagation(); cur && toggle(cur, list); };
 $("#pl-pp").onclick = () => cur && toggle(cur, list);
 $("#pl-prev").onclick = () => step(-1); $("#pl-next").onclick = () => step(1);
-$("#mini-dl").onclick = (e) => { e.stopPropagation(); cur && download(cur, $("#mini-dl")); };
-$("#pl-dl").onclick = () => cur && download(cur, null);
+$("#mini-dl").onclick = (e) => { e.stopPropagation(); if (cur?.src === "shazam") return $("#pl-dl").click(); cur && download(cur, $("#mini-dl")); };
+$("#pl-dl").onclick = () => { if (!cur) return; if (cur.src === "shazam") { const real = list.find((x) => x.src !== "shazam"); return real ? download(real, null) : toast("Скачиваемой версии не нашёл, попробуй поиск"); } download(cur, null); };
 $("#mini").onclick = openPlayer;
 
 /* ---------- the Telegram «<» button: shown only while something can be closed ---------- */

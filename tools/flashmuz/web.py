@@ -221,16 +221,24 @@ async def recognize(req):
                 if size > 8 << 20: raise web.HTTPRequestEntityTooLarge(max_size=8 << 20, actual_size=size)
                 f.write(chunk)
         await S.to_wav(src, wav)
-        res = await S.recognize(wav)
+        res = await S.recognize_full(wav)
         B.count(u["id"], "rec")
         if not res: return web.json_response({"found": False})
-        artist, title = res
-        tr = await B.legal(f"{artist} {title}", limit=3)
-        try: tr = (await S.soundcloud(f"{artist} {title}", limit=3)) + tr
-        except Exception: pass
-        tr = S.relevant(tr, f"{artist} {title}") or tr[:3]
+        artist, title = res["artist"], res["title"]
+        clean_title = S.music_query(title) or title
+        jobs = [B.legal(f"{artist} {clean_title}", limit=4), S.soundcloud(f"{artist} {clean_title}", limit=6), S.soundcloud(clean_title, limit=6)]
+        found = []
+        for r in await asyncio.gather(*jobs, return_exceptions=True):
+            if not isinstance(r, Exception): found += r
+        # the song itself first: title words must match; the artist alone is not enough
+        tw = S.real_words(clean_title) or [w.lower() for w in clean_title.split()]
+        exact = [t for t in found if all(w in t.title.lower() for w in tw)]
+        seen, tr = set(), []
+        for t in exact + S.relevant(found, f"{artist} {clean_title}"):
+            if t.key not in seen: seen.add(t.key); tr.append(t)
         for t in tr: B.remember(t)
-        return web.json_response({"found": True, "artist": artist, "title": title, "tracks": [tj(t) for t in tr]})
+        return web.json_response({"found": True, "artist": artist, "title": title, "preview": res["preview"], "cover": res["cover"],
+                                  "tracks": [tj(t) for t in tr[:5]]})
     except web.HTTPException: raise
     except Exception as e:
         logging.warning("web recognize: %s", e); return web.json_response({"found": False, "error": True})
