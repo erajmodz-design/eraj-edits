@@ -36,7 +36,7 @@ The owner writes Russian from a phone and is not a programmer: answer in short R
   `docs/eframe/prodolzhenie-eframe.md`); next = his feedback on the picture, then APK 0.20.10 on his «да». Keep window variant A. Read only that file and the mask code (openMask in
   editor.js, maskPath/applyMask in layers.js); do NOT load skills we do not need (no brainstorming/graphify/video skills;
   ask the owner short questions with AskUserQuestion instead). Picture first, APK only on his «да». Sign with
-  apps/eraj/signing/eraj-debug.keystore (SHA-256 239803dd...). Last APK sent: 0.20.9; 0.20.10 not built yet.
+  apps/eraj/signing/eraj-debug.keystore (SHA-256 239803dd...). Last APK sent: 0.20.10 (versionCode 69, built 2026-12-02 with the mask work); waiting for his phone test.
 - **NEXT CHAT (owner 2026-12-02): continue EFRAME (read `docs/eframe/prodolzhenie-eframe.md` first; mask done in code, APK 0.20.10 waits for his «да») AND build FlashMuz promo codes.** Earlier note: **read `docs/eframe/prodolzhenie-eframe.md` first** (the «ключик на всех» reminder is done: star key built 2026-12-01) (handoff 2026-11-30, last APK 0.20.6: open items, build steps, rules).
 - Own Android editor app, renamed Eraj → **Eframe** in 0.7.2 (appId unchanged; 0.7.0: touchpad transform, curves, 3D tilt; wish list in its README): `apps/eraj/README.md`; APK built locally (GitHub Actions blocked by billing).
 - Environment (since 2026-11-30, owner: "now we build Eframe"): slim setup script = `setup/new-setup-script.sh` (Android SDK, design skills,
