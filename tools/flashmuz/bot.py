@@ -283,7 +283,7 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
     """Sends the track; returns False (without sending) when only a cut of it exists and fallback is off."""
     if DB.execute("SELECT 1 FROM snipped WHERE key=?", (t.key,)).fetchone():
         if c: await c.answer()
-        if fallback: await full_version(msg, t)
+        if fallback: await full_version(msg, t, uid)
         return False
     row = DB.execute("SELECT file_id FROM files WHERE key=?", (t.key,)).fetchone()
     if row and t.src == "sc" and not (DB.execute("SELECT secs FROM files WHERE key=?", (t.key,)).fetchone() or (0,))[0]:
@@ -305,7 +305,7 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
             secs = await S.audio_len(path)
             if is_snippet(t, secs):   # never send a 30-second cut as a song
                 DB.execute("INSERT OR IGNORE INTO snipped VALUES (?)", (t.key,)); DB.execute("DELETE FROM files WHERE key=?", (t.key,)); DB.commit()
-                if fallback: await full_version(msg, t)
+                if fallback: await full_version(msg, t, uid)
                 return False
             sent = await msg.answer_audio(FSInputFile(path, filename=f"{t.label}.mp3"[:60]), title=t.title, performer=t.artist or None,
                                           duration=t.dur or None, reply_markup=track_kb(uid, t.key))
@@ -330,15 +330,25 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
 VERSIONS = [("slowed", "Slowed"), ("sped up", "Sped up"), ("remix", "Remix")]
 PREFETCHED: dict = {}   # key -> (path, track, time): a link's sound kept for 15 minutes for the «Звук из видео» button
 
-async def full_version(msg: Message, t: S.Track):
-    """SoundCloud gave a 30-second preview: offer full versions of the same song from other places."""
+async def full_version(msg: Message, t: S.Track, uid: int = 0):
+    """The track turned out to be a cut: find a full version of the same song and send it at once (no lists)."""
+    note = await msg.answer("⏳ Это был отрывок — ищу полную версию…")
     q = S.music_query(f"{t.artist} {t.title}")
-    tr = await legal(q, limit=4)
-    try: tr += await S.soundcloud(q, limit=8)
+    tr = []
+    for job in (S.soundcloud(q, limit=10), legal(q, limit=4)):
+        try: tr += await job
+        except Exception as e: logging.warning("full version: %s", e)
+    want = S.relevant(tr, q)
+    same = [x for x in want if x.key != t.key and (x.dur or 0) >= 60]
+    same.sort(key=lambda x: -(x.dur or 0))
+    for x in same[:5]:
+        remember(x)
+        if await send_track(msg, uid, x, fallback=False):
+            try: await note.delete()
+            except Exception: pass
+            return
+    try: await note.edit_text("Полной версии этого трека пока нигде нет 😕")
     except Exception: pass
-    tr = [x for x in S.relevant(tr, q) if x.key != t.key]
-    await msg.answer("На SoundCloud у этого трека только 30-секундный отрывок 😕" + ("\nВот полные версии:" if tr else "\nПолной версии пока не нашёл."),
-                     reply_markup=kb(tr[:6]) if tr else None)
 
 async def link_flow(m: Message, t: S.Track):
     """A link from TikTok / Instagram: name the song first and offer a menu (sound from the video + versions).
