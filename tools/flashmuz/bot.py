@@ -458,13 +458,17 @@ async def link_flow(m: Message, t: S.Track):
         # Shazam slows down (retries) after many calls in a row: 8 s per try, 40 s in all, then give up (owner saw it hang 2026-12-02)
         # edits are mostly SPED UP: 0.8 is tried early (owner's reel 443RAVES — Eletrosoul was found that way)
         tries = [(0, 1.0), (0, 0.8), (15, 1.0), (15, 0.8), (0, 1.25), (0, 0.87), (30, 1.0), (15, 1.25), (0, 1.15)]
-        t0 = time.time()
+        t0 = time.time(); slow_note = False
         for start, speed in ([] if res else tries):
             if start and start + 8 > secs: continue
-            if time.time() - t0 > 75: break
+            if time.time() - t0 > 150: break
+            if speed != 1.0 and not slow_note:   # the slow part: tell the person the bot is still working
+                slow_note = True
+                try: await note.edit_text("🔎 Не узнал с первого раза — пробую ускоренную и замедленную версии, до 2 минут…")
+                except Exception: pass
             try:
                 await S.to_wav(path, path + ".wav", seconds=15, start=start, speed=speed)
-                res = await asyncio.wait_for(S.recognize(path + ".wav"), timeout=12)
+                res = await asyncio.wait_for(S.recognize(path + ".wav"), timeout=30)   # Shazam answers slowly when busy (13:10 log)
             except Exception as e: logging.warning("link recognize %s@%s: %r", start, speed, e)
             if res:
                 if speed != 1.0: logging.info("link %s: recognised at speed %s", t.key, speed)
