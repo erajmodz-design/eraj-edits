@@ -345,7 +345,11 @@ async def recognize(req):
         shutil.rmtree(d, ignore_errors=True)
 
 async def page(req):
-    return web.FileResponse(os.path.join(HERE, "webapp", "index.html"), headers={"Cache-Control": "no-cache"})
+    """index.html with ?v=<file time> on app.js / style.css: Telegram's browser keeps old files otherwise."""
+    w = os.path.join(HERE, "webapp"); html = open(os.path.join(w, "index.html"), encoding="utf-8").read()
+    for f in ("app.js", "style.css"):
+        html = html.replace(f"/app/{f}\"", f"/app/{f}?v={int(os.path.getmtime(os.path.join(w, f)))}\"")
+    return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-cache"})
 
 async def start(bot_module, port: int):
     global B
