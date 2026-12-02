@@ -282,6 +282,13 @@ async def yt_songs(queries: list, lo: int = 90, hi: int = 480) -> list:
             if t.key not in seen and songlike(t, lo, hi): seen.add(t.key); out.append(t)
     return out
 
+def near(word: str, text: str) -> bool:
+    """The word is in the text, or a word there differs by a letter or two (long words only)."""
+    if word in text: return True
+    if len(word) < 6: return False
+    from difflib import SequenceMatcher
+    return any(SequenceMatcher(None, word, x).ratio() >= 0.85 for x in re.findall(r"\w+", text) if abs(len(x) - len(word)) <= 3)
+
 def main_artist(artist: str) -> str:
     """'h6itam, Penkramin & SNYSTA' -> 'h6itam' (re-uploads and slowed versions rarely list every artist)."""
     return re.split(r"\s*(?:,|&|\bfeat\.?|\bft\.?|\bx\b)\s*", artist or "", maxsplit=1, flags=re.I)[0].strip()
@@ -294,6 +301,7 @@ def song_match(tracks: list, artist: str, title: str, need: list | None = None) 
     out = []
     for t in tracks:
         text = f"{t.artist} {t.title}".lower()
+        text += " " + " ".join(w for w in tw if near(w, text))   # Shazam «Eletrosoul» = YouTube «ELECTROSOULS»
         # a one-word title also needs the artist, unless the word is long and rare (Eletrosoul): slowed uploads are by others
         if all(w in text for w in tw) and (len(tw) >= 2 or len(tw[0]) >= 7 or any(w in text for w in aw)) \
            and all(w in t.title.lower() for w in (need or [])) and songlike(t):

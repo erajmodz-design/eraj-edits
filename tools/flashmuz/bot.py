@@ -401,7 +401,8 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
             if "confirm you" in str(e) and "bot" in str(e):   # YouTube blocks the server: find the same song elsewhere
                 await youtube_fallback(msg, t)
             else:
-                await msg.answer("Не получилось загрузить этот трек. Попробуй другой из списка.")
+                why = f"\n\n🛠 Видно только тебе: {t.src} · {type(e).__name__}: {str(e)[:300]}" if ADMIN and uid == ADMIN else ""
+                await msg.answer("Не получилось загрузить этот трек. Попробуй другой из списка." + why)
             return
         finally:
             await note.delete()
