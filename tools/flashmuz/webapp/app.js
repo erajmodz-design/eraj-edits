@@ -221,9 +221,9 @@ $("#search-form").onsubmit = async (e) => {
   const q = $("#q").value.trim(); if (!q) return;
   $("#q").blur(); lastQ = q;
   $("#home-main").classList.add("hidden"); $("#results").classList.remove("hidden"); $("#q-clear").classList.remove("hidden");
-  $("#res-title").textContent = `По запросу «${q.slice(0, 40)}»`; $("#res-more").classList.remove("hidden");
+  $("#res-title").textContent = `По запросу «${q.slice(0, 40)}»`; $("#res-more").classList.add("hidden");
   skeleton($("#res-list"));
-  try { const r = await api(`/api/search?q=${encodeURIComponent(q)}`); rowsInto($("#res-list"), r.tracks, "Ничего не нашлось — попробуй SoundCloud ниже"); }
+  try { const r = await api(`/api/search?q=${encodeURIComponent(q)}`); rowsInto($("#res-list"), r.tracks, "Ничего не нашлось — попробуй написать иначе"); }
   catch (err) { rowsInto($("#res-list"), [], "Нет связи с ботом"); }
 };
 $("#res-more").onclick = async () => {

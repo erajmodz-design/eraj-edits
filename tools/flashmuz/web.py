@@ -76,8 +76,18 @@ async def search(req):
     if req.query.get("where") == "sc":
         try: tr = await S.soundcloud(q, limit=10)
         except Exception: tr = []
-    else:
-        tr = await B.legal(q, limit=12)
+    else:   # owner 2026-12-02: the whole catalogue - YouTube (mainstream) + SoundCloud + Audius/Jamendo, mixed
+        yt, sc, lg = await asyncio.gather(S.youtube(q, limit=10), S.soundcloud(q, limit=8), B.legal(q, limit=6), return_exceptions=True)
+        ok = lambda r: [] if isinstance(r, Exception) else r
+        snipped = lambda t: B.DB.execute("SELECT 1 FROM snipped WHERE key=?", (t.key,)).fetchone()
+        yt = [t for t in ok(yt) if 0 < (t.dur or 0) <= 900]                 # no hour-long mixes
+        sc = [t for t in ok(sc) if (t.dur or 0) > 31 and not snipped(t)]    # no 30-second cuts
+        tr, seen = [], set()
+        for t in [x for trio in zip(yt, sc + [None] * len(yt), ok(lg) + [None] * len(yt)) for x in trio if x] + yt + sc + ok(lg):
+            k = (t.artist.lower().strip(), t.title.lower().strip())
+            if t.key in seen or k in seen: continue
+            seen.add(t.key); seen.add(k); tr.append(t)
+        tr = tr[:20]
     for t in tr: B.remember(t)
     return web.json_response({"tracks": [tj(t) for t in tr]})
 
