@@ -1,7 +1,7 @@
 """FlashMuz: Telegram music bot. No forced subscriptions, rare ads. Token comes from the BOT_TOKEN env var on the server.
 Search by text, links (TikTok / Instagram / YouTube ...), recognition of voice / video / video notes, favourites,
 recent tracks, followed artists with new-track notices, gentle daily limits (VIP = no limits, payments come later)."""
-import asyncio, html, logging, os, shutil, sqlite3, tempfile, time
+import asyncio, html, re, logging, os, shutil, sqlite3, tempfile, time
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
 from aiogram.types import (KeyboardButton as KB, ReplyKeyboardMarkup, CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, LabeledPrice, Message,
@@ -164,6 +164,8 @@ async def start(m: Message):
     user(m.from_user.id); DB.execute("UPDATE users SET kb=? WHERE id=?", (KB_VER, m.from_user.id)); DB.commit()
     await m.answer(HELP, parse_mode="HTML", reply_markup=main_kb())
 
+try: DB.execute("ALTER TABLE files ADD COLUMN secs INTEGER DEFAULT 0")
+except sqlite3.OperationalError: pass
 for col in ("kb INTEGER DEFAULT 0", "banned INTEGER DEFAULT 0", "name TEXT DEFAULT ''", "uname TEXT DEFAULT ''", "seen INTEGER DEFAULT 0"):
     try: DB.execute(f"ALTER TABLE users ADD COLUMN {col}")
     except sqlite3.OperationalError: pass
@@ -271,8 +273,21 @@ async def dl(c: CallbackQuery):
     if not t: return await c.answer("Список устарел, повтори поиск", show_alert=True)
     await send_track(c.message, c.from_user.id, t, c)
 
-async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None = None):
+def is_snippet(t: S.Track, seconds: float) -> bool:
+    """A cut: SoundCloud's 30-second Go+ preview, or a file much shorter than the track says it is."""
+    if seconds <= 0: return False
+    if t.src == "sc" and seconds <= 31: return True
+    return bool(t.dur) and t.dur > 45 and seconds < 0.6 * t.dur
+
+async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None = None, fallback: bool = True) -> bool:
+    """Sends the track; returns False (without sending) when only a cut of it exists and fallback is off."""
+    if DB.execute("SELECT 1 FROM snipped WHERE key=?", (t.key,)).fetchone():
+        if c: await c.answer()
+        if fallback: await full_version(msg, t)
+        return False
     row = DB.execute("SELECT file_id FROM files WHERE key=?", (t.key,)).fetchone()
+    if row and t.src == "sc" and not (DB.execute("SELECT secs FROM files WHERE key=?", (t.key,)).fetchone() or (0,))[0]:
+        row = None   # cached before the cut check existed: download again and check it
     if not row and not allowed(uid, "dl"):
         if c: await c.answer()
         return await msg.answer(f"⏳ На сегодня всё: {FREE_DL} треков. Хочешь дальше без паузы?", reply_markup=pro_kb(uid))
@@ -287,12 +302,14 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
             else:
                 async with SEM: path, t2 = await S.download(t)
             if t2 is not t: t = t2; remember(t)
-            if t.src == "sc" and (t.dur or 0) > 45 and await S.audio_len(path) <= 31:   # SoundCloud gave only its Go+ preview
-                DB.execute("INSERT OR IGNORE INTO snipped VALUES (?)", (t.key,)); DB.commit()
-                return await full_version(msg, t)
+            secs = await S.audio_len(path)
+            if is_snippet(t, secs):   # never send a 30-second cut as a song
+                DB.execute("INSERT OR IGNORE INTO snipped VALUES (?)", (t.key,)); DB.execute("DELETE FROM files WHERE key=?", (t.key,)); DB.commit()
+                if fallback: await full_version(msg, t)
+                return False
             sent = await msg.answer_audio(FSInputFile(path, filename=f"{t.label}.mp3"[:60]), title=t.title, performer=t.artist or None,
                                           duration=t.dur or None, reply_markup=track_kb(uid, t.key))
-            DB.execute("INSERT OR REPLACE INTO files VALUES (?,?)", (t.key, sent.audio.file_id)); DB.commit()
+            DB.execute("INSERT OR REPLACE INTO files (key, file_id, secs) VALUES (?,?,?)", (t.key, sent.audio.file_id, int(secs))); DB.commit()
             count(uid, "dl")
         except Exception as e:
             logging.warning("download %s: %s", t.key, e)
@@ -308,6 +325,7 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
     DB.execute("UPDATE users SET sent=sent+1 WHERE id=?", (uid,)); DB.commit()
     n = DB.execute("SELECT sent FROM users WHERE id=?", (uid,)).fetchone()[0]
     if SPONSOR and AD_EVERY and n % AD_EVERY == 0 and not user(uid)["vip"]: await msg.answer(SPONSOR)
+    return True
 
 VERSIONS = [("slowed", "Slowed"), ("sped up", "Sped up"), ("remix", "Remix")]
 PREFETCHED: dict = {}   # key -> (path, track, time): a link's sound kept for 15 minutes for the «Звук из видео» button
@@ -319,8 +337,8 @@ async def full_version(msg: Message, t: S.Track):
     try: tr += await S.soundcloud(q, limit=8)
     except Exception: pass
     tr = [x for x in S.relevant(tr, q) if x.key != t.key]
-    await msg.answer("На SoundCloud у этого трека только 30-секундный отрывок 😕" + ("\nВот полные версии:" if tr else "\nПолной версии пока не нашёл — попробуй YouTube ниже."),
-                     reply_markup=kb(tr[:6], f"yt:{q}"))
+    await msg.answer("На SoundCloud у этого трека только 30-секундный отрывок 😕" + ("\nВот полные версии:" if tr else "\nПолной версии пока не нашёл."),
+                     reply_markup=kb(tr[:6]) if tr else None)
 
 async def link_flow(m: Message, t: S.Track):
     """A link from TikTok / Instagram: name the song first and offer a menu (sound from the video + versions).
@@ -363,16 +381,22 @@ async def link_flow(m: Message, t: S.Track):
 
 @dp.callback_query(F.data.startswith("ver:"))
 async def version(c: CallbackQuery):
+    """Slowed / Sped up / Remix: the best full version is sent at once (cuts and short clips are skipped)."""
     v, q = c.data[4:].split("|", 1)
     await c.answer("Ищу…")
-    query = f"{q} {v}".strip()
-    try: tr = await S.soundcloud(query, limit=8)
-    except Exception: tr = []
-    tr += await legal(query, limit=3)
-    want = S.relevant(tr, q)
-    if v: want = [x for x in want if all(w in f"{x.artist} {x.title}".lower() for w in v.split())] or want
-    await c.message.answer(f"🔍 {esc(query)}:" if want else f"«{esc(query)}» не нашлось.", parse_mode="HTML",
-                           reply_markup=kb(want[:6], f"yt:{query}") if want else None)
+    base = S.music_query(re.sub(r"(?i)\b(super\s+|ultra\s+)?(slowed|sped\s*up|speed\s*up|reverb|remix|nightcore)\b", " ", q))
+    query = f"{base} {v}".strip()
+    tr = []
+    for job in (S.soundcloud(query, limit=10), legal(query, limit=4)):
+        try: tr += await job
+        except Exception as e: logging.warning("version: %s", e)
+    words = v.split()
+    good = [x for x in S.relevant(tr, base) if all(w in x.title.lower() for w in words) and (x.dur or 0) >= 60]
+    good.sort(key=lambda x: -(x.dur or 0) if v == "slowed" else 0)
+    for t in good[:4]:   # the first that turns out to be a real full track is sent
+        remember(t)
+        if await send_track(c.message, c.from_user.id, t, fallback=False): return
+    await c.message.answer(f"{ {'slowed': 'Slowed', 'sped up': 'Sped up', 'remix': 'Remix'}.get(v, v) }-версию этой песни не нашёл 😕")
 
 async def youtube_fallback(msg: Message, t: S.Track):
     """YouTube refused the server: take the video's title and look for the same song on SoundCloud / Audius / Jamendo."""
