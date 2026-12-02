@@ -458,13 +458,16 @@ async def link_flow(m: Message, t: S.Track):
         await note.delete()
         if not res: return await send_track(m, uid, t)
         artist, title = res; q = f"{artist} {title}"
-        tr = await legal(q, limit=3)
-        try: tr = (await S.soundcloud(q, limit=8)) + tr
-        except Exception as e: logging.warning("link sc: %s", e)
-        tr = S.relevant(tr, q)[:5]
+        q2 = f"{S.main_artist(artist)} {S.music_query(title)}"   # the main artist only: re-uploads rarely list all of them
+        tr = []
+        for r in await asyncio.gather(legal(q2, limit=4), S.soundcloud(q2, limit=8), S.youtube(q2, limit=6), return_exceptions=True):
+            if isinstance(r, Exception): logging.warning("link search: %s", r)
+            else: tr += r
+        seen = set(); tr = [x for x in S.song_match(tr, artist, title) if x.key != t.key and not (x.key in seen or seen.add(x.key))][:5]
         remember(t)
         rows = [[B(text="🎬 Звук из видео", callback_data=f"dl:{t.key}")]] + kb(tr).inline_keyboard
-        rows += [[B(text=label, callback_data=cut64(f"ver:{v}|{q}")) for v, label in VERSIONS]]
+        song = f"{S.main_artist(artist)}~{S.music_query(title)}"
+        rows += [[B(text=label, callback_data=cut64(f"ver:{v}|{song}")) for v, label in VERSIONS]]
         await m.answer(f"🎵 Это <b>{esc(artist)} — {esc(title)}</b>\nЧто прислать?", parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     except Exception as e:
         logging.warning("link %s: %s", t.key, e)
@@ -478,14 +481,16 @@ async def version(c: CallbackQuery):
     """Slowed / Sped up / Remix: the best full version is sent at once (cuts and short clips are skipped)."""
     v, q = c.data[4:].split("|", 1)
     await c.answer("Ищу…")
-    base = S.music_query(re.sub(r"(?i)\b(super\s+|ultra\s+)?(slowed|sped\s*up|speed\s*up|reverb|remix|nightcore)\b", " ", q))
-    query = f"{base} {v}".strip()
+    artist, _, title = q.partition("~") if "~" in q else ("", "", q)   # old buttons carried «artist title» in one piece
+    strip = lambda s: S.music_query(re.sub(r"(?i)\b(super\s+|ultra\s+)?(slowed|sped\s*up|speed\s*up|reverb|remix|nightcore)\b", " ", s))
+    base = strip(title); query = f"{base} {v}".strip()   # by the song name: slowed / sped up uploads are by other people
     tr = []
-    for job in (S.soundcloud(query, limit=10), legal(query, limit=4)):
-        try: tr += await job
-        except Exception as e: logging.warning("version: %s", e)
+    for r in await asyncio.gather(S.soundcloud(query, limit=10), S.youtube(query, limit=8), legal(query, limit=4), return_exceptions=True):
+        if isinstance(r, Exception): logging.warning("version: %s", r)
+        else: tr += r
     words = v.split()
-    good = [x for x in S.relevant(tr, base) if all(w in x.title.lower() for w in words) and (x.dur or 0) >= 60]
+    good = S.song_match(tr, artist, base, need=words) if artist else \
+           [x for x in S.relevant(tr, base) if all(w in x.title.lower() for w in words) and (x.dur or 0) >= 60]
     good.sort(key=lambda x: -(x.dur or 0) if v == "slowed" else 0)
     for t in good[:4]:   # the first that turns out to be a real full track is sent
         remember(t)

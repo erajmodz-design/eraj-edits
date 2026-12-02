@@ -215,5 +215,22 @@ def relevant(tracks: list, q: str) -> list:
     need = max(1, round(len(ws) * 0.6))
     return [t for t in tracks if sum(w in f"{t.artist} {t.title}".lower() for w in ws) >= need]
 
+def main_artist(artist: str) -> str:
+    """'h6itam, Penkramin & SNYSTA' -> 'h6itam' (re-uploads and slowed versions rarely list every artist)."""
+    return re.split(r"\s*(?:,|&|\bfeat\.?|\bft\.?|\bx\b)\s*", artist or "", maxsplit=1, flags=re.I)[0].strip()
+
+def song_match(tracks: list, artist: str, title: str, need: list | None = None) -> list:
+    """This song by its NAME: every meaningful word of the title must be there (a one-word title also needs the
+    main artist). Extra words in `need` (e.g. 'slowed') must be in the track's title too."""
+    tw = real_words(music_query(title)); aw = real_words(main_artist(artist))
+    if not tw: return []
+    out = []
+    for t in tracks:
+        text = f"{t.artist} {t.title}".lower()
+        if all(w in text for w in tw) and (len(tw) >= 2 or any(w in text for w in aw)) \
+           and all(w in t.title.lower() for w in (need or [])) and 60 <= (t.dur or 0) <= 900:
+            out.append(t)
+    return out
+
 def clean(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[\(\[].*?[\)\]]", "", text)).strip()
