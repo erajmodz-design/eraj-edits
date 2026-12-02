@@ -53,11 +53,11 @@ async def build_home():
         trend = mix(y_top[:5], a_trend[:5])
         try: jam = await S.jamendo(limit=6)
         except Exception: jam = []
-        top = y_top + a_trend + jam
+        top = (y_top + a_trend + jam)[:150]
         phonk = mix(y_phonk, a_phonk)
         if not phonk: phonk = await S.jamendo(tag="phonk", limit=10)
         for t in trend + top + phonk: B.remember(t)
-        return {"trending": [tj(t) for t in trend[:8]], "top": [tj(t) for t in top[:14]], "phonk": [tj(t) for t in phonk[:12]]}
+        return {"trending": [tj(t) for t in trend[:10]], "top": [tj(t) for t in top[:150]], "phonk": [tj(t) for t in phonk[:120]]}
 
 async def home(req):
     who(req)
@@ -87,7 +87,7 @@ async def search(req):
         try: tr = await S.soundcloud(q, limit=10)
         except Exception: tr = []
     else:   # owner 2026-12-02: the whole catalogue - YouTube (mainstream) + SoundCloud + Audius/Jamendo, mixed
-        yt, sc, lg = await asyncio.gather(S.youtube(q, limit=10), S.soundcloud(q, limit=8), B.legal(q, limit=6), return_exceptions=True)
+        yt, sc, lg = await asyncio.gather(S.youtube(q, limit=30), S.soundcloud(q, limit=15), B.legal(q, limit=8), return_exceptions=True)
         ok = lambda r: [] if isinstance(r, Exception) else r
         snipped = lambda t: B.DB.execute("SELECT 1 FROM snipped WHERE key=?", (t.key,)).fetchone()
         yt = [t for t in ok(yt) if S.songlike(t)]                            # no hour-long mixes
@@ -97,7 +97,7 @@ async def search(req):
             k = (t.artist.lower().strip(), t.title.lower().strip())
             if t.key in seen or k in seen: continue
             seen.add(t.key); seen.add(k); tr.append(t)
-        tr = tr[:20]
+        tr = tr[:50]
     for t in tr: B.remember(t)
     return web.json_response({"tracks": [tj(t) for t in tr]})
 

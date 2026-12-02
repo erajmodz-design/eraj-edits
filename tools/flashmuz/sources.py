@@ -272,8 +272,11 @@ def songlike(t, lo: int = 60, hi: int = 900) -> bool:
     return not MIX_RE.search(t.title or "")
 
 # «новые хиты 2026» on YouTube gives only hour-long compilations (owner's server test 2026-12-02): ask for single tracks
-HITS_Q = ["премьера трека 2026", "official audio 2026", "премьера клипа 2026"]
-PHONK_Q = ["phonk official audio", "drift phonk 2026 track"]
+# owner 2026-12-02: «такой маленький каталог» - many single-track searches, ~150 hits and ~100 phonk tracks
+HITS_Q = ["премьера трека 2026", "official audio 2026", "премьера клипа 2026", "новый трек 2026", "official music video 2026",
+          "рэп премьера 2026", "премьера песни 2026", "lyric video 2026", "хит 2026 official audio", "премьера 2025 трек"]
+PHONK_Q = ["phonk official audio", "drift phonk 2026 track", "brazilian phonk 2026", "funk phonk official audio",
+           "phonk 2025 track", "montagem phonk", "gym phonk track"]
 _yts: dict = {}
 async def yt_songs(queries: list, lo: int = 90, hi: int = 480) -> list:
     """Single songs from several YouTube searches, no compilations, no duplicates (kept 10 minutes)."""
@@ -281,7 +284,7 @@ async def yt_songs(queries: list, lo: int = 90, hi: int = 480) -> list:
     k = (tuple(queries), lo, hi); hit = _yts.get(k)
     if hit and _t.time() - hit[0] < 600: return hit[1]
     out, seen = [], set()
-    for r in await asyncio.gather(*[youtube(q, limit=15) for q in queries], return_exceptions=True):
+    for r in await asyncio.gather(*[youtube(q, limit=25) for q in queries], return_exceptions=True):
         if isinstance(r, Exception): continue
         for t in r:
             if t.key not in seen and songlike(t, lo, hi): seen.add(t.key); out.append(t)

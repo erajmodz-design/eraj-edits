@@ -30,7 +30,7 @@ def people_like_you(B, uid: int, mine: Counter, limit=30) -> Counter:
             if k not in mine: out[k] += shared
     return Counter(dict(out.most_common(limit)))
 
-async def for_you(B, uid: int, limit=20) -> dict:
+async def for_you(B, uid: int, limit=60) -> dict:
     mine, artists, genres = profile(B, uid)
     if not mine:
         res = await asyncio.gather(S.yt_songs(S.HITS_Q), S.audius(trending=True, limit=limit), return_exceptions=True)
