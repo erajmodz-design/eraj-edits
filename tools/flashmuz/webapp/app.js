@@ -59,9 +59,12 @@ const queue = []; // the list the current track came from (for next / previous)
 function rowsInto(box, tracks, emptyText) {
   box.textContent = "";
   if (!tracks.length) { const p = document.createElement("p"); p.className = "empty"; p.textContent = emptyText || "Пока пусто"; box.append(p); return; }
-  tracks.forEach((t, i) => {
+  addRows(box, tracks, tracks, 0);
+}
+function addRows(box, items, tracks, from) {   // tracks = the whole list (next / previous), items = rows to add
+  items.forEach((t, j) => { const i = from + j;
     const row = $("#row-t").content.firstElementChild.cloneNode(true);
-    row.style.animationDelay = `${Math.min(i, 10) * 35}ms`;
+    row.style.animationDelay = `${Math.min(j, 10) * 35}ms`;
     coverBg(row.querySelector(".cov"), t);
     row.querySelector("b").textContent = t.title;
     row.querySelector("span").textContent = [t.artist, t.dur ? fmt(t.dur) : ""].filter(Boolean).join(" · ");
@@ -75,6 +78,26 @@ function rowsInto(box, tracks, emptyText) {
   });
   markPlaying();
 }
+/* endless lists: near the bottom of Топ / Фонк / Для тебя the next page of fresh YouTube songs is added */
+const sentinel = document.createElement("div"); sentinel.className = "more-load"; $("#home-list").after(sentinel);
+const pageOf = {}; let loadingMore = false;
+async function loadMore() {
+  if (loadingMore || !["top", "phonk", "foryou"].includes(chip) || $("#home-main").classList.contains("hidden")) return;
+  const name = chip, list = name === "foryou" ? forYou?.tracks : homeData?.[name];
+  if (!list || !list.length) return;
+  loadingMore = true; sentinel.classList.add("on");
+  const page = pageOf[name] = (pageOf[name] ?? -1) + 1;
+  try {
+    const r = await api(`/api/more?list=${name === "phonk" ? "phonk" : "top"}&page=${page + (name === "foryou" ? 7 : 0)}`);
+    if (chip === name) {
+      const have = new Set(list.map((t) => t.key)), fresh = r.tracks.filter((t) => !have.has(t.key));
+      const from = list.length; list.push(...fresh); addRows($("#home-list"), fresh, list, from);
+    }
+  } catch (e) {}
+  loadingMore = false; sentinel.classList.remove("on");
+  if (sentinel.getBoundingClientRect().top < innerHeight + 600) loadMore();   // still at the bottom: keep going
+}
+new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) loadMore(); }, { rootMargin: "600px" }).observe(sentinel);
 function skeleton(box, n = 5) { box.textContent = ""; for (let i = 0; i < n; i++) { const d = document.createElement("div"); d.className = "skel"; box.append(d); } }
 function cardsInto(box, tracks) {
   box.textContent = "";

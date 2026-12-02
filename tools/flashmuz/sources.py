@@ -277,6 +277,20 @@ HITS_Q = ["премьера трека 2026", "official audio 2026", "премь
           "рэп премьера 2026", "премьера песни 2026", "lyric video 2026", "хит 2026 official audio", "премьера 2025 трек"]
 PHONK_Q = ["phonk official audio", "drift phonk 2026 track", "brazilian phonk 2026", "funk phonk official audio",
            "phonk 2025 track", "montagem phonk", "gym phonk track"]
+# endless lists (owner 2026-12-02: «за один клик весь каталог закончится»): each next page = 3 new searches from a big pool
+_G = ["поп", "рэп", "рок", "r&b", "электроника", "dance", "инди", "кавказская музыка", "таджикская музыка", "узбекская музыка",
+      "казахская музыка", "турецкая музыка", "k-pop", "latin", "hip hop", "edm", "lofi", "house", "trap", "drill", "русский рэп",
+      "грустная песня", "afrobeats", "reggaeton", "arabic song", "indian song", "rock ballad", "techno", "deep house", "шансон"]
+_S = ["премьера трека 2026", "official audio 2025", "new song 2026", "хит"]
+MORE_POOL = {"top": [f"{g} {s}" for s in _S for g in _G],
+             "phonk": [f"{g} {s}" for s in ("official audio", "2026", "2025", "track", "new")
+                       for g in ("phonk", "brazilian phonk", "drift phonk", "funk", "montagem", "slowed phonk", "aggressive phonk",
+                                 "house phonk", "phonk remix", "jersey club", "sigma phonk", "anime phonk")]}
+async def more_page(kind: str, page: int) -> list:
+    pool = MORE_POOL.get(kind) or MORE_POOL["top"]
+    qs = [pool[(page * 3 + i) % len(pool)] for i in range(3)]
+    return await yt_songs(qs)
+
 _yts: dict = {}
 async def yt_songs(queries: list, lo: int = 90, hi: int = 480) -> list:
     """Single songs from several YouTube searches, no compilations, no duplicates (kept 10 minutes)."""

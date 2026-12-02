@@ -78,6 +78,16 @@ async def foryou(req):
     for t in r["tracks"]: B.remember(t)
     return web.json_response({"why": r["why"], "personal": r["personal"], "tracks": [tj(t) for t in r["tracks"]]})
 
+async def more(req):
+    """The next page of an endless list (Топ / Фонк / Для тебя): fresh YouTube searches, songs only."""
+    who(req)
+    kind = req.query.get("list", "top"); kind = "phonk" if kind == "phonk" else "top"
+    try: page = max(0, min(500, int(req.query.get("page", "0"))))
+    except ValueError: page = 0
+    tr = await S.more_page(kind, page)
+    for t in tr: B.remember(t)
+    return web.json_response({"tracks": [tj(t) for t in tr]})
+
 async def search(req):
     u = who(req)
     q = S.clean(req.query.get("q", ""))[:100]
@@ -380,7 +390,7 @@ async def start(bot_module, port: int):
     app.router.add_static("/app/", os.path.join(HERE, "webapp"))
     for path, fn in (("/api/home", home), ("/api/search", search), ("/api/preview/{key}", preview), ("/api/me", me),
                      ("/api/library", library), ("/api/foryou", foryou), ("/api/admin", admin), ("/api/admin/people", admin_people), ("/api/shz", shz_preview),
-                     ("/api/admin/promos", admin_promos)):
+                     ("/api/admin/promos", admin_promos), ("/api/more", more)):
         app.router.add_get(path, fn)
     for path, fn in (("/api/send", send), ("/api/fav", fav), ("/api/pro", pro), ("/api/recognize", recognize), ("/api/admin/action", admin_action),
                      ("/api/promo", promo), ("/api/admin/promo", admin_promo), ("/api/owner/mode", owner_mode)):
