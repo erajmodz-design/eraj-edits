@@ -34,7 +34,11 @@ function toast(text) {
 
 /* ---------- covers: real picture, or a calm gradient made from the title ---------- */
 function coverBg(el, t) {
-  if (t.img) { el.style.backgroundImage = `url("${encodeURI(t.img)}")`; return; }
+  if (t.img) {
+    const url = encodeURI(t.img); el.classList.add("img-wait");
+    const im = new Image(); im.onload = () => { el.style.backgroundImage = `url("${url}")`; el.classList.remove("img-wait"); };
+    im.onerror = () => { t.img = ""; coverBg(el, t); el.classList.remove("img-wait"); }; im.src = t.img; return;
+  }
   let h = 0; for (const ch of t.title + t.artist) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const pairs = [["#0284c7", "#052e1a"], ["#16a34a", "#0c1a24"], ["#0e7490", "#0b0f14"], ["#38bdf8", "#14532d"], ["#22c55e", "#0b2230"]];
   const [a, b] = pairs[h % pairs.length];
@@ -98,14 +102,20 @@ function toggle(t, from) {
   else play(t, from);
 }
 function step(d) { const i = list.findIndex((x) => x.key === cur?.key); const n = list[i + d]; if (n) play(n, list); }
-audio.ontimeupdate = () => {
+let rafP = 0;
+function progressLoop() {
   const p = Math.max(0, audio.currentTime - startAt);
   if (p >= LEN) { audio.pause(); audio.currentTime = startAt; }
-  const k = Math.min(1, p / LEN) * 100;
-  $("#mini-bar").style.width = $("#pl-bar").style.width = `${k}%`;
-  $("#pl-cur").textContent = fmt(Math.min(p, LEN));
-  $("#mini-sub").textContent = `Прослушивание · ${fmt(Math.min(p, LEN))} / 0:30`;
-};
+  const k = Math.min(1, p / LEN);
+  $("#mini-bar").style.transform = $("#pl-bar").style.transform = `scaleX(${k})`;
+  knob.style.transform = `translateX(${k * $("#pl-prog .tr").clientWidth}px)`;
+  const tt = fmt(Math.min(p, LEN));
+  if ($("#pl-cur").textContent !== tt) { $("#pl-cur").textContent = tt; $("#mini-sub").textContent = `Прослушивание · ${tt} / 0:30`; }
+  rafP = audio.paused ? 0 : requestAnimationFrame(progressLoop);
+}
+const knob = document.createElement("i"); knob.className = "knob"; $("#pl-prog .tr").append(knob);
+audio.addEventListener("play", () => { cancelAnimationFrame(rafP); rafP = requestAnimationFrame(progressLoop); });
+audio.addEventListener("seeked", () => requestAnimationFrame(progressLoop));
 audio.onplay = audio.onpause = () => { const ic = audio.paused ? ICON.play : ICON.pause; $("#mini-pp").innerHTML = ic; $("#pl-pp").innerHTML = ic; markPlaying(); };
 audio.onerror = () => { if (cur) toast("Этот трек сейчас не играет, попробуй другой"); };
 function markPlaying() {
@@ -127,15 +137,17 @@ function fillPlayer() {
     .forEach((x) => { const s = document.createElement("span"); s.textContent = x; chips.append(s); });
   $("#pl-star").classList.toggle("on", favSet.has(cur.key));
 }
-function openPlayer() { fillPlayer(); $("#player").classList.add("open"); tg?.BackButton?.show(); }
-function closePlayer() { $("#player").classList.remove("open"); if (!$("#rec").classList.contains("hidden")) return; tg?.BackButton?.hide(); }
+const backdrop = document.createElement("div"); backdrop.className = "backdrop"; document.body.append(backdrop);
+backdrop.onclick = () => closePlayer();
+function openPlayer() { fillPlayer(); haptic(); $("#player").classList.add("open"); backdrop.classList.add("on"); document.body.classList.add("sheet-open"); tg?.BackButton?.show(); }
+function closePlayer() { $("#player").classList.remove("open"); backdrop.classList.remove("on"); document.body.classList.remove("sheet-open"); if (!$("#rec").classList.contains("hidden")) return; tg?.BackButton?.hide(); }
 /* drag the player down to close (follows the finger, flick closes) */
 (() => {
   const sh = $("#player"); let y0 = null, t0 = 0, dy = 0;
   sh.addEventListener("touchstart", (e) => { if (e.target.closest(".prog,.ctl,.get,.star")) return; y0 = e.touches[0].clientY; t0 = Date.now(); dy = 0; sh.style.transition = "none"; }, { passive: true });
-  sh.addEventListener("touchmove", (e) => { if (y0 === null) return; dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transform = `translateY(${dy}px)`; }, { passive: true });
+  sh.addEventListener("touchmove", (e) => { if (y0 === null) return; dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transform = `translateY(${dy}px)`; backdrop.style.opacity = String(.55 * Math.max(0, 1 - dy / 400)); }, { passive: true });
   sh.addEventListener("touchend", () => {
-    if (y0 === null) return; sh.style.transition = ""; sh.style.transform = "";
+    if (y0 === null) return; sh.style.transition = ""; sh.style.transform = ""; backdrop.style.opacity = "";
     const v = dy / Math.max(1, Date.now() - t0); y0 = null;
     if (dy > 140 || v > 0.6) closePlayer();
   });
@@ -162,9 +174,14 @@ async function loadHome() {
   cardsInto($("#trending"), homeData.trending);
   showChip(chip);
 }
+const ink = document.createElement("i"); ink.className = "ink"; $("#chips").append(ink);
+function moveInk() { const b = $("#chips button.on"); if (b) { ink.style.width = `${b.offsetWidth}px`; ink.style.transform = `translateX(${b.offsetLeft}px)`; } }
 async function showChip(name) {
+  const box = $("#home-list"), changed = chip !== name;
   chip = name;
   document.querySelectorAll("#chips button").forEach((b) => b.classList.toggle("on", b.dataset.list === name));
+  moveInk();
+  if (changed && box.children.length) { box.classList.add("fading"); await new Promise((r) => setTimeout(r, 160)); box.classList.remove("fading"); }
   if (name === "recent") { const lib = await loadLib(); return rowsInto($("#home-list"), lib.recent, "Здесь появятся треки, которые ты скачал"); }
   rowsInto($("#home-list"), homeData?.[name] || []);
 }
@@ -203,12 +220,17 @@ async function showFavs() {
 }
 $("#pl-star").onclick = async () => {
   if (!cur) return; haptic();
-  try { const r = await api("/api/fav", { key: cur.key }); r.fav ? favSet.add(cur.key) : favSet.delete(cur.key); fillPlayer(); toast(r.fav ? "Добавлено в избранное" : "Убрано из избранного"); }
+  try { const r = await api("/api/fav", { key: cur.key }); r.fav ? favSet.add(cur.key) : favSet.delete(cur.key); fillPlayer(); const st = $("#pl-star"); st.classList.remove("pop"); void st.offsetWidth; st.classList.add("pop"); toast(r.fav ? "Добавлено в избранное" : "Убрано из избранного"); }
   catch (e) { toast("Нет связи с ботом"); }
 };
 
 /* ---------- profile + PRO ---------- */
 let me = null;
+function countUp(el, to, of) {
+  const from = Number(el.dataset.v || 0); el.dataset.v = to; const t0 = performance.now();
+  const f = (now) => { const k = Math.min(1, (now - t0) / 600), e = 1 - Math.pow(1 - k, 3); el.textContent = `${Math.round(from + (to - from) * e)} из ${of}`; if (k < 1) requestAnimationFrame(f); };
+  requestAnimationFrame(f);
+}
 async function refreshMe() {
   try { me = await api("/api/me"); } catch (e) { return; }
   const letter = (me.name || tg?.initDataUnsafe?.user?.first_name || "?").trim().charAt(0).toUpperCase() || "?";
@@ -221,7 +243,7 @@ async function refreshMe() {
   if (me.pro) { const g = document.createElement("span"); g.className = "gold"; g.textContent = me.until ? `PRO до ${new Date(me.until * 1000).toLocaleDateString("ru-RU")}` : "PRO"; plan.append(g); }
   else { const f = document.createElement("span"); f.className = "free"; f.textContent = "Free"; plan.append(f, " бесплатный план"); }
   $("#use").classList.toggle("hidden", me.pro);
-  $("#u-dl").textContent = `${me.dl} из ${me.free_dl}`; $("#u-rec").textContent = `${me.rec} из ${me.free_rec}`;
+  countUp($("#u-dl"), me.dl, me.free_dl); countUp($("#u-rec"), me.rec, me.free_rec);
   requestAnimationFrame(() => { $("#u-dl-bar").style.width = `${Math.min(100, (me.dl / me.free_dl) * 100)}%`; $("#u-rec-bar").style.width = `${Math.min(100, (me.rec / me.free_rec) * 100)}%`; });
   const first = !me.paid_before, price = first ? me.prices.first : me.prices.month;
   $("#prow").classList.toggle("is-pro", me.pro);
@@ -303,12 +325,19 @@ function closeRec() { if (rec && rec.state === "recording") { rec.cancelled = tr
 $("#rec-x").onclick = closeRec;
 
 /* ---------- tabs ---------- */
+const ORDER = ["home", "favs", "profile"]; let curTab = "home";
+const pill = document.createElement("i"); pill.className = "pill"; $("#tabbar").prepend(pill);
+function movePill() { const a = $(".tb a.on"); if (!a) return; pill.style.width = `${a.offsetWidth}px`; pill.style.transform = `translateX(${a.offsetLeft}px)`; }
 function tab(name) {
   if (name === "rec") return openRec();
+  if (name === curTab) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
   haptic();
+  const dir = ORDER.indexOf(name) > ORDER.indexOf(curTab) ? "enter-r" : "enter-l"; curTab = name;
   document.querySelectorAll(".tb a").forEach((a) => a.classList.toggle("on", a.dataset.tab === name));
-  document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("on", s.id === `s-${name}`));
-  window.scrollTo({ top: 0 });
+  movePill();
+  document.querySelectorAll(".screen").forEach((sc) => { sc.classList.remove("enter-r", "enter-l"); sc.classList.toggle("on", sc.id === `s-${name}`); });
+  const scr = $(`#s-${name}`); void scr.offsetWidth; scr.classList.add(dir);
+  window.scrollTo({ top: 0, behavior: "instant" });
   if (name === "favs") showFavs();
   if (name === "profile") refreshMe();
 }
@@ -328,7 +357,12 @@ $("#mini").onclick = openPlayer;
 /* ---------- start ---------- */
 if (tg) {
   tg.ready(); tg.expand();
+  try { tg.disableVerticalSwipes?.(); } catch (e) {}   // a scroll down must not collapse the app
   try { tg.setHeaderColor("#050607"); tg.setBackgroundColor("#050607"); tg.setBottomBarColor?.("#050607"); } catch (e) {}
   tg.BackButton?.onClick(() => { if (!$("#rec").classList.contains("hidden")) closeRec(); else closePlayer(); });
 }
+document.addEventListener("touchstart", () => {}, { passive: true });   // :active press effect on every phone
 loadHome(); refreshMe(); loadLib();
+requestAnimationFrame(() => { movePill(); moveInk(); });
+document.fonts?.ready.then(() => { movePill(); moveInk(); });
+addEventListener("resize", () => { movePill(); moveInk(); });
