@@ -243,9 +243,10 @@ async function refreshMe() {
   const letter = (me.name || tg?.initDataUnsafe?.user?.first_name || "?").trim().charAt(0).toUpperCase() || "?";
   for (const el of [$("#ava"), $("#tab-ava")]) {
     el.textContent = letter; el.classList.toggle("pro", me.pro);
-    if (me.pro) { const b = document.createElement("em"); b.className = "pro-badge"; b.textContent = "PRO"; el.append(b); }
+
   }
   $("#pf-name").textContent = me.name || "Ты";
+  if (me.pro) { const m = document.createElement("em"); m.className = "pro-mark"; m.textContent = "PRO"; $("#pf-name").append(m); }
   const plan = $("#pf-plan"); plan.textContent = "";
   if (me.owner) { const g = document.createElement("span"); g.className = "gold"; g.textContent = "Владелец · PRO навсегда"; plan.append(g); }
   else if (me.pro) { const g = document.createElement("span"); g.className = "gold"; g.textContent = me.until ? `PRO до ${new Date(me.until * 1000).toLocaleDateString("ru-RU")}` : "PRO"; plan.append(g); }
@@ -406,12 +407,25 @@ $("#mini-dl").onclick = (e) => { e.stopPropagation(); cur && download(cur, $("#m
 $("#pl-dl").onclick = () => cur && download(cur, null);
 $("#mini").onclick = openPlayer;
 
+/* ---------- the Telegram «<» button: shown only while something can be closed ---------- */
+function syncBack() {
+  const open = !$("#rec").classList.contains("hidden") || $("#player").classList.contains("open") || $("#s-admin").classList.contains("on");
+  try { open ? tg?.BackButton?.show() : tg?.BackButton?.hide(); } catch (e) {}
+}
+new MutationObserver(syncBack).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] });
+
 /* ---------- start ---------- */
 if (tg) {
   tg.ready(); tg.expand();
   try { tg.disableVerticalSwipes?.(); } catch (e) {}   // a scroll down must not collapse the app
   try { tg.setHeaderColor("#050607"); tg.setBackgroundColor("#050607"); tg.setBottomBarColor?.("#050607"); } catch (e) {}
-  tg.BackButton?.onClick(() => { if (!$("#rec").classList.contains("hidden")) closeRec(); else if ($("#player").classList.contains("open")) closePlayer(); else if ($("#s-admin").classList.contains("on")) closeAdmin(); });
+  tg.BackButton?.onClick(() => {
+    if (!$("#rec").classList.contains("hidden")) closeRec();
+    else if ($("#player").classList.contains("open")) closePlayer();
+    else if ($("#s-admin").classList.contains("on")) closeAdmin();
+    else tg.close();
+    syncBack();
+  });
 }
 document.addEventListener("touchstart", () => {}, { passive: true });   // :active press effect on every phone
 loadHome(); refreshMe(); loadLib();
