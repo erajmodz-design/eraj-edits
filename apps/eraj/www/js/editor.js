@@ -1652,6 +1652,7 @@ function setupTransformPanel() {
       commit(); draw(); return renderTfCurve();
     }
     const b = e.target.closest("[data-tf]");
+    if (b && !tfItem && $("#screen-editor").classList.contains("mk-mode") && (b.dataset.tf === "kprev" || b.dataset.tf === "knext")) return jumpKey(b.dataset.tf === "kprev" ? -1 : 1);
     if (!b || !tfItem) return;
     ui.buzz();
     const v = b.dataset.tf;
@@ -2412,7 +2413,9 @@ function openMask(item) {
   const count = () => maskList(item).length;
   const pre = () => maskPre(sel === "matte" ? 0 : sel);
   const val = (k) => getProp(item, pre() + k, local());
-  const set = (k, v) => { if (cur()) { setProp(item, pre() + k, v, local(), fps); draw(); paintOv(); paint(); } };
+  let rafQ = 0;   // phone lag (owner 2026-12-02): many changes per frame -> one redraw per frame
+  const redraw = () => { if (rafQ) return; rafQ = requestAnimationFrame(() => { rafQ = 0; draw(); paintOv(); paint(); }); };
+  const set = (k, v) => { if (cur()) { setProp(item, pre() + k, v, local(), fps); redraw(); } };
   const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   /* variant A (owner 2026-12-01): thin shape icons, chips with values, one ruler dial like Перемещение */
   const PRM = { x: ["X", -100, 100, 100, "%"], y: ["Y", -100, 100, 100, "%"], w: ["Ширина", 2, 300, 100, "%"], h: ["Высота", 2, 300, 100, "%"],
@@ -2429,7 +2432,7 @@ function openMask(item) {
   const layerName = (l) => l.type === "text" ? `Текст «${String(l.text || "").slice(0, 12)}»` : { media: l.kind === "video" ? "Видео" : "Фото", shape: "Фигура", shape3d: "3D" }[l.type] || "Слой";
   body.dataset.title = "mask";
   body.innerHTML = `<div class="fx-head"><b>Маска</b><button class="mk-ib" data-mk="delpt" aria-label="Удалить точку" hidden>${DEL}</button><button class="mk-ib" data-mk="copy" aria-label="Копировать маску">${CP}</button><button class="mk-ib" data-mk="paste" aria-label="Вставить маску">${PS}</button>
-      <button class="mk-ib mk-inv" data-mk="invert" aria-label="Инверсия">${INV}</button><button class="adj-ok" data-mk="done" aria-label="Готово">${OK}</button></div>
+      <button class="mk-ib mk-inv" data-mk="invert" aria-label="Инверсия">${INV}</button><button class="mk-ib mk-star" data-mk="star" aria-label="Ключ">${STAR_SVG}</button><button class="adj-ok" data-mk="done" aria-label="Готово">${OK}</button></div>
     <div class="mk-list" id="mk-list"></div>
     <div class="mk-row">${MASK_SHAPES.map(([k, n, ic]) => `<button data-mshape="${k}"><svg viewBox="0 0 24 24">${ic}</svg><span>${n}</span></button>`).join("")}<button data-mshape="layer"><svg viewBox="0 0 24 24">${MK_LAYER_IC}</svg><span>Слой</span></button></div>
     <div class="mk-layers hidden" id="mk-layers"></div>
@@ -2457,6 +2460,7 @@ function openMask(item) {
     body.querySelector(".mk-inv").classList.toggle("on", mt ? !!item.matte?.invert : !!m?.invert);
     body.querySelector("[data-mk=invert]").disabled = !m && !mt;
     body.querySelector("[data-mk=copy]").disabled = !m;
+    body.querySelector(".mk-star").classList.toggle("on", hasBaseKeyAt(item, local(), fps));
     body.querySelector("[data-mk=paste]").disabled = !maskClip;
     body.querySelector("[data-mk=delpt]").hidden = !(m?.type === "pen" && penSel >= 0 && penSel < (m.pts?.length || 0));
     const chips = $("#mk-chips");
@@ -2703,18 +2707,29 @@ function openMask(item) {
       if (val("pts").length === n) setPts((P) => { P.splice(i, 1); return P; });   // no keys: the plain shape
       penSel = -1; commit(); draw(); paintOv(); paint(); return;
     }
+    if (a === "star") {   // the star key, like in Перемещение: every setting incl. the mask remembered here
+      ui.buzz(); toggleKey(item, local(), fps); commit(); draw(); paintOv(); paint(); renderKeyMarks(); updateKfButton(); return;
+    }
     if (a === "done") { ui.buzz(); closePick(); }
   };
   sheet.classList.add("fx-mode", "mask-mode");
   sheet.classList.remove("hidden");
+  const scr = $("#screen-editor");
+  scr.classList.add("mk-mode", "tf-layer");
+  const fitAbove = () => { const h = sheet.querySelector(".sheet")?.offsetHeight || 300; scr.style.setProperty("--mk-h", `${h}px`); fitStage(); renderTimeline(); paintOv(); };
+  requestAnimationFrame(() => requestAnimationFrame(fitAbove));
   $("#sheet-pick")._target = item;
-  $("#sheet-pick")._onHide = () => { ov.classList.add("hidden"); ov.innerHTML = ""; sheet.classList.remove("mask-mode"); openMask._repaint = null; commit(); };
+  $("#sheet-pick")._onHide = () => {
+    ov.classList.add("hidden"); ov.innerHTML = ""; sheet.classList.remove("mask-mode"); openMask._repaint = null; commit();
+    if (!tfItem) scr.classList.remove("tf-layer"); scr.classList.remove("mk-mode");
+    requestAnimationFrame(() => { if (project) { fitStage(); renderTimeline(); } });
+  };
   if (!sheet._maskObs) {   // closed any other way (tap beside, back): the frame goes too
     sheet._maskObs = new MutationObserver(() => { if (sheet.classList.contains("hidden")) { sheet._onHide?.(); sheet._onHide = null; } });
     sheet._maskObs.observe(sheet, { attributes: true, attributeFilter: ["class"] });
   }
   paint(); paintOv();
-  openMask._repaint = paintOv;
+  openMask._repaint = () => { paintOv(); body.querySelector(".mk-star")?.classList.toggle("on", hasBaseKeyAt(item, local(), fps)); };
 }
 /** Records canvas path calls so the same mask outline can be drawn as an SVG frame on the picture. */
 class Path2DRecorder {

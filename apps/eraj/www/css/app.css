@@ -1857,7 +1857,7 @@ body { font-family: Roboto, system-ui, sans-serif; }
 #sheet-pick.mask-mode { pointer-events: none; }
 #sheet-pick.mask-mode .sheet { pointer-events: auto; }
 .stage-wrap { position: relative; }
-#mask-ov { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 60; overflow: visible; touch-action: none; }
+#mask-ov { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 60; overflow: hidden; touch-action: none; }
 #mask-ov.hidden { display: none; }
 #mask-ov .mk-line { fill: #e8c76a14; stroke: #e8c76a; stroke-width: 1.6; stroke-dasharray: 5 4; pointer-events: none; }
 #mask-ov .mk-c { fill: #e8c76a; pointer-events: none; }
@@ -1931,3 +1931,12 @@ body { font-family: Roboto, system-ui, sans-serif; }
 #mask-ov rect.mk-pt.on { fill: #e8c76a; }
 #mask-ov circle.mk-hit { fill: transparent; stroke: none; }
 .mask-mode .mk-row button { font-size: 9.5px; letter-spacing: -.1px; }
+
+/* mask window (owner 2026-12-02): the object's row with its keys stays visible right above the window, like Перемещение */
+#screen-editor.mk-mode { padding-bottom: var(--mk-h, 300px); }
+#screen-editor.mk-mode .obj-panel, #screen-editor.mk-mode .fab { display: none !important; }
+#screen-editor.mk-mode .stage-wrap { overflow: hidden; }
+#screen-editor.mk-mode .timeline { flex: 0 0 86px !important; height: 86px !important; min-height: 86px !important; }
+#screen-editor.mk-mode .kf-nav { display: grid; }
+.mk-star.on { color: #e8c76a; }
+.mk-star.on .star-ico path { fill: #e8c76a; }
