@@ -167,5 +167,19 @@ def music_query(title: str) -> str:
     t = re.sub(r"[^\w\s'&-]", " ", t)
     return re.sub(r"\s+", " ", t).strip()[:80]
 
+GENERIC = {"editing", "edit", "edits", "process", "tutorial", "compilation", "amv", "anime", "montage", "preset", "capcut",
+           "alight", "motion", "alightmotion", "velocity", "transition", "transitions", "part", "pt", "fyp", "viral", "trend",
+           "trending", "new", "best", "my", "the", "a", "of", "and", "in", "on", "for", "how", "to", "make", "video", "shorts"}
+def real_words(q: str) -> list[str]:
+    """Words of a query that can name a song (not 'editing process', 'amv', 'capcut' ...)."""
+    return [w for w in re.findall(r"\w+", q.lower()) if w not in GENERIC and len(w) > 1]
+
+def relevant(tracks: list, q: str) -> list:
+    """Only results that really contain most of the query's meaningful words."""
+    ws = real_words(q)
+    if not ws: return []
+    need = max(1, round(len(ws) * 0.6))
+    return [t for t in tracks if sum(w in f"{t.artist} {t.title}".lower() for w in ws) >= need]
+
 def clean(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[\(\[].*?[\)\]]", "", text)).strip()

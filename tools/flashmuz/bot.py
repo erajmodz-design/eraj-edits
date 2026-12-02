@@ -191,10 +191,13 @@ async def youtube_fallback(msg: Message, t: S.Track):
     if not q and t.title not in ("Трек по ссылке", "Звук из видео"): q = S.music_query(f"{t.artist} {t.title}")
     if not q:
         return await msg.answer("YouTube не отдал этот трек. Напиши название — найду в другом месте.")
+    if not S.real_words(q):   # an edit / tutorial: the title has no song in it
+        return await msg.answer("YouTube не отдал ролик, а в его названии нет песни.\n\n🎙 Запиши экран с этой музыкой и отправь мне видео — я узнаю трек.")
     tr = []
     try: tr = await S.soundcloud(q, limit=5)
     except Exception as e: logging.warning("sc fallback: %s", e)
     tr += await legal(q, limit=3)
+    tr = S.relevant(tr, q)
     if not tr:
         return await msg.answer(f"YouTube не отдал трек, и «{esc(q)}» больше нигде не нашёлся. Попробуй ссылку из TikTok или Instagram.", parse_mode="HTML")
     await msg.answer(f"YouTube не отдал файл, но я нашёл «{esc(q)}» в других местах:", parse_mode="HTML", reply_markup=kb(tr))
