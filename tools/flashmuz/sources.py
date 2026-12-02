@@ -149,5 +149,23 @@ async def recognize(path: str) -> tuple[str, str] | None:
     tr = (out or {}).get("track")
     return (tr.get("subtitle", ""), tr.get("title", "")) if tr else None
 
+async def yt_title(url: str) -> str:
+    """Title of a YouTube video through the public oEmbed page (works even when downloads are blocked)."""
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as s:
+            async with s.get("https://www.youtube.com/oembed", params={"url": url, "format": "json"}) as r:
+                d = await r.json(content_type=None)
+        return music_query(d.get("title") or "")
+    except Exception:
+        return ""
+
+def music_query(title: str) -> str:
+    """'Song — Artist (Official Video) #phonk 🔥' -> 'Song Artist': no hashtags, brackets, emoji or junk words."""
+    t = re.sub(r"#\S+", " ", title)
+    t = re.sub(r"[\(\[].*?[\)\]]", " ", t)
+    t = re.sub(r"(?i)\b(official|video|audio|lyrics?|music|clip|hd|4k|mv|shorts?|edit|slowed|reverb|sped up|tiktok)\b", " ", t)
+    t = re.sub(r"[^\w\s'&-]", " ", t)
+    return re.sub(r"\s+", " ", t).strip()[:80]
+
 def clean(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[\(\[].*?[\)\]]", "", text)).strip()

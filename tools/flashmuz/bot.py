@@ -172,8 +172,8 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
             count(uid, "dl")
         except Exception as e:
             logging.warning("download %s: %s", t.key, e)
-            if "confirm you" in str(e) and "bot" in str(e):   # YouTube asks the server to prove it is not a bot
-                await msg.answer("YouTube сейчас не отдаёт этот трек. Пришли ссылку из TikTok или Instagram, или напиши название — найду в другом месте.")
+            if "confirm you" in str(e) and "bot" in str(e):   # YouTube blocks the server: find the same song elsewhere
+                await youtube_fallback(msg, t)
             else:
                 await msg.answer("Не получилось загрузить этот трек. Попробуй другой из списка.")
             return
@@ -184,6 +184,20 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
     DB.execute("UPDATE users SET sent=sent+1 WHERE id=?", (uid,)); DB.commit()
     n = DB.execute("SELECT sent FROM users WHERE id=?", (uid,)).fetchone()[0]
     if SPONSOR and AD_EVERY and n % AD_EVERY == 0 and not user(uid)["vip"]: await msg.answer(SPONSOR)
+
+async def youtube_fallback(msg: Message, t: S.Track):
+    """YouTube refused the server: take the video's title and look for the same song on SoundCloud / Audius / Jamendo."""
+    q = await S.yt_title(t.url) if t.src == "yt" else ""
+    if not q and t.title not in ("Трек по ссылке", "Звук из видео"): q = S.music_query(f"{t.artist} {t.title}")
+    if not q:
+        return await msg.answer("YouTube не отдал этот трек. Напиши название — найду в другом месте.")
+    tr = []
+    try: tr = await S.soundcloud(q, limit=5)
+    except Exception as e: logging.warning("sc fallback: %s", e)
+    tr += await legal(q, limit=3)
+    if not tr:
+        return await msg.answer(f"YouTube не отдал трек, и «{esc(q)}» больше нигде не нашёлся. Попробуй ссылку из TikTok или Instagram.", parse_mode="HTML")
+    await msg.answer(f"YouTube не отдал файл, но я нашёл «{esc(q)}» в других местах:", parse_mode="HTML", reply_markup=kb(tr))
 
 @dp.callback_query(F.data.startswith("fav:"))
 async def fav(c: CallbackQuery):
