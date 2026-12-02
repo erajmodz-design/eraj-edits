@@ -75,9 +75,13 @@ def user(uid: int) -> dict:
     if r[1] != today(): DB.execute("UPDATE users SET day=?, dl=0, rec=0 WHERE id=?", (today(), uid)); r = (r[0], today(), 0, 0, r[4])
     DB.commit()
     until = r[4] or 0
-    owner = bool(ADMIN) and uid == ADMIN   # the owner always has PRO, free
+    owner = bool(ADMIN) and uid == ADMIN   # the owner always has PRO, free, unless he switched himself to Free to see what people see
+    as_free = owner and bool(DB.execute("SELECT owner_free FROM users WHERE id=?", (uid,)).fetchone()[0])
+    if as_free: owner_pro = False
+    else: owner_pro = owner
     paid = bool(DB.execute("SELECT 1 FROM payments WHERE uid=? LIMIT 1", (uid,)).fetchone())   # a promo or a gift keeps the first-month discount
-    return {"vip": owner or bool(r[0]) or until > time.time(), "until": 0 if owner else until, "owner": owner, "dl": r[2], "rec": r[3], "paid_before": paid}
+    return {"vip": owner_pro or bool(r[0]) or until > time.time(), "until": 0 if owner_pro else until, "owner": owner, "as_free": as_free,
+            "dl": r[2], "rec": r[3], "paid_before": paid}
 def count(uid: int, what: str):   # what = "dl" | "rec"
     DB.execute(f"UPDATE users SET {what}={what}+1 WHERE id=?", (uid,))
     DB.execute(f"INSERT INTO stats (day, {what}) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET {what}={what}+1", (today(),)); DB.commit()
@@ -105,25 +109,41 @@ def track_kb(uid: int, key: str):
                                                   B(text="🎤 Следить за автором", callback_data=f"fol:{key}")]])
 
 # ---------- PRO for Telegram Stars ----------
+def discount(uid: int) -> dict | None:
+    """A discount from a promo code: {pct, plan: month|year|all, until, code} while it lasts, else None."""
+    r = DB.execute("SELECT disc_pct, disc_plan, disc_until, disc_code FROM users WHERE id=?", (uid,)).fetchone()
+    if not r or not r[0] or (r[2] or 0) < time.time(): return None
+    return {"pct": r[0], "plan": r[1] or "all", "until": r[2], "code": r[3] or ""}
+def price_for(uid: int, plan: str) -> int:
+    """The price this person pays, decided HERE on the server (the invoice and the payment check use the same number)."""
+    base = PRICES[plan]; d = discount(uid)
+    if d and (d["plan"] == "all" or d["plan"] == ("month" if plan in ("first", "month") else "year")):
+        return max(1, round(base * (100 - d["pct"]) / 100))
+    return base
 async def pro_invoice_link(uid: int, plan: str) -> str:
     if plan not in PRICES: plan = "month"
     if plan == "first" and user(uid)["paid_before"]: plan = "month"   # the discount is only for the very first month
     title = {"first": "FlashMuz PRO · первый месяц", "month": "FlashMuz PRO · месяц", "year": "FlashMuz PRO · год"}[plan]
+    price = price_for(uid, plan)
+    if price < PRICES[plan]: title += f" · скидка −{discount(uid)['pct']}%"
     return await bot.create_invoice_link(title=title, description="Без лимитов, без рекламы, новинки любимых авторов.",
-                                         payload=f"pro:{plan}:{uid}", currency="XTR", prices=[LabeledPrice(label=title, amount=PRICES[plan])])
+                                         payload=f"pro:{plan}:{uid}", currency="XTR", prices=[LabeledPrice(label=title, amount=price)])
 
 def pro_kb(uid: int):
     first = not user(uid)["paid_before"]
-    plan, price = ("first", PRICES["first"]) if first else ("month", PRICES["month"])
-    return InlineKeyboardMarkup(inline_keyboard=[[B(text=f"⭐ PRO · {'первый месяц ' if first else ''}{price} ⭐", callback_data=f"pro:{plan}")],
-                                                 [B(text=f"Год · {PRICES['year']} ⭐", callback_data="pro:year")]])
+    plan = "first" if first else "month"
+    tag = lambda p: f"{PRICES[p]} → {price_for(uid, p)}" if price_for(uid, p) < PRICES[p] else str(PRICES[p])
+    return InlineKeyboardMarkup(inline_keyboard=[[B(text=f"⭐ PRO · {'первый месяц ' if first else ''}{tag(plan)} ⭐", callback_data=f"pro:{plan}")],
+                                                 [B(text=f"Год · {tag('year')} ⭐", callback_data="pro:year")]])
 
 @dp.message(Command("pro"))
 async def pro_cmd(m: Message):
     u = user(m.from_user.id)
     if u["vip"]:
         return await m.answer(f"👑 У тебя PRO до {time.strftime('%d.%m.%Y', time.localtime(u['until']))}." if u["until"] else "👑 У тебя PRO.")
-    await m.answer("👑 <b>FlashMuz PRO</b>\n\n• Слушай треки целиком в приложении\n• Качай сколько хочешь, без паузы\n• Узнавай любой трек из ТикТока\n• Ни одной рекламы\n• Новинки любимых авторов первым\n\n🎟 Есть промокод? /promo",
+    d = discount(m.from_user.id)
+    sale = f"\n\n🏷 Твоя скидка −{d['pct']}% {PLAN_WORD[d['plan']]} до {time.strftime('%d.%m', time.localtime(d['until']))}" if d else ""
+    await m.answer("👑 <b>FlashMuz PRO</b>\n\n• Слушай треки целиком в приложении\n• Качай сколько хочешь, без паузы\n• Узнавай любой трек из ТикТока\n• Ни одной рекламы\n• Новинки любимых авторов первым\n\n🎟 Есть промокод? /promo" + sale,
                    parse_mode="HTML", reply_markup=pro_kb(m.from_user.id))
 
 @dp.callback_query(F.data.startswith("pro:"))
@@ -136,7 +156,7 @@ async def pro_buy(c: CallbackQuery):
 async def pre_checkout(q: PreCheckoutQuery):
     parts = (q.invoice_payload or "").split(":")
     ok = len(parts) == 3 and parts[0] == "pro" and parts[1] in PRICES and parts[2] == str(q.from_user.id) \
-         and q.currency == "XTR" and q.total_amount == PRICES[parts[1]]
+         and q.currency == "XTR" and q.total_amount == price_for(q.from_user.id, parts[1])
     await q.answer(ok=ok, error_message=None if ok else "Счёт устарел, открой PRO ещё раз.")
 
 @dp.message(F.successful_payment)
@@ -146,7 +166,9 @@ async def paid(m: Message):
     start = max(time.time(), u["until"] or 0)
     until = int(start + PLAN_DAYS.get(plan, 30) * 86400)
     DB.execute("INSERT OR IGNORE INTO payments VALUES (?,?,?,?,?)", (sp.telegram_payment_charge_id, uid, sp.total_amount, plan, int(time.time())))
-    DB.execute("UPDATE users SET vip_until=? WHERE id=?", (until, uid)); DB.commit()
+    DB.execute("UPDATE users SET vip_until=? WHERE id=?", (until, uid))
+    if sp.total_amount < PRICES.get(plan, 0): DB.execute("UPDATE users SET disc_pct=0 WHERE id=?", (uid,))   # a discount is for one purchase
+    DB.commit()
     await m.answer(f"👑 PRO включён до {time.strftime('%d.%m.%Y', time.localtime(until))}. Спасибо!")
 
 @dp.message(Command("paysupport"))
@@ -158,8 +180,15 @@ DB.executescript("""
 CREATE TABLE IF NOT EXISTS promos (code TEXT PRIMARY KEY, days INTEGER, max_uses INTEGER, expires INTEGER, created INTEGER, active INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS promo_uses (code TEXT, uid INTEGER, ts INTEGER, PRIMARY KEY (code, uid));
 """)
-try: DB.execute("ALTER TABLE promos ADD COLUMN kind TEXT DEFAULT 'code'")   # code = typed by people | link = only by the link
-except sqlite3.OperationalError: pass
+for sql in ("ALTER TABLE promos ADD COLUMN kind TEXT DEFAULT 'code'",   # code = typed by people | link = only by the link
+            "ALTER TABLE promos ADD COLUMN pct INTEGER DEFAULT 0",       # 0 = gives PRO days; N = gives −N % on one purchase
+            "ALTER TABLE promos ADD COLUMN plan TEXT DEFAULT 'all'",     # the discount is for: month | year | all
+            "ALTER TABLE users ADD COLUMN disc_pct INTEGER DEFAULT 0", "ALTER TABLE users ADD COLUMN disc_plan TEXT DEFAULT ''",
+            "ALTER TABLE users ADD COLUMN disc_until INTEGER DEFAULT 0", "ALTER TABLE users ADD COLUMN disc_code TEXT DEFAULT ''",
+            "ALTER TABLE users ADD COLUMN owner_free INTEGER DEFAULT 0"):
+    try: DB.execute(sql)
+    except sqlite3.OperationalError: pass
+PLAN_WORD = {"month": "на месяц", "year": "на год", "all": "на месяц и год"}
 PROMO_RE = re.compile(r"^[A-Za-z0-9_-]{3,20}$")   # stored as the owner typed it; matched without caring about case
 _promo_fails: dict = {}   # uid -> times of wrong codes: 5 wrong codes an hour, then a pause (no guessing)
 def promo_norm(code: str) -> str: return (code or "").strip().replace(" ", "")[:20]
@@ -168,16 +197,22 @@ def redeem(uid: int, code: str) -> tuple[bool, str]:
     now = time.time(); code = promo_norm(code)
     fails = [t for t in _promo_fails.get(uid, []) if now - t < 3600]; _promo_fails[uid] = fails
     if len(fails) >= 5: return False, "Слишком много неверных кодов. Попробуй через час."
-    r = DB.execute("SELECT code, days, max_uses, expires, active FROM promos WHERE UPPER(code)=UPPER(?)", (code,)).fetchone() if PROMO_RE.match(code) else None
+    r = DB.execute("SELECT code, days, max_uses, expires, active, pct, plan FROM promos WHERE UPPER(code)=UPPER(?)", (code,)).fetchone() if PROMO_RE.match(code) else None
     if not r: fails.append(now); return False, "Такого промокода нет. Проверь буквы и цифры."
-    code, days, max_uses, expires, active = r
+    code, days, max_uses, expires, active, pct, plan = r
     used = DB.execute("SELECT COUNT(*) FROM promo_uses WHERE code=?", (code,)).fetchone()[0]
     if not active: return False, "Этот промокод выключен."
     if expires and now > expires: return False, "Срок промокода закончился."
     if DB.execute("SELECT 1 FROM promo_uses WHERE code=? AND uid=?", (code, uid)).fetchone(): return False, "Ты уже активировал этот промокод."
     if used >= max_uses: return False, "Активации закончились — кто-то успел раньше."
     u = user(uid)
-    if u["owner"]: return True, f"Код рабочий: {days} дн PRO, осталось {max_uses - used} из {max_uses}. У тебя PRO навсегда, поэтому активация не списана."
+    gift = f"скидка −{pct}% {PLAN_WORD.get(plan, '')}" if pct else f"{days} дн PRO"
+    if u["owner"] and not u["as_free"]: return True, f"Код рабочий: {gift}, осталось {max_uses - used} из {max_uses}. У тебя PRO навсегда, поэтому активация не списана."
+    if pct:
+        DB.execute("INSERT INTO promo_uses VALUES (?,?,?)", (code, uid, int(now)))
+        DB.execute("UPDATE users SET disc_pct=?, disc_plan=?, disc_until=?, disc_code=? WHERE id=?", (pct, plan, expires, code, uid)); DB.commit()
+        ex = PRICES["year"] if plan == "year" else PRICES["first"] if not u["paid_before"] else PRICES["month"]
+        return True, f"Скидка −{pct}% {PLAN_WORD.get(plan, '')}: {ex} → {max(1, round(ex * (100 - pct) / 100))} ⭐. Действует до {time.strftime('%d.%m', time.localtime(expires))}, купить — /pro"
     until = int(max(now, u["until"] or 0) + days * 86400)
     DB.execute("INSERT INTO promo_uses VALUES (?,?,?)", (code, uid, int(now)))
     DB.execute("UPDATE users SET vip_until=? WHERE id=?", (until, uid)); DB.commit()

@@ -144,7 +144,14 @@ async def me(req):
         "name": (u.get("first_name") or "")[:40], "pro": st["vip"], "until": st["until"], "paid_before": st["paid_before"],
         "dl": st["dl"], "rec": st["rec"], "free_dl": B.FREE_DL, "free_rec": B.FREE_REC,
         "favs": n("SELECT COUNT(*) FROM favs WHERE uid=?"), "artists": n("SELECT COUNT(*) FROM follows WHERE uid=?"),
-        "prices": B.PRICES, "owner": st["owner"], "stats": my_stats(u["id"])})
+        "prices": B.PRICES, "owner": st["owner"], "as_free": st["as_free"], "stats": my_stats(u["id"]),
+        "now": {p: B.price_for(u["id"], p) for p in B.PRICES}, "disc": B.discount(u["id"])})
+
+async def owner_mode(req):
+    """The owner switches himself between PRO and Free to see the app as people see it."""
+    u = owner_only(req); free = bool((await req.json()).get("free"))
+    B.DB.execute("UPDATE users SET owner_free=? WHERE id=?", (1 if free else 0, u["id"])); B.DB.commit()
+    return web.json_response({"ok": True, "free": free})
 
 def my_stats(uid: int) -> dict:
     """«Твоя музыка» in the profile: only this user's own numbers."""
@@ -226,13 +233,13 @@ async def promo(req):
     return web.json_response({"ok": ok, "text": text})
 
 def promo_row(code: str) -> dict:
-    days, max_uses, expires, created, active, kind = B.DB.execute("SELECT days, max_uses, expires, created, active, kind FROM promos WHERE code=?", (code,)).fetchone()
+    days, max_uses, expires, created, active, kind, pct, plan = B.DB.execute("SELECT days, max_uses, expires, created, active, kind, pct, plan FROM promos WHERE code=?", (code,)).fetchone()
     used = B.DB.execute("SELECT COUNT(*) FROM promo_uses WHERE code=?", (code,)).fetchone()[0]
     # who bought PRO after taking the code: does the code bring money
     bought = B.DB.execute("SELECT COUNT(DISTINCT p.uid) FROM payments p JOIN promo_uses u ON u.uid=p.uid AND p.ts>u.ts WHERE u.code=?", (code,)).fetchone()[0]
     last = B.DB.execute("SELECT u.uid, u.ts, s.name, s.uname FROM promo_uses u LEFT JOIN users s ON s.id=u.uid WHERE u.code=? ORDER BY u.ts DESC LIMIT 30", (code,)).fetchall()
     state = "off" if not active else "ended" if expires and time.time() > expires else "full" if used >= max_uses else "on"
-    return {"code": code, "kind": kind or "code", "days": days, "max": max_uses, "used": used, "expires": expires, "created": created, "state": state, "bought": bought,
+    return {"code": code, "kind": kind or "code", "pct": pct or 0, "plan": plan or "all", "days": days, "max": max_uses, "used": used, "expires": expires, "created": created, "state": state, "bought": bought,
             "who": [{"id": i, "ts": t, "name": n or "", "uname": un or ""} for i, t, n, un in last]}
 
 async def admin_promos(req):
@@ -256,15 +263,19 @@ async def admin_promo(req):
     if act == "create":
         if exists: return web.json_response({"ok": False, "error": "Такой код уже есть"})
         try:
-            days = int(body.get("days")); uses = int(body.get("uses"))
+            pct = int(body.get("pct") or 0) if body.get("gift") == "disc" else 0
+            plan = str(body.get("plan")) if body.get("plan") in ("month", "year", "all") else "all"
+            days = int(body.get("days") or 0) if not pct else 0; uses = int(body.get("uses"))
             y, m, d = (int(x) for x in str(body.get("until", "")).split("-"))
             from datetime import datetime; from zoneinfo import ZoneInfo
             expires = int(datetime(y, m, d, 23, 59, 59, tzinfo=ZoneInfo(OWNER_TZ)).timestamp())
         except Exception: return web.json_response({"ok": False, "error": "Проверь дни, активации и дату"})
-        if not (1 <= days <= 365): return web.json_response({"ok": False, "error": "Дней PRO: от 1 до 365"})
+        if body.get("gift") == "disc" and not (5 <= pct <= 95): return web.json_response({"ok": False, "error": "Скидка: от 5 до 95 %"})
+        if not pct and not (1 <= days <= 365): return web.json_response({"ok": False, "error": "Дней PRO: от 1 до 365"})
         if not (1 <= uses <= 100000): return web.json_response({"ok": False, "error": "Активаций: от 1 до 100 000"})
         if expires < time.time(): return web.json_response({"ok": False, "error": "Дата уже прошла"})
-        B.DB.execute("INSERT INTO promos (code, days, max_uses, expires, created, active, kind) VALUES (?,?,?,?,?,1,?)", (code, days, uses, expires, int(time.time()), kind))
+        B.DB.execute("INSERT INTO promos (code, days, max_uses, expires, created, active, kind, pct, plan) VALUES (?,?,?,?,?,1,?,?,?)",
+                     (code, days, uses, expires, int(time.time()), kind, pct, plan))
     elif act in ("off", "on"):
         if not exists: return web.json_response({"ok": False, "error": "Нет такого кода"})
         B.DB.execute("UPDATE promos SET active=? WHERE code=?", (1 if act == "on" else 0, code))
@@ -347,7 +358,7 @@ async def start(bot_module, port: int):
                      ("/api/admin/promos", admin_promos)):
         app.router.add_get(path, fn)
     for path, fn in (("/api/send", send), ("/api/fav", fav), ("/api/pro", pro), ("/api/recognize", recognize), ("/api/admin/action", admin_action),
-                     ("/api/promo", promo), ("/api/admin/promo", admin_promo)):
+                     ("/api/promo", promo), ("/api/admin/promo", admin_promo), ("/api/owner/mode", owner_mode)):
         app.router.add_post(path, fn)
     runner = web.AppRunner(app); await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", port).start()   # only Caddy (on the same server) talks to it

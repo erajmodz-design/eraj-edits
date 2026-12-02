@@ -277,3 +277,11 @@ body.loading-track #mini-pp::after,body.loading-track #pl-pp::after{content:"";p
 .pc-act.lk{grid-template-columns:1fr 1fr}.pc-act.lk .main{grid-column:1/-1;height:42px;font-size:13.5px}.pc-act button.main{background:var(--sky);color:#050607;border-color:transparent}
 .pc.fresh{border-color:#38bdf866;animation:in .4s var(--ease) both,glowIn 1.6s var(--ease)}
 @keyframes glowIn{0%{box-shadow:0 0 0 0 #38bdf855}40%{box-shadow:0 0 0 6px #38bdf822}100%{box-shadow:0 0 0 0 #38bdf800}}
+.omode{display:flex;align-items:center;gap:12px;margin-top:14px}.omode>span{font-size:12.5px;color:var(--mut);flex:none}
+.omode .seg{flex:1;margin:0}.omode .seg button{height:30px;font-size:13px}.omode .seg-ink{height:30px}
+#om-seg button[data-m="pro"].on{color:var(--yel)}
+.mysale{margin-top:12px;font-size:13px;color:#fde68a;background:#ffd21f12;border:1px solid #ffd21f33;border-radius:12px;padding:9px 12px;text-wrap:balance}
+s.old{opacity:.55;margin-right:2px;text-decoration-thickness:2px}
+.pplan{grid-column:1/-1}.pplan>span{display:block;font-size:11.5px;color:var(--mut);margin-bottom:5px}
+.pplan div{display:flex;gap:6px}.pplan button{flex:1;height:38px;border-radius:10px;border:1px solid var(--line);font-size:13px;color:var(--mut)}
+.pplan button.on{color:#050607;background:var(--sky);border-color:transparent;font-weight:700}

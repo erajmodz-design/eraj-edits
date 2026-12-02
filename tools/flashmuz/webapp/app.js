@@ -268,18 +268,21 @@ async function refreshMe() {
   $("#pf-name").textContent = me.name || "Ты";
   if (me.pro) { const m = document.createElement("em"); m.className = "pro-mark"; m.textContent = "PRO"; $("#pf-name").append(m); }
   const plan = $("#pf-plan"); plan.textContent = "";
-  if (me.owner) { const g = document.createElement("span"); g.className = "gold"; g.textContent = "Владелец · PRO навсегда"; plan.append(g); }
+  if (me.owner && !me.as_free) { const g = document.createElement("span"); g.className = "gold"; g.textContent = "Владелец · PRO навсегда"; plan.append(g); }
   else if (me.pro) { const g = document.createElement("span"); g.className = "gold"; g.textContent = me.until ? `PRO до ${new Date(me.until * 1000).toLocaleDateString("ru-RU")}` : "PRO"; plan.append(g); }
   else { const f = document.createElement("span"); f.className = "free"; f.textContent = "Free"; plan.append(f, " бесплатный план"); }
   $("#use").classList.toggle("hidden", me.pro);
   countUp($("#u-dl"), me.dl, me.free_dl); countUp($("#u-rec"), me.rec, me.free_rec);
   requestAnimationFrame(() => { $("#u-dl-bar").style.width = `${Math.min(100, (me.dl / me.free_dl) * 100)}%`; $("#u-rec-bar").style.width = `${Math.min(100, (me.rec / me.free_rec) * 100)}%`; });
   const first = !me.paid_before, price = first ? me.prices.first : me.prices.month;
-  $("#prow").classList.toggle("is-pro", me.pro); $("#prow").classList.toggle("hidden", me.owner);
-  $("#pro-sub").textContent = me.pro ? "Активен — спасибо!" : `Без ограничений · от ${me.prices.first} ⭐`;
-  $("#buy-main").textContent = me.pro ? "Продлить на месяц" : first ? `Попробовать PRO · ${price} ⭐` : `PRO на месяц · ${price} ⭐`;
+  $("#prow").classList.toggle("is-pro", me.pro); $("#prow").classList.toggle("hidden", me.owner && !me.as_free);
+  $("#omode").classList.toggle("hidden", !me.owner); if (me.owner) requestAnimationFrame(() => paintMode(me.as_free ? "free" : "pro"));
+  const sale = $("#mysale"); sale.classList.toggle("hidden", !me.disc || me.pro);
+  if (me.disc) sale.textContent = `🏷 Твоя скидка −${me.disc.pct}% ${PLAN_WORD[me.disc.plan]} до ${fullDate(me.disc.until)}`;
+  $("#pro-sub").textContent = me.pro ? "Активен — спасибо!" : `Без ограничений · от ${Math.min(me.now?.first ?? me.prices.first, me.now?.month ?? me.prices.month)} ⭐`;
+  priceBtn($("#buy-main"), me.pro ? "Продлить на месяц · " : first ? "Попробовать PRO · " : "PRO на месяц · ", me.pro ? "month" : first ? "first" : "month");
   $("#buy-main").dataset.plan = first && !me.pro ? "first" : "month";
-  $("#buy-year").textContent = `Год сразу · ${me.prices.year} ⭐`;
+  priceBtn($("#buy-year"), "Год сразу · ", "year");
   $("#buy-sub").textContent = first ? `Дальше ${me.prices.month} ⭐ в месяц · без автосписаний` : "Без автосписаний";
   $("#pf-artists").textContent = me.artists; $("#pf-favs").textContent = me.favs;
   $("#ms-plays").textContent = me.stats.plays; $("#ms-dls").textContent = me.stats.dls;
@@ -287,7 +290,7 @@ async function refreshMe() {
   $("#owner-btn").classList.toggle("hidden", !me.owner);
   $("#lim-n").textContent = `${me.dl}/${me.free_dl}`;
   $("#lim-t").textContent = `Ты скачал ${me.free_dl} треков. Хочешь дальше без паузы?`;
-  $("#lim-buy").textContent = first ? `Продолжить с PRO · ${price} ⭐` : `PRO на месяц · ${price} ⭐`;
+  priceBtn($("#lim-buy"), first ? "Продолжить с PRO · " : "PRO на месяц · ", first ? "first" : "month");
   $("#lim-buy").dataset.plan = first ? "first" : "month";
   $("#lim-sub").textContent = first ? `Дальше ${me.prices.month} ⭐ в месяц · без автосписаний` : "";
 }
@@ -303,6 +306,23 @@ $("#promo-form").onsubmit = async (e) => {
     if (r.ok) { okHaptic(); q.value = ""; refreshMe(); } else haptic("heavy");
   } catch (err) { msg.className = "promo-msg bad"; msg.textContent = "Нет связи с ботом, попробуй ещё раз"; }
   go.disabled = false; go.classList.remove("wait");
+};
+/* a price with the discount: old price crossed out, new one next to it */
+function priceBtn(btn, text, plan) {
+  btn.textContent = text; const now = me.now?.[plan] ?? me.prices[plan], old = me.prices[plan];
+  if (now < old) { btn.append(el("s", "old", `${old}`), ` ${now} ⭐`); } else btn.append(`${old} ⭐`);
+}
+const PLAN_WORD = { month: "на месяц", year: "на год", all: "на месяц и год" };
+/* the owner looks at the app as Free or as PRO; the server switches it (limits, 30 s, buy buttons are real) */
+function paintMode(m) {
+  document.querySelectorAll("#om-seg button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
+  const on = $(`#om-seg button[data-m="${m}"]`), ink = $("#om-seg .seg-ink"); ink.style.width = `${on.offsetWidth}px`; ink.style.transform = `translateX(${on.offsetLeft}px)`;
+}
+$("#om-seg").onclick = async (e) => {
+  const b = e.target.closest("button"); if (!b || b.classList.contains("on")) return;
+  haptic("medium"); paintMode(b.dataset.m);
+  try { await api("/api/owner/mode", { free: b.dataset.m === "free" }); okHaptic(); toast(b.dataset.m === "free" ? "Ты сейчас как обычный пользователь" : "PRO снова включён"); refreshMe(); }
+  catch (err) { toast("Нет связи с ботом"); refreshMe(); }
 };
 $("#prow .prow-h").onclick = () => { haptic(); $("#prow").classList.toggle("open"); };
 async function buy(plan) {
@@ -395,7 +415,7 @@ function admPane(p) {
   document.querySelectorAll("#adm-seg button").forEach((b) => b.classList.toggle("on", b.dataset.p === p));
   const on = $(`#adm-seg button[data-p="${p}"]`); segInk.style.width = `${on.offsetWidth}px`; segInk.style.transform = `translateX(${on.offsetLeft}px)`;
   document.querySelectorAll("#s-admin .pane").forEach((x) => x.classList.toggle("hidden", x.id !== `p-${p}`));
-  if (p === "promo") { loadPromos(); requestAnimationFrame(() => setKind(pnKind)); }
+  if (p === "promo") { loadPromos(); requestAnimationFrame(() => { setKind(pnKind); setGift(pnGift); }); }
   if (p === "people") loadPeople($("#ppl-q").value);
 }
 $("#adm-seg").onclick = (e) => { const b = e.target.closest("button"); if (b) { haptic(); admPane(b.dataset.p); } };
@@ -480,7 +500,10 @@ function copyOld(text, done) { const t = document.createElement("textarea"); t.v
 const fullDate = (t) => new Date(t * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
 function promoPost(p) {
   const link = botName ? `https://t.me/${botName}?start=promo_${p.code}` : "";
-  if (p.kind === "link") return [`🎁 Подарок подписчикам: ${p.days} дн FlashMuz PRO бесплатно — музыка без лимитов и рекламы.`, "",
+  const gift = p.pct ? `скидка −${p.pct}% на FlashMuz PRO ${PLAN_WORD[p.plan]}` : `${p.days} дн FlashMuz PRO бесплатно`;
+  if (p.pct && p.kind !== "link") return [`🏷 Промокод для подписчиков: ${p.code}`, `${gift[0].toUpperCase()}${gift.slice(1)} — музыка без лимитов и рекламы.`, "",
+    link && `Активируй в один тап: ${link}`, `или напиши боту: /promo ${p.code}`, "", `Всего ${p.max} активаций, действует до ${fullDate(p.expires)}.`].join("\n").replace(/\n{3,}/g, "\n\n");
+  if (p.kind === "link") return [`🎁 Подарок подписчикам: ${gift} — музыка без лимитов и рекламы.`, "",
     `Жми ссылку, потом «Запустить»: ${link}`, "", `Всего ${p.max} мест, действует до ${fullDate(p.expires)}.`].join("\n");
   return [`🎁 Промокод для подписчиков: ${p.code}`, `${p.days} дн FlashMuz PRO бесплатно — музыка без лимитов и рекламы.`, "",
     link && `Активируй в один тап: ${link}`, `или напиши боту: /promo ${p.code}`, "", `Всего ${p.max} активаций, действует до ${fullDate(p.expires)}.`].filter((x) => x !== false && x !== null).join("\n").replace(/\n{3,}/g, "\n\n");
@@ -489,7 +512,7 @@ const STATE = { on: ["работает", "on"], off: ["выключен", "off"]
 function promoCard(p, i) {
   const c = el("div", "pc"); c.style.animationDelay = `${Math.min(i, 8) * 40}ms`; c.dataset.code = p.code;
   const head = el("div", "pc-h"); head.append(el("b", "pc-code", p.kind === "link" ? "🔗 По ссылке" : p.code), el("span", `pc-st ${STATE[p.state][1]}`, STATE[p.state][0]));
-  const meta = el("p", "pc-meta", `${p.days} дн PRO · до ${fullDate(p.expires)}${p.bought ? ` · купили PRO после: ${p.bought}` : ""}`);
+  const meta = el("p", "pc-meta", `${p.pct ? `−${p.pct}% ${PLAN_WORD[p.plan]}` : `${p.days} дн PRO`} · до ${fullDate(p.expires)}${p.bought ? ` · купили PRO после: ${p.bought}` : ""}`);
   const bar = el("div", "pc-bar"); const fill = el("i"); bar.append(fill);
   requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = `${Math.min(100, (p.used / p.max) * 100)}%`; }));
   const cnt = el("p", "pc-cnt"); cnt.append(el("b", "", p.used), ` из ${p.max} активаций`);
@@ -519,6 +542,18 @@ async function promoAct(code, action) {
     okHaptic(); toast(action === "off" ? "Выключен" : "Включён"); loadPromos(); } catch (e) { toast("Нет доступа"); }
 }
 $("#pn-code").oninput = (e) => { e.target.value = e.target.value.replace(/[^A-Za-z0-9_-]/g, ""); };
+let pnGift = "pro", pnPlan = "all";
+function segTo(nav, attr, val) {
+  document.querySelectorAll(`${nav} button`).forEach((b) => b.classList.toggle("on", b.dataset[attr] === val));
+  const on = $(`${nav} button[data-${attr}="${val}"]`), ink = $(`${nav} .seg-ink`); ink.style.width = `${on.offsetWidth}px`; ink.style.transform = `translateX(${on.offsetLeft}px)`;
+}
+function setGift(g) {
+  pnGift = g; segTo("#pn-gift", "g", g);
+  $("#pn-daysbox").classList.toggle("hidden", g === "disc"); $("#pn-pctbox").classList.toggle("hidden", g !== "disc"); $("#pn-plan").classList.toggle("hidden", g !== "disc");
+}
+$("#pn-gift").onclick = (e) => { const b = e.target.closest("button"); if (b) { haptic(); setGift(b.dataset.g); } };
+$("#pn-plan").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; haptic(); pnPlan = b.dataset.p;
+  document.querySelectorAll("#pn-plan button").forEach((x) => x.classList.toggle("on", x === b)); };
 let pnKind = "code"; const kindInk = $("#pn-kind .seg-ink");
 function setKind(k) {
   pnKind = k; document.querySelectorAll("#pn-kind button").forEach((b) => b.classList.toggle("on", b.dataset.k === k));
@@ -532,7 +567,7 @@ $("#pn-dice").onclick = () => { haptic(); const a = "ABCDEFGHJKLMNPQRSTUVWXYZ234
 $("#pnew").onsubmit = async (e) => {
   e.preventDefault(); document.activeElement?.blur(); const go = $("#pn-go"); go.disabled = true; haptic("medium");
   try {
-    const r = await api("/api/admin/promo", { action: "create", kind: pnKind, code: $("#pn-code").value, days: Number($("#pn-days").value), uses: Number($("#pn-uses").value), until: $("#pn-until").value });
+    const r = await api("/api/admin/promo", { action: "create", kind: pnKind, gift: pnGift, pct: Number($("#pn-pct").value), plan: pnPlan, code: $("#pn-code").value, days: Number($("#pn-days").value), uses: Number($("#pn-uses").value), until: $("#pn-until").value });
     if (!r.ok) { haptic("heavy"); toast(r.error); } else { okHaptic(); toast(r.promo.kind === "link" ? "Ссылка создана — нажми «Скопировать ссылку»" : `Промокод ${r.promo.code} создан`); await loadPromos();
       $(`.pc[data-code="${r.promo.code}"]`)?.classList.add("fresh"); }
   } catch (err) { toast("Нет доступа"); }

@@ -48,6 +48,8 @@
   <section class="screen" id="s-profile">
     <div class="pf">
       <div class="pfh"><div class="ava" id="ava"></div><div><b id="pf-name"></b><span id="pf-plan"></span></div></div>
+      <div class="omode hidden" id="omode"><span>Смотреть как</span><nav class="seg" id="om-seg"><button data-m="free">Free</button><button data-m="pro">PRO</button><i class="seg-ink"></i></nav></div>
+      <p class="mysale hidden" id="mysale"></p>
       <div class="use" id="use">
         <div class="ur"><span>Скачивания сегодня</span><b id="u-dl"></b></div><div class="ub"><i id="u-dl-bar"></i></div>
         <div class="ur"><span>Узнавание треков</span><b id="u-rec"></b></div><div class="ub"><i id="u-rec-bar"></i></div>
@@ -102,11 +104,14 @@
         <form class="card2 pnew" id="pnew" autocomplete="off">
           <b>Новый промокод</b>
           <nav class="seg pkind" id="pn-kind"><button type="button" class="on" data-k="code">Код</button><button type="button" data-k="link">Ссылка</button><i class="seg-ink"></i></nav>
+          <nav class="seg pkind" id="pn-gift"><button type="button" class="on" data-g="pro">PRO на дни</button><button type="button" data-g="disc">Скидка %</button><i class="seg-ink"></i></nav>
           <p class="plink-hint hidden" id="pn-hint">Подписчик жмёт ссылку и «Запустить», PRO включается сам — без кода</p>
           <label class="pcode" id="pn-codebox"><span>Код</span><div><input id="pn-code" maxlength="20" autocapitalize="off" autocorrect="off" spellcheck="false" value="Flash7"><button type="button" id="pn-dice" aria-label="Случайный код">🎲</button></div></label>
           <div class="pgrid">
-            <label><span>Дней PRO</span><input id="pn-days" type="number" inputmode="numeric" min="1" max="365" value="7"></label>
+            <label class="hidden" id="pn-pctbox"><span>Скидка, %</span><input id="pn-pct" type="number" inputmode="numeric" min="5" max="95" value="50"></label>
+            <label id="pn-daysbox"><span>Дней PRO</span><input id="pn-days" type="number" inputmode="numeric" min="1" max="365" value="7"></label>
             <label><span>Активаций</span><input id="pn-uses" type="number" inputmode="numeric" min="1" max="100000" value="100"></label>
+            <div class="pplan hidden" id="pn-plan"><span>Скидка на</span><div><button type="button" data-p="month">Месяц</button><button type="button" data-p="year">Год</button><button type="button" class="on" data-p="all">На всё</button></div></div>
             <label><span>Действует до</span><input id="pn-until" type="date" value="2026-12-31"></label>
           </div>
           <button class="btn" id="pn-go">Создать промокод</button>
