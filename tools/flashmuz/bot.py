@@ -7,6 +7,15 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
 import sources as S
 
+async def legal(query: str = "", limit: int = 6) -> list:
+    """Free music first: Audius (phonk, young artists) + Jamendo (Creative Commons), mixed, no duplicates."""
+    a, j = await asyncio.gather(S.audius(query=query, limit=limit), S.jamendo(query=query, limit=limit))
+    out, seen = [], set()
+    for t in [x for pair in zip(a, j) for x in pair] + a[len(j):] + j[len(a):]:
+        k = (t.artist.lower(), t.title.lower())
+        if k not in seen: seen.add(k); out.append(t)
+    return out[:limit]
+
 logging.basicConfig(level=logging.INFO)
 bot = Bot(os.environ["BOT_TOKEN"]); dp = Dispatcher()
 FREE_DL = int(os.environ.get("FM_FREE_DL", "10"))     # downloads per day without VIP
@@ -54,12 +63,15 @@ def allowed(uid: int, what: str) -> bool:
 def cut64(s: str) -> str:   # Telegram button data: 64 BYTES (a Russian letter = 2 bytes)
     b = s.encode()[:64]
     return b.decode(errors="ignore")
-def kb(tracks, more=None):
+def kb(tracks, more=None, more2=None):
     rows = []
     for t in tracks:
         remember(t)
         rows.append([B(text=t.label, callback_data=f"dl:{t.key}")])
-    if more: rows.append([B(text="Больше треков ➡️", callback_data=cut64(more))])
+    extra = []
+    if more: extra.append(B(text="▶️ YouTube", callback_data=cut64(more)))
+    if more2: extra.append(B(text="☁️ SoundCloud", callback_data=cut64(more2)))
+    if extra: rows.append(extra)
     return InlineKeyboardMarkup(inline_keyboard=rows)
 def track_kb(uid: int, key: str):
     fav = DB.execute("SELECT 1 FROM favs WHERE uid=? AND key=?", (uid, key)).fetchone()
@@ -71,7 +83,7 @@ HELP = ("🎵 <b>FlashMuz</b>\n\n"
         "🔗 Пришли ссылку на видео из TikTok, Instagram или YouTube — пришлю звук.\n"
         "🎙 Отправь голосовое, видео или кружок — узнаю, что за трек играет.\n\n"
         "⭐ /favorites — избранное\n🎤 /artists — мои авторы\n🕘 /recent — недавние\n"
-        "📈 /top — популярное\n🔥 /phonk — фонк для эдитов")
+        "📈 /top — популярное\n⚡ /phonk — фонк для эдитов")
 
 @dp.message(CommandStart())
 async def start(m: Message):
@@ -86,15 +98,15 @@ async def recognize_cmd(m: Message):
 
 @dp.message(Command("phonk"))
 async def phonk(m: Message):
-    tr = await S.jamendo(tag="phonk", limit=8) or await S.jamendo(query="phonk", limit=8)
-    if tr: await m.answer("🔥 <b>Фонк для эдитов</b>\nБез авторских прав, можно в монтаж.", parse_mode="HTML", reply_markup=kb(tr, "yt:phonk"))
-    else: await m.answer("🔥 Ищу фонк…", reply_markup=kb([], "yt:phonk"))
+    tr = (await S.audius(query="phonk", limit=6)) + (await S.jamendo(tag="phonk", limit=4))
+    if tr: await m.answer("⚡ <b>Фонк для эдитов</b>\nСвежие треки независимых артистов", parse_mode="HTML", reply_markup=kb(tr, "yt:phonk", "sc:phonk"))
+    else: await m.answer("⚡ Фонк для эдитов:", reply_markup=kb([], "yt:phonk", "sc:phonk"))
 
 @dp.message(Command("top"))
 async def top(m: Message):
-    tr = await S.jamendo(limit=10)
-    if tr: await m.answer("📈 <b>Популярное сейчас</b>", parse_mode="HTML", reply_markup=kb(tr, "yt:top hits 2026"))
-    else: await m.answer("📈 Популярное:", reply_markup=kb([], "yt:top hits 2026"))
+    tr = (await S.audius(trending=True, limit=6)) + (await S.jamendo(limit=4))
+    if tr: await m.answer("📈 <b>Популярное сейчас</b>", parse_mode="HTML", reply_markup=kb(tr, "yt:top hits 2026", "sc:top hits"))
+    else: await m.answer("📈 Популярное:", reply_markup=kb([], "yt:top hits 2026", "sc:top hits"))
 
 @dp.message(Command("favorites"))
 async def favorites(m: Message):
@@ -126,11 +138,11 @@ async def stats(m: Message):
     await m.answer(f"👥 Пользователей: {users} (+{new} за сутки)\n⬇️ Скачиваний сегодня: {d[0]}\n🎙 Распознаваний сегодня: {d[1]}")
 
 # ---------- buttons ----------
-@dp.callback_query(F.data.startswith("yt:"))
+@dp.callback_query(F.data.startswith("yt:") | F.data.startswith("sc:"))
 async def more(c: CallbackQuery):
     q = c.data[3:]
     await c.answer("Ищу…")
-    try: tr = await S.youtube(q)
+    try: tr = await (S.soundcloud(q) if c.data.startswith("sc:") else S.youtube(q))
     except Exception as e:
         logging.warning("yt search: %s", e); return await c.message.answer("Сейчас больше треков найти не получилось, попробуй чуть позже.")
     await c.message.answer(f"🔍 По запросу «{esc(q)}»:" if tr else "Ничего не нашлось.", parse_mode="HTML", reply_markup=kb(tr) if tr else None)
@@ -195,7 +207,7 @@ async def artist_tracks(c: CallbackQuery):
     r = DB.execute("SELECT artist FROM follows WHERE rowid=? AND uid=?", (int(c.data[4:]), c.from_user.id)).fetchone()   # only his own row
     if not r: return await c.answer()
     await c.answer("Ищу…")
-    tr = await S.jamendo(artist=r[0], limit=6, order="releasedate")
+    tr = await S.jamendo(artist=r[0], limit=6, order="releasedate") or [t for t in await S.audius(query=r[0], limit=8) if t.artist.lower() == r[0].lower()]
     if not tr:
         try: tr = await S.youtube(r[0], limit=6)
         except Exception: tr = []
@@ -225,7 +237,7 @@ async def recognize(m: Message):
         if not res: return await m.answer("🤷 Не узнал трек. Попробуй отрывок, где музыка громче и без разговоров.")
         artist, title = res
         q = f"{artist} {title}"
-        tr = await S.jamendo(query=q, limit=3)
+        tr = await legal(q, limit=3)
         try: tr += await S.youtube(q, limit=3)
         except Exception: pass
         await m.answer(f"🎵 Это <b>{esc(artist)} — {esc(title)}</b>", parse_mode="HTML", reply_markup=kb(tr, f"yt:{q}"))
@@ -243,8 +255,8 @@ async def text(m: Message):
         return await send_track(m, m.from_user.id, t)
     q = S.clean(m.text)[:100]
     if not q: return
-    tr = await S.jamendo(query=q, limit=5)
-    await m.answer(f"🔍 По запросу «{esc(q)}»:" if tr else f"🔍 Ищу «{esc(q)}» везде — жми ниже.", parse_mode="HTML", reply_markup=kb(tr, f"yt:{q}"))
+    tr = await legal(q, limit=6)
+    await m.answer(f"🔍 По запросу «{esc(q)}»:" if tr else f"🔍 Ищу «{esc(q)}» везде — жми ниже.", parse_mode="HTML", reply_markup=kb(tr, f"yt:{q}", f"sc:{q}"))
 
 # ---------- new tracks of followed artists ----------
 async def watch_artists():

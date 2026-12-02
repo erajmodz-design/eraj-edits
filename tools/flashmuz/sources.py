@@ -10,7 +10,7 @@ URL_RE = re.compile(r"https?://\S+")
 
 @dataclass
 class Track:
-    src: str        # "jamendo" | "yt" | "link"
+    src: str        # "jamendo" | "audius" | "yt" | "sc" | "link"
     id: str         # unique inside the source
     title: str
     artist: str
@@ -37,6 +37,43 @@ async def jamendo(query: str = "", tag: str = "", artist: str = "", limit: int =
     return [Track("jamendo", str(t["id"]), t["name"], t["artist_name"], t.get("audiodownload") or t["audio"], int(t.get("duration", 0)))
             for t in data.get("results", []) if t.get("audiodownload") or t.get("audio")]
 
+# ---------- Audius (open music platform: lots of phonk / drift from young artists; no key) ----------
+AUDIUS_APP = "FlashMuz"
+_audius_host = None
+async def _audius(path: str, **params):
+    """GET an Audius API path on a working host (the host list comes from api.audius.co)."""
+    global _audius_host
+    params["app_name"] = AUDIUS_APP
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as s:
+        if not _audius_host:
+            try:
+                async with s.get("https://api.audius.co") as r: hosts = (await r.json(content_type=None)).get("data") or []
+            except Exception: hosts = []
+            _audius_host = (hosts[0] if hosts else "https://discoveryprovider.audius.co").rstrip("/")
+        try:
+            async with s.get(_audius_host + path, params=params) as r:
+                return (await r.json(content_type=None)).get("data") or []
+        except Exception:
+            _audius_host = None   # next call picks another host
+            return []
+
+def _audius_tracks(data, limit):
+    out = []
+    for t in data:
+        if not t.get("id") or t.get("is_streamable") is False: continue
+        if (t.get("duration") or 0) > 900: continue
+        url = f"{_audius_host}/v1/tracks/{t['id']}/stream?app_name={AUDIUS_APP}"
+        out.append(Track("audius", str(t["id"]), t.get("title") or "?", (t.get("user") or {}).get("name") or "", url, int(t.get("duration") or 0)))
+        if len(out) >= limit: break
+    return out
+
+async def audius(query: str = "", limit: int = 8, trending: bool = False, genre: str = "") -> list[Track]:
+    if trending:
+        params = {"time": "week"}
+        if genre: params["genre"] = genre
+        return _audius_tracks(await _audius("/v1/tracks/trending", **params), limit)
+    return _audius_tracks(await _audius("/v1/tracks/search", query=query), limit)
+
 def _yt_opts(extra=None):
     o = {"quiet": True, "no_warnings": True, "noplaylist": True}
     if YT_COOKIES and os.path.exists(YT_COOKIES): o["cookiefile"] = YT_COOKIES
@@ -54,6 +91,20 @@ async def youtube(query: str, limit: int = 8) -> list[Track]:
         out.append(Track("yt", e["id"], e.get("title") or "?", e.get("uploader") or e.get("channel") or "", f"https://www.youtube.com/watch?v={e['id']}", int(e.get("duration") or 0)))
     return out
 
+async def soundcloud(query: str, limit: int = 8) -> list[Track]:
+    """SoundCloud search through yt-dlp (no API key needed)."""
+    import yt_dlp
+    def run():
+        with yt_dlp.YoutubeDL(_yt_opts({"extract_flat": True})) as y:
+            return y.extract_info(f"scsearch{limit}:{query}", download=False).get("entries", [])
+    out = []
+    for e in await asyncio.to_thread(run):
+        u = e and (e.get("webpage_url") or e.get("url"))
+        if not u: continue
+        tid = str(e.get("id") or hashlib.sha1(u.encode()).hexdigest()[:16])
+        out.append(Track("sc", tid, e.get("title") or "?", e.get("uploader") or "", u, int(e.get("duration") or 0)))
+    return out
+
 def link_track(url: str) -> Track:
     """A link from TikTok / Instagram / YouTube / ...: YouTube links get their own id, others a hash of the url."""
     m = re.search(r"(?:youtu\.be/|v=|shorts/)([\w-]{11})", url)
@@ -64,7 +115,7 @@ async def download(t: Track) -> tuple[str, Track]:
     """Downloads the track as mp3; returns (path, track with the real title/artist). Caller deletes the folder."""
     d = tempfile.mkdtemp(prefix="fm_")
     try:
-        if t.src == "jamendo":
+        if t.src in ("jamendo", "audius"):   # direct mp3 (Audius answers with a redirect, aiohttp follows it)
             path = os.path.join(d, "t.mp3")
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as s:
                 async with s.get(t.url) as r:

@@ -1,6 +1,6 @@
 # FlashMuz (Telegram music bot)
 
-Search text -> buttons -> mp3. Legal source first (Jamendo), YouTube behind «Больше треков». Links from TikTok /
+Search text -> buttons -> mp3. Free sources first (Audius: no key, phonk/independent artists; Jamendo: Creative Commons), then buttons «▶️ YouTube» and «☁️ SoundCloud» (yt-dlp search). Audius/Jamendo commercial use (PRO) must be cleared first: Jamendo asks to write licensing@jamendo.com before monetising; check Audius API terms. Links from TikTok /
 Instagram / YouTube / SoundCloud / VK (yt-dlp) -> mp3. Voice / video / video note -> Shazam (shazamio) -> buttons.
 /favorites, /recent, /artists (follow an artist, a notice every FM_FOLLOW_HOURS when he has something new), /stats for
 the owner only. Daily limits FM_FREE_DL / FM_FREE_REC (VIP column = no limits; Stars payments not built yet).
