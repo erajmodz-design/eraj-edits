@@ -197,10 +197,12 @@ async def audio_len(path: str) -> float:
     try: return float(out.decode().strip())
     except ValueError: return 0.0
 
-async def to_wav(src: str, dst: str, seconds: int = 20, start: int = 0):
-    """Any voice / video / audio file -> 16 kHz mono wav (`seconds` from `start`), the format recognition likes best."""
+async def to_wav(src: str, dst: str, seconds: int = 20, start: int = 0, speed: float = 1.0):
+    """Any voice / video / audio file -> 16 kHz mono wav (`seconds` from `start`), the format recognition likes best.
+    speed != 1 changes tempo AND pitch together, like sped up / slowed edits do (0.8 undoes a 1.25x sped-up song)."""
+    af = ["-af", f"aresample=44100,asetrate={int(44100 * speed)},aresample=16000"] if speed != 1.0 else []
     p = await asyncio.create_subprocess_exec("ffmpeg", "-y", "-loglevel", "error", "-ss", str(start), "-i", src, "-t", str(seconds),
-                                             "-vn", "-ac", "1", "-ar", "16000", dst)
+                                             "-vn", *af, "-ac", "1", "-ar", "16000", dst)
     await p.wait()
     if p.returncode or not os.path.exists(dst): raise RuntimeError("ffmpeg failed")
 

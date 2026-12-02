@@ -450,12 +450,17 @@ async def link_flow(m: Message, t: S.Track):
             if t2 is not t: t = t2; remember(t)
         res = None
         secs = await S.audio_len(path)
-        for start in (0, 15, 30, 45):   # reels often start with talking: listen further in before giving up (owner 2026-12-02)
-            if start and start + 8 > secs: break
+        # reels often start with talking (listen further in) and edits use sped up / slowed songs that Shazam misses:
+        # try the normal speed first, then put the song back to its normal tempo and pitch (owner 2026-12-02)
+        tries = [(st, 1.0) for st in (0, 15, 30, 45)] + [(st, sp) for sp in (0.8, 1.25, 0.87, 1.15) for st in (0, 20)]
+        for start, speed in tries:
+            if start and start + 8 > secs: continue
             try:
-                await S.to_wav(path, path + ".wav", seconds=15, start=start); res = await S.recognize(path + ".wav")
+                await S.to_wav(path, path + ".wav", seconds=15, start=start, speed=speed); res = await S.recognize(path + ".wav")
             except Exception as e: logging.warning("link recognize: %s", e)
-            if res: break
+            if res:
+                if speed != 1.0: logging.info("link %s: recognised at speed %s", t.key, speed)
+                break
         logging.info("link %s: %s s, recognized=%s", t.key, int(secs), res)
         PREFETCHED[t.key] = (path, t, time.time())
         for k in [k for k, v in PREFETCHED.items() if time.time() - v[2] > 900]:
