@@ -7,16 +7,18 @@ the owner only. Daily limits FM_FREE_DL / FM_FREE_REC (VIP column = no limits; S
 Checked here: code imports, limits, links, database. NOT checked from the cloud: Telegram, Jamendo, YouTube, Shazam
 (hosts blocked here) - the first real test is on the owner's server.
 
-## Server setup (Ubuntu 22.04/24.04, as root, from the phone via Termius)
+## Server setup (Ubuntu 24.04, user `ubuntu`, from the phone via Termius)
+The repo is private: the server reads it with a read-only deploy key (`~/.ssh/github`, added in GitHub repo settings).
 ```
-apt update && apt install -y python3-venv ffmpeg git
-git clone https://github.com/erajmodz-design/eraj-edits.git && cd eraj-edits && git checkout ccr-0ecbaab0-z35f7v
-cd tools/flashmuz && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cp env.example .env && nano .env      # paste BOT_TOKEN and JAMENDO_CLIENT_ID here (Ctrl+O, Enter, Ctrl+X)
-cp flashmuz.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now flashmuz
-systemctl status flashmuz             # must say «active (running)»; logs: journalctl -u flashmuz -f
+sudo apt update && sudo apt install -y python3-venv ffmpeg git
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/github -C flashmuz-server && cat ~/.ssh/github.pub   # add as a read-only deploy key
+cd ~ && GIT_SSH_COMMAND="ssh -i ~/.ssh/github -o StrictHostKeyChecking=accept-new" git clone --depth 1 --filter=blob:none --sparse -b ccr-0ecbaab0-z35f7v git@github.com:erajmodz-design/eraj-edits.git && cd eraj-edits && git sparse-checkout set tools/flashmuz && git config core.sshCommand "ssh -i ~/.ssh/github"
+cd ~/eraj-edits/tools/flashmuz && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp env.example .env && nano .env      # BOT_TOKEN, JAMENDO_CLIENT_ID, FM_ADMIN_ID (Ctrl+O, Enter, Ctrl+X)
+sudo cp flashmuz.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now flashmuz
+systemctl status flashmuz             # «active (running)»; logs: journalctl -u flashmuz -f
 ```
-Update later: `cd eraj-edits && git pull && systemctl restart flashmuz`.
+Update later: `cd ~/eraj-edits && git pull && sudo systemctl restart flashmuz`.
 
 ## Keys (never in chat)
 - `BOT_TOKEN`: @BotFather -> /newbot.
