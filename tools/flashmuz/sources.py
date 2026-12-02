@@ -274,13 +274,18 @@ def songlike(t, lo: int = 60, hi: int = 900) -> bool:
 # «новые хиты 2026» on YouTube gives only hour-long compilations (owner's server test 2026-12-02): ask for single tracks
 HITS_Q = ["премьера трека 2026", "official audio 2026", "премьера клипа 2026"]
 PHONK_Q = ["phonk official audio", "drift phonk 2026 track"]
+_yts: dict = {}
 async def yt_songs(queries: list, lo: int = 90, hi: int = 480) -> list:
-    """Single songs from several YouTube searches, no compilations, no duplicates."""
+    """Single songs from several YouTube searches, no compilations, no duplicates (kept 10 minutes)."""
+    import time as _t
+    k = (tuple(queries), lo, hi); hit = _yts.get(k)
+    if hit and _t.time() - hit[0] < 600: return hit[1]
     out, seen = [], set()
     for r in await asyncio.gather(*[youtube(q, limit=15) for q in queries], return_exceptions=True):
         if isinstance(r, Exception): continue
         for t in r:
             if t.key not in seen and songlike(t, lo, hi): seen.add(t.key); out.append(t)
+    if out: _yts[k] = (_t.time(), out)
     return out
 
 def near(word: str, text: str) -> bool:

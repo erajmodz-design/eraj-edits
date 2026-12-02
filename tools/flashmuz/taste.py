@@ -64,6 +64,11 @@ async def for_you(B, uid: int, limit=20) -> dict:
         if k in have or per_artist[t.artist] >= 3: continue   # variety: at most 3 songs of one artist
         per_artist[t.artist] += 1; picks.append(t)
         if len(picks) >= limit: break
+    # owner 2026-12-02: «Для тебя» must show the big catalogue too - every second track is a fresh YouTube hit
+    try: hits = [h for h in await S.yt_songs(S.HITS_Q) if h.key not in have and h.key not in {p.key for p in picks}]
+    except Exception: hits = []
+    mixed = [x for pair in zip(picks, hits) for x in pair] + picks[len(hits):] + hits[len(picks):]
+    picks = mixed[:limit]
     names = [a for a, _ in artists.most_common(2)]
     why = f"Потому что ты слушаешь {' и '.join(names)}" if names else "По твоим трекам"
     return {"tracks": picks, "why": why, "personal": True}
