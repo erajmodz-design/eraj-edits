@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>FlashMuz</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+<div class="glow"></div>
+
+<main id="screens">
+  <!-- Главная -->
+  <section class="screen on" id="s-home">
+    <header class="top"><img class="logo" src="/app/logo.svg" alt=""><h1>Flash<i>Muz</i></h1></header>
+    <form class="search" id="search-form" autocomplete="off">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+      <input id="q" type="search" enterkeyhint="search" placeholder="Трек, исполнитель или ссылка">
+      <button type="button" class="clear hidden" id="q-clear" aria-label="Очистить">✕</button>
+    </form>
+    <div id="home-main">
+      <div class="hd"><b>В тренде</b></div>
+      <div class="car" id="trending"></div>
+      <nav class="chips" id="chips"><button class="on" data-list="phonk">Фонк</button><button data-list="top">Топ</button><button data-list="recent">Недавние</button></nav>
+      <div class="list" id="home-list"></div>
+    </div>
+    <div id="results" class="hidden">
+      <div class="hd"><b id="res-title">Результаты</b></div>
+      <div class="list" id="res-list"></div>
+      <button class="more" id="res-more">☁️ Искать на SoundCloud</button>
+    </div>
+  </section>
+
+  <!-- Избранное -->
+  <section class="screen" id="s-favs">
+    <header class="top"><h1 class="h1">Избранное</h1></header>
+    <div class="list" id="fav-list"></div>
+    <div class="hd"><b>Недавние</b></div>
+    <div class="list" id="recent-list"></div>
+  </section>
+
+  <!-- Профиль -->
+  <section class="screen" id="s-profile">
+    <div class="pf">
+      <div class="pfh"><div class="ava" id="ava"></div><div><b id="pf-name"></b><span id="pf-plan"></span></div></div>
+      <div class="use" id="use">
+        <div class="ur"><span>Скачивания сегодня</span><b id="u-dl"></b></div><div class="ub"><i id="u-dl-bar"></i></div>
+        <div class="ur"><span>Узнавание треков</span><b id="u-rec"></b></div><div class="ub"><i id="u-rec-bar"></i></div>
+        <p class="reset">Обновится завтра в 00:00</p>
+      </div>
+      <div class="prow" id="prow">
+        <div class="prow-h"><span class="pi">PRO</span><div><b>FlashMuz PRO</b><span id="pro-sub"></span></div><i class="chev">›</i></div>
+        <div class="pbody"><div class="pbody-in">
+          <ul><li>Качай сколько хочешь, без паузы</li><li>Узнавай любой трек из ТикТока</li><li>Ни одной рекламы</li><li>Новинки любимых авторов первым</li></ul>
+          <button class="btn" id="buy-main"></button>
+          <button class="btn ghost" id="buy-year"></button>
+          <p class="sub" id="buy-sub"></p>
+        </div></div>
+      </div>
+      <div class="grp">
+        <div class="it"><span class="ic" style="background:#16a34a"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>Мои авторы<span class="v" id="pf-artists"></span></div>
+        <div class="it"><span class="ic" style="background:#ca8a04"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9-4.3-4.1 5.9-.8z"/></svg></span>В избранном<span class="v" id="pf-favs"></span></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- мини-плеер -->
+<div class="mini hidden" id="mini">
+  <div class="cov" id="mini-cov"></div>
+  <div class="tx"><b id="mini-title"></b><span id="mini-sub"></span></div>
+  <button class="pp" id="mini-pp" aria-label="Пауза"></button>
+  <button class="dl" id="mini-dl" aria-label="Скачать"></button>
+  <div class="bar"><i id="mini-bar"></i></div>
+</div>
+
+<!-- нижняя панель -->
+<nav class="tb" id="tabbar">
+  <a data-tab="home" class="on"><svg viewBox="0 0 24 24"><path d="M4 10.5L12 4l8 6.5V20H15v-5H9v5H4z"/></svg>Главная</a>
+  <a data-tab="rec" class="mid"><span class="c"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></span>Узнать</a>
+  <a data-tab="favs"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9-4.3-4.1 5.9-.8z"/></svg>Избранное</a>
+  <a data-tab="profile" class="me"><i id="tab-ava"></i>Профиль</a>
+</nav>
+
+<!-- плеер -->
+<div class="sheet" id="player" aria-hidden="true">
+  <div class="sh-in">
+    <i class="hdl"></i>
+    <div class="art" id="pl-art"><div class="chips2" id="pl-chips"></div></div>
+    <div class="meta"><div><b id="pl-title"></b><span id="pl-artist"></span></div><button class="star" id="pl-star" aria-label="В избранное"></button></div>
+    <div class="prog" id="pl-prog"><div class="tr"><i id="pl-bar"></i></div><div class="tm"><span id="pl-cur">0:00</span><span>0:30</span></div></div>
+    <div class="ctl"><button id="pl-prev" aria-label="Назад"></button><button class="big" id="pl-pp" aria-label="Пауза"></button><button id="pl-next" aria-label="Вперёд"></button></div>
+    <button class="get" id="pl-dl"></button>
+    <p class="note">Полный трек придёт в чат с ботом</p>
+  </div>
+</div>
+
+<!-- узнать -->
+<div class="rec hidden" id="rec">
+  <button class="x" id="rec-x">✕ Закрыть</button>
+  <h3 id="rec-h">Слушаю…</h3><p id="rec-p">Поднеси телефон к музыке</p>
+  <div class="ring" id="ring"><i></i><i></i><i></i><div class="core" id="core"></div></div>
+  <div class="live" id="live"></div>
+  <div class="found hidden" id="found"></div>
+  <p class="tip" id="rec-tip">Или отправь боту голосовое, видео или кружок</p>
+</div>
+
+<!-- лимит -->
+<div class="shade hidden" id="shade"></div>
+<div class="lsheet" id="limit" aria-hidden="true">
+  <i class="hdl"></i><div class="lim" id="lim-n"></div><h4>На сегодня всё</h4><p class="lt" id="lim-t"></p>
+  <div class="mini-pro"><b>FlashMuz <em>PRO</em></b><span>Без лимитов · без рекламы · новинки авторов</span></div>
+  <button class="btn2" id="lim-buy"></button><p class="sub2" id="lim-sub"></p><button class="later" id="lim-later">Подожду до завтра</button>
+</div>
+
+<div class="toast" id="toast"></div>
+<template id="row-t">
+  <div class="row"><div class="cov"></div><div class="tx"><b></b><span></span></div><button class="pl" aria-label="Слушать"></button><button class="dl" aria-label="Скачать"></button></div>
+</template>
+<script src="/app/app.js"></script>
+</body>
+</html>

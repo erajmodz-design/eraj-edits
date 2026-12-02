@@ -20,6 +20,16 @@ systemctl status flashmuz             # «active (running)»; logs: journalctl -
 ```
 Update later: `cd ~/eraj-edits && git pull && sudo systemctl restart flashmuz`.
 
+## Mini app (Telegram Web App)
+`web.py` serves `webapp/` and a JSON API from inside the bot (127.0.0.1:8080); Caddy gives https on
+`51-83-130-10.sslip.io` (free certificate, no domain). Every API call is checked with Telegram's initData signature.
+Search, 30-second previews, download to chat, favourites, profile with Free limits, PRO for Stars (`/pro` too),
+recognition from the microphone. Setup:
+```
+sudo apt install -y caddy && sudo cp ~/eraj-edits/tools/flashmuz/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+echo "FM_WEBAPP_URL=https://51-83-130-10.sslip.io/app/" >> ~/eraj-edits/tools/flashmuz/.env && sudo systemctl restart flashmuz
+```
+
 ## Keys (never in chat)
 - `BOT_TOKEN`: @BotFather -> /newbot.
 - `JAMENDO_CLIENT_ID`: free key at developer.jamendo.com.

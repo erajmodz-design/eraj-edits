@@ -1,0 +1,334 @@
+/* FlashMuz mini app. All text from servers goes in with textContent only (never innerHTML). */
+"use strict";
+const tg = window.Telegram?.WebApp;
+const INIT = tg?.initData || "";
+const $ = (s) => document.querySelector(s);
+const ICON = {
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg>',
+  dl: '<svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>',
+  ok: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  prev: '<svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM20 6v12L9.5 12z"/></svg>',
+  next: '<svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM4 6v12l10.5-6z"/></svg>',
+  star: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9-4.3-4.1 5.9-.8z"/></svg>',
+  wave: '<svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>',
+};
+const haptic = (k = "light") => { try { tg?.HapticFeedback?.impactOccurred(k); } catch (e) {} };
+const okHaptic = () => { try { tg?.HapticFeedback?.notificationOccurred("success"); } catch (e) {} };
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+async function api(path, body) {
+  const opt = { headers: { "X-Init-Data": INIT } };
+  if (body !== undefined) {
+    if (body instanceof Blob) { opt.method = "POST"; opt.body = body; }
+    else { opt.method = "POST"; opt.body = JSON.stringify(body); opt.headers["Content-Type"] = "application/json"; }
+  }
+  const r = await fetch(path, opt);
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+function toast(text) {
+  const t = $("#toast"); t.textContent = text; t.classList.add("on");
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), 2200);
+}
+
+/* ---------- covers: real picture, or a calm gradient made from the title ---------- */
+function coverBg(el, t) {
+  if (t.img) { el.style.backgroundImage = `url("${encodeURI(t.img)}")`; return; }
+  let h = 0; for (const ch of t.title + t.artist) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const pairs = [["#0284c7", "#052e1a"], ["#16a34a", "#0c1a24"], ["#0e7490", "#0b0f14"], ["#38bdf8", "#14532d"], ["#22c55e", "#0b2230"]];
+  const [a, b] = pairs[h % pairs.length];
+  el.style.backgroundImage = `linear-gradient(${135 + (h % 90)}deg, ${a}, ${b})`;
+}
+
+/* ---------- lists ---------- */
+const queue = []; // the list the current track came from (for next / previous)
+function rowsInto(box, tracks, emptyText) {
+  box.textContent = "";
+  if (!tracks.length) { const p = document.createElement("p"); p.className = "empty"; p.textContent = emptyText || "Пока пусто"; box.append(p); return; }
+  tracks.forEach((t, i) => {
+    const row = $("#row-t").content.firstElementChild.cloneNode(true);
+    row.style.animationDelay = `${Math.min(i, 10) * 35}ms`;
+    coverBg(row.querySelector(".cov"), t);
+    row.querySelector("b").textContent = t.title;
+    row.querySelector("span").textContent = [t.artist, t.dur ? fmt(t.dur) : ""].filter(Boolean).join(" · ");
+    row.querySelector(".pl").innerHTML = ICON.play;
+    row.querySelector(".dl").innerHTML = ICON.dl;
+    row.dataset.key = t.key;
+    row.querySelector(".pl").onclick = (e) => { e.stopPropagation(); toggle(t, tracks); };
+    row.querySelector(".dl").onclick = (e) => { e.stopPropagation(); download(t, row.querySelector(".dl")); };
+    row.onclick = () => { if (cur?.key !== t.key) play(t, tracks); openPlayer(); };
+    box.append(row);
+  });
+  markPlaying();
+}
+function skeleton(box, n = 5) { box.textContent = ""; for (let i = 0; i < n; i++) { const d = document.createElement("div"); d.className = "skel"; box.append(d); } }
+function cardsInto(box, tracks) {
+  box.textContent = "";
+  tracks.forEach((t, i) => {
+    const c = document.createElement("div"); c.className = "card"; c.style.animationDelay = `${i * 50}ms`;
+    const ci = document.createElement("div"); ci.className = "ci"; coverBg(ci, t);
+    const p = document.createElement("button"); p.className = "play"; p.innerHTML = ICON.play; ci.append(p);
+    const b = document.createElement("b"); b.textContent = t.title;
+    const s = document.createElement("span"); s.textContent = t.artist;
+    c.append(ci, b, s);
+    c.onclick = () => { if (cur?.key !== t.key) play(t, tracks); openPlayer(); };
+    p.onclick = (e) => { e.stopPropagation(); toggle(t, tracks); };
+    box.append(c);
+  });
+}
+
+/* ---------- player: 30-second preview ---------- */
+const audio = new Audio(); audio.preload = "none";
+let cur = null, list = [], startAt = 0, favSet = new Set();
+const LEN = 30;
+function play(t, from) {
+  haptic();
+  cur = t; list = from || [t];
+  audio.src = `/api/preview/${encodeURIComponent(t.key)}?init=${encodeURIComponent(INIT)}`;
+  startAt = 0;
+  audio.onloadedmetadata = () => {   // free streams are whole songs: start in the middle, like a real preview
+    if (isFinite(audio.duration) && audio.duration > 75) { startAt = Math.min(30, audio.duration - LEN); audio.currentTime = startAt; }
+  };
+  audio.play().catch(() => toast("Не получилось включить трек"));
+  showMini(); fillPlayer(); markPlaying();
+}
+function toggle(t, from) {
+  if (cur?.key === t.key) { audio.paused ? audio.play() : audio.pause(); haptic(); }
+  else play(t, from);
+}
+function step(d) { const i = list.findIndex((x) => x.key === cur?.key); const n = list[i + d]; if (n) play(n, list); }
+audio.ontimeupdate = () => {
+  const p = Math.max(0, audio.currentTime - startAt);
+  if (p >= LEN) { audio.pause(); audio.currentTime = startAt; }
+  const k = Math.min(1, p / LEN) * 100;
+  $("#mini-bar").style.width = $("#pl-bar").style.width = `${k}%`;
+  $("#pl-cur").textContent = fmt(Math.min(p, LEN));
+  $("#mini-sub").textContent = `Прослушивание · ${fmt(Math.min(p, LEN))} / 0:30`;
+};
+audio.onplay = audio.onpause = () => { const ic = audio.paused ? ICON.play : ICON.pause; $("#mini-pp").innerHTML = ic; $("#pl-pp").innerHTML = ic; markPlaying(); };
+audio.onerror = () => { if (cur) toast("Этот трек сейчас не играет, попробуй другой"); };
+function markPlaying() {
+  document.querySelectorAll(".row").forEach((r) => {
+    const on = r.dataset.key === cur?.key; r.classList.toggle("on", on);
+    r.querySelector(".pl").innerHTML = on && !audio.paused ? ICON.pause : ICON.play;
+  });
+}
+function showMini() {
+  const m = $("#mini"); m.classList.remove("hidden");
+  coverBg($("#mini-cov"), cur); $("#mini-title").textContent = cur.title;
+}
+function fillPlayer() {
+  if (!cur) return;
+  coverBg($("#pl-art"), cur);
+  $("#pl-title").textContent = cur.title; $("#pl-artist").textContent = cur.artist;
+  const chips = $("#pl-chips"); chips.textContent = "";
+  [cur.dur ? fmt(cur.dur) : "", { audius: "Audius", jamendo: "Jamendo", sc: "SoundCloud", yt: "YouTube" }[cur.src] || ""].filter(Boolean)
+    .forEach((x) => { const s = document.createElement("span"); s.textContent = x; chips.append(s); });
+  $("#pl-star").classList.toggle("on", favSet.has(cur.key));
+}
+function openPlayer() { fillPlayer(); $("#player").classList.add("open"); tg?.BackButton?.show(); }
+function closePlayer() { $("#player").classList.remove("open"); if (!$("#rec").classList.contains("hidden")) return; tg?.BackButton?.hide(); }
+/* drag the player down to close (follows the finger, flick closes) */
+(() => {
+  const sh = $("#player"); let y0 = null, t0 = 0, dy = 0;
+  sh.addEventListener("touchstart", (e) => { if (e.target.closest(".prog,.ctl,.get,.star")) return; y0 = e.touches[0].clientY; t0 = Date.now(); dy = 0; sh.style.transition = "none"; }, { passive: true });
+  sh.addEventListener("touchmove", (e) => { if (y0 === null) return; dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transform = `translateY(${dy}px)`; }, { passive: true });
+  sh.addEventListener("touchend", () => {
+    if (y0 === null) return; sh.style.transition = ""; sh.style.transform = "";
+    const v = dy / Math.max(1, Date.now() - t0); y0 = null;
+    if (dy > 140 || v > 0.6) closePlayer();
+  });
+})();
+
+/* ---------- download: the full track goes to the chat with the bot ---------- */
+async function download(t, btn) {
+  haptic("medium");
+  try {
+    const r = await api("/api/send", { key: t.key });
+    if (r.limit) return showLimit();
+    if (!r.ok) return toast("Не получилось, попробуй ещё раз");
+    okHaptic(); toast("Отправил в чат ✓");
+    if (btn) { btn.classList.add("done"); btn.innerHTML = ICON.ok; }
+    refreshMe();
+  } catch (e) { toast("Нет связи с ботом"); }
+}
+
+/* ---------- home ---------- */
+let homeData = null, chip = "phonk";
+async function loadHome() {
+  skeleton($("#home-list"));
+  try { homeData = await api("/api/home"); } catch (e) { homeData = { trending: [], top: [], phonk: [] }; toast("Нет связи с ботом"); }
+  cardsInto($("#trending"), homeData.trending);
+  showChip(chip);
+}
+async function showChip(name) {
+  chip = name;
+  document.querySelectorAll("#chips button").forEach((b) => b.classList.toggle("on", b.dataset.list === name));
+  if (name === "recent") { const lib = await loadLib(); return rowsInto($("#home-list"), lib.recent, "Здесь появятся треки, которые ты скачал"); }
+  rowsInto($("#home-list"), homeData?.[name] || []);
+}
+$("#chips").onclick = (e) => { const b = e.target.closest("button"); if (b) { haptic(); showChip(b.dataset.list); } };
+
+/* ---------- search ---------- */
+let lastQ = "";
+$("#search-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const q = $("#q").value.trim(); if (!q) return;
+  $("#q").blur(); lastQ = q;
+  $("#home-main").classList.add("hidden"); $("#results").classList.remove("hidden"); $("#q-clear").classList.remove("hidden");
+  $("#res-title").textContent = `По запросу «${q.slice(0, 40)}»`; $("#res-more").classList.remove("hidden");
+  skeleton($("#res-list"));
+  try { const r = await api(`/api/search?q=${encodeURIComponent(q)}`); rowsInto($("#res-list"), r.tracks, "Ничего не нашлось — попробуй SoundCloud ниже"); }
+  catch (err) { rowsInto($("#res-list"), [], "Нет связи с ботом"); }
+};
+$("#res-more").onclick = async () => {
+  haptic(); $("#res-more").classList.add("hidden"); skeleton($("#res-list"), 3);
+  try { const r = await api(`/api/search?where=sc&q=${encodeURIComponent(lastQ)}`); rowsInto($("#res-list"), r.tracks, "И на SoundCloud ничего"); }
+  catch (err) { rowsInto($("#res-list"), [], "Нет связи с ботом"); }
+};
+$("#q").oninput = () => $("#q-clear").classList.toggle("hidden", !$("#q").value);
+$("#q-clear").onclick = () => { $("#q").value = ""; $("#q-clear").classList.add("hidden"); $("#results").classList.add("hidden"); $("#home-main").classList.remove("hidden"); };
+
+/* ---------- favourites ---------- */
+async function loadLib() {
+  try { const lib = await api("/api/library"); favSet = new Set(lib.favs.map((t) => t.key)); return lib; }
+  catch (e) { return { favs: [], recent: [] }; }
+}
+async function showFavs() {
+  skeleton($("#fav-list"), 3);
+  const lib = await loadLib();
+  rowsInto($("#fav-list"), lib.favs, "Нажми ☆ в плеере — трек появится здесь");
+  rowsInto($("#recent-list"), lib.recent, "Здесь появятся треки, которые ты скачал");
+}
+$("#pl-star").onclick = async () => {
+  if (!cur) return; haptic();
+  try { const r = await api("/api/fav", { key: cur.key }); r.fav ? favSet.add(cur.key) : favSet.delete(cur.key); fillPlayer(); toast(r.fav ? "Добавлено в избранное" : "Убрано из избранного"); }
+  catch (e) { toast("Нет связи с ботом"); }
+};
+
+/* ---------- profile + PRO ---------- */
+let me = null;
+async function refreshMe() {
+  try { me = await api("/api/me"); } catch (e) { return; }
+  const letter = (me.name || tg?.initDataUnsafe?.user?.first_name || "?").trim().charAt(0).toUpperCase() || "?";
+  for (const el of [$("#ava"), $("#tab-ava")]) {
+    el.textContent = letter; el.classList.toggle("pro", me.pro);
+    if (me.pro) { const b = document.createElement("em"); b.className = "pro-badge"; b.textContent = "PRO"; el.append(b); }
+  }
+  $("#pf-name").textContent = me.name || "Ты";
+  const plan = $("#pf-plan"); plan.textContent = "";
+  if (me.pro) { const g = document.createElement("span"); g.className = "gold"; g.textContent = me.until ? `PRO до ${new Date(me.until * 1000).toLocaleDateString("ru-RU")}` : "PRO"; plan.append(g); }
+  else { const f = document.createElement("span"); f.className = "free"; f.textContent = "Free"; plan.append(f, " бесплатный план"); }
+  $("#use").classList.toggle("hidden", me.pro);
+  $("#u-dl").textContent = `${me.dl} из ${me.free_dl}`; $("#u-rec").textContent = `${me.rec} из ${me.free_rec}`;
+  requestAnimationFrame(() => { $("#u-dl-bar").style.width = `${Math.min(100, (me.dl / me.free_dl) * 100)}%`; $("#u-rec-bar").style.width = `${Math.min(100, (me.rec / me.free_rec) * 100)}%`; });
+  const first = !me.paid_before, price = first ? me.prices.first : me.prices.month;
+  $("#prow").classList.toggle("is-pro", me.pro);
+  $("#pro-sub").textContent = me.pro ? "Активен — спасибо!" : `Без ограничений · от ${me.prices.first} ⭐`;
+  $("#buy-main").textContent = me.pro ? "Продлить на месяц" : first ? `Попробовать PRO · ${price} ⭐` : `PRO на месяц · ${price} ⭐`;
+  $("#buy-main").dataset.plan = first && !me.pro ? "first" : "month";
+  $("#buy-year").textContent = `Год сразу · ${me.prices.year} ⭐`;
+  $("#buy-sub").textContent = first ? `Дальше ${me.prices.month} ⭐ в месяц · без автосписаний` : "Без автосписаний";
+  $("#pf-artists").textContent = me.artists; $("#pf-favs").textContent = me.favs;
+  $("#lim-n").textContent = `${me.dl}/${me.free_dl}`;
+  $("#lim-t").textContent = `Ты скачал ${me.free_dl} треков. Хочешь дальше без паузы?`;
+  $("#lim-buy").textContent = first ? `Продолжить с PRO · ${price} ⭐` : `PRO на месяц · ${price} ⭐`;
+  $("#lim-buy").dataset.plan = first ? "first" : "month";
+  $("#lim-sub").textContent = first ? `Дальше ${me.prices.month} ⭐ в месяц · без автосписаний` : "";
+}
+$("#prow .prow-h").onclick = () => { haptic(); $("#prow").classList.toggle("open"); };
+async function buy(plan) {
+  haptic("medium");
+  try {
+    const { link } = await api("/api/pro", { plan });
+    if (tg?.openInvoice) tg.openInvoice(link, (status) => { if (status === "paid") { okHaptic(); toast("PRO включён 👑"); hideLimit(); refreshMe(); } });
+    else location.href = link;
+  } catch (e) { toast("Оплата сейчас недоступна"); }
+}
+$("#buy-main").onclick = (e) => buy(e.currentTarget.dataset.plan);
+$("#buy-year").onclick = () => buy("year");
+$("#lim-buy").onclick = (e) => buy(e.currentTarget.dataset.plan);
+function showLimit() { $("#shade").classList.remove("hidden"); $("#limit").classList.add("open"); haptic("heavy"); }
+function hideLimit() { $("#shade").classList.add("hidden"); $("#limit").classList.remove("open"); }
+$("#shade").onclick = hideLimit; $("#lim-later").onclick = hideLimit;
+
+/* ---------- recognise: record 8 s from the microphone ---------- */
+let rec = null;
+async function openRec() {
+  haptic("medium");
+  const box = $("#rec"); box.classList.remove("hidden"); box.classList.add("listening");
+  $("#found").classList.add("hidden"); $("#ring").classList.remove("hidden"); $("#live").classList.remove("hidden");
+  $("#rec-h").textContent = "Слушаю…"; $("#rec-p").textContent = "Поднеси телефон к музыке";
+  $("#core").innerHTML = ICON.wave;
+  tg?.BackButton?.show();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { box.classList.remove("listening"); $("#rec-h").textContent = "Нет доступа к микрофону"; $("#rec-p").textContent = "Разреши микрофон или отправь боту голосовое — узнаю так же"; return; }
+  const ctx = new AudioContext(), an = ctx.createAnalyser(); an.fftSize = 64; ctx.createMediaStreamSource(stream).connect(an);
+  const bars = $("#live"); bars.textContent = ""; for (let i = 0; i < 28; i++) bars.append(document.createElement("b"));
+  const buf = new Uint8Array(an.frequencyBinCount);
+  let raf; const draw = () => { an.getByteFrequencyData(buf); [...bars.children].forEach((b, i) => (b.style.height = `${6 + (buf[i % buf.length] / 255) * 38}px`)); raf = requestAnimationFrame(draw); }; draw();
+  const chunks = []; rec = new MediaRecorder(stream);
+  rec.ondataavailable = (e) => chunks.push(e.data);
+  rec.onstop = async () => {
+    cancelAnimationFrame(raf); stream.getTracks().forEach((t) => t.stop()); ctx.close();
+    if (rec?.cancelled) return;
+    $("#rec-h").textContent = "Ищу…";
+    try { showFound(await api("/api/recognize", new Blob(chunks, { type: rec.mimeType || "audio/webm" }))); }
+    catch (e) { $("#rec-h").textContent = "Не получилось"; $("#rec-p").textContent = "Нет связи с ботом, попробуй ещё раз"; box.classList.remove("listening"); }
+  };
+  rec.start(); setTimeout(() => rec && rec.state === "recording" && rec.stop(), 8000);
+}
+function showFound(r) {
+  const box = $("#rec"); box.classList.remove("listening");
+  if (r.limit) { closeRec(); return showLimit(); }
+  if (!r.found) { $("#rec-h").textContent = "Не узнал трек"; $("#rec-p").textContent = "Попробуй, где музыка громче и без разговоров"; return; }
+  okHaptic();
+  $("#ring").classList.add("hidden"); $("#live").classList.add("hidden");
+  $("#rec-h").textContent = "Нашёл!"; $("#rec-p").textContent = "";
+  const f = $("#found"); f.textContent = ""; f.classList.remove("hidden");
+  const ok = document.createElement("span"); ok.className = "ok"; ok.textContent = "✓ Трек найден";
+  const b = document.createElement("b"); b.textContent = r.title;
+  const s = document.createElement("span"); s.textContent = r.artist;
+  const two = document.createElement("div"); two.className = "two";
+  const t = r.tracks[0];
+  const lis = document.createElement("button"); lis.className = "lis"; lis.innerHTML = ICON.play; lis.append("Слушать");
+  const gt = document.createElement("button"); gt.className = "gt"; gt.innerHTML = ICON.dl; gt.append("Скачать");
+  if (t) { lis.onclick = () => { closeRec(); play(t, r.tracks); openPlayer(); }; gt.onclick = () => download(t, null); }
+  else { lis.disabled = gt.disabled = true; lis.style.opacity = gt.style.opacity = ".4"; }
+  two.append(lis, gt); f.append(ok, b, s, two);
+}
+function closeRec() { if (rec && rec.state === "recording") { rec.cancelled = true; rec.stop(); } rec = null; $("#rec").classList.add("hidden"); if (!$("#player").classList.contains("open")) tg?.BackButton?.hide(); }
+$("#rec-x").onclick = closeRec;
+
+/* ---------- tabs ---------- */
+function tab(name) {
+  if (name === "rec") return openRec();
+  haptic();
+  document.querySelectorAll(".tb a").forEach((a) => a.classList.toggle("on", a.dataset.tab === name));
+  document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("on", s.id === `s-${name}`));
+  window.scrollTo({ top: 0 });
+  if (name === "favs") showFavs();
+  if (name === "profile") refreshMe();
+}
+$("#tabbar").onclick = (e) => { const a = e.target.closest("a"); if (a) tab(a.dataset.tab); };
+
+/* ---------- buttons with icons ---------- */
+$("#mini-pp").innerHTML = ICON.play; $("#pl-pp").innerHTML = ICON.play; $("#mini-dl").innerHTML = ICON.dl;
+$("#pl-prev").innerHTML = ICON.prev; $("#pl-next").innerHTML = ICON.next; $("#pl-star").innerHTML = ICON.star;
+$("#pl-dl").innerHTML = ICON.dl; $("#pl-dl").append("Скачать в чат");
+$("#mini-pp").onclick = (e) => { e.stopPropagation(); cur && toggle(cur, list); };
+$("#pl-pp").onclick = () => cur && toggle(cur, list);
+$("#pl-prev").onclick = () => step(-1); $("#pl-next").onclick = () => step(1);
+$("#mini-dl").onclick = (e) => { e.stopPropagation(); cur && download(cur, $("#mini-dl")); };
+$("#pl-dl").onclick = () => cur && download(cur, null);
+$("#mini").onclick = openPlayer;
+
+/* ---------- start ---------- */
+if (tg) {
+  tg.ready(); tg.expand();
+  try { tg.setHeaderColor("#050607"); tg.setBackgroundColor("#050607"); tg.setBottomBarColor?.("#050607"); } catch (e) {}
+  tg.BackButton?.onClick(() => { if (!$("#rec").classList.contains("hidden")) closeRec(); else closePlayer(); });
+}
+loadHome(); refreshMe(); loadLib();

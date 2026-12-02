@@ -4,7 +4,8 @@ recent tracks, followed artists with new-track notices, gentle daily limits (VIP
 import asyncio, html, logging, os, shutil, sqlite3, tempfile, time
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
+from aiogram.types import (CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, LabeledPrice, Message,
+                           MenuButtonWebApp, PreCheckoutQuery, WebAppInfo)
 import sources as S
 
 async def legal(query: str = "", limit: int = 6) -> list:
@@ -24,6 +25,12 @@ ADMIN = int(os.environ.get("FM_ADMIN_ID", "0"))       # the owner's Telegram id:
 SPONSOR = os.environ.get("FM_SPONSOR", "")            # e.g. "Монтаж и эдиты: @eraj_editz"; empty = none
 AD_EVERY = int(os.environ.get("FM_AD_EVERY", "0"))    # 0 = never; N = one sponsor line after every N-th track
 FOLLOW_EVERY = int(os.environ.get("FM_FOLLOW_HOURS", "6")) * 3600
+WEBAPP_URL = os.environ.get("FM_WEBAPP_URL", "")     # https address of the mini app (empty = no mini app button)
+WEB_PORT = int(os.environ.get("FM_WEB_PORT", "8080"))
+# PRO in Telegram Stars (owner 2026-12-01): first month 37, then 67 a month, or 597 a year
+PRICES = {"first": int(os.environ.get("FM_PRO_FIRST", "37")), "month": int(os.environ.get("FM_PRO_MONTH", "67")),
+          "year": int(os.environ.get("FM_PRO_YEAR", "597"))}
+PLAN_DAYS = {"first": 30, "month": 30, "year": 365}
 
 DB = sqlite3.connect(os.environ.get("FM_DB", "flashmuz.db"), check_same_thread=False)
 DB.executescript("""
@@ -35,7 +42,11 @@ CREATE TABLE IF NOT EXISTS recent (uid INTEGER, key TEXT, ts INTEGER, PRIMARY KE
 CREATE TABLE IF NOT EXISTS follows (uid INTEGER, artist TEXT, PRIMARY KEY (uid, artist));
 CREATE TABLE IF NOT EXISTS seen (artist TEXT, key TEXT, PRIMARY KEY (artist, key));
 CREATE TABLE IF NOT EXISTS stats (day TEXT PRIMARY KEY, dl INTEGER DEFAULT 0, rec INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS payments (charge TEXT PRIMARY KEY, uid INTEGER, stars INTEGER, plan TEXT, ts INTEGER);
 """)
+for col, sql in (("img", "ALTER TABLE tracks ADD COLUMN img TEXT DEFAULT ''"), ("vip_until", "ALTER TABLE users ADD COLUMN vip_until INTEGER DEFAULT 0")):
+    try: DB.execute(sql)   # older databases get the new column; newer ones already have it
+    except sqlite3.OperationalError: pass
 DB.commit()
 SEM = asyncio.Semaphore(2)   # a 1-core server converts two tracks at once at most
 esc = lambda s: html.escape(str(s or ""))   # user/source text goes into messages only escaped
@@ -43,16 +54,18 @@ today = lambda: time.strftime("%Y-%m-%d")
 
 # ---------- storage helpers ----------
 def remember(t: S.Track):
-    DB.execute("INSERT OR REPLACE INTO tracks VALUES (?,?,?,?,?,?,?)", (t.key, t.src, t.id, t.title, t.artist, t.url, t.dur)); DB.commit()
+    DB.execute("INSERT OR REPLACE INTO tracks (key,src,id,title,artist,url,dur,img) VALUES (?,?,?,?,?,?,?,?)",
+               (t.key, t.src, t.id, t.title, t.artist, t.url, t.dur, t.img or "")); DB.commit()
 def track(key: str) -> S.Track | None:
-    r = DB.execute("SELECT src,id,title,artist,url,dur FROM tracks WHERE key=?", (key,)).fetchone()
+    r = DB.execute("SELECT src,id,title,artist,url,dur,img FROM tracks WHERE key=?", (key,)).fetchone()
     return S.Track(*r) if r else None
 def user(uid: int) -> dict:
     DB.execute("INSERT OR IGNORE INTO users (id, day, joined) VALUES (?,?,?)", (uid, today(), int(time.time())))
-    r = DB.execute("SELECT vip, day, dl, rec FROM users WHERE id=?", (uid,)).fetchone()
-    if r[1] != today(): DB.execute("UPDATE users SET day=?, dl=0, rec=0 WHERE id=?", (today(), uid)); r = (r[0], today(), 0, 0)
+    r = DB.execute("SELECT vip, day, dl, rec, vip_until FROM users WHERE id=?", (uid,)).fetchone()
+    if r[1] != today(): DB.execute("UPDATE users SET day=?, dl=0, rec=0 WHERE id=?", (today(), uid)); r = (r[0], today(), 0, 0, r[4])
     DB.commit()
-    return {"vip": bool(r[0]), "dl": r[2], "rec": r[3]}
+    until = r[4] or 0
+    return {"vip": bool(r[0]) or until > time.time(), "until": until, "dl": r[2], "rec": r[3], "paid_before": bool(until)}
 def count(uid: int, what: str):   # what = "dl" | "rec"
     DB.execute(f"UPDATE users SET {what}={what}+1 WHERE id=?", (uid,))
     DB.execute(f"INSERT INTO stats (day, {what}) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET {what}={what}+1", (today(),)); DB.commit()
@@ -78,6 +91,55 @@ def track_kb(uid: int, key: str):
     return InlineKeyboardMarkup(inline_keyboard=[[B(text="★ В избранном" if fav else "☆ В избранное", callback_data=f"fav:{key}"),
                                                   B(text="🎤 Следить за автором", callback_data=f"fol:{key}")]])
 
+# ---------- PRO for Telegram Stars ----------
+async def pro_invoice_link(uid: int, plan: str) -> str:
+    if plan not in PRICES: plan = "month"
+    if plan == "first" and user(uid)["paid_before"]: plan = "month"   # the discount is only for the very first month
+    title = {"first": "FlashMuz PRO · первый месяц", "month": "FlashMuz PRO · месяц", "year": "FlashMuz PRO · год"}[plan]
+    return await bot.create_invoice_link(title=title, description="Без лимитов, без рекламы, новинки любимых авторов.",
+                                         payload=f"pro:{plan}:{uid}", currency="XTR", prices=[LabeledPrice(label=title, amount=PRICES[plan])])
+
+def pro_kb(uid: int):
+    first = not user(uid)["paid_before"]
+    plan, price = ("first", PRICES["first"]) if first else ("month", PRICES["month"])
+    return InlineKeyboardMarkup(inline_keyboard=[[B(text=f"⭐ PRO · {'первый месяц ' if first else ''}{price} ⭐", callback_data=f"pro:{plan}")],
+                                                 [B(text=f"Год · {PRICES['year']} ⭐", callback_data="pro:year")]])
+
+@dp.message(Command("pro"))
+async def pro_cmd(m: Message):
+    u = user(m.from_user.id)
+    if u["vip"]:
+        return await m.answer(f"👑 У тебя PRO до {time.strftime('%d.%m.%Y', time.localtime(u['until']))}." if u["until"] else "👑 У тебя PRO.")
+    await m.answer("👑 <b>FlashMuz PRO</b>\n\n• Качай сколько хочешь, без паузы\n• Узнавай любой трек из ТикТока\n• Ни одной рекламы\n• Новинки любимых авторов первым",
+                   parse_mode="HTML", reply_markup=pro_kb(m.from_user.id))
+
+@dp.callback_query(F.data.startswith("pro:"))
+async def pro_buy(c: CallbackQuery):
+    link = await pro_invoice_link(c.from_user.id, c.data[4:])
+    await c.answer()
+    await c.message.answer("Нажми, чтобы оплатить звёздами:", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text="Оплатить ⭐", url=link)]]))
+
+@dp.pre_checkout_query()
+async def pre_checkout(q: PreCheckoutQuery):
+    parts = (q.invoice_payload or "").split(":")
+    ok = len(parts) == 3 and parts[0] == "pro" and parts[1] in PRICES and parts[2] == str(q.from_user.id) \
+         and q.currency == "XTR" and q.total_amount == PRICES[parts[1]]
+    await q.answer(ok=ok, error_message=None if ok else "Счёт устарел, открой PRO ещё раз.")
+
+@dp.message(F.successful_payment)
+async def paid(m: Message):
+    sp = m.successful_payment; plan = sp.invoice_payload.split(":")[1]
+    uid = m.from_user.id; u = user(uid)
+    start = max(time.time(), u["until"] or 0)
+    until = int(start + PLAN_DAYS.get(plan, 30) * 86400)
+    DB.execute("INSERT OR IGNORE INTO payments VALUES (?,?,?,?,?)", (sp.telegram_payment_charge_id, uid, sp.total_amount, plan, int(time.time())))
+    DB.execute("UPDATE users SET vip_until=? WHERE id=?", (until, uid)); DB.commit()
+    await m.answer(f"👑 PRO включён до {time.strftime('%d.%m.%Y', time.localtime(until))}. Спасибо!")
+
+@dp.message(Command("paysupport"))
+async def paysupport(m: Message):
+    await m.answer("По оплате и возвратам напиши сюда, в этот чат, что случилось, — владелец бота ответит.")
+
 HELP = ("🎵 <b>FlashMuz</b>\n\n"
         "🔍 Напиши название песни или исполнителя.\n"
         "🔗 Пришли ссылку на видео из TikTok, Instagram или YouTube — пришлю звук.\n"
@@ -87,7 +149,9 @@ HELP = ("🎵 <b>FlashMuz</b>\n\n"
 
 @dp.message(CommandStart())
 async def start(m: Message):
-    user(m.from_user.id); await m.answer(HELP, parse_mode="HTML")
+    user(m.from_user.id)
+    kbd = InlineKeyboardMarkup(inline_keyboard=[[B(text="▶ Открыть FlashMuz", web_app=WebAppInfo(url=WEBAPP_URL))]]) if WEBAPP_URL else None
+    await m.answer(HELP, parse_mode="HTML", reply_markup=kbd)
 
 @dp.message(Command("help"))
 async def help_(m: Message): await m.answer(HELP, parse_mode="HTML")
@@ -157,7 +221,7 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
     row = DB.execute("SELECT file_id FROM files WHERE key=?", (t.key,)).fetchone()
     if not row and not allowed(uid, "dl"):
         if c: await c.answer()
-        return await msg.answer("⏳ На сегодня скачивания закончились. Завтра можно снова.\nСохранённое в /favorites никуда не денется.")
+        return await msg.answer(f"⏳ На сегодня всё: {FREE_DL} треков. Хочешь дальше без паузы?", reply_markup=pro_kb(uid))
     if c: await c.answer("Готовлю…" if not row else "")
     if row:
         await msg.answer_audio(row[0], reply_markup=track_kb(uid, t.key))
@@ -244,7 +308,7 @@ async def unfollow(c: CallbackQuery):
 @dp.message(F.voice | F.audio | F.video | F.video_note | (F.document & F.document.mime_type.startswith("video/")))
 async def recognize(m: Message):
     uid = m.from_user.id
-    if not allowed(uid, "rec"): return await m.answer("⏳ На сегодня распознавания закончились. Завтра можно снова.")
+    if not allowed(uid, "rec"): return await m.answer(f"⏳ На сегодня всё: {FREE_REC} распознаваний. Хочешь дальше без паузы?", reply_markup=pro_kb(uid))
     f = m.voice or m.audio or m.video or m.video_note or m.document
     if (f.file_size or 0) > 20 << 20: return await m.answer("Файл слишком большой. Пришли отрывок покороче (до 20 МБ).")
     note = await m.answer("🎧 Слушаю…"); d = tempfile.mkdtemp(prefix="fr_")
@@ -300,6 +364,11 @@ async def watch_artists():
             await asyncio.sleep(2)
 
 async def main():
+    import sys, web
     asyncio.create_task(watch_artists())
+    if WEBAPP_URL:
+        await web.start(sys.modules[__name__], WEB_PORT)
+        try: await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="▶ Открыть", web_app=WebAppInfo(url=WEBAPP_URL)))
+        except Exception as e: logging.warning("menu button: %s", e)
     await dp.start_polling(bot)
 if __name__ == "__main__": asyncio.run(main())

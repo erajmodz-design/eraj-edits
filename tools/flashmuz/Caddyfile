@@ -1,0 +1,5 @@
+# Mini app over https: free certificate for the server's IP name on sslip.io (no domain to buy).
+51-83-130-10.sslip.io {
+	encode gzip
+	reverse_proxy 127.0.0.1:8080
+}

@@ -16,6 +16,7 @@ class Track:
     artist: str
     url: str        # jamendo: direct mp3; yt / link: page url
     dur: int = 0
+    img: str = ""   # cover picture url (may be empty)
 
     @property
     def key(self): return f"{self.src}:{self.id}"
@@ -34,7 +35,7 @@ async def jamendo(query: str = "", tag: str = "", artist: str = "", limit: int =
                 data = await r.json(content_type=None)
     except Exception:
         return []
-    return [Track("jamendo", str(t["id"]), t["name"], t["artist_name"], t.get("audiodownload") or t["audio"], int(t.get("duration", 0)))
+    return [Track("jamendo", str(t["id"]), t["name"], t["artist_name"], t.get("audiodownload") or t["audio"], int(t.get("duration", 0)), t.get("album_image") or t.get("image") or "")
             for t in data.get("results", []) if t.get("audiodownload") or t.get("audio")]
 
 # ---------- Audius (open music platform: lots of phonk / drift from young artists; no key) ----------
@@ -63,7 +64,8 @@ def _audius_tracks(data, limit):
         if not t.get("id") or t.get("is_streamable") is False: continue
         if (t.get("duration") or 0) > 900: continue
         url = f"{_audius_host}/v1/tracks/{t['id']}/stream?app_name={AUDIUS_APP}"
-        out.append(Track("audius", str(t["id"]), t.get("title") or "?", (t.get("user") or {}).get("name") or "", url, int(t.get("duration") or 0)))
+        out.append(Track("audius", str(t["id"]), t.get("title") or "?", (t.get("user") or {}).get("name") or "", url, int(t.get("duration") or 0),
+                         (t.get("artwork") or {}).get("480x480") or (t.get("artwork") or {}).get("150x150") or ""))
         if len(out) >= limit: break
     return out
 
@@ -88,7 +90,8 @@ async def youtube(query: str, limit: int = 8) -> list[Track]:
     for e in await asyncio.to_thread(run):
         if not e or not e.get("id"): continue
         if (e.get("duration") or 0) > 900: continue   # no hour-long mixes
-        out.append(Track("yt", e["id"], e.get("title") or "?", e.get("uploader") or e.get("channel") or "", f"https://www.youtube.com/watch?v={e['id']}", int(e.get("duration") or 0)))
+        out.append(Track("yt", e["id"], e.get("title") or "?", e.get("uploader") or e.get("channel") or "", f"https://www.youtube.com/watch?v={e['id']}", int(e.get("duration") or 0),
+                         f"https://i.ytimg.com/vi/{e['id']}/mqdefault.jpg"))
     return out
 
 async def soundcloud(query: str, limit: int = 8) -> list[Track]:
@@ -102,7 +105,9 @@ async def soundcloud(query: str, limit: int = 8) -> list[Track]:
         u = e and (e.get("webpage_url") or e.get("url"))
         if not u: continue
         tid = str(e.get("id") or hashlib.sha1(u.encode()).hexdigest()[:16])
-        out.append(Track("sc", tid, e.get("title") or "?", e.get("uploader") or "", u, int(e.get("duration") or 0)))
+        thumbs = e.get("thumbnails") or []
+        out.append(Track("sc", tid, e.get("title") or "?", e.get("uploader") or "", u, int(e.get("duration") or 0),
+                         (thumbs[-1].get("url") if thumbs else "") or e.get("thumbnail") or ""))
     return out
 
 def link_track(url: str) -> Track:
@@ -130,7 +135,7 @@ async def download(t: Track) -> tuple[str, Track]:
             with yt_dlp.YoutubeDL(o) as y: return y.extract_info(t.url, download=True)
         info = await asyncio.to_thread(run) or {}
         if t.title in ("Трек по ссылке", "Звук из видео"):
-            t = Track(t.src, t.id, info.get("track") or info.get("title") or t.title, info.get("artist") or info.get("uploader") or "", t.url, int(info.get("duration") or 0))
+            t = Track(t.src, t.id, info.get("track") or info.get("title") or t.title, info.get("artist") or info.get("uploader") or "", t.url, int(info.get("duration") or 0), info.get("thumbnail") or t.img)
         return os.path.join(d, "t.mp3"), t
     except Exception:
         shutil.rmtree(d, ignore_errors=True)
