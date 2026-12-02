@@ -413,6 +413,8 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
                 why = f"\n\n🛠 Видно только тебе: {t.src} · {type(e).__name__}: {str(e)[:300]}" if ADMIN and uid == ADMIN else ""
                 await msg.answer("Не получилось загрузить этот трек, и другой версии не нашёл." + why)
             else:
+                if not fallback:   # the caller tries the next candidate: no error message for each one
+                    DB.execute("INSERT OR IGNORE INTO snipped VALUES (?)", (t.key,)); DB.commit(); return False
                 why = f"\n\n🛠 Видно только тебе: {t.src} · {type(e).__name__}: {str(e)[:300]}" if ADMIN and uid == ADMIN else ""
                 await msg.answer("Не получилось загрузить этот трек. Попробуй другой из списка." + why)
             return
@@ -527,17 +529,32 @@ async def version(c: CallbackQuery):
     artist, _, title = q.partition("~") if "~" in q else ("", "", q)   # old buttons carried «artist title» in one piece
     strip = lambda s: S.music_query(re.sub(r"(?i)\b(super\s+|ultra\s+)?(slowed|sped\s*up|speed\s*up|reverb|remix|nightcore)\b", " ", s))
     base = strip(title); query = f"{base} {v}".strip()   # by the song name: slowed / sped up uploads are by other people
-    tr = []
-    for r in await asyncio.gather(S.soundcloud(query, limit=10), S.youtube(query, limit=8), legal(query, limit=4), return_exceptions=True):
-        if isinstance(r, Exception): logging.warning("version: %s", r)
-        else: tr += r
-    words = v.split()
-    good = S.song_match(tr, artist, base, need=words) if artist else \
-           [x for x in S.relevant(tr, base) if all(w in x.title.lower() for w in words) and S.songlike(x)]
-    good.sort(key=lambda x: -(x.dur or 0) if v == "slowed" else 0)
-    for t in good[:4]:   # the first that turns out to be a real full track is sent
-        remember(t)
-        if await send_track(c.message, c.from_user.id, t, fallback=False): return
+    # never stop at the first search (owner 2026-12-02): several wordings, every platform, up to 8 candidates tried in turn
+    words_for = {"slowed": ["slowed", "slowed reverb", "super slowed"], "sped up": ["sped up", "speed up", "nightcore"],
+                 "remix": ["remix", "phonk remix", "funk remix", "edit"]}.get(v, [v])
+    note = await c.message.answer("🔎 Ищу версию…")
+    tried, sent = set(), False
+    for alt in words_for:
+        queries = [f"{base} {alt}"] + ([f"{S.main_artist(artist)} {base} {alt}"] if artist else [])
+        tr = []
+        for r in await asyncio.gather(*[j for q2 in queries for j in (S.youtube(q2, limit=8), S.soundcloud(q2, limit=8), legal(q2, limit=4))],
+                                      return_exceptions=True):
+            if isinstance(r, Exception): logging.warning("version: %s", r)
+            else: tr += r
+        need = alt.split()[-1:]   # «phonk remix» -> must say «remix»; «nightcore» -> «nightcore»
+        good = S.song_match(tr, artist, base, need=need) if artist else \
+               [x for x in S.relevant(tr, base) if all(w in x.title.lower() for w in need) and S.songlike(x)]
+        good.sort(key=lambda x: -(x.dur or 0) if v == "slowed" else 0)
+        for t in good:
+            if t.key in tried or len(tried) >= 8: continue
+            if DB.execute("SELECT 1 FROM snipped WHERE key=?", (t.key,)).fetchone(): continue   # cuts / DRM-locked files
+            tried.add(t.key); remember(t)
+            if await send_track(c.message, c.from_user.id, t, fallback=False): sent = True; break
+        if sent or len(tried) >= 8: break
+    try: await note.delete()
+    except Exception: pass
+    if sent: return
+    logging.info("version %s «%s»: nothing after %d tries", v, base, len(tried))
     await c.message.answer(f"{ {'slowed': 'Slowed', 'sped up': 'Sped up', 'remix': 'Remix'}.get(v, v) }-версию этой песни не нашёл 😕")
 
 async def youtube_fallback(msg: Message, t: S.Track):
