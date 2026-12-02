@@ -291,6 +291,19 @@ async function refreshMe() {
   $("#lim-buy").dataset.plan = first ? "first" : "month";
   $("#lim-sub").textContent = first ? `Дальше ${me.prices.month} ⭐ в месяц · без автосписаний` : "";
 }
+/* promo code in the profile: the server checks it and turns PRO on */
+$("#promo-q").oninput = (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ""); $("#promo-msg").textContent = ""; };
+$("#promo-form").onsubmit = async (e) => {
+  e.preventDefault(); const q = $("#promo-q"), msg = $("#promo-msg"), go = $("#promo-go");
+  if (q.value.length < 3) { msg.className = "promo-msg bad"; msg.textContent = "Введи код целиком"; return; }
+  q.blur(); haptic("medium"); go.disabled = true; go.classList.add("wait");
+  try {
+    const r = await api("/api/promo", { code: q.value });
+    msg.className = `promo-msg ${r.ok ? "good" : "bad"}`; msg.textContent = r.text;
+    if (r.ok) { okHaptic(); q.value = ""; refreshMe(); } else haptic("heavy");
+  } catch (err) { msg.className = "promo-msg bad"; msg.textContent = "Нет связи с ботом, попробуй ещё раз"; }
+  go.disabled = false; go.classList.remove("wait");
+};
 $("#prow .prow-h").onclick = () => { haptic(); $("#prow").classList.toggle("open"); };
 async function buy(plan) {
   haptic("medium");
@@ -382,6 +395,7 @@ function admPane(p) {
   document.querySelectorAll("#adm-seg button").forEach((b) => b.classList.toggle("on", b.dataset.p === p));
   const on = $(`#adm-seg button[data-p="${p}"]`); segInk.style.width = `${on.offsetWidth}px`; segInk.style.transform = `translateX(${on.offsetLeft}px)`;
   document.querySelectorAll("#s-admin .pane").forEach((x) => x.classList.toggle("hidden", x.id !== `p-${p}`));
+  if (p === "promo") loadPromos();
   if (p === "people") loadPeople($("#ppl-q").value);
 }
 $("#adm-seg").onclick = (e) => { const b = e.target.closest("button"); if (b) { haptic(); admPane(b.dataset.p); } };
@@ -454,6 +468,65 @@ async function act(action) {
 }
 $("#pp-pro").onclick = () => act("pro"); $("#pp-unpro").onclick = () => act("unpro");
 $("#pp-ban").onclick = () => act(person?.banned ? "unban" : "ban");
+/* promo codes: create, copy a post for the channel, switch off; who took each code */
+let botName = "";
+function copyText(text) {
+  const done = () => { okHaptic(); toast("Скопировано ✓"); };
+  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text).then(done, () => copyOld(text, done));
+  copyOld(text, done);
+}
+function copyOld(text, done) { const t = document.createElement("textarea"); t.value = text; t.style.cssText = "position:fixed;opacity:0"; document.body.append(t); t.select();
+  try { document.execCommand("copy"); done(); } catch (e) { toast("Не получилось скопировать"); } t.remove(); }
+const fullDate = (t) => new Date(t * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+function promoPost(p) {
+  const link = botName ? `https://t.me/${botName}?start=promo_${p.code}` : "";
+  return [`🎁 Промокод для подписчиков: ${p.code}`, `${p.days} дн FlashMuz PRO бесплатно — музыка без лимитов и рекламы.`, "",
+    link && `Активируй в один тап: ${link}`, `или напиши боту: /promo ${p.code}`, "", `Всего ${p.max} активаций, действует до ${fullDate(p.expires)}.`].filter((x) => x !== false && x !== null).join("\n").replace(/\n{3,}/g, "\n\n");
+}
+const STATE = { on: ["работает", "on"], off: ["выключен", "off"], ended: ["срок вышел", "off"], full: ["разобрали", "full"] };
+function promoCard(p, i) {
+  const c = el("div", "pc"); c.style.animationDelay = `${Math.min(i, 8) * 40}ms`; c.dataset.code = p.code;
+  const head = el("div", "pc-h"); head.append(el("b", "pc-code", p.code), el("span", `pc-st ${STATE[p.state][1]}`, STATE[p.state][0]));
+  const meta = el("p", "pc-meta", `${p.days} дн PRO · до ${fullDate(p.expires)}${p.bought ? ` · купили PRO после: ${p.bought}` : ""}`);
+  const bar = el("div", "pc-bar"); const fill = el("i"); bar.append(fill);
+  requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = `${Math.min(100, (p.used / p.max) * 100)}%`; }));
+  const cnt = el("p", "pc-cnt"); cnt.append(el("b", "", p.used), ` из ${p.max} активаций`);
+  const acts = el("div", "pc-act");
+  const bPost = el("button", "", "Текст для поста"); bPost.onclick = () => copyText(promoPost(p));
+  const bLink = el("button", "", "Ссылка"); bLink.disabled = !botName; bLink.onclick = () => copyText(`https://t.me/${botName}?start=promo_${p.code}`);
+  const bOff = el("button", p.state === "off" ? "on" : "off", p.state === "off" ? "Включить" : "Выключить"); bOff.onclick = () => promoAct(p.code, p.state === "off" ? "on" : "off");
+  acts.append(bPost, bLink, bOff);
+  c.append(head, meta, bar, cnt, acts);
+  if (p.who.length) {
+    const more = el("button", "pc-who-b", `Кто активировал · ${p.used}`); const list = el("div", "pc-who"); const inner = el("div");
+    p.who.forEach((w) => inner.append(el("p", "", `${w.name || "Без имени"}${w.uname ? ` @${w.uname}` : ""} · ${fmtDate(w.ts)}`)));
+    list.append(inner); more.onclick = () => { haptic(); c.classList.toggle("open"); }; c.append(more, list);
+  }
+  return c;
+}
+async function loadPromos() {
+  const box = $("#promo-list"); if (!box.childElementCount) skeleton(box, 2);
+  let r; try { r = await api("/api/admin/promos"); } catch (e) { box.textContent = ""; return toast("Нет доступа"); }
+  botName = r.bot || ""; box.textContent = "";
+  if (!r.promos.length) return box.append(el("p", "empty", "Промокодов пока нет — создай первый"));
+  r.promos.forEach((p, i) => box.append(promoCard(p, i)));
+}
+async function promoAct(code, action) {
+  haptic("medium");
+  try { const r = await api("/api/admin/promo", { action, code }); if (!r.ok) return toast(r.error);
+    okHaptic(); toast(action === "off" ? "Выключен" : "Включён"); loadPromos(); } catch (e) { toast("Нет доступа"); }
+}
+$("#pn-code").oninput = (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ""); };
+$("#pn-dice").onclick = () => { haptic(); const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = "FM";
+  for (let i = 0; i < 5; i++) s += a[Math.floor(Math.random() * a.length)]; $("#pn-code").value = s; };
+$("#pnew").onsubmit = async (e) => {
+  e.preventDefault(); document.activeElement?.blur(); const go = $("#pn-go"); go.disabled = true; haptic("medium");
+  try {
+    const r = await api("/api/admin/promo", { action: "create", code: $("#pn-code").value, days: Number($("#pn-days").value), uses: Number($("#pn-uses").value), until: $("#pn-until").value });
+    if (!r.ok) { haptic("heavy"); toast(r.error); } else { okHaptic(); toast(`Промокод ${r.promo.code} создан`); await loadPromos(); }
+  } catch (err) { toast("Нет доступа"); }
+  go.disabled = false;
+};
 function closeAdmin() { tab("profile", true); }
 $("#owner-btn").onclick = openAdmin; $("#admin-back").onclick = closeAdmin;
 

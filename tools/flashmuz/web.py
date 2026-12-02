@@ -213,6 +213,60 @@ async def admin_action(req):
     B.DB.commit()
     return web.json_response({"ok": True, "person": person(uid)})
 
+# ---------- promo codes ----------
+OWNER_TZ = os.environ.get("FM_TZ", "Asia/Dushanbe")   # «до 31 декабря» = the end of that day in the owner's time
+
+async def promo(req):
+    """Profile: the user enters a code; the server checks it (the page never decides)."""
+    u = who(req); code = str((await req.json()).get("code", ""))[:40]
+    ok, text = B.redeem(u["id"], code)
+    if ok:   # the cabinet's list shows a name even for people who only use the mini app
+        B.DB.execute("UPDATE users SET name=CASE WHEN name='' OR name IS NULL THEN ? ELSE name END, uname=CASE WHEN uname='' OR uname IS NULL THEN ? ELSE uname END WHERE id=?",
+                     (str(u.get("first_name") or "")[:40], str(u.get("username") or "")[:40], u["id"])); B.DB.commit()
+    return web.json_response({"ok": ok, "text": text})
+
+def promo_row(code: str) -> dict:
+    days, max_uses, expires, created, active = B.DB.execute("SELECT days, max_uses, expires, created, active FROM promos WHERE code=?", (code,)).fetchone()
+    used = B.DB.execute("SELECT COUNT(*) FROM promo_uses WHERE code=?", (code,)).fetchone()[0]
+    # who bought PRO after taking the code: does the code bring money
+    bought = B.DB.execute("SELECT COUNT(DISTINCT p.uid) FROM payments p JOIN promo_uses u ON u.uid=p.uid AND p.ts>u.ts WHERE u.code=?", (code,)).fetchone()[0]
+    last = B.DB.execute("SELECT u.uid, u.ts, s.name, s.uname FROM promo_uses u LEFT JOIN users s ON s.id=u.uid WHERE u.code=? ORDER BY u.ts DESC LIMIT 30", (code,)).fetchall()
+    state = "off" if not active else "ended" if expires and time.time() > expires else "full" if used >= max_uses else "on"
+    return {"code": code, "days": days, "max": max_uses, "used": used, "expires": expires, "created": created, "state": state, "bought": bought,
+            "who": [{"id": i, "ts": t, "name": n or "", "uname": un or ""} for i, t, n, un in last]}
+
+async def admin_promos(req):
+    owner_only(req)
+    codes = [c for (c,) in B.DB.execute("SELECT code FROM promos ORDER BY created DESC LIMIT 50")]
+    try: botname = (await B.bot.me()).username
+    except Exception: botname = ""
+    return web.json_response({"bot": botname, "promos": [promo_row(c) for c in codes]})
+
+async def admin_promo(req):
+    """Create / switch off / switch on a code. Only allowed fields are read (no mass assignment)."""
+    owner_only(req); body = await req.json()
+    act = str(body.get("action", "")); code = B.promo_norm(str(body.get("code", "")))
+    if not B.PROMO_RE.match(code): return web.json_response({"ok": False, "error": "Код: 3–20 латинских букв или цифр"})
+    exists = B.DB.execute("SELECT 1 FROM promos WHERE code=?", (code,)).fetchone()
+    if act == "create":
+        if exists: return web.json_response({"ok": False, "error": "Такой код уже есть"})
+        try:
+            days = int(body.get("days")); uses = int(body.get("uses"))
+            y, m, d = (int(x) for x in str(body.get("until", "")).split("-"))
+            from datetime import datetime; from zoneinfo import ZoneInfo
+            expires = int(datetime(y, m, d, 23, 59, 59, tzinfo=ZoneInfo(OWNER_TZ)).timestamp())
+        except Exception: return web.json_response({"ok": False, "error": "Проверь дни, активации и дату"})
+        if not (1 <= days <= 365): return web.json_response({"ok": False, "error": "Дней PRO: от 1 до 365"})
+        if not (1 <= uses <= 100000): return web.json_response({"ok": False, "error": "Активаций: от 1 до 100 000"})
+        if expires < time.time(): return web.json_response({"ok": False, "error": "Дата уже прошла"})
+        B.DB.execute("INSERT INTO promos (code, days, max_uses, expires, created, active) VALUES (?,?,?,?,?,1)", (code, days, uses, expires, int(time.time())))
+    elif act in ("off", "on"):
+        if not exists: return web.json_response({"ok": False, "error": "Нет такого кода"})
+        B.DB.execute("UPDATE promos SET active=? WHERE code=?", (1 if act == "on" else 0, code))
+    else: return web.json_response({"ok": False, "error": "Неизвестное действие"})
+    B.DB.commit()
+    return web.json_response({"ok": True, "promo": promo_row(code)})
+
 async def library(req):
     u = who(req)
     def keys(sql): return [k for (k,) in B.DB.execute(sql, (u["id"],))]
@@ -284,9 +338,11 @@ async def start(bot_module, port: int):
     app.router.add_get("/", page); app.router.add_get("/app", page); app.router.add_get("/app/", page)
     app.router.add_static("/app/", os.path.join(HERE, "webapp"))
     for path, fn in (("/api/home", home), ("/api/search", search), ("/api/preview/{key}", preview), ("/api/me", me),
-                     ("/api/library", library), ("/api/foryou", foryou), ("/api/admin", admin), ("/api/admin/people", admin_people), ("/api/shz", shz_preview)):
+                     ("/api/library", library), ("/api/foryou", foryou), ("/api/admin", admin), ("/api/admin/people", admin_people), ("/api/shz", shz_preview),
+                     ("/api/admin/promos", admin_promos)):
         app.router.add_get(path, fn)
-    for path, fn in (("/api/send", send), ("/api/fav", fav), ("/api/pro", pro), ("/api/recognize", recognize), ("/api/admin/action", admin_action)):
+    for path, fn in (("/api/send", send), ("/api/fav", fav), ("/api/pro", pro), ("/api/recognize", recognize), ("/api/admin/action", admin_action),
+                     ("/api/promo", promo), ("/api/admin/promo", admin_promo)):
         app.router.add_post(path, fn)
     runner = web.AppRunner(app); await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", port).start()   # only Caddy (on the same server) talks to it

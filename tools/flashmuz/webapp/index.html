@@ -62,6 +62,11 @@
           <p class="sub" id="buy-sub"></p>
         </div></div>
       </div>
+      <form class="promo" id="promo-form" autocomplete="off">
+        <b>Промокод</b>
+        <div class="promo-in"><input id="promo-q" maxlength="20" autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="Например, FLASH7"><button id="promo-go">Активировать</button></div>
+        <p class="promo-msg" id="promo-msg"></p>
+      </form>
       <div class="mystats" id="mystats">
         <b class="ms-h">Твоя музыка</b>
         <div class="ms-row"><div><b id="ms-plays">0</b><span>прослушано</span></div><div><b id="ms-dls">0</b><span>скачано</span></div></div>
@@ -77,7 +82,7 @@
   <!-- Кабинет владельца (данные приходят только если сервер узнал владельца) -->
   <section class="screen" id="s-admin">
     <header class="top"><button class="back" id="admin-back">‹</button><h1 class="h1">Кабинет</h1></header>
-    <nav class="seg" id="adm-seg"><button class="on" data-p="ov">Обзор</button><button data-p="people">Люди</button><button data-p="top">Топ</button><i class="seg-ink"></i></nav>
+    <nav class="seg" id="adm-seg"><button class="on" data-p="ov">Обзор</button><button data-p="people">Люди</button><button data-p="top">Топ</button><button data-p="promo">Промо</button><i class="seg-ink"></i></nav>
     <div class="adm">
       <div class="pane" id="p-ov">
         <div class="kpi" id="kpi"></div>
@@ -92,6 +97,19 @@
       <div class="pane hidden" id="p-top">
         <div class="card2"><b>Запросы · неделя</b><ol id="top-q"></ol></div>
         <div class="card2"><b>Треки · неделя</b><ol id="top-t"></ol></div>
+      </div>
+      <div class="pane hidden" id="p-promo">
+        <form class="card2 pnew" id="pnew" autocomplete="off">
+          <b>Новый промокод</b>
+          <label class="pcode"><span>Код</span><div><input id="pn-code" maxlength="20" autocapitalize="characters" spellcheck="false" value="FLASH7"><button type="button" id="pn-dice" aria-label="Случайный код">🎲</button></div></label>
+          <div class="pgrid">
+            <label><span>Дней PRO</span><input id="pn-days" type="number" inputmode="numeric" min="1" max="365" value="7"></label>
+            <label><span>Активаций</span><input id="pn-uses" type="number" inputmode="numeric" min="1" max="100000" value="100"></label>
+            <label><span>Действует до</span><input id="pn-until" type="date" value="2026-12-31"></label>
+          </div>
+          <button class="btn" id="pn-go">Создать промокод</button>
+        </form>
+        <div id="promo-list"></div>
       </div>
     </div>
   </section>

@@ -3,8 +3,8 @@ Search by text, links (TikTok / Instagram / YouTube ...), recognition of voice /
 recent tracks, followed artists with new-track notices, gentle daily limits (VIP = no limits, payments come later)."""
 import asyncio, html, re, logging, os, shutil, sqlite3, tempfile, time
 from aiogram import Bot, Dispatcher, F
-from aiogram.filters import Command, CommandStart
-from aiogram.types import (KeyboardButton as KB, ReplyKeyboardMarkup, CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, LabeledPrice, Message,
+from aiogram.filters import Command, CommandObject, CommandStart
+from aiogram.types import (KeyboardButton as KB, ReplyKeyboardMarkup, ForceReply, CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, LabeledPrice, Message,
                            MenuButtonWebApp, PreCheckoutQuery, WebAppInfo)
 import sources as S
 
@@ -76,7 +76,8 @@ def user(uid: int) -> dict:
     DB.commit()
     until = r[4] or 0
     owner = bool(ADMIN) and uid == ADMIN   # the owner always has PRO, free
-    return {"vip": owner or bool(r[0]) or until > time.time(), "until": 0 if owner else until, "owner": owner, "dl": r[2], "rec": r[3], "paid_before": bool(until)}
+    paid = bool(DB.execute("SELECT 1 FROM payments WHERE uid=? LIMIT 1", (uid,)).fetchone())   # a promo or a gift keeps the first-month discount
+    return {"vip": owner or bool(r[0]) or until > time.time(), "until": 0 if owner else until, "owner": owner, "dl": r[2], "rec": r[3], "paid_before": paid}
 def count(uid: int, what: str):   # what = "dl" | "rec"
     DB.execute(f"UPDATE users SET {what}={what}+1 WHERE id=?", (uid,))
     DB.execute(f"INSERT INTO stats (day, {what}) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET {what}={what}+1", (today(),)); DB.commit()
@@ -122,7 +123,7 @@ async def pro_cmd(m: Message):
     u = user(m.from_user.id)
     if u["vip"]:
         return await m.answer(f"👑 У тебя PRO до {time.strftime('%d.%m.%Y', time.localtime(u['until']))}." if u["until"] else "👑 У тебя PRO.")
-    await m.answer("👑 <b>FlashMuz PRO</b>\n\n• Слушай треки целиком в приложении\n• Качай сколько хочешь, без паузы\n• Узнавай любой трек из ТикТока\n• Ни одной рекламы\n• Новинки любимых авторов первым",
+    await m.answer("👑 <b>FlashMuz PRO</b>\n\n• Слушай треки целиком в приложении\n• Качай сколько хочешь, без паузы\n• Узнавай любой трек из ТикТока\n• Ни одной рекламы\n• Новинки любимых авторов первым\n\n🎟 Есть промокод? /promo",
                    parse_mode="HTML", reply_markup=pro_kb(m.from_user.id))
 
 @dp.callback_query(F.data.startswith("pro:"))
@@ -152,17 +153,61 @@ async def paid(m: Message):
 async def paysupport(m: Message):
     await m.answer("По оплате и возвратам напиши сюда, в этот чат, что случилось, — владелец бота ответит.")
 
+# ---------- promo codes (owner 2026-12-02): N days of PRO, limited uses, expiry; created in the owner's cabinet ----------
+DB.executescript("""
+CREATE TABLE IF NOT EXISTS promos (code TEXT PRIMARY KEY, days INTEGER, max_uses INTEGER, expires INTEGER, created INTEGER, active INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS promo_uses (code TEXT, uid INTEGER, ts INTEGER, PRIMARY KEY (code, uid));
+""")
+PROMO_RE = re.compile(r"^[A-Z0-9_-]{3,20}$")
+_promo_fails: dict = {}   # uid -> times of wrong codes: 5 wrong codes an hour, then a pause (no guessing)
+def promo_norm(code: str) -> str: return (code or "").strip().upper().replace(" ", "")[:20]
+def redeem(uid: int, code: str) -> tuple[bool, str]:
+    """Checks a code HERE on the server and turns PRO on. Returns (ok, text for the user)."""
+    now = time.time(); code = promo_norm(code)
+    fails = [t for t in _promo_fails.get(uid, []) if now - t < 3600]; _promo_fails[uid] = fails
+    if len(fails) >= 5: return False, "Слишком много неверных кодов. Попробуй через час."
+    r = DB.execute("SELECT days, max_uses, expires, active FROM promos WHERE code=?", (code,)).fetchone() if PROMO_RE.match(code) else None
+    if not r: fails.append(now); return False, "Такого промокода нет. Проверь буквы и цифры."
+    days, max_uses, expires, active = r
+    used = DB.execute("SELECT COUNT(*) FROM promo_uses WHERE code=?", (code,)).fetchone()[0]
+    if not active: return False, "Этот промокод выключен."
+    if expires and now > expires: return False, "Срок промокода закончился."
+    if DB.execute("SELECT 1 FROM promo_uses WHERE code=? AND uid=?", (code, uid)).fetchone(): return False, "Ты уже активировал этот промокод."
+    if used >= max_uses: return False, "Активации закончились — кто-то успел раньше."
+    u = user(uid)
+    if u["owner"]: return True, f"Код рабочий: {days} дн PRO, осталось {max_uses - used} из {max_uses}. У тебя PRO навсегда, поэтому активация не списана."
+    until = int(max(now, u["until"] or 0) + days * 86400)
+    DB.execute("INSERT INTO promo_uses VALUES (?,?,?)", (code, uid, int(now)))
+    DB.execute("UPDATE users SET vip_until=? WHERE id=?", (until, uid)); DB.commit()
+    return True, f"PRO включён на {days} дн — до {time.strftime('%d.%m.%Y', time.localtime(until))}."
+
+PROMO_ASK = "🎟 Напиши промокод ответом на это сообщение"
+@dp.message(Command("promo"))
+async def promo_cmd(m: Message, command: CommandObject):
+    if not command.args:
+        return await m.answer(PROMO_ASK, reply_markup=ForceReply(input_field_placeholder="Промокод"))
+    ok, text = redeem(m.from_user.id, command.args)
+    await m.answer(("👑 " if ok else "❌ ") + text)
+
+@dp.message(F.text, F.reply_to_message.text == PROMO_ASK)
+async def promo_reply(m: Message):
+    ok, text = redeem(m.from_user.id, m.text)
+    await m.answer(("👑 " if ok else "❌ ") + text, reply_markup=main_kb())
+
 HELP = ("🎵 <b>FlashMuz</b>\n\n"
         "🔍 Напиши название песни или исполнителя.\n"
         "🔗 Пришли ссылку на видео из TikTok, Instagram или YouTube — пришлю звук.\n"
         "🎙 Отправь голосовое, видео или кружок — узнаю, что за трек играет.\n\n"
         "⭐ /favorites — избранное\n🎤 /artists — мои авторы\n🕘 /recent — недавние\n"
-        "📈 /top — популярное\n⚡ /phonk — фонк для эдитов")
+        "📈 /top — популярное\n⚡ /phonk — фонк для эдитов\n🎟 /promo — ввести промокод")
 
 @dp.message(CommandStart())
-async def start(m: Message):
+async def start(m: Message, command: CommandObject):
     user(m.from_user.id); DB.execute("UPDATE users SET kb=? WHERE id=?", (KB_VER, m.from_user.id)); DB.commit()
     await m.answer(HELP, parse_mode="HTML", reply_markup=main_kb())
+    if (command.args or "").lower().startswith("promo_"):   # t.me/<bot>?start=promo_CODE from a channel post: one tap
+        ok, text = redeem(m.from_user.id, command.args[6:])
+        await m.answer(("👑 " if ok else "❌ ") + text)
 
 try: DB.execute("ALTER TABLE files ADD COLUMN secs INTEGER DEFAULT 0")
 except sqlite3.OperationalError: pass
