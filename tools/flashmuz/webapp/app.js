@@ -351,7 +351,8 @@ function showFound(r) {
   const t = r.tracks[0];
   const lis = document.createElement("button"); lis.className = "lis"; lis.innerHTML = ICON.play; lis.append("Слушать");
   const gt = document.createElement("button"); gt.className = "gt"; gt.innerHTML = ICON.dl; gt.append(t ? "Скачать" : "Найти");
-  const shz = r.preview ? { key: `shz:${r.title}`, title: r.title, artist: r.artist, img: r.cover, src: "shazam", preview: r.preview, dur: 30 } : null;
+  const shz = r.preview ? { key: `shz:${r.title}`, title: r.title, artist: r.artist, img: r.cover, src: "shazam", dur: 30,
+    preview: `/api/shz?u=${encodeURIComponent(r.preview)}&init=${encodeURIComponent(INIT)}` } : null;
   const listenTo = shz || t;
   if (listenTo) lis.onclick = () => { closeRec(); play(listenTo, shz ? [shz, ...r.tracks] : r.tracks); openPlayer(); };
   else { lis.disabled = true; lis.style.opacity = ".4"; }

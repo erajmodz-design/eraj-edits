@@ -99,6 +99,22 @@ async def preview(req):
         for f in files[:-300]: os.remove(f)   # keep the cache small (~300 files)
     return web.FileResponse(name, headers={"Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=86400"})
 
+async def shz_preview(req):
+    """Shazam's 30-second preview passed through our server (Telegram's in-app browser plays it reliably this way)."""
+    who(req)
+    from urllib.parse import urlparse
+    url = req.query.get("u", "")
+    host = urlparse(url).hostname or ""
+    if not url.startswith("https://") or not (host.endswith(".apple.com") or host.endswith(".mzstatic.com") or host.endswith(".shazam.com")):
+        raise web.HTTPBadRequest()
+    import aiohttp
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as s:
+        async with s.get(url) as r:
+            if r.status != 200: raise web.HTTPNotFound()
+            body = await r.read()
+    return web.Response(body=body, content_type=r.headers.get("Content-Type", "audio/mp4").split(";")[0],
+                        headers={"Cache-Control": "private, max-age=86400"})
+
 class ChatMsg:
     """Lets the bot's send_track() answer in the user's private chat when the request came from the mini app."""
     def __init__(self, chat_id): self.chat_id = chat_id
@@ -239,8 +255,9 @@ async def recognize(req):
         tw = S.real_words(clean_title) or [w.lower() for w in clean_title.split()]
         exact = [t for t in found if all(w in t.title.lower() for w in tw)]
         seen, tr = set(), []
-        for t in exact + S.relevant(found, f"{artist} {clean_title}"):
-            if t.key not in seen: seen.add(t.key); tr.append(t)
+        for t in exact:   # only THIS song — never another song of the same artist
+            if t.key not in seen and not B.DB.execute("SELECT 1 FROM snipped WHERE key=?", (t.key,)).fetchone(): seen.add(t.key); tr.append(t)
+        logging.info("recognize: %s — %s | preview=%s | exact=%d", artist, title, bool(res["preview"]), len(tr))
         for t in tr: B.remember(t)
         return web.json_response({"found": True, "artist": artist, "title": title, "preview": res["preview"], "cover": res["cover"],
                                   "tracks": [tj(t) for t in tr[:5]]})
@@ -260,7 +277,7 @@ async def start(bot_module, port: int):
     app.router.add_get("/", page); app.router.add_get("/app", page); app.router.add_get("/app/", page)
     app.router.add_static("/app/", os.path.join(HERE, "webapp"))
     for path, fn in (("/api/home", home), ("/api/search", search), ("/api/preview/{key}", preview), ("/api/me", me),
-                     ("/api/library", library), ("/api/foryou", foryou), ("/api/admin", admin), ("/api/admin/people", admin_people)):
+                     ("/api/library", library), ("/api/foryou", foryou), ("/api/admin", admin), ("/api/admin/people", admin_people), ("/api/shz", shz_preview)):
         app.router.add_get(path, fn)
     for path, fn in (("/api/send", send), ("/api/fav", fav), ("/api/pro", pro), ("/api/recognize", recognize), ("/api/admin/action", admin_action)):
         app.router.add_post(path, fn)

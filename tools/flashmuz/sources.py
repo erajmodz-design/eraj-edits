@@ -170,9 +170,16 @@ async def recognize_full(path: str) -> dict | None:
     out = await Shazam().recognize(path)
     tr = (out or {}).get("track")
     if not tr: return None
-    preview = ""
-    for a in ((tr.get("hub") or {}).get("actions") or []):
-        if str(a.get("uri", "")).startswith("http") and (a.get("type") == "uri" or ".m4a" in a.get("uri", "")): preview = a["uri"]; break
+    def find_audio(o):   # the 30-second preview sits somewhere in «hub»: look through the whole answer
+        if isinstance(o, str):
+            return o if o.startswith("https://") and (".m4a" in o or "audio-ssl" in o or "/preview" in o.lower()) else ""
+        if isinstance(o, dict): o = list(o.values())
+        if isinstance(o, list):
+            for x in o:
+                r = find_audio(x)
+                if r: return r
+        return ""
+    preview = find_audio(tr.get("hub") or {}) or find_audio(tr)
     return {"artist": tr.get("subtitle", ""), "title": tr.get("title", ""), "preview": preview,
             "cover": (tr.get("images") or {}).get("coverarthq") or (tr.get("images") or {}).get("coverart") or ""}
 
