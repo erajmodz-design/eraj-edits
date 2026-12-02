@@ -255,6 +255,9 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
                                           duration=t.dur or None, reply_markup=track_kb(uid, t.key))
             DB.execute("INSERT OR REPLACE INTO files VALUES (?,?)", (t.key, sent.audio.file_id)); DB.commit()
             count(uid, "dl")
+            if t.src in ("link", "yt"):   # a sound from TikTok / Instagram / a video: say what the song is + its versions
+                keep = tempfile.mkdtemp(prefix="fi_"); shutil.copy(path, os.path.join(keep, "a.mp3"))
+                asyncio.create_task(identify_link(msg, uid, t, os.path.join(keep, "a.mp3")))
         except Exception as e:
             logging.warning("download %s: %s", t.key, e)
             if "confirm you" in str(e) and "bot" in str(e):   # YouTube blocks the server: find the same song elsewhere
@@ -269,6 +272,46 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
     DB.execute("UPDATE users SET sent=sent+1 WHERE id=?", (uid,)); DB.commit()
     n = DB.execute("SELECT sent FROM users WHERE id=?", (uid,)).fetchone()[0]
     if SPONSOR and AD_EVERY and n % AD_EVERY == 0 and not user(uid)["vip"]: await msg.answer(SPONSOR)
+
+VERSIONS = [("", "Оригинал"), ("slowed", "Slowed"), ("sped up", "Sped up"), ("remix", "Remix")]
+async def identify_link(msg: Message, uid: int, t: S.Track, path: str):
+    """After a link's sound is sent: Shazam names the song, then the original and its versions are offered."""
+    try:
+        wav = path + ".wav"
+        await S.to_wav(path, wav, seconds=20)
+        res = await S.recognize(wav)
+        if not res: return
+        artist, title = res
+        q = f"{artist} {title}"
+        DB.execute("UPDATE tracks SET title=?, artist=? WHERE key=?", (title, artist, t.key)); DB.commit()
+        tr = await legal(q, limit=3)
+        try: tr = (await S.soundcloud(q, limit=6)) + tr
+        except Exception as e: logging.warning("identify sc: %s", e)
+        tr = S.relevant(tr, q)[:5]
+        rows = [[B(text=f"{label} · {artist} — {title}"[:60] if v else f"🎵 {artist} — {title}"[:60], callback_data=cut64(f"ver:{v}|{q}"))]
+                for v, label in VERSIONS]
+        for x in tr: remember(x)
+        kbd = kb(tr).inline_keyboard + rows[1:]
+        await msg.answer(f"🎵 Это <b>{esc(artist)} — {esc(title)}</b>\n\nНайденные версии:" if tr else
+                         f"🎵 Это <b>{esc(artist)} — {esc(title)}</b>\n\nВыбери версию:", parse_mode="HTML",
+                         reply_markup=InlineKeyboardMarkup(inline_keyboard=kbd if tr else rows))
+    except Exception as e:
+        logging.warning("identify %s: %s", t.key, e)
+    finally:
+        shutil.rmtree(os.path.dirname(path), ignore_errors=True)
+
+@dp.callback_query(F.data.startswith("ver:"))
+async def version(c: CallbackQuery):
+    v, q = c.data[4:].split("|", 1)
+    await c.answer("Ищу…")
+    query = f"{q} {v}".strip()
+    try: tr = await S.soundcloud(query, limit=8)
+    except Exception: tr = []
+    tr += await legal(query, limit=3)
+    want = S.relevant(tr, q)
+    if v: want = [x for x in want if all(w in f"{x.artist} {x.title}".lower() for w in v.split())] or want
+    await c.message.answer(f"🔍 {esc(query)}:" if want else f"«{esc(query)}» не нашлось.", parse_mode="HTML",
+                           reply_markup=kb(want[:6], f"yt:{query}") if want else None)
 
 async def youtube_fallback(msg: Message, t: S.Track):
     """YouTube refused the server: take the video's title and look for the same song on SoundCloud / Audius / Jamendo."""
