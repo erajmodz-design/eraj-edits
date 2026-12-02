@@ -6,7 +6,7 @@
 html,body{background:var(--bg);color:var(--tx);font:15px/1.35 Inter,Roboto,system-ui,sans-serif;overscroll-behavior:none}
 body{min-height:100vh}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;transition:transform .16s var(--ease),opacity .2s,background-color .2s}
-button:active,.row:active{transform:scale(.95)}
+button:active{transform:scale(.95)}
 .hidden{display:none!important}
 .glow{position:fixed;inset:-140px -60px auto;height:380px;pointer-events:none;background:radial-gradient(300px 200px at 30% 60%,#38bdf81c,transparent),radial-gradient(260px 200px at 85% 50%,#22c55e16,transparent)}
 main{position:relative}
@@ -167,8 +167,6 @@ html{scroll-behavior:smooth}
 .list{transition:opacity .25s var(--ease)}.list.fading{opacity:0}
 .backdrop{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:39;transition:opacity .45s var(--ease)}
 .backdrop.on{opacity:.55}
-main{transition:transform .45s var(--spring),border-radius .45s;transform-origin:50% 0}
-body.sheet-open main{transform:scale(.94) translateY(12px);border-radius:22px;overflow:hidden}
 .mini.gone{transform:translateY(24px);opacity:0;pointer-events:none}
 body.sheet-open .mini,body.sheet-open .tb{opacity:0;transition:opacity .25s}
 .tb{transition:opacity .25s}
@@ -176,7 +174,9 @@ body.sheet-open .mini,body.sheet-open .tb{opacity:0;transition:opacity .25s}
 .tr i::after{display:none}
 .tr .knob{position:absolute;top:-4.5px;left:-7px;width:14px;height:14px;border-radius:50%;background:#fff;will-change:transform}
 .row,.card,.it,.prow-h{-webkit-user-select:none;user-select:none}
-.row:active{background:#ffffff08}
+.row{transition:background-color .25s var(--ease)}.row:active{background:#ffffff0d;transition-duration:0s}
+.row .pl:active,.row .dl:active{transform:scale(.88)}
+.card:active .ci{transform:scale(.97)}.card .ci{transition:transform .2s var(--ease)}
 .star.pop svg{animation:pop .4s var(--spring)}@keyframes pop{50%{transform:scale(1.35)}}
 .dl.done{animation:pop .4s var(--spring)}
 .why{color:var(--mut);font-size:12.5px;padding:4px 20px 6px;animation:in .3s var(--ease)}
