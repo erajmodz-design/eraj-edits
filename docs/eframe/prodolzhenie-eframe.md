@@ -3,6 +3,19 @@
 Read this first in a new chat about Eframe, together with `CLAUDE.md` (memory) and `docs/eframe/editor-corrections.md`.
 The owner reads Russian; this note is for the next Claude session.
 
+## NEXT (owner 2026-12-02 evening): «Head-bop / эффект на бит» in Eframe
+Owner wants the CapCut head-bop trick (his reference: CapCut tutorial reel, transcript summary below) as an Eframe
+feature, and cutting + animating right while editing. Ask him short questions first (AskUserQuestion), picture before APK.
+- Auto beats on the music row (yellow beat dots, like CapCut Beats -> Auto-generate); keys snap to beats.
+- One-tap «Бит-эффект» on a layer: a key on every beat with twist/rotate/zoom and a key between them back to 0,
+  curves cubic-in on the hit / cubic-out after (all editable keys, not a baked preset).
+- Camera shake per layer with its own strength (tutorial: 7, 8, 9, 10 so each layer bops differently).
+- Head separate from body: a pivot point the user places (neck), the part above bends/tilts/nods more than the body.
+- Pose/clip swaps on beats with a transition only at the swap (blur + flash + RGB split).
+- Cut out (remove background) and animate without leaving the editor.
+Prototype that shows the maths: `tools/beatbop/viz.html` (shader headMove + body warp). Owner did not like the
+rendered result itself, so ask what exactly he expects (show reference) before building.
+
 ## After 0.20.9 (owner's test, 2026-12-01; in code, not built)
 - Star keys now behave like CapCut/Alight (owner: «как у CapCut и Alight, две звезды»): once an object has a star, a change
   made off a star creates a new FULL star there (all settings as they are now, starSet in keyframes.js) and only that star
