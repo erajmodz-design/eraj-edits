@@ -43,6 +43,7 @@ async def jamendo(query: str = "", tag: str = "", artist: str = "", limit: int =
 # ---------- Audius (open music platform: lots of phonk / drift from young artists; no key) ----------
 AUDIUS_APP = "FlashMuz"
 _audius_host = None
+_audius_bad: set = set()   # hosts that failed: never picked again until the bot restarts
 async def _audius(path: str, **params):
     """GET an Audius API path on a working host (the host list comes from api.audius.co)."""
     global _audius_host
@@ -52,13 +53,22 @@ async def _audius(path: str, **params):
             try:
                 async with s.get("https://api.audius.co") as r: hosts = (await r.json(content_type=None)).get("data") or []
             except Exception: hosts = []
-            _audius_host = (hosts[0] if hosts else "https://discoveryprovider.audius.co").rstrip("/")
+            import random
+            good = [h.rstrip("/") for h in hosts if h.rstrip("/") not in _audius_bad]
+            _audius_host = random.choice(good) if good else "https://api.audius.co"
         try:
             async with s.get(_audius_host + path, params=params) as r:
                 return (await r.json(content_type=None)).get("data") or []
         except Exception:
-            _audius_host = None   # next call picks another host
+            _audius_bad.add(_audius_host); _audius_host = None   # next call picks another host
             return []
+
+async def audius_stream(tid: str) -> str:
+    """A fresh stream address on a host that answers NOW (a stored one can point to a host that has died)."""
+    for _ in range(3):
+        data = await _audius(f"/v1/tracks/{tid}")
+        if data and _audius_host: return f"{_audius_host}/v1/tracks/{tid}/stream?app_name={AUDIUS_APP}"
+    return ""
 
 def _audius_tracks(data, limit):
     out = []
@@ -120,16 +130,24 @@ def link_track(url: str) -> Track:
 
 async def download(t: Track) -> tuple[str, Track]:
     """Downloads the track as mp3; returns (path, track with the real title/artist). Caller deletes the folder."""
+    global _audius_host
     d = tempfile.mkdtemp(prefix="fm_")
     try:
         if t.src in ("jamendo", "audius"):   # direct mp3 (Audius answers with a redirect, aiohttp follows it)
             path = os.path.join(d, "t.mp3")
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as s:
-                async with s.get(t.url) as r:
-                    r.raise_for_status()
-                    with open(path, "wb") as f:
-                        async for chunk in r.content.iter_chunked(1 << 16): f.write(chunk)
-            return path, t
+            for attempt in range(3):
+                url = t.url
+                if t.src == "audius": url = await audius_stream(t.id) or t.url
+                try:
+                    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as s:
+                        async with s.get(url) as r:
+                            r.raise_for_status()
+                            with open(path, "wb") as f:
+                                async for chunk in r.content.iter_chunked(1 << 16): f.write(chunk)
+                    return path, t
+                except Exception:
+                    if t.src != "audius" or attempt == 2: raise
+                    _audius_bad.add(_audius_host); _audius_host = None   # this host failed: try another
         import yt_dlp
         def run():
             o = _yt_opts({"format": "bestaudio/best", "outtmpl": os.path.join(d, "t.%(ext)s"), "max_filesize": 60 << 20,

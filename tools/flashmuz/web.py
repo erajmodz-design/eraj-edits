@@ -87,7 +87,8 @@ async def preview(req):
     if not t: raise web.HTTPNotFound()
     if req.headers.get("Range", "bytes=0-").startswith("bytes=0-"): B.event(u["id"], t.key, "play")   # one listen, not every chunk
     pro = B.user(u["id"])["vip"]
-    if t.src in ("jamendo", "audius"): raise web.HTTPFound(t.url)   # free music: the page limits Free to 30 s
+    if t.src == "jamendo": raise web.HTTPFound(t.url)   # Jamendo's own stable CDN; the page limits Free to 30 s
+    # Audius goes through OUR server: a stored Audius address can point to a host that has died (owner 2026-12-02)
     base = os.path.join(PREVIEWS, hashlib.sha1(t.key.encode()).hexdigest())
     full, cut = base + "-full.mp3", base + ".mp3"
     name = full if pro else cut
