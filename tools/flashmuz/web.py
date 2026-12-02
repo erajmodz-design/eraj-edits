@@ -42,15 +42,22 @@ async def cached(name: str, ttl: int, fn):
     if hit and time.time() - hit[0] < ttl: return hit[1]
     val = await fn(); _cache[name] = (time.time(), val); return val
 
-async def home(req):
-    who(req)
-    async def build():
+async def build_home():
         trend, phonk = await asyncio.gather(S.audius(trending=True, limit=10), S.audius(query="phonk", limit=12))
         top = trend + await S.jamendo(limit=6)
         if not phonk: phonk = await S.jamendo(tag="phonk", limit=10)
         for t in trend + top + phonk: B.remember(t)
         return {"trending": [tj(t) for t in trend[:8]], "top": [tj(t) for t in top[:14]], "phonk": [tj(t) for t in phonk[:12]]}
-    return web.json_response(await cached("home", 600, build))
+
+async def home(req):
+    who(req)
+    return web.json_response(await cached("home", 600, build_home))
+
+async def warm_home():   # the first person after a restart should not wait for the music lists
+    while True:
+        try: _cache["home"] = (time.time(), await build_home())
+        except Exception as e: logging.warning("warm home: %s", e)
+        await asyncio.sleep(540)
 
 _fy: dict = {}
 async def foryou(req):
@@ -284,3 +291,4 @@ async def start(bot_module, port: int):
     runner = web.AppRunner(app); await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", port).start()   # only Caddy (on the same server) talks to it
     logging.info("mini app on 127.0.0.1:%s", port)
+    asyncio.create_task(warm_home())

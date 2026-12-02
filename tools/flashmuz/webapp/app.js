@@ -17,13 +17,22 @@ const haptic = (k = "light") => { try { tg?.HapticFeedback?.impactOccurred(k); }
 const okHaptic = () => { try { tg?.HapticFeedback?.notificationOccurred("success"); } catch (e) {} };
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-async function api(path, body) {
+if (!INIT) {   // opened without Telegram's user data: nothing can load, say how to open it right
+  document.addEventListener("DOMContentLoaded", () => {}, { once: true });
+  setTimeout(() => { const d = document.createElement("div"); d.className = "noinit";
+    d.innerHTML = "<b>Открой FlashMuz через кнопку «▶ Открыть»</b><span>слева от поля ввода в чате с ботом</span>";
+    document.body.append(d); }, 0);
+}
+async function api(path, body, tries = 2) {
   const opt = { headers: { "X-Init-Data": INIT } };
   if (body !== undefined) {
     if (body instanceof Blob) { opt.method = "POST"; opt.body = body; }
     else { opt.method = "POST"; opt.body = JSON.stringify(body); opt.headers["Content-Type"] = "application/json"; }
   }
-  const r = await fetch(path, opt);
+  let r;
+  try { r = await fetch(path, opt); }
+  catch (e) { if (tries > 0) { await new Promise((ok) => setTimeout(ok, 1200)); return api(path, body, tries - 1); } throw e; }
+  if (r.status >= 500 && tries > 0) { await new Promise((ok) => setTimeout(ok, 1200)); return api(path, body, tries - 1); }
   if (!r.ok) throw new Error(r.status);
   return r.json();
 }

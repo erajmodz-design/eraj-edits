@@ -180,7 +180,7 @@ async def no_banned_buttons(handler, c, data):
     if is_banned(c.from_user.id): return await c.answer()
     return await handler(c, data)
 
-KB_VER = 1   # raise it to send the buttons again after they change
+KB_VER = 2   # raise it to send the buttons again after they change
 
 @dp.message.outer_middleware()
 async def give_buttons(handler, m, data):
@@ -198,15 +198,17 @@ async def give_buttons(handler, m, data):
     return res
 
 # buttons instead of the keyboard (owner 2026-12-02): always under the chat, like other bots
-BTN = {"⚡ Фонк": "phonk", "📈 Топ": "top", "🎙 Узнать трек": "recognize", "⭐ Избранное": "favorites",
+BTN = {"▶ Открыть FlashMuz": "open", "⚡ Фонк": "phonk", "📈 Топ": "top", "🎙 Узнать трек": "recognize", "⭐ Избранное": "favorites",
        "🎤 Мои авторы": "artists", "👑 PRO": "pro"}
 def main_kb():
     rows = [[KB(text="⚡ Фонк"), KB(text="📈 Топ")], [KB(text="🎙 Узнать трек"), KB(text="⭐ Избранное")], [KB(text="🎤 Мои авторы"), KB(text="👑 PRO")]]
-    if WEBAPP_URL: rows.insert(0, [KB(text="▶ Открыть FlashMuz", web_app=WebAppInfo(url=WEBAPP_URL))])
+    if WEBAPP_URL: rows.insert(0, [KB(text="▶ Открыть FlashMuz")])   # a keyboard web-app button gets no user data from Telegram, so it answers with an inline one
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True, is_persistent=True, input_field_placeholder="Название трека или ссылка")
 
 @dp.message(F.text.in_(BTN.keys()))
 async def menu_button(m: Message):
+    if BTN[m.text] == "open":
+        return await m.answer("👇 Нажми, чтобы открыть", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text="▶ Открыть FlashMuz", web_app=WebAppInfo(url=WEBAPP_URL))]]))
     await {"phonk": phonk, "top": top, "recognize": recognize_cmd, "favorites": favorites, "artists": artists, "pro": pro_cmd}[BTN[m.text]](m)
 
 @dp.message(Command("help"))
