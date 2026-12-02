@@ -75,23 +75,28 @@ async def search(req):
     return web.json_response({"tracks": [tj(t) for t in tr]})
 
 async def preview(req):
-    """30 seconds to listen: free streams go straight to the player, others are cut once on the server and cached."""
+    """Listening in the mini app: Free = 30 seconds (cut on the server), PRO = the whole track. Decided here, not in the page."""
     u = who(req); t = B.track(req.match_info["key"])
     if not t: raise web.HTTPNotFound()
     if req.headers.get("Range", "bytes=0-").startswith("bytes=0-"): B.event(u["id"], t.key, "play")   # one listen, not every chunk
-    if t.src in ("jamendo", "audius"): raise web.HTTPFound(t.url)
-    name = os.path.join(PREVIEWS, hashlib.sha1(t.key.encode()).hexdigest() + ".mp3")
+    pro = B.user(u["id"])["vip"]
+    if t.src in ("jamendo", "audius"): raise web.HTTPFound(t.url)   # free music: the page limits Free to 30 s
+    base = os.path.join(PREVIEWS, hashlib.sha1(t.key.encode()).hexdigest())
+    full, cut = base + "-full.mp3", base + ".mp3"
+    name = full if pro else cut
     if not os.path.exists(name):
         async with B.SEM:
             path, _ = await S.download(t)
         try:
-            start = "30" if (t.dur or 0) > 75 else "0"
-            p = await asyncio.create_subprocess_exec("ffmpeg", "-y", "-loglevel", "error", "-ss", start, "-t", "30", "-i", path, "-b:a", "128k", name)
-            await p.wait()
+            if pro: shutil.copy(path, full)
+            else:
+                start = "30" if (t.dur or 0) > 75 else "0"
+                p = await asyncio.create_subprocess_exec("ffmpeg", "-y", "-loglevel", "error", "-ss", start, "-t", "30", "-i", path, "-b:a", "128k", cut)
+                await p.wait()
         finally:
             shutil.rmtree(os.path.dirname(path), ignore_errors=True)
         files = sorted((os.path.join(PREVIEWS, f) for f in os.listdir(PREVIEWS)), key=os.path.getmtime)
-        for f in files[:-300]: os.remove(f)   # keep the cache small
+        for f in files[:-300]: os.remove(f)   # keep the cache small (~300 files)
     return web.FileResponse(name, headers={"Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=86400"})
 
 class ChatMsg:

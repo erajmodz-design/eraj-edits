@@ -85,14 +85,18 @@ function cardsInto(box, tracks) {
 /* ---------- player: 30-second preview ---------- */
 const audio = new Audio(); audio.preload = "none";
 let cur = null, list = [], startAt = 0, favSet = new Set();
-const LEN = 30;
+let LEN = 30;   // Free: 30-second listening; PRO: the whole track (the server sends PRO the full file)
+const isPro = () => !!(me && me.pro);
 function play(t, from) {
   haptic();
   cur = t; list = from || [t];
   audio.src = t.preview || `/api/preview/${encodeURIComponent(t.key)}?init=${encodeURIComponent(INIT)}`;
   setLoading(true);
   startAt = 0;
-  audio.onloadedmetadata = () => {   // free streams are whole songs: start in the middle, like a real preview
+  LEN = 30;
+  audio.onloadedmetadata = () => {
+    if (isPro() && !t.preview) { LEN = isFinite(audio.duration) ? audio.duration : (t.dur || 30); $("#pl-len").textContent = fmt(LEN); return; }
+    $("#pl-len").textContent = "0:30";   // Free: a 30-second taste from the middle of the song
     if (isFinite(audio.duration) && audio.duration > 75) { startAt = Math.min(30, audio.duration - LEN); audio.currentTime = startAt; }
   };
   audio.play().catch((e) => { if (e.name !== "AbortError") { setLoading(false); toast("Не получилось включить трек"); } });
@@ -112,12 +116,12 @@ function step(d) { const i = list.findIndex((x) => x.key === cur?.key); const n 
 let rafP = 0;
 function progressLoop() {
   const p = Math.max(0, audio.currentTime - startAt);
-  if (p >= LEN) { audio.pause(); audio.currentTime = startAt; }
+  if (p >= LEN && !(isPro() && !cur?.preview)) { audio.pause(); audio.currentTime = startAt; }
   const k = Math.min(1, p / LEN);
   $("#mini-bar").style.transform = $("#pl-bar").style.transform = `scaleX(${k})`;
   knob.style.transform = `translateX(${k * $("#pl-prog .tr").clientWidth}px)`;
   const tt = fmt(Math.min(p, LEN));
-  if ($("#pl-cur").textContent !== tt) { $("#pl-cur").textContent = tt; $("#mini-sub").textContent = `Прослушивание · ${tt} / 0:30`; }
+  if ($("#pl-cur").textContent !== tt) { $("#pl-cur").textContent = tt; $("#mini-sub").textContent = isPro() && !cur?.preview ? `${tt} / ${fmt(LEN)}` : `Прослушивание · ${tt} / 0:30`; }
   rafP = audio.paused ? 0 : requestAnimationFrame(progressLoop);
 }
 const knob = document.createElement("i"); knob.className = "knob"; $("#pl-prog .tr").append(knob);

@@ -122,7 +122,7 @@ async def pro_cmd(m: Message):
     u = user(m.from_user.id)
     if u["vip"]:
         return await m.answer(f"👑 У тебя PRO до {time.strftime('%d.%m.%Y', time.localtime(u['until']))}." if u["until"] else "👑 У тебя PRO.")
-    await m.answer("👑 <b>FlashMuz PRO</b>\n\n• Качай сколько хочешь, без паузы\n• Узнавай любой трек из ТикТока\n• Ни одной рекламы\n• Новинки любимых авторов первым",
+    await m.answer("👑 <b>FlashMuz PRO</b>\n\n• Слушай треки целиком в приложении\n• Качай сколько хочешь, без паузы\n• Узнавай любой трек из ТикТока\n• Ни одной рекламы\n• Новинки любимых авторов первым",
                    parse_mode="HTML", reply_markup=pro_kb(m.from_user.id))
 
 @dp.callback_query(F.data.startswith("pro:"))
