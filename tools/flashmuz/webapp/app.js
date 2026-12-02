@@ -247,19 +247,23 @@ async function refreshMe() {
   }
   $("#pf-name").textContent = me.name || "Ты";
   const plan = $("#pf-plan"); plan.textContent = "";
-  if (me.pro) { const g = document.createElement("span"); g.className = "gold"; g.textContent = me.until ? `PRO до ${new Date(me.until * 1000).toLocaleDateString("ru-RU")}` : "PRO"; plan.append(g); }
+  if (me.owner) { const g = document.createElement("span"); g.className = "gold"; g.textContent = "Владелец · PRO навсегда"; plan.append(g); }
+  else if (me.pro) { const g = document.createElement("span"); g.className = "gold"; g.textContent = me.until ? `PRO до ${new Date(me.until * 1000).toLocaleDateString("ru-RU")}` : "PRO"; plan.append(g); }
   else { const f = document.createElement("span"); f.className = "free"; f.textContent = "Free"; plan.append(f, " бесплатный план"); }
   $("#use").classList.toggle("hidden", me.pro);
   countUp($("#u-dl"), me.dl, me.free_dl); countUp($("#u-rec"), me.rec, me.free_rec);
   requestAnimationFrame(() => { $("#u-dl-bar").style.width = `${Math.min(100, (me.dl / me.free_dl) * 100)}%`; $("#u-rec-bar").style.width = `${Math.min(100, (me.rec / me.free_rec) * 100)}%`; });
   const first = !me.paid_before, price = first ? me.prices.first : me.prices.month;
-  $("#prow").classList.toggle("is-pro", me.pro);
+  $("#prow").classList.toggle("is-pro", me.pro); $("#prow").classList.toggle("hidden", me.owner);
   $("#pro-sub").textContent = me.pro ? "Активен — спасибо!" : `Без ограничений · от ${me.prices.first} ⭐`;
   $("#buy-main").textContent = me.pro ? "Продлить на месяц" : first ? `Попробовать PRO · ${price} ⭐` : `PRO на месяц · ${price} ⭐`;
   $("#buy-main").dataset.plan = first && !me.pro ? "first" : "month";
   $("#buy-year").textContent = `Год сразу · ${me.prices.year} ⭐`;
   $("#buy-sub").textContent = first ? `Дальше ${me.prices.month} ⭐ в месяц · без автосписаний` : "Без автосписаний";
   $("#pf-artists").textContent = me.artists; $("#pf-favs").textContent = me.favs;
+  $("#ms-plays").textContent = me.stats.plays; $("#ms-dls").textContent = me.stats.dls;
+  $("#ms-fav").textContent = [me.stats.artist && `Любимый исполнитель: ${me.stats.artist}`, me.stats.genre && `жанр: ${me.stats.genre}`].filter(Boolean).join(" · ");
+  $("#owner-btn").classList.toggle("hidden", !me.owner);
   $("#lim-n").textContent = `${me.dl}/${me.free_dl}`;
   $("#lim-t").textContent = `Ты скачал ${me.free_dl} треков. Хочешь дальше без паузы?`;
   $("#lim-buy").textContent = first ? `Продолжить с PRO · ${price} ⭐` : `PRO на месяц · ${price} ⭐`;
@@ -284,6 +288,18 @@ $("#shade").onclick = hideLimit; $("#lim-later").onclick = hideLimit;
 
 /* ---------- recognise: record 8 s from the microphone ---------- */
 let rec = null;
+let mic = null, micTimer = 0;
+async function micStream() {   // Telegram asks for the microphone once per opening, not on every tap
+  clearTimeout(micTimer);
+  if (mic && mic.getTracks().some((t) => t.readyState === "live")) { mic.getTracks().forEach((t) => (t.enabled = true)); return mic; }
+  mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  return mic;
+}
+function micIdle() {   // keep it a little for the next tap, then really free the microphone
+  if (!mic) return; mic.getTracks().forEach((t) => (t.enabled = false));
+  clearTimeout(micTimer); micTimer = setTimeout(() => { mic?.getTracks().forEach((t) => t.stop()); mic = null; }, 120000);
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden && mic) { mic.getTracks().forEach((t) => t.stop()); mic = null; } });
 async function openRec() {
   haptic("medium");
   const box = $("#rec"); box.classList.remove("hidden"); box.classList.add("listening");
@@ -292,7 +308,7 @@ async function openRec() {
   $("#core").innerHTML = ICON.wave;
   tg?.BackButton?.show();
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  try { stream = await micStream(); }
   catch (e) { box.classList.remove("listening"); $("#rec-h").textContent = "Нет доступа к микрофону"; $("#rec-p").textContent = "Разреши микрофон или отправь боту голосовое — узнаю так же"; return; }
   const ctx = new AudioContext(), an = ctx.createAnalyser(); an.fftSize = 64; ctx.createMediaStreamSource(stream).connect(an);
   const bars = $("#live"); bars.textContent = ""; for (let i = 0; i < 28; i++) bars.append(document.createElement("b"));
@@ -301,7 +317,7 @@ async function openRec() {
   const chunks = []; rec = new MediaRecorder(stream);
   rec.ondataavailable = (e) => chunks.push(e.data);
   rec.onstop = async () => {
-    cancelAnimationFrame(raf); stream.getTracks().forEach((t) => t.stop()); ctx.close();
+    cancelAnimationFrame(raf); micIdle(); ctx.close();
     if (rec?.cancelled) return;
     $("#rec-h").textContent = "Ищу…";
     try { showFound(await api("/api/recognize", new Blob(chunks, { type: rec.mimeType || "audio/webm" }))); }
@@ -331,13 +347,41 @@ function showFound(r) {
 function closeRec() { if (rec && rec.state === "recording") { rec.cancelled = true; rec.stop(); } rec = null; $("#rec").classList.add("hidden"); if (!$("#player").classList.contains("open")) tg?.BackButton?.hide(); }
 $("#rec-x").onclick = closeRec;
 
+/* ---------- owner cabinet ---------- */
+async function openAdmin() {
+  haptic();
+  document.querySelectorAll(".screen").forEach((sc) => { sc.classList.remove("enter-r", "enter-l"); sc.classList.toggle("on", sc.id === "s-admin"); });
+  $("#s-admin").classList.add("enter-r"); window.scrollTo({ top: 0 }); tg?.BackButton?.show();
+  const tiles = $("#tiles"); tiles.textContent = "";
+  let d; try { d = await api("/api/admin"); } catch (e) { return toast("Нет доступа"); }
+  [["Пользователей", d.users, ""], ["Новых за сутки", d.new_day, "sky"], ["Новых за неделю", d.new_week, ""], ["Активных за сутки", d.active_day, "sky"],
+   ["Скачиваний за сутки", d.dl_day, ""], ["Распознаваний сегодня", d.rec_day, ""], ["PRO сейчас", d.pro_now, "gold"], ["Продаж всего", d.sales, ""],
+   ["⭐ за 30 дней", d.stars_month, "gold"], ["⭐ всего", d.stars_total, "gold"]].forEach(([k, v, c], i) => {
+    const t = document.createElement("div"); t.className = `tile ${c}`; t.style.animationDelay = `${i * 30}ms`;
+    const b = document.createElement("b"); b.textContent = v; const sp = document.createElement("span"); sp.textContent = k; t.append(b, sp); tiles.append(t);
+  });
+  const ch = $("#chart"); ch.textContent = ""; const max = Math.max(1, ...d.days.map((x) => x.dl));
+  d.days.forEach((x, i) => { const bar = document.createElement("i"); bar.style.height = `${(x.dl / max) * 100}%`; bar.style.animationDelay = `${i * 30}ms`; bar.title = `${x.day}: ${x.dl}`; ch.append(bar); });
+  const fill = (ol, items, txt) => { ol.textContent = ""; if (!items.length) { const li = document.createElement("li"); li.textContent = "пока пусто"; ol.append(li); }
+    items.forEach((x) => { const li = document.createElement("li"); li.textContent = txt(x); const n = document.createElement("span"); n.textContent = x.n; li.append(n); ol.append(li); }); };
+  fill($("#top-q"), d.top_queries, (x) => x.q); fill($("#top-t"), d.top_tracks, (x) => x.t);
+}
+function closeAdmin() { tab("profile", true); tg?.BackButton?.hide(); }
+$("#owner-btn").onclick = openAdmin; $("#admin-back").onclick = closeAdmin;
+$("#g-go").onclick = async () => {
+  const uid = $("#g-uid").value.trim(), days = $("#g-days").value.trim() || "30";
+  if (!/^\d+$/.test(uid)) return toast("Введи числовой ID");
+  try { const r = await api("/api/admin/grant", { uid, days }); r.ok ? (okHaptic(), toast(`PRO выдан до ${new Date(r.until * 1000).toLocaleDateString("ru-RU")}`), openAdmin()) : toast(r.error); }
+  catch (e) { toast("Нет доступа"); }
+};
+
 /* ---------- tabs ---------- */
 const ORDER = ["home", "favs", "profile"]; let curTab = "home";
 const pill = document.createElement("i"); pill.className = "pill"; $("#tabbar").prepend(pill);
 function movePill() { const a = $(".tb a.on"); if (!a) return; pill.style.width = `${a.offsetWidth}px`; pill.style.transform = `translateX(${a.offsetLeft}px)`; }
-function tab(name) {
+function tab(name, force) {
   if (name === "rec") return openRec();
-  if (name === curTab) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+  if (name === curTab && !force) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
   haptic();
   const dir = ORDER.indexOf(name) > ORDER.indexOf(curTab) ? "enter-r" : "enter-l"; curTab = name;
   document.querySelectorAll(".tb a").forEach((a) => a.classList.toggle("on", a.dataset.tab === name));
@@ -367,7 +411,7 @@ if (tg) {
   tg.ready(); tg.expand();
   try { tg.disableVerticalSwipes?.(); } catch (e) {}   // a scroll down must not collapse the app
   try { tg.setHeaderColor("#050607"); tg.setBackgroundColor("#050607"); tg.setBottomBarColor?.("#050607"); } catch (e) {}
-  tg.BackButton?.onClick(() => { if (!$("#rec").classList.contains("hidden")) closeRec(); else closePlayer(); });
+  tg.BackButton?.onClick(() => { if (!$("#rec").classList.contains("hidden")) closeRec(); else if ($("#player").classList.contains("open")) closePlayer(); else if ($("#s-admin").classList.contains("on")) closeAdmin(); });
 }
 document.addEventListener("touchstart", () => {}, { passive: true });   // :active press effect on every phone
 loadHome(); refreshMe(); loadLib();

@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS stats (day TEXT PRIMARY KEY, dl INTEGER DEFAULT 0, re
 CREATE TABLE IF NOT EXISTS events (uid INTEGER, key TEXT, kind TEXT, ts INTEGER);
 CREATE INDEX IF NOT EXISTS ev_uid ON events (uid);
 CREATE INDEX IF NOT EXISTS ev_key ON events (key);
+CREATE TABLE IF NOT EXISTS searches (uid INTEGER, q TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS payments (charge TEXT PRIMARY KEY, uid INTEGER, stars INTEGER, plan TEXT, ts INTEGER);
 """)
 for col, sql in (("img", "ALTER TABLE tracks ADD COLUMN img TEXT DEFAULT ''"), ("vip_until", "ALTER TABLE users ADD COLUMN vip_until INTEGER DEFAULT 0"),
@@ -65,13 +66,16 @@ def track(key: str) -> S.Track | None:
     return S.Track(*r) if r else None
 def event(uid: int, key: str, kind: str):   # kind: play (30 s preview) | dl | fav — what «Для тебя» learns from
     DB.execute("INSERT INTO events VALUES (?,?,?,?)", (uid, key, kind, int(time.time()))); DB.commit()
+def logq(uid: int, q: str):   # popular searches for the owner's cabinet
+    DB.execute("INSERT INTO searches VALUES (?,?,?)", (uid, q.lower()[:60], int(time.time()))); DB.commit()
 def user(uid: int) -> dict:
     DB.execute("INSERT OR IGNORE INTO users (id, day, joined) VALUES (?,?,?)", (uid, today(), int(time.time())))
     r = DB.execute("SELECT vip, day, dl, rec, vip_until FROM users WHERE id=?", (uid,)).fetchone()
     if r[1] != today(): DB.execute("UPDATE users SET day=?, dl=0, rec=0 WHERE id=?", (today(), uid)); r = (r[0], today(), 0, 0, r[4])
     DB.commit()
     until = r[4] or 0
-    return {"vip": bool(r[0]) or until > time.time(), "until": until, "dl": r[2], "rec": r[3], "paid_before": bool(until)}
+    owner = bool(ADMIN) and uid == ADMIN   # the owner always has PRO, free
+    return {"vip": owner or bool(r[0]) or until > time.time(), "until": 0 if owner else until, "owner": owner, "dl": r[2], "rec": r[3], "paid_before": bool(until)}
 def count(uid: int, what: str):   # what = "dl" | "rec"
     DB.execute(f"UPDATE users SET {what}={what}+1 WHERE id=?", (uid,))
     DB.execute(f"INSERT INTO stats (day, {what}) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET {what}={what}+1", (today(),)); DB.commit()
@@ -345,6 +349,7 @@ async def text(m: Message):
         return await send_track(m, m.from_user.id, t)
     q = S.clean(m.text)[:100]
     if not q: return
+    logq(m.from_user.id, q)
     tr = await legal(q, limit=6)
     await m.answer(f"🔍 По запросу «{esc(q)}»:" if tr else f"🔍 Ищу «{esc(q)}» везде — жми ниже.", parse_mode="HTML", reply_markup=kb(tr, f"yt:{q}", f"sc:{q}"))
 

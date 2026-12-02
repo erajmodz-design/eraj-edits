@@ -180,3 +180,28 @@ body.sheet-open .mini,body.sheet-open .tb{opacity:0;transition:opacity .25s}
 .star.pop svg{animation:pop .4s var(--spring)}@keyframes pop{50%{transform:scale(1.35)}}
 .dl.done{animation:pop .4s var(--spring)}
 .why{color:var(--mut);font-size:12.5px;padding:4px 20px 6px;animation:in .3s var(--ease)}
+
+/* profile: own stats */
+.mystats{margin-top:14px;border-radius:18px;background:var(--s1);border:1px solid var(--line);padding:14px 16px}
+.ms-h{font:700 14px U}.ms-row{display:flex;gap:10px;margin-top:12px}.ms-row>div{flex:1;border-radius:14px;background:#ffffff06;padding:10px 12px}
+.ms-row b{display:block;font:700 22px U;color:var(--sky)}.ms-row span{font-size:12px;color:var(--mut)}
+.ms-fav{font-size:13px;color:#cfd8d6;margin-top:10px}.ms-fav:empty{display:none}
+.owner{width:100%;margin-top:14px;display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:18px;background:linear-gradient(135deg,#1f1a07,#0d1216);border:1px solid #ffd21f44;font-size:14.5px;text-align:left}
+.owner i{margin-left:auto;font-style:normal;color:var(--mut);font-size:20px}
+.owner .ic svg{stroke:#050607}
+/* owner cabinet */
+.back{width:36px;height:36px;border-radius:50%;background:var(--s1);font-size:24px;line-height:1;color:var(--tx)}
+.adm{padding:0 20px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{border-radius:16px;background:var(--s1);border:1px solid var(--line);padding:12px 14px;animation:in .4s var(--ease) both}
+.tile b{display:block;font:700 22px U}.tile span{font-size:12px;color:var(--mut)}.tile.gold b{color:var(--yel)}.tile.sky b{color:var(--sky)}
+.card2{margin-top:12px;border-radius:16px;background:var(--s1);border:1px solid var(--line);padding:14px 16px}
+.card2>b{font:700 14px U;display:block;margin-bottom:10px}
+.card2 ol{margin:0;padding-left:20px;display:grid;gap:6px;font-size:13.5px;color:#cfd8d6}.card2 li span{color:var(--mut);float:right}
+.chart{display:flex;align-items:flex-end;gap:5px;height:110px}
+.chart i{flex:1;border-radius:4px 4px 0 0;background:linear-gradient(var(--sky),#0284c7);min-height:2px;transform-origin:bottom;animation:bar .6s var(--spring) both}
+@keyframes bar{from{transform:scaleY(0)}}
+.hint{font-size:12px;color:var(--mut);margin:-4px 0 10px}
+.grant{display:flex;gap:8px}.grant input{min-width:0;height:42px;border-radius:12px;border:1px solid var(--line);background:#050607;color:var(--tx);padding:0 12px;font:inherit}
+.grant input:first-child{flex:1}.grant input:nth-child(2){width:64px;text-align:center}
+.grant button{height:42px;padding:0 16px;border-radius:12px;background:var(--yel);color:#050607;font:700 13px U}

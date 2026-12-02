@@ -61,9 +61,10 @@ async def foryou(req):
     return web.json_response({"why": r["why"], "personal": r["personal"], "tracks": [tj(t) for t in r["tracks"]]})
 
 async def search(req):
-    who(req)
+    u = who(req)
     q = S.clean(req.query.get("q", ""))[:100]
     if not q: return web.json_response({"tracks": []})
+    if req.query.get("where") != "sc": B.logq(u["id"], q)
     if req.query.get("where") == "sc":
         try: tr = await S.soundcloud(q, limit=10)
         except Exception: tr = []
@@ -114,7 +115,52 @@ async def me(req):
         "name": (u.get("first_name") or "")[:40], "pro": st["vip"], "until": st["until"], "paid_before": st["paid_before"],
         "dl": st["dl"], "rec": st["rec"], "free_dl": B.FREE_DL, "free_rec": B.FREE_REC,
         "favs": n("SELECT COUNT(*) FROM favs WHERE uid=?"), "artists": n("SELECT COUNT(*) FROM follows WHERE uid=?"),
-        "prices": B.PRICES})
+        "prices": B.PRICES, "owner": st["owner"], "stats": my_stats(u["id"])})
+
+def my_stats(uid: int) -> dict:
+    """«Твоя музыка» in the profile: only this user's own numbers."""
+    q = lambda sql: B.DB.execute(sql, (uid,)).fetchone()[0]
+    top = lambda col: (B.DB.execute(f"SELECT t.{col}, COUNT(*) c FROM events e JOIN tracks t ON t.key=e.key WHERE e.uid=? AND t.{col}!='' "
+                                    f"GROUP BY t.{col} ORDER BY c DESC LIMIT 1", (uid,)).fetchone() or ("",))[0]
+    return {"plays": q("SELECT COUNT(*) FROM events WHERE uid=? AND kind='play'"), "dls": q("SELECT COUNT(*) FROM events WHERE uid=? AND kind='dl'"),
+            "artist": top("artist")[:40], "genre": top("genre")[:30]}
+
+def owner_only(req) -> dict:
+    """The owner's cabinet: checked HERE on the server by the signed Telegram id, never trusted from the page."""
+    u = who(req)
+    if not B.ADMIN or u["id"] != B.ADMIN: raise web.HTTPForbidden()
+    return u
+
+async def admin(req):
+    owner_only(req)
+    one = lambda sql, *a: B.DB.execute(sql, a).fetchone()[0] or 0
+    now = int(time.time()); day, week = now - 86400, now - 7 * 86400
+    days = [(d, dl, rec) for d, dl, rec in B.DB.execute("SELECT day, dl, rec FROM stats ORDER BY day DESC LIMIT 14")][::-1]
+    top_q = B.DB.execute("SELECT q, COUNT(*) c FROM searches WHERE ts>? GROUP BY q ORDER BY c DESC LIMIT 10", (week,)).fetchall()
+    top_t = B.DB.execute("SELECT t.title, t.artist, COUNT(*) c FROM events e JOIN tracks t ON t.key=e.key WHERE e.kind='dl' AND e.ts>? "
+                         "GROUP BY e.key ORDER BY c DESC LIMIT 10", (week,)).fetchall()
+    return web.json_response({
+        "users": one("SELECT COUNT(*) FROM users"), "new_day": one("SELECT COUNT(*) FROM users WHERE joined>?", day),
+        "new_week": one("SELECT COUNT(*) FROM users WHERE joined>?", week),
+        "active_day": one("SELECT COUNT(DISTINCT uid) FROM events WHERE ts>?", day),
+        "dl_day": one("SELECT COUNT(*) FROM events WHERE kind='dl' AND ts>?", day),
+        "rec_day": (B.DB.execute("SELECT rec FROM stats WHERE day=?", (B.today(),)).fetchone() or (0,))[0],
+        "pro_now": one("SELECT COUNT(*) FROM users WHERE vip_until>?", now),
+        "stars_total": one("SELECT SUM(stars) FROM payments"), "stars_month": one("SELECT SUM(stars) FROM payments WHERE ts>?", now - 30 * 86400),
+        "sales": one("SELECT COUNT(*) FROM payments"),
+        "days": [{"day": d[5:], "dl": dl, "rec": rec} for d, dl, rec in days],
+        "top_queries": [{"q": q, "n": c} for q, c in top_q], "top_tracks": [{"t": f"{a} — {t}" if a else t, "n": c} for t, a, c in top_t]})
+
+async def admin_grant(req):
+    owner_only(req); body = await req.json()
+    try: uid, days = int(body.get("uid")), max(1, min(3650, int(body.get("days", 30))))
+    except (TypeError, ValueError): return web.json_response({"ok": False, "error": "Неверный ID"})
+    if not B.DB.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone():
+        return web.json_response({"ok": False, "error": "Этот человек ещё не запускал бота"})
+    cur = B.DB.execute("SELECT vip_until FROM users WHERE id=?", (uid,)).fetchone()[0] or 0
+    until = int(max(time.time(), cur) + days * 86400)
+    B.DB.execute("UPDATE users SET vip_until=? WHERE id=?", (until, uid)); B.DB.commit()
+    return web.json_response({"ok": True, "until": until})
 
 async def library(req):
     u = who(req)
@@ -178,9 +224,9 @@ async def start(bot_module, port: int):
     app.router.add_get("/", page); app.router.add_get("/app", page); app.router.add_get("/app/", page)
     app.router.add_static("/app/", os.path.join(HERE, "webapp"))
     for path, fn in (("/api/home", home), ("/api/search", search), ("/api/preview/{key}", preview), ("/api/me", me),
-                     ("/api/library", library), ("/api/foryou", foryou)):
+                     ("/api/library", library), ("/api/foryou", foryou), ("/api/admin", admin)):
         app.router.add_get(path, fn)
-    for path, fn in (("/api/send", send), ("/api/fav", fav), ("/api/pro", pro), ("/api/recognize", recognize)):
+    for path, fn in (("/api/send", send), ("/api/fav", fav), ("/api/pro", pro), ("/api/recognize", recognize), ("/api/admin/grant", admin_grant)):
         app.router.add_post(path, fn)
     runner = web.AppRunner(app); await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", port).start()   # only Caddy (on the same server) talks to it

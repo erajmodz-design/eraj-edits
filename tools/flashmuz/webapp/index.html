@@ -59,10 +59,28 @@
           <p class="sub" id="buy-sub"></p>
         </div></div>
       </div>
+      <div class="mystats" id="mystats">
+        <b class="ms-h">Твоя музыка</b>
+        <div class="ms-row"><div><b id="ms-plays">0</b><span>прослушано</span></div><div><b id="ms-dls">0</b><span>скачано</span></div></div>
+        <p class="ms-fav" id="ms-fav"></p>
+      </div>
+      <button class="owner hidden" id="owner-btn"><span class="ic" style="background:#ffd21f"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>Кабинет владельца<i>›</i></button>
       <div class="grp">
         <div class="it"><span class="ic" style="background:#16a34a"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>Мои авторы<span class="v" id="pf-artists"></span></div>
         <div class="it"><span class="ic" style="background:#ca8a04"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9-4.3-4.1 5.9-.8z"/></svg></span>В избранном<span class="v" id="pf-favs"></span></div>
       </div>
+    </div>
+  </section>
+  <!-- Кабинет владельца (данные приходят только если сервер узнал владельца) -->
+  <section class="screen" id="s-admin">
+    <header class="top"><button class="back" id="admin-back">‹</button><h1 class="h1">Кабинет</h1></header>
+    <div class="adm">
+      <div class="tiles" id="tiles"></div>
+      <div class="card2"><b>Скачивания за 2 недели</b><div class="chart" id="chart"></div></div>
+      <div class="card2"><b>Популярные запросы · неделя</b><ol id="top-q"></ol></div>
+      <div class="card2"><b>Популярные треки · неделя</b><ol id="top-t"></ol></div>
+      <div class="card2"><b>Выдать PRO</b><p class="hint">ID человека можно узнать через @userinfobot</p>
+        <div class="grant"><input id="g-uid" inputmode="numeric" placeholder="ID пользователя"><input id="g-days" inputmode="numeric" value="30"><button id="g-go">Выдать</button></div></div>
     </div>
   </section>
 </main>
