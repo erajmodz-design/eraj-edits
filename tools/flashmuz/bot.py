@@ -461,7 +461,14 @@ async def link_flow(m: Message, t: S.Track):
         for k in [k for k, v in PREFETCHED.items() if time.time() - v[2] > 900]:
             shutil.rmtree(os.path.dirname(PREFETCHED.pop(k)[0]), ignore_errors=True)
         await note.delete()
-        if not res: return await send_track(m, uid, t)
+        if not res:   # say it plainly instead of silently sending the sound (owner 2026-12-02)
+            await send_track(m, uid, t)
+            rows = []
+            if t.artist and t.artist.lower() not in (t.title or "").lower():   # Instagram/TikTok name the sound's author
+                q = S.music_query(t.artist)[:40]
+                if q: rows.append([B(text=f"▶️ «{q}» на YouTube", callback_data=cut64(f"yt:{q}")), B(text="☁️ SoundCloud", callback_data=cut64(f"sc:{q}"))])
+            return await m.answer("🤷 Shazam не узнал песню в этом видео — похоже, это авторский звук, полной версии у него нет. "
+                                  "Знаешь название? Напиши — пришлю полную.", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows) if rows else None)
         artist, title = res; q = f"{artist} {title}"
         q2 = f"{S.main_artist(artist)} {S.music_query(title)}"   # the main artist only: re-uploads rarely list all of them
         tr = []
