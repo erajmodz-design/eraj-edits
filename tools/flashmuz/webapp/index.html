@@ -64,7 +64,7 @@
       </div>
       <form class="promo" id="promo-form" autocomplete="off">
         <b>Промокод</b>
-        <div class="promo-in"><input id="promo-q" maxlength="20" autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="Например, FLASH7"><button id="promo-go">Активировать</button></div>
+        <div class="promo-in"><input id="promo-q" maxlength="20" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Например, FLASH7"><button id="promo-go">Активировать</button></div>
         <p class="promo-msg" id="promo-msg"></p>
       </form>
       <div class="mystats" id="mystats">
@@ -101,7 +101,9 @@
       <div class="pane hidden" id="p-promo">
         <form class="card2 pnew" id="pnew" autocomplete="off">
           <b>Новый промокод</b>
-          <label class="pcode"><span>Код</span><div><input id="pn-code" maxlength="20" autocapitalize="characters" spellcheck="false" value="FLASH7"><button type="button" id="pn-dice" aria-label="Случайный код">🎲</button></div></label>
+          <nav class="seg pkind" id="pn-kind"><button type="button" class="on" data-k="code">Код</button><button type="button" data-k="link">Ссылка</button><i class="seg-ink"></i></nav>
+          <p class="plink-hint hidden" id="pn-hint">Подписчик жмёт ссылку и «Запустить», PRO включается сам — без кода</p>
+          <label class="pcode" id="pn-codebox"><span>Код</span><div><input id="pn-code" maxlength="20" autocapitalize="off" autocorrect="off" spellcheck="false" value="Flash7"><button type="button" id="pn-dice" aria-label="Случайный код">🎲</button></div></label>
           <div class="pgrid">
             <label><span>Дней PRO</span><input id="pn-days" type="number" inputmode="numeric" min="1" max="365" value="7"></label>
             <label><span>Активаций</span><input id="pn-uses" type="number" inputmode="numeric" min="1" max="100000" value="100"></label>

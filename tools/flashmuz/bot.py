@@ -158,17 +158,19 @@ DB.executescript("""
 CREATE TABLE IF NOT EXISTS promos (code TEXT PRIMARY KEY, days INTEGER, max_uses INTEGER, expires INTEGER, created INTEGER, active INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS promo_uses (code TEXT, uid INTEGER, ts INTEGER, PRIMARY KEY (code, uid));
 """)
-PROMO_RE = re.compile(r"^[A-Z0-9_-]{3,20}$")
+try: DB.execute("ALTER TABLE promos ADD COLUMN kind TEXT DEFAULT 'code'")   # code = typed by people | link = only by the link
+except sqlite3.OperationalError: pass
+PROMO_RE = re.compile(r"^[A-Za-z0-9_-]{3,20}$")   # stored as the owner typed it; matched without caring about case
 _promo_fails: dict = {}   # uid -> times of wrong codes: 5 wrong codes an hour, then a pause (no guessing)
-def promo_norm(code: str) -> str: return (code or "").strip().upper().replace(" ", "")[:20]
+def promo_norm(code: str) -> str: return (code or "").strip().replace(" ", "")[:20]
 def redeem(uid: int, code: str) -> tuple[bool, str]:
     """Checks a code HERE on the server and turns PRO on. Returns (ok, text for the user)."""
     now = time.time(); code = promo_norm(code)
     fails = [t for t in _promo_fails.get(uid, []) if now - t < 3600]; _promo_fails[uid] = fails
     if len(fails) >= 5: return False, "Слишком много неверных кодов. Попробуй через час."
-    r = DB.execute("SELECT days, max_uses, expires, active FROM promos WHERE code=?", (code,)).fetchone() if PROMO_RE.match(code) else None
+    r = DB.execute("SELECT code, days, max_uses, expires, active FROM promos WHERE UPPER(code)=UPPER(?)", (code,)).fetchone() if PROMO_RE.match(code) else None
     if not r: fails.append(now); return False, "Такого промокода нет. Проверь буквы и цифры."
-    days, max_uses, expires, active = r
+    code, days, max_uses, expires, active = r
     used = DB.execute("SELECT COUNT(*) FROM promo_uses WHERE code=?", (code,)).fetchone()[0]
     if not active: return False, "Этот промокод выключен."
     if expires and now > expires: return False, "Срок промокода закончился."

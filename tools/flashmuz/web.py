@@ -226,13 +226,13 @@ async def promo(req):
     return web.json_response({"ok": ok, "text": text})
 
 def promo_row(code: str) -> dict:
-    days, max_uses, expires, created, active = B.DB.execute("SELECT days, max_uses, expires, created, active FROM promos WHERE code=?", (code,)).fetchone()
+    days, max_uses, expires, created, active, kind = B.DB.execute("SELECT days, max_uses, expires, created, active, kind FROM promos WHERE code=?", (code,)).fetchone()
     used = B.DB.execute("SELECT COUNT(*) FROM promo_uses WHERE code=?", (code,)).fetchone()[0]
     # who bought PRO after taking the code: does the code bring money
     bought = B.DB.execute("SELECT COUNT(DISTINCT p.uid) FROM payments p JOIN promo_uses u ON u.uid=p.uid AND p.ts>u.ts WHERE u.code=?", (code,)).fetchone()[0]
     last = B.DB.execute("SELECT u.uid, u.ts, s.name, s.uname FROM promo_uses u LEFT JOIN users s ON s.id=u.uid WHERE u.code=? ORDER BY u.ts DESC LIMIT 30", (code,)).fetchall()
     state = "off" if not active else "ended" if expires and time.time() > expires else "full" if used >= max_uses else "on"
-    return {"code": code, "days": days, "max": max_uses, "used": used, "expires": expires, "created": created, "state": state, "bought": bought,
+    return {"code": code, "kind": kind or "code", "days": days, "max": max_uses, "used": used, "expires": expires, "created": created, "state": state, "bought": bought,
             "who": [{"id": i, "ts": t, "name": n or "", "uname": un or ""} for i, t, n, un in last]}
 
 async def admin_promos(req):
@@ -245,9 +245,14 @@ async def admin_promos(req):
 async def admin_promo(req):
     """Create / switch off / switch on a code. Only allowed fields are read (no mass assignment)."""
     owner_only(req); body = await req.json()
-    act = str(body.get("action", "")); code = B.promo_norm(str(body.get("code", "")))
+    act = str(body.get("action", "")); kind = "link" if body.get("kind") == "link" else "code"
+    if act == "create" and kind == "link":   # nobody types it: long and random, cannot be guessed
+        import secrets; code = "L" + secrets.token_urlsafe(9).replace("-", "x").replace("_", "z")[:11]
+    else: code = B.promo_norm(str(body.get("code", "")))
     if not B.PROMO_RE.match(code): return web.json_response({"ok": False, "error": "Код: 3–20 латинских букв или цифр"})
-    exists = B.DB.execute("SELECT 1 FROM promos WHERE code=?", (code,)).fetchone()
+    found = B.DB.execute("SELECT code FROM promos WHERE UPPER(code)=UPPER(?)", (code,)).fetchone()
+    exists = bool(found)
+    if found and act != "create": code = found[0]
     if act == "create":
         if exists: return web.json_response({"ok": False, "error": "Такой код уже есть"})
         try:
@@ -259,7 +264,7 @@ async def admin_promo(req):
         if not (1 <= days <= 365): return web.json_response({"ok": False, "error": "Дней PRO: от 1 до 365"})
         if not (1 <= uses <= 100000): return web.json_response({"ok": False, "error": "Активаций: от 1 до 100 000"})
         if expires < time.time(): return web.json_response({"ok": False, "error": "Дата уже прошла"})
-        B.DB.execute("INSERT INTO promos (code, days, max_uses, expires, created, active) VALUES (?,?,?,?,?,1)", (code, days, uses, expires, int(time.time())))
+        B.DB.execute("INSERT INTO promos (code, days, max_uses, expires, created, active, kind) VALUES (?,?,?,?,?,1,?)", (code, days, uses, expires, int(time.time()), kind))
     elif act in ("off", "on"):
         if not exists: return web.json_response({"ok": False, "error": "Нет такого кода"})
         B.DB.execute("UPDATE promos SET active=? WHERE code=?", (1 if act == "on" else 0, code))
