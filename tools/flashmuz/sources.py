@@ -143,6 +143,14 @@ async def download(t: Track) -> tuple[str, Track]:
         shutil.rmtree(d, ignore_errors=True)
         raise
 
+async def audio_len(path: str) -> float:
+    """Length of an audio file in seconds (ffprobe), 0 if unknown."""
+    p = await asyncio.create_subprocess_exec("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path,
+                                             stdout=asyncio.subprocess.PIPE)
+    out, _ = await p.communicate()
+    try: return float(out.decode().strip())
+    except ValueError: return 0.0
+
 async def to_wav(src: str, dst: str, seconds: int = 20):
     """Any voice / video / audio file -> 16 kHz mono wav (first `seconds`), the format recognition likes best."""
     p = await asyncio.create_subprocess_exec("ffmpeg", "-y", "-loglevel", "error", "-i", src, "-t", str(seconds), "-vn", "-ac", "1", "-ar", "16000", dst)

@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS events (uid INTEGER, key TEXT, kind TEXT, ts INTEGER)
 CREATE INDEX IF NOT EXISTS ev_uid ON events (uid);
 CREATE INDEX IF NOT EXISTS ev_key ON events (key);
 CREATE TABLE IF NOT EXISTS searches (uid INTEGER, q TEXT, ts INTEGER);
+CREATE TABLE IF NOT EXISTS snipped (key TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS payments (charge TEXT PRIMARY KEY, uid INTEGER, stars INTEGER, plan TEXT, ts INTEGER);
 """)
 for col, sql in (("img", "ALTER TABLE tracks ADD COLUMN img TEXT DEFAULT ''"), ("vip_until", "ALTER TABLE users ADD COLUMN vip_until INTEGER DEFAULT 0"),
@@ -88,6 +89,7 @@ def cut64(s: str) -> str:   # Telegram button data: 64 BYTES (a Russian letter =
     return b.decode(errors="ignore")
 def kb(tracks, more=None, more2=None):
     rows = []
+    tracks = [t for t in tracks if not DB.execute("SELECT 1 FROM snipped WHERE key=?", (t.key,)).fetchone()]
     for t in tracks:
         remember(t)
         rows.append([B(text=t.label, callback_data=f"dl:{t.key}")])
@@ -277,25 +279,21 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
     if c: await c.answer("Готовлю…" if not row else "")
     if row:
         await msg.answer_audio(row[0], reply_markup=track_kb(uid, t.key))
-        if t.src in ("link", "yt"):   # already sent once: fetch it back from Telegram and still name the song
-            async def again(fid=row[0]):
-                keep = tempfile.mkdtemp(prefix="fi_"); p = os.path.join(keep, "a.mp3")
-                try: await bot.download(fid, destination=p)
-                except Exception as e: logging.warning("refetch: %s", e); shutil.rmtree(keep, ignore_errors=True); return
-                await identify_link(msg, uid, t, p)
-            asyncio.create_task(again())
     else:
         note = await msg.answer("⏳ Загружаю трек…"); path = None
         try:
-            async with SEM: path, t2 = await S.download(t)
+            pre = PREFETCHED.pop(t.key, None)
+            if pre and os.path.exists(pre[0]): path, t2 = pre[0], pre[1]
+            else:
+                async with SEM: path, t2 = await S.download(t)
             if t2 is not t: t = t2; remember(t)
+            if t.src == "sc" and (t.dur or 0) > 45 and await S.audio_len(path) <= 31:   # SoundCloud gave only its Go+ preview
+                DB.execute("INSERT OR IGNORE INTO snipped VALUES (?)", (t.key,)); DB.commit()
+                return await full_version(msg, t)
             sent = await msg.answer_audio(FSInputFile(path, filename=f"{t.label}.mp3"[:60]), title=t.title, performer=t.artist or None,
                                           duration=t.dur or None, reply_markup=track_kb(uid, t.key))
             DB.execute("INSERT OR REPLACE INTO files VALUES (?,?)", (t.key, sent.audio.file_id)); DB.commit()
             count(uid, "dl")
-            if t.src in ("link", "yt"):   # a sound from TikTok / Instagram / a video: say what the song is + its versions
-                keep = tempfile.mkdtemp(prefix="fi_"); shutil.copy(path, os.path.join(keep, "a.mp3"))
-                asyncio.create_task(identify_link(msg, uid, t, os.path.join(keep, "a.mp3")))
         except Exception as e:
             logging.warning("download %s: %s", t.key, e)
             if "confirm you" in str(e) and "bot" in str(e):   # YouTube blocks the server: find the same song elsewhere
@@ -311,32 +309,57 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
     n = DB.execute("SELECT sent FROM users WHERE id=?", (uid,)).fetchone()[0]
     if SPONSOR and AD_EVERY and n % AD_EVERY == 0 and not user(uid)["vip"]: await msg.answer(SPONSOR)
 
-VERSIONS = [("", "Оригинал"), ("slowed", "Slowed"), ("sped up", "Sped up"), ("remix", "Remix")]
-async def identify_link(msg: Message, uid: int, t: S.Track, path: str):
-    """After a link's sound is sent: Shazam names the song, then the original and its versions are offered."""
+VERSIONS = [("slowed", "Slowed"), ("sped up", "Sped up"), ("remix", "Remix")]
+PREFETCHED: dict = {}   # key -> (path, track, time): a link's sound kept for 15 minutes for the «Звук из видео» button
+
+async def full_version(msg: Message, t: S.Track):
+    """SoundCloud gave a 30-second preview: offer full versions of the same song from other places."""
+    q = S.music_query(f"{t.artist} {t.title}")
+    tr = await legal(q, limit=4)
+    try: tr += await S.soundcloud(q, limit=8)
+    except Exception: pass
+    tr = [x for x in S.relevant(tr, q) if x.key != t.key]
+    await msg.answer("На SoundCloud у этого трека только 30-секундный отрывок 😕" + ("\nВот полные версии:" if tr else "\nПолной версии пока не нашёл — попробуй YouTube ниже."),
+                     reply_markup=kb(tr[:6], f"yt:{q}"))
+
+async def link_flow(m: Message, t: S.Track):
+    """A link from TikTok / Instagram: name the song first and offer a menu (sound from the video + versions).
+    If the song can't be named, the sound from the video is sent straight away."""
+    uid = m.from_user.id
+    note = await m.answer("🔎 Узнаю, что за песня…")
+    keep = tempfile.mkdtemp(prefix="fl_"); path = None
     try:
-        wav = path + ".wav"
-        await S.to_wav(path, wav, seconds=20)
-        res = await S.recognize(wav)
-        if not res: return
-        artist, title = res
-        q = f"{artist} {title}"
-        DB.execute("UPDATE tracks SET title=?, artist=? WHERE key=?", (title, artist, t.key)); DB.commit()
+        row = DB.execute("SELECT file_id FROM files WHERE key=?", (t.key,)).fetchone()
+        if row:
+            path = os.path.join(keep, "a.mp3"); await bot.download(row[0], destination=path)
+        else:
+            async with SEM: got, t2 = await S.download(t)
+            path = os.path.join(keep, "a.mp3"); shutil.move(got, path); shutil.rmtree(os.path.dirname(got), ignore_errors=True)
+            if t2 is not t: t = t2; remember(t)
+        res = None
+        try:
+            await S.to_wav(path, path + ".wav", seconds=20); res = await S.recognize(path + ".wav")
+        except Exception as e: logging.warning("link recognize: %s", e)
+        PREFETCHED[t.key] = (path, t, time.time())
+        for k in [k for k, v in PREFETCHED.items() if time.time() - v[2] > 900]:
+            shutil.rmtree(os.path.dirname(PREFETCHED.pop(k)[0]), ignore_errors=True)
+        await note.delete()
+        if not res: return await send_track(m, uid, t)
+        artist, title = res; q = f"{artist} {title}"
         tr = await legal(q, limit=3)
-        try: tr = (await S.soundcloud(q, limit=6)) + tr
-        except Exception as e: logging.warning("identify sc: %s", e)
+        try: tr = (await S.soundcloud(q, limit=8)) + tr
+        except Exception as e: logging.warning("link sc: %s", e)
         tr = S.relevant(tr, q)[:5]
-        rows = [[B(text=f"{label} · {artist} — {title}"[:60] if v else f"🎵 {artist} — {title}"[:60], callback_data=cut64(f"ver:{v}|{q}"))]
-                for v, label in VERSIONS]
-        for x in tr: remember(x)
-        kbd = kb(tr).inline_keyboard + rows[1:]
-        await msg.answer(f"🎵 Это <b>{esc(artist)} — {esc(title)}</b>\n\nНайденные версии:" if tr else
-                         f"🎵 Это <b>{esc(artist)} — {esc(title)}</b>\n\nВыбери версию:", parse_mode="HTML",
-                         reply_markup=InlineKeyboardMarkup(inline_keyboard=kbd if tr else rows))
+        remember(t)
+        rows = [[B(text="🎬 Звук из видео", callback_data=f"dl:{t.key}")]] + kb(tr).inline_keyboard
+        rows += [[B(text=label, callback_data=cut64(f"ver:{v}|{q}")) for v, label in VERSIONS]]
+        await m.answer(f"🎵 Это <b>{esc(artist)} — {esc(title)}</b>\nЧто прислать?", parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     except Exception as e:
-        logging.warning("identify %s: %s", t.key, e)
-    finally:
-        shutil.rmtree(os.path.dirname(path), ignore_errors=True)
+        logging.warning("link %s: %s", t.key, e)
+        try: await note.delete()
+        except Exception: pass
+        shutil.rmtree(keep, ignore_errors=True)
+        await send_track(m, uid, t)   # fall back to the plain behaviour
 
 @dp.callback_query(F.data.startswith("ver:"))
 async def version(c: CallbackQuery):
@@ -438,6 +461,7 @@ async def text(m: Message):
     link = S.URL_RE.search(m.text)
     if link:
         t = S.link_track(link.group(0)); remember(t)
+        if t.src == "link": return await link_flow(m, t)
         return await send_track(m, m.from_user.id, t)
     q = S.clean(m.text)[:100]
     if not q: return
