@@ -63,6 +63,17 @@ async def _audius(path: str, **params):
             _audius_bad.add(_audius_host); _audius_host = None   # next call picks another host
             return []
 
+AUDIUS_NODES = ["creatornode.audius.co", "creatornode2.audius.co", "creatornode3.audius.co"]
+
+async def same_song_elsewhere(t):
+    """The same song (by its name, main artist) on SoundCloud or YouTube, a full track, or None."""
+    q = f"{main_artist(t.artist)} {music_query(t.title)}".strip()
+    found = []
+    for r in await asyncio.gather(soundcloud(q, limit=6), youtube(q, limit=6), return_exceptions=True):
+        if not isinstance(r, Exception): found += r
+    m = song_match(found, t.artist, t.title)
+    return m[0] if m else None
+
 async def audius_stream(tid: str) -> str:
     """A fresh stream address on a host that answers NOW (a stored one can point to a host that has died)."""
     for _ in range(3):
@@ -135,19 +146,36 @@ async def download(t: Track) -> tuple[str, Track]:
     try:
         if t.src in ("jamendo", "audius"):   # direct mp3 (Audius answers with a redirect, aiohttp follows it)
             path = os.path.join(d, "t.mp3")
+            async def fetch(url):
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as s:
+                    async with s.get(url) as r:
+                        r.raise_for_status()
+                        with open(path, "wb") as f:
+                            async for chunk in r.content.iter_chunked(1 << 16): f.write(chunk)
+            if t.src == "jamendo":
+                await fetch(t.url); return path, t
             for attempt in range(3):
-                url = t.url
-                if t.src == "audius": url = await audius_stream(t.id) or t.url
+                url = await audius_stream(t.id) or t.url
                 try:
-                    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as s:
-                        async with s.get(url) as r:
-                            r.raise_for_status()
-                            with open(path, "wb") as f:
-                                async for chunk in r.content.iter_chunked(1 << 16): f.write(chunk)
-                    return path, t
+                    await fetch(url); return path, t
+                except aiohttp.ClientResponseError as e:
+                    # 2026-12-02: creatornode.audius.co answered 503 - the same signed address often works on another storage node
+                    real = str(e.request_info.real_url) if e.request_info else ""
+                    if e.status >= 500 and "/tracks/cidstream/" in real:
+                        tail = real.split("/tracks/cidstream/", 1)[1]
+                        for node in AUDIUS_NODES:
+                            if node in real: continue
+                            try: await fetch(f"https://{node}/tracks/cidstream/{tail}"); return path, t
+                            except Exception: pass
+                        break   # the file itself is unavailable: no point asking other API hosts
+                    _audius_bad.add(_audius_host); _audius_host = None
                 except Exception:
-                    if t.src != "audius" or attempt == 2: raise
-                    _audius_bad.add(_audius_host); _audius_host = None   # this host failed: try another
+                    _audius_bad.add(_audius_host); _audius_host = None   # this API host failed: try another
+            alt = await same_song_elsewhere(t)   # Audius cannot give the file: the same song from SoundCloud / YouTube
+            if not alt: raise RuntimeError(f"audius unavailable: {t.key}")
+            shutil.rmtree(d, ignore_errors=True)
+            p2, _ = await download(alt)
+            return p2, t
         import yt_dlp
         def run():
             o = _yt_opts({"format": "bestaudio/best", "outtmpl": os.path.join(d, "t.%(ext)s"), "max_filesize": 60 << 20,
