@@ -1940,3 +1940,8 @@ body { font-family: Roboto, system-ui, sans-serif; }
 #screen-editor.mk-mode .kf-nav { display: grid; }
 .mk-star.on { color: #e8c76a; }
 .mk-star.on .star-ico path { fill: #e8c76a; }
+
+/* Магнит (owner 2026-12-02): pieces on one line with a joint mark between them, like CapCut */
+.ljoint { position: absolute; top: 50%; width: 22px; height: 22px; margin-left: -11px; transform: translateY(-50%); z-index: 3; border-radius: 6px;
+  background: #f3efe4; box-shadow: 0 1px 4px #0008; display: grid; place-items: center; padding: 0; }
+.ljoint i { width: 2px; height: 10px; border-radius: 1px; background: #1b1813; }

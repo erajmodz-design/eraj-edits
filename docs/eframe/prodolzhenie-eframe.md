@@ -3,6 +3,12 @@
 Read this first in a new chat about Eframe, together with `CLAUDE.md` (memory) and `docs/eframe/editor-corrections.md`.
 The owner reads Russian; this note is for the next Claude session.
 
+## Магнит like CapCut (owner 2026-12-02, after 0.20.11, NOT built into an APK yet - he said no APK, went to sleep)
+Pieces of one object (fam) go end to end on ONE line: layers share `lane` (= id of the first piece), renderTimeline
+groups rows by laneOf(); white joint marks (.ljoint) between pieces that touch (hidden next to the selected piece,
+tap = «Переходы — скоро»); dragging a piece up/down, glue up/down and copy drop the lane; delete of a piece on a
+shared line removes only its bar. Next: real transitions on the joints (his CapCut screenshot has them there).
+
 ## NEXT (owner 2026-12-02 evening): «Head-bop / эффект на бит» in Eframe
 Owner wants the CapCut head-bop trick (his reference: CapCut tutorial reel, transcript summary below) as an Eframe
 feature, and cutting + animating right while editing. Ask him short questions first (AskUserQuestion), picture before APK.

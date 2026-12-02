@@ -595,11 +595,12 @@ function renderTimeline() {
       <span class="clip-kind">${c.kind === "video" ? (c.hasAudio ? "♪ видео" : "видео") : "фото"}</span>
       <span class="clip-len">${len.toFixed(1)}s</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>`;
   }).join("");
-  const rows = [...project.layers].reverse();   // top row = drawn on top
-  const fresh = new Set(rows.filter((l) => knownRows && !knownRows.has(l.id)).map((l) => l.id));
-  knownRows = new Set(rows.map((l) => l.id));
+  const rows = [];   // top row = drawn on top; pieces with one lane (Магнит) share a row, like CapCut's line
+  for (const l of [...project.layers].reverse()) { const k = laneOf(l), r = rows.find((x) => x.key === k); if (r) r.items.push(l); else rows.push({ key: k, items: [l] }); }
+  const fresh = new Set(rows.filter((r) => knownRows && !knownRows.has(r.key)).map((r) => r.key));
+  knownRows = new Set(rows.map((r) => r.key));
   const ICO = { text: "text", shape: "spark", shape3d: "cube", audio: "audio", media: "media" };
-  $("#layer-rows").innerHTML = rows.map((l) => {
+  const barOf = (l) => {
     const on = sel?.type === "layer" && sel.id === l.id;
     const label = l.type === "text" ? escapeHtml(l.text.split("\n")[0]).slice(0, 24)
       : l.type === "shape3d" ? `3D ${SHAPES.find((s) => s.id === l.obj.shape)?.name || ""}`
@@ -608,13 +609,21 @@ function renderTimeline() {
       : l.drawing ? "Рисунок" : l.fit ? (l.kind === "video" ? "Видео" : "Фото") : "Наложение";
     const bg = l.type === "media" ? `background-image:url(${l.thumb})` : "";
     const thumb = l.type === "media" && l.thumb ? `<i class="lthumb" style="background-image:url(${l.thumb})"></i>` : `<i class="lthumb ico">${svg(ICO[l.type] || "media")}</i>`;
-    return `<div class="lrow ${on ? "cur" : ""} ${l.hidden ? "off" : ""} ${fresh.has(l.id) ? "row-in" : ""}" data-row="${l.id}">
-      <div class="lhead"><button class="leye" data-eye="${l.id}" aria-label="Показать или скрыть">${svg(l.hidden ? "eyeoff" : "eye")}</button>${thumb}</div>
-      <div class="lbar ${l.type} ${on ? "sel" : ""} ${on && l.id !== lastSelDrawn ? "fresh-sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>
-      <button class="lgrip" data-grip="${l.id}" aria-label="Переставить"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 12h16M4 16h16"/></svg></button></div>`;
+    return { thumb, html: `<div class="lbar ${l.type} ${on ? "sel" : ""} ${on && l.id !== lastSelDrawn ? "fresh-sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>` };
+  };
+  $("#layer-rows").innerHTML = rows.map(({ key, items }) => {
+    const first = items[0], on = items.some((l) => sel?.type === "layer" && sel.id === l.id), bars = items.map(barOf);
+    const byTime = [...items].sort((a, b) => a.start - b.start);   // joints between pieces end to end (CapCut's transition marks)
+    const isSel = (x) => sel?.type === "layer" && sel.id === x.id;   // the selected piece shows its trim handles there instead
+    const joints = byTime.slice(1).filter((l, i) => Math.abs(byTime[i].start + byTime[i].duration - l.start) < 1.5 / project.fps && !isSel(l) && !isSel(byTime[i]))
+      .map((l) => `<button class="ljoint" data-joint="${l.id}" style="left:${half + l.start * pxPerSec}px" aria-label="Переход"><i></i></button>`).join("");
+    return `<div class="lrow ${on ? "cur" : ""} ${items.every((l) => l.hidden) ? "off" : ""} ${fresh.has(key) ? "row-in" : ""}" data-row="${key}">
+      <div class="lhead"><button class="leye" data-eye="${first.id}" aria-label="Показать или скрыть">${svg(first.hidden ? "eyeoff" : "eye")}</button>${bars[0].thumb}</div>
+      ${bars.map((b) => b.html).join("")}${joints}
+      <button class="lgrip" data-grip="${first.id}" aria-label="Переставить"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 12h16M4 16h16"/></svg></button></div>`;
   }).join("");
   lastSelDrawn = sel?.id ?? null;   // edge handles pop in only for a newly picked object, not on every rebuild (audit 2026-11-30)
-  $("#tl-inner").style.height = `${36 + rows.length * 30 + 70}px`;
+  $("#tl-inner").style.height = `${36 + rows.length * 30 + 70}px`;   // rows = lines, not pieces
   drawRuler(half, end);
   renderKeyMarks();
   const empty = !project.clips.length && !project.layers.length;
@@ -776,12 +785,13 @@ function onTrackClick(e) {
 
 function onLayerRowClick(e) {
   if (Date.now() - trimEndAt < 300 || e.target.closest("[data-trim]") || e.target.closest("[data-grip]")) return;
+  if (e.target.closest("[data-joint]")) { ui.buzz(); return ui.toast("Переходы между кусками — скоро"); }
   const eye = e.target.closest("[data-eye]");
   if (eye) {   // eye off: stays on its row, but not drawn, not exported, muted (correction 6)
     ui.buzz();
     const l = project.layers.find((x) => x.id === eye.dataset.eye);
-    l.hidden = !l.hidden;
-    if (!l.hidden) delete l.hidden;
+    const hide = !l.hidden;
+    for (const x of project.layers.filter((y) => laneOf(y) === laneOf(l))) { if (hide) x.hidden = true; else delete x.hidden; }
     commit(); syncLayerVideos(false); draw();
     return ui.toast(l.hidden ? "Скрыто: не видно и не попадёт в видео" : "Снова видно");
   }
@@ -3113,7 +3123,7 @@ function cutSnapshot(l) {
 }
 /** The cut-away part fades and sinks where it was, the rest stays (trim before/after the line). */
 function cutGhost(snap, l, side, px) {
-  const row = document.querySelector(`.lrow[data-row="${l.id}"]`);
+  const row = rowEl(l);
   if (!snap.bar || !row || reduceMotion()) return;
   const g = snap.bar;
   g.querySelectorAll(".trim-h, .kf-clip, .kf-mark").forEach((x) => x.remove());
@@ -3178,6 +3188,7 @@ function glueTool(tool, l) {
   const rows = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
   l.start = Math.max(0, Math.round(at * project.fps) / project.fps);
   if (tool === "glueU" || tool === "glueD") {
+    delete l.lane;
     project.layers.splice(project.layers.indexOf(l), 1);
     const ti = project.layers.indexOf(target);
     project.layers.splice(tool === "glueU" ? ti + 1 : ti, 0, l);   // rows are shown top = last
@@ -3205,11 +3216,14 @@ function glueTool(tool, l) {
     : { glueL: "Склеено слева", glueR: "Склеено справа", glueU: "Склеено сверху", glueD: "Склеено снизу" }[tool]);
 }
 
+/** The row a layer sits on: its lane (pieces glued by Магнит share one) or its own. */
+const laneOf = (l) => (l.lane && project.layers.some((x) => x !== l && x.lane === l.lane) ? l.lane : l.id);
+const rowEl = (l) => document.querySelector(`.lrow[data-row="${laneOf(l)}"]`);
 /** Pieces cut from one object: split marks them with fam; older projects fall back to the same video/music file. */
 const famOf = (x) => x.fam || ((x.type === "media" || x.type === "audio") && x.mediaId ? "m:" + x.mediaId : x.id);
 
-/** Магнит (owner 2026-12-01): every piece of this object comes back together end to end, in their original order,
- *  each on its own row like right after cutting; the bars glide there. */
+/** Магнит (owner 2026-12-02, CapCut screenshot): every piece of this object comes back together end to end, in their
+ *  original order, on ONE line, with a joint mark between pieces (transitions later); the bars glide there. */
 function magnetTool(l) {
   const fam = famOf(l);
   const group = project.layers.filter((x) => x.type === l.type && famOf(x) === fam);
@@ -3218,7 +3232,7 @@ function magnetTool(l) {
   const bars = new Map([...document.querySelectorAll(".lbar[data-lid]")].map((b) => [b.dataset.lid, b.getBoundingClientRect()]));
   const rows = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
   let at = Math.min(...group.map((x) => x.start));
-  for (const x of order) { x.start = Math.round(at * project.fps) / project.fps; at = x.start + x.duration; }
+  for (const x of order) { x.start = Math.round(at * project.fps) / project.fps; at = x.start + x.duration; x.lane = order[0].id; }
   const first = Math.min(...group.map((x) => project.layers.indexOf(x)));
   for (const x of group) project.layers.splice(project.layers.indexOf(x), 1);
   project.layers.splice(first, 0, ...order);   // first piece lowest, the next right above it (rows are shown top = last)
@@ -3242,7 +3256,7 @@ function magnetTool(l) {
     });
   }
   ui.buzz();
-  ui.toast(`Магнит: собрано кусков — ${group.length}`);
+  ui.toast(`Магнит: ${group.length} кусков в одной строке`);
 }
 
 /** Quick row: cut away before / after the line, mute, speed (0.1×–10×). */
@@ -3432,14 +3446,14 @@ async function layerTool(tool, l) {
   if (tool === "copy") {
     const copy = structuredClone(l);
     copy.id = ui.uid();
-    delete copy.fam;   // a copy is a new object, not a piece of this one (Магнит)
+    delete copy.fam; delete copy.lane;   // a copy is a new object, not a piece of this one (Магнит)
     copy.x = Math.min(0.95, l.x + 0.04); copy.y = Math.min(0.95, l.y + 0.04);
     project.layers.splice(i + 1, 0, copy);
     commit(); select({ type: "layer", id: copy.id });
     return ui.toast("Копия добавлена");
   }
   if (tool === "delete") {
-    const row = document.querySelector(`.lrow[data-row="${l.id}"]`);
+    const row = laneOf(l) === l.id ? rowEl(l) : null;   // a piece on a shared line: only the bar goes, the line stays
     if (row && !row._out) {   // only this row folds away (rows below glide up), the panel slides down; the rest stays put (owner)
       row._out = true;
       row.classList.add("row-gone");   // a transition: .lrow height is !important, animations cannot touch it
@@ -3921,6 +3935,7 @@ function setupRowDrag() {
       const to = n - 1 - disp, from = project.layers.indexOf(l);
       if (to !== from) {
         const before = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
+        delete l.lane;   // dragged up/down: the piece leaves the shared line
         project.layers.splice(from, 1);
         project.layers.splice(to, 0, l);
         if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(4);
@@ -3932,7 +3947,7 @@ function setupRowDrag() {
           requestAnimationFrame(() => { r.style.transition = "transform .2s cubic-bezier(.2,.9,.3,1)"; r.style.transform = ""; });
         });
       }
-      document.querySelector(`.lrow[data-row="${l.id}"]`)?.classList.add("lifting");
+      rowEl(l)?.classList.add("lifting");
     }
   };
   const end = (e) => {
