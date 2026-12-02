@@ -162,7 +162,7 @@ async def start(m: Message):
     user(m.from_user.id); DB.execute("UPDATE users SET kb=? WHERE id=?", (KB_VER, m.from_user.id)); DB.commit()
     await m.answer(HELP, parse_mode="HTML", reply_markup=main_kb())
 
-KB_VER = 1
+KB_VER = 1   # raise it to send the buttons again after they change
 try: DB.execute("ALTER TABLE users ADD COLUMN kb INTEGER DEFAULT 0")
 except sqlite3.OperationalError: pass
 
@@ -174,7 +174,8 @@ async def give_buttons(handler, m, data):
         uid = m.from_user.id; user(uid)
         if (DB.execute("SELECT kb FROM users WHERE id=?", (uid,)).fetchone() or (0,))[0] < KB_VER and not (m.text or "").startswith("/start"):
             DB.execute("UPDATE users SET kb=? WHERE id=?", (KB_VER, uid)); DB.commit()
-            await m.answer("Кнопки внизу 👇", reply_markup=main_kb())
+            tmp = await m.answer("⚡", reply_markup=main_kb())   # Telegram needs a message to show the buttons;
+            await asyncio.sleep(1.5); await tmp.delete()         # the buttons stay after it is deleted
     except Exception as e: logging.warning("buttons: %s", e)
     return res
 
