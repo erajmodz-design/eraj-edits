@@ -435,7 +435,7 @@ async def full_version(msg: Message, t: S.Track, uid: int = 0):
     except Exception: pass
 
 async def link_flow(m: Message, t: S.Track):
-    """A link from TikTok / Instagram: name the song first and offer a menu (sound from the video + versions).
+    """A link from TikTok / Instagram / YouTube: name the song first and offer a menu (sound from the video + versions).
     If the song can't be named, the sound from the video is sent straight away."""
     uid = m.from_user.id
     note = await m.answer("🔎 Узнаю, что за песня…")
@@ -579,7 +579,7 @@ async def text(m: Message):
     link = S.URL_RE.search(m.text)
     if link:
         t = S.link_track(link.group(0)); remember(t)
-        if t.src == "link": return await link_flow(m, t)
+        if t.src in ("link", "yt"): return await link_flow(m, t)   # YouTube / Shorts get the same menu as TikTok (owner 2026-12-02)
         return await send_track(m, m.from_user.id, t)
     q = S.clean(m.text)[:100]
     if not q: return
