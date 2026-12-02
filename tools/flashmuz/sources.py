@@ -294,7 +294,8 @@ def song_match(tracks: list, artist: str, title: str, need: list | None = None) 
     out = []
     for t in tracks:
         text = f"{t.artist} {t.title}".lower()
-        if all(w in text for w in tw) and (len(tw) >= 2 or any(w in text for w in aw)) \
+        # a one-word title also needs the artist, unless the word is long and rare (Eletrosoul): slowed uploads are by others
+        if all(w in text for w in tw) and (len(tw) >= 2 or len(tw[0]) >= 7 or any(w in text for w in aw)) \
            and all(w in t.title.lower() for w in (need or [])) and songlike(t):
             out.append(t)
     return out

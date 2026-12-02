@@ -189,6 +189,7 @@ for sql in ("ALTER TABLE promos ADD COLUMN kind TEXT DEFAULT 'code'",   # code =
     try: DB.execute(sql)
     except sqlite3.OperationalError: pass
 PLAN_WORD = {"month": "на месяц", "year": "на год", "all": "на месяц и год"}
+DB.execute("CREATE TABLE IF NOT EXISTS link_song (key TEXT PRIMARY KEY, artist TEXT, title TEXT)"); DB.commit()   # a link's song, found once
 PROMO_RE = re.compile(r"^[A-Za-z0-9_-]{3,20}$")   # stored as the owner typed it; matched without caring about case
 _promo_fails: dict = {}   # uid -> times of wrong codes: 5 wrong codes an hour, then a pause (no guessing)
 def promo_norm(code: str) -> str: return (code or "").strip().replace(" ", "")[:20]
@@ -450,22 +451,26 @@ async def link_flow(m: Message, t: S.Track):
             if t2 is not t: t = t2; remember(t)
         res = None
         secs = await S.audio_len(path)
+        known = DB.execute("SELECT artist, title FROM link_song WHERE key=?", (t.key,)).fetchone()
+        if known: res = tuple(known)   # recognised before: no Shazam again
         # reels often start with talking (listen further in) and edits use sped up / slowed songs that Shazam misses:
         # try the normal speed first, then put the song back to its normal tempo and pitch (owner 2026-12-02)
         # Shazam slows down (retries) after many calls in a row: 8 s per try, 40 s in all, then give up (owner saw it hang 2026-12-02)
-        tries = [(0, 1.0), (15, 1.0), (30, 1.0), (0, 0.8), (0, 1.25), (15, 0.8), (15, 1.25), (0, 0.87), (0, 1.15)]
+        # edits are mostly SPED UP: 0.8 is tried early (owner's reel 443RAVES — Eletrosoul was found that way)
+        tries = [(0, 1.0), (0, 0.8), (15, 1.0), (15, 0.8), (0, 1.25), (0, 0.87), (30, 1.0), (15, 1.25), (0, 1.15)]
         t0 = time.time()
-        for start, speed in tries:
+        for start, speed in ([] if res else tries):
             if start and start + 8 > secs: continue
-            if time.time() - t0 > 40: break
+            if time.time() - t0 > 75: break
             try:
                 await S.to_wav(path, path + ".wav", seconds=15, start=start, speed=speed)
-                res = await asyncio.wait_for(S.recognize(path + ".wav"), timeout=8)
+                res = await asyncio.wait_for(S.recognize(path + ".wav"), timeout=12)
             except Exception as e: logging.warning("link recognize %s@%s: %r", start, speed, e)
             if res:
                 if speed != 1.0: logging.info("link %s: recognised at speed %s", t.key, speed)
                 break
         logging.info("link %s: %s s, recognized=%s", t.key, int(secs), res)
+        if res and not known: DB.execute("INSERT OR REPLACE INTO link_song VALUES (?,?,?)", (t.key, res[0], res[1])); DB.commit()
         PREFETCHED[t.key] = (path, t, time.time())
         for k in [k for k, v in PREFETCHED.items() if time.time() - v[2] > 900]:
             shutil.rmtree(os.path.dirname(PREFETCHED.pop(k)[0]), ignore_errors=True)
