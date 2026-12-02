@@ -159,8 +159,24 @@ HELP = ("🎵 <b>FlashMuz</b>\n\n"
 
 @dp.message(CommandStart())
 async def start(m: Message):
-    user(m.from_user.id)
+    user(m.from_user.id); DB.execute("UPDATE users SET kb=? WHERE id=?", (KB_VER, m.from_user.id)); DB.commit()
     await m.answer(HELP, parse_mode="HTML", reply_markup=main_kb())
+
+KB_VER = 1
+try: DB.execute("ALTER TABLE users ADD COLUMN kb INTEGER DEFAULT 0")
+except sqlite3.OperationalError: pass
+
+@dp.message.outer_middleware()
+async def give_buttons(handler, m, data):
+    """Everyone gets the command buttons once (and again when they change), without having to type /start."""
+    res = await handler(m, data)
+    try:
+        uid = m.from_user.id; user(uid)
+        if (DB.execute("SELECT kb FROM users WHERE id=?", (uid,)).fetchone() or (0,))[0] < KB_VER and not (m.text or "").startswith("/start"):
+            DB.execute("UPDATE users SET kb=? WHERE id=?", (KB_VER, uid)); DB.commit()
+            await m.answer("Кнопки внизу 👇", reply_markup=main_kb())
+    except Exception as e: logging.warning("buttons: %s", e)
+    return res
 
 # buttons instead of the keyboard (owner 2026-12-02): always under the chat, like other bots
 BTN = {"⚡ Фонк": "phonk", "📈 Топ": "top", "🎙 Узнать трек": "recognize", "⭐ Избранное": "favorites",
@@ -246,6 +262,13 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
     if c: await c.answer("Готовлю…" if not row else "")
     if row:
         await msg.answer_audio(row[0], reply_markup=track_kb(uid, t.key))
+        if t.src in ("link", "yt"):   # already sent once: fetch it back from Telegram and still name the song
+            async def again(fid=row[0]):
+                keep = tempfile.mkdtemp(prefix="fi_"); p = os.path.join(keep, "a.mp3")
+                try: await bot.download(fid, destination=p)
+                except Exception as e: logging.warning("refetch: %s", e); shutil.rmtree(keep, ignore_errors=True); return
+                await identify_link(msg, uid, t, p)
+            asyncio.create_task(again())
     else:
         note = await msg.answer("⏳ Загружаю трек…"); path = None
         try:
