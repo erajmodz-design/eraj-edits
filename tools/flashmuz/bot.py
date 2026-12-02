@@ -595,7 +595,10 @@ async def recognize(m: Message):
 async def text(m: Message):
     link = S.URL_RE.search(m.text)
     if link:
-        t = S.link_track(link.group(0)); remember(t)
+        t = S.link_track(link.group(0))
+        known = track(t.key)   # keep the real title / author saved after the first download (re-sending a link must not wipe them)
+        if known and known.title not in ("Трек по ссылке", "Звук из видео"): t = known
+        else: remember(t)
         if t.src in ("link", "yt"): return await link_flow(m, t)   # YouTube / Shorts get the same menu as TikTok (owner 2026-12-02)
         return await send_track(m, m.from_user.id, t)
     q = S.clean(m.text)[:100]
