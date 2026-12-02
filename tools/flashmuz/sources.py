@@ -268,6 +268,18 @@ def songlike(t, lo: int = 60, hi: int = 900) -> bool:
     if t.dur: return lo <= t.dur <= hi
     return not MIX_RE.search(t.title or "")
 
+# «новые хиты 2026» on YouTube gives only hour-long compilations (owner's server test 2026-12-02): ask for single tracks
+HITS_Q = ["премьера трека 2026", "official audio 2026", "премьера клипа 2026"]
+PHONK_Q = ["phonk official audio", "drift phonk 2026 track"]
+async def yt_songs(queries: list, lo: int = 90, hi: int = 480) -> list:
+    """Single songs from several YouTube searches, no compilations, no duplicates."""
+    out, seen = [], set()
+    for r in await asyncio.gather(*[youtube(q, limit=15) for q in queries], return_exceptions=True):
+        if isinstance(r, Exception): continue
+        for t in r:
+            if t.key not in seen and songlike(t, lo, hi): seen.add(t.key); out.append(t)
+    return out
+
 def main_artist(artist: str) -> str:
     """'h6itam, Penkramin & SNYSTA' -> 'h6itam' (re-uploads and slowed versions rarely list every artist)."""
     return re.split(r"\s*(?:,|&|\bfeat\.?|\bft\.?|\bx\b)\s*", artist or "", maxsplit=1, flags=re.I)[0].strip()

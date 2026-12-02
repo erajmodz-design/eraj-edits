@@ -45,7 +45,7 @@ async def cached(name: str, ttl: int, fn):
 async def build_home():
         # owner 2026-12-02: the big catalogue on the home screen too - YouTube hits and phonk mixed with Audius/Jamendo
         res = await asyncio.gather(S.audius(trending=True, limit=10), S.audius(query="phonk", limit=12),
-                                   S.youtube("новые хиты 2026", limit=14), S.youtube("phonk 2026", limit=12), return_exceptions=True)
+                                   S.yt_songs(S.HITS_Q), S.yt_songs(S.PHONK_Q), return_exceptions=True)
         a_trend, a_phonk, y_top, y_phonk = [[] if isinstance(r, Exception) else r for r in res]
         song = lambda ts: [t for t in ts if S.songlike(t, 90, 480)]   # songs, not mixes or shorts (YouTube often gives no duration)
         y_top, y_phonk = song(y_top), song(y_phonk)

@@ -33,7 +33,7 @@ def people_like_you(B, uid: int, mine: Counter, limit=30) -> Counter:
 async def for_you(B, uid: int, limit=20) -> dict:
     mine, artists, genres = profile(B, uid)
     if not mine:
-        res = await asyncio.gather(S.youtube("новые хиты 2026", limit=12), S.audius(trending=True, limit=limit), return_exceptions=True)
+        res = await asyncio.gather(S.yt_songs(S.HITS_Q), S.audius(trending=True, limit=limit), return_exceptions=True)
         y, a = [[] if isinstance(r, Exception) else r for r in res]
         y = [t for t in y if S.songlike(t, 90, 480)]
         trend = ([x for pair in zip(y, a) for x in pair] + y[len(a):] + a[len(y):])[:limit]
