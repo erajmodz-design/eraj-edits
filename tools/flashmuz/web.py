@@ -30,6 +30,7 @@ def check_init(init: str) -> dict | None:
 def who(req) -> dict:
     u = check_init(req.headers.get("X-Init-Data") or req.query.get("init", ""))
     if not u: raise web.HTTPUnauthorized(text="bad init data")
+    if B.is_banned(u["id"]): raise web.HTTPForbidden(text="banned")
     return u
 
 def tj(t) -> dict:   # a track for the page: only what the screen shows
@@ -147,20 +148,42 @@ async def admin(req):
         "rec_day": (B.DB.execute("SELECT rec FROM stats WHERE day=?", (B.today(),)).fetchone() or (0,))[0],
         "pro_now": one("SELECT COUNT(*) FROM users WHERE vip_until>?", now),
         "stars_total": one("SELECT SUM(stars) FROM payments"), "stars_month": one("SELECT SUM(stars) FROM payments WHERE ts>?", now - 30 * 86400),
-        "sales": one("SELECT COUNT(*) FROM payments"),
+        "sales": one("SELECT COUNT(*) FROM payments"), "banned": one("SELECT COUNT(*) FROM users WHERE banned=1"),
         "days": [{"day": d[5:], "dl": dl, "rec": rec} for d, dl, rec in days],
         "top_queries": [{"q": q, "n": c} for q, c in top_q], "top_tracks": [{"t": f"{a} — {t}" if a else t, "n": c} for t, a, c in top_t]})
 
-async def admin_grant(req):
+def person(uid: int) -> dict | None:
+    r = B.DB.execute("SELECT id, name, uname, joined, seen, vip_until, banned FROM users WHERE id=?", (uid,)).fetchone()
+    if not r: return None
+    n = lambda sql: B.DB.execute(sql, (uid,)).fetchone()[0]
+    return {"id": r[0], "name": r[1] or "", "uname": r[2] or "", "joined": r[3] or 0, "seen": r[4] or 0,
+            "pro_until": r[5] or 0, "pro": (r[5] or 0) > time.time() or r[0] == B.ADMIN, "banned": bool(r[6]), "owner": r[0] == B.ADMIN,
+            "dls": n("SELECT COUNT(*) FROM events WHERE uid=? AND kind='dl'"), "plays": n("SELECT COUNT(*) FROM events WHERE uid=? AND kind='play'"),
+            "paid": n("SELECT COALESCE(SUM(stars),0) FROM payments WHERE uid=?")}
+
+async def admin_people(req):
+    """Recent users, or a search by id / name / @username (parameterised, never glued into SQL)."""
+    owner_only(req); q = (req.query.get("q") or "").strip().lstrip("@")[:40]
+    if q.isdigit(): rows = B.DB.execute("SELECT id FROM users WHERE id=?", (int(q),)).fetchall()
+    elif q: rows = B.DB.execute("SELECT id FROM users WHERE name LIKE ? OR uname LIKE ? ORDER BY seen DESC LIMIT 30", (f"%{q}%", f"%{q}%")).fetchall()
+    else: rows = B.DB.execute("SELECT id FROM users ORDER BY COALESCE(seen, joined) DESC LIMIT 30").fetchall()
+    return web.json_response({"people": [person(i) for (i,) in rows]})
+
+async def admin_action(req):
     owner_only(req); body = await req.json()
-    try: uid, days = int(body.get("uid")), max(1, min(3650, int(body.get("days", 30))))
+    try: uid = int(body.get("uid")); act = str(body.get("action")); days = max(1, min(3650, int(body.get("days", 30))))
     except (TypeError, ValueError): return web.json_response({"ok": False, "error": "Неверный ID"})
+    if act not in ("pro", "unpro", "ban", "unban"): return web.json_response({"ok": False, "error": "Неизвестное действие"})
     if not B.DB.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone():
         return web.json_response({"ok": False, "error": "Этот человек ещё не запускал бота"})
-    cur = B.DB.execute("SELECT vip_until FROM users WHERE id=?", (uid,)).fetchone()[0] or 0
-    until = int(max(time.time(), cur) + days * 86400)
-    B.DB.execute("UPDATE users SET vip_until=? WHERE id=?", (until, uid)); B.DB.commit()
-    return web.json_response({"ok": True, "until": until})
+    if uid == B.ADMIN and act in ("ban", "unpro"): return web.json_response({"ok": False, "error": "Себя нельзя"})
+    if act == "pro":
+        cur = B.DB.execute("SELECT vip_until FROM users WHERE id=?", (uid,)).fetchone()[0] or 0
+        B.DB.execute("UPDATE users SET vip_until=? WHERE id=?", (int(max(time.time(), cur) + days * 86400), uid))
+    elif act == "unpro": B.DB.execute("UPDATE users SET vip_until=0, vip=0 WHERE id=?", (uid,))
+    else: B.DB.execute("UPDATE users SET banned=? WHERE id=?", (1 if act == "ban" else 0, uid))
+    B.DB.commit()
+    return web.json_response({"ok": True, "person": person(uid)})
 
 async def library(req):
     u = who(req)
@@ -224,9 +247,9 @@ async def start(bot_module, port: int):
     app.router.add_get("/", page); app.router.add_get("/app", page); app.router.add_get("/app/", page)
     app.router.add_static("/app/", os.path.join(HERE, "webapp"))
     for path, fn in (("/api/home", home), ("/api/search", search), ("/api/preview/{key}", preview), ("/api/me", me),
-                     ("/api/library", library), ("/api/foryou", foryou), ("/api/admin", admin)):
+                     ("/api/library", library), ("/api/foryou", foryou), ("/api/admin", admin), ("/api/admin/people", admin_people)):
         app.router.add_get(path, fn)
-    for path, fn in (("/api/send", send), ("/api/fav", fav), ("/api/pro", pro), ("/api/recognize", recognize), ("/api/admin/grant", admin_grant)):
+    for path, fn in (("/api/send", send), ("/api/fav", fav), ("/api/pro", pro), ("/api/recognize", recognize), ("/api/admin/action", admin_action)):
         app.router.add_post(path, fn)
     runner = web.AppRunner(app); await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", port).start()   # only Caddy (on the same server) talks to it

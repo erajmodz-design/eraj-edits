@@ -162,13 +162,27 @@ async def start(m: Message):
     user(m.from_user.id); DB.execute("UPDATE users SET kb=? WHERE id=?", (KB_VER, m.from_user.id)); DB.commit()
     await m.answer(HELP, parse_mode="HTML", reply_markup=main_kb())
 
+for col in ("kb INTEGER DEFAULT 0", "banned INTEGER DEFAULT 0", "name TEXT DEFAULT ''", "uname TEXT DEFAULT ''", "seen INTEGER DEFAULT 0"):
+    try: DB.execute(f"ALTER TABLE users ADD COLUMN {col}")
+    except sqlite3.OperationalError: pass
+def is_banned(uid: int) -> bool:
+    if ADMIN and uid == ADMIN: return False   # the owner can never be banned
+    return bool((DB.execute("SELECT banned FROM users WHERE id=?", (uid,)).fetchone() or (0,))[0])
+def touch(u):   # name / @username / last seen for the owner's cabinet
+    DB.execute("UPDATE users SET name=?, uname=?, seen=? WHERE id=?", ((u.first_name or "")[:40], (u.username or "")[:40], int(time.time()), u.id))
+
+@dp.callback_query.outer_middleware()
+async def no_banned_buttons(handler, c, data):
+    if is_banned(c.from_user.id): return await c.answer()
+    return await handler(c, data)
+
 KB_VER = 1   # raise it to send the buttons again after they change
-try: DB.execute("ALTER TABLE users ADD COLUMN kb INTEGER DEFAULT 0")
-except sqlite3.OperationalError: pass
 
 @dp.message.outer_middleware()
 async def give_buttons(handler, m, data):
-    """Everyone gets the command buttons once (and again when they change), without having to type /start."""
+    """Banned users get no answer at all. Everyone else gets the command buttons once, without having to type /start."""
+    if m.from_user and is_banned(m.from_user.id): return
+    if m.from_user: user(m.from_user.id); touch(m.from_user); DB.commit()
     res = await handler(m, data)
     try:
         uid = m.from_user.id; user(uid)

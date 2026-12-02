@@ -285,7 +285,7 @@ $("#buy-year").onclick = () => buy("year");
 $("#lim-buy").onclick = (e) => buy(e.currentTarget.dataset.plan);
 function showLimit() { $("#shade").classList.remove("hidden"); $("#limit").classList.add("open"); haptic("heavy"); }
 function hideLimit() { $("#shade").classList.add("hidden"); $("#limit").classList.remove("open"); }
-$("#shade").onclick = hideLimit; $("#lim-later").onclick = hideLimit;
+$("#shade").onclick = () => { hideLimit(); closePerson(); }; $("#lim-later").onclick = hideLimit;
 
 /* ---------- recognise: record 8 s from the microphone ---------- */
 let rec = null;
@@ -349,32 +349,87 @@ function closeRec() { if (rec && rec.state === "recording") { rec.cancelled = tr
 $("#rec-x").onclick = closeRec;
 
 /* ---------- owner cabinet ---------- */
+const fmtDate = (t) => t ? new Date(t * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) : "—";
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+const segInk = $("#adm-seg .seg-ink");
+function admPane(p) {
+  document.querySelectorAll("#adm-seg button").forEach((b) => b.classList.toggle("on", b.dataset.p === p));
+  const on = $(`#adm-seg button[data-p="${p}"]`); segInk.style.width = `${on.offsetWidth}px`; segInk.style.transform = `translateX(${on.offsetLeft}px)`;
+  document.querySelectorAll("#s-admin .pane").forEach((x) => x.classList.toggle("hidden", x.id !== `p-${p}`));
+  if (p === "people") loadPeople($("#ppl-q").value);
+}
+$("#adm-seg").onclick = (e) => { const b = e.target.closest("button"); if (b) { haptic(); admPane(b.dataset.p); } };
 async function openAdmin() {
   haptic();
   document.querySelectorAll(".screen").forEach((sc) => { sc.classList.remove("enter-r", "enter-l"); sc.classList.toggle("on", sc.id === "s-admin"); });
-  $("#s-admin").classList.add("enter-r"); window.scrollTo({ top: 0 }); tg?.BackButton?.show();
-  const tiles = $("#tiles"); tiles.textContent = "";
+  $("#s-admin").classList.add("enter-r"); window.scrollTo({ top: 0 });
+  requestAnimationFrame(() => admPane("ov"));
   let d; try { d = await api("/api/admin"); } catch (e) { return toast("Нет доступа"); }
-  [["Пользователей", d.users, ""], ["Новых за сутки", d.new_day, "sky"], ["Новых за неделю", d.new_week, ""], ["Активных за сутки", d.active_day, "sky"],
-   ["Скачиваний за сутки", d.dl_day, ""], ["Распознаваний сегодня", d.rec_day, ""], ["PRO сейчас", d.pro_now, "gold"], ["Продаж всего", d.sales, ""],
-   ["⭐ за 30 дней", d.stars_month, "gold"], ["⭐ всего", d.stars_total, "gold"]].forEach(([k, v, c], i) => {
-    const t = document.createElement("div"); t.className = `tile ${c}`; t.style.animationDelay = `${i * 30}ms`;
-    const b = document.createElement("b"); b.textContent = v; const sp = document.createElement("span"); sp.textContent = k; t.append(b, sp); tiles.append(t);
-  });
+  const kpi = $("#kpi"); kpi.textContent = "";
+  [["Пользователей", d.users, ""], ["Активных сегодня", d.active_day, "sky"], ["Скачиваний сегодня", d.dl_day, "sky"], ["⭐ за 30 дней", d.stars_month, "gold"]]
+    .forEach(([k, v, c], i) => { const t = el("div", c); t.style.animationDelay = `${i * 40}ms`; t.append(el("b", "", v), el("span", "", k)); kpi.append(t); });
+  const mk = $("#mini-kpi"); mk.textContent = "";
+  [["новых за сутки", d.new_day], ["за неделю", d.new_week], ["узнано сегодня", d.rec_day], ["PRO", d.pro_now], ["продаж", d.sales], ["⭐ всего", d.stars_total], ["в бане", d.banned]]
+    .forEach(([k, v]) => { const s = el("span", "", k); s.append(el("b", "", v)); mk.append(s); });
   const ch = $("#chart"); ch.textContent = ""; const max = Math.max(1, ...d.days.map((x) => x.dl));
-  d.days.forEach((x, i) => { const bar = document.createElement("i"); bar.style.height = `${(x.dl / max) * 100}%`; bar.style.animationDelay = `${i * 30}ms`; bar.title = `${x.day}: ${x.dl}`; ch.append(bar); });
-  const fill = (ol, items, txt) => { ol.textContent = ""; if (!items.length) { const li = document.createElement("li"); li.textContent = "пока пусто"; ol.append(li); }
-    items.forEach((x) => { const li = document.createElement("li"); li.textContent = txt(x); const n = document.createElement("span"); n.textContent = x.n; li.append(n); ol.append(li); }); };
+  d.days.forEach((x, i) => { const bar = el("i"); bar.style.height = `${(x.dl / max) * 100}%`; bar.style.animationDelay = `${i * 30}ms`; ch.append(bar); });
+  const ax = $("#axis"); ax.textContent = ""; if (d.days.length) { ax.append(el("span", "", d.days[0].day), el("span", "", d.days[d.days.length - 1].day)); }
+  const fill = (ol, items, txt) => { ol.textContent = ""; if (!items.length) ol.append(el("li", "", "пока пусто"));
+    items.forEach((x) => { const li = el("li", "", txt(x)); li.append(el("span", "", x.n)); ol.append(li); }); };
   fill($("#top-q"), d.top_queries, (x) => x.q); fill($("#top-t"), d.top_tracks, (x) => x.t);
 }
-function closeAdmin() { tab("profile", true); tg?.BackButton?.hide(); }
+function avaOf(p, node) { node.textContent = (p.name || p.uname || "?").charAt(0).toUpperCase(); node.classList.toggle("ban", p.banned); }
+function tagsOf(p) { const f = document.createDocumentFragment();
+  if (p.owner) f.append(el("span", "tag own", "ВЛАДЕЛЕЦ")); else if (p.pro) f.append(el("span", "tag pro", "PRO")); if (p.banned) f.append(el("span", "tag ban", "BAN")); return f; }
+async function loadPeople(q) {
+  const box = $("#ppl-list"); box.textContent = ""; skeleton(box, 4);
+  let r; try { r = await api(`/api/admin/people?q=${encodeURIComponent(q || "")}`); } catch (e) { box.textContent = ""; return toast("Нет доступа"); }
+  box.textContent = "";
+  if (!r.people.length) return box.append(el("p", "empty", "Никого не нашёл"));
+  r.people.forEach((p, i) => {
+    const row = el("div", "prow2"); row.style.animationDelay = `${Math.min(i, 10) * 30}ms`;
+    const av = el("div", "pava"); avaOf(p, av);
+    const tx = el("div", "tx"); tx.append(el("b", "", p.name || "Без имени"), el("span", "", [p.uname && `@${p.uname}`, `ID ${p.id}`, `был ${fmtDate(p.seen || p.joined)}`].filter(Boolean).join(" · ")));
+    row.append(av, tx, tagsOf(p)); row.onclick = () => openPerson(p); box.append(row);
+  });
+}
+let pplT = 0; $("#ppl-q").oninput = () => { clearTimeout(pplT); pplT = setTimeout(() => loadPeople($("#ppl-q").value), 350); };
+$("#ppl-form").onsubmit = (e) => { e.preventDefault(); $("#ppl-q").blur(); loadPeople($("#ppl-q").value); };
+/* person card */
+let person = null, proDays = 30;
+function fillPerson(p) {
+  person = p; avaOf(p, $("#pp-ava"));
+  $("#pp-name").textContent = p.name || "Без имени";
+  $("#pp-sub").textContent = [p.uname && `@${p.uname}`, `ID ${p.id}`].filter(Boolean).join(" · ");
+  const tg2 = $("#pp-tags"); tg2.textContent = ""; tg2.append(tagsOf(p));
+  const st = $("#pp-stats"); st.textContent = "";
+  [["с нами с", fmtDate(p.joined)], ["скачал", p.dls], ["заплатил ⭐", p.paid], ["прослушал", p.plays], ["был", fmtDate(p.seen)], ["PRO до", p.owner ? "∞" : p.pro_until > Date.now() / 1000 ? fmtDate(p.pro_until) : "—"]]
+    .forEach(([k, v]) => { const d = el("div"); d.append(el("b", "", v), el("span", "", k)); st.append(d); });
+  $("#pp-unpro").disabled = p.owner || !p.pro; $("#pp-ban").disabled = p.owner;
+  $("#pp-ban").textContent = p.banned ? "Разбанить" : "Забанить"; $("#pp-ban").classList.toggle("unban", p.banned);
+  $("#pp-pro").textContent = p.pro && !p.owner ? `Продлить PRO на ${proDays === 365 ? "год" : proDays + " дн"}` : `Выдать PRO на ${proDays === 365 ? "год" : proDays + " дн"}`;
+  $("#pp-pro").disabled = p.owner;
+}
+function openPerson(p) { haptic(); fillPerson(p); $("#shade").classList.remove("hidden"); $("#psheet").classList.add("open"); }
+function closePerson() { $("#psheet").classList.remove("open"); $("#shade").classList.add("hidden"); }
+document.querySelectorAll(".pro-days button").forEach((b) => (b.onclick = () => { haptic(); proDays = Number(b.dataset.d);
+  document.querySelectorAll(".pro-days button").forEach((x) => x.classList.toggle("on", x === b)); fillPerson(person); }));
+async function act(action) {
+  if (!person) return;
+  if (action === "ban" && !confirm(`Забанить ${person.name || person.id}? Бот перестанет ему отвечать.`)) return;
+  haptic("medium");
+  try {
+    const r = await api("/api/admin/action", { uid: person.id, action, days: proDays });
+    if (!r.ok) return toast(r.error);
+    okHaptic(); fillPerson(r.person);
+    toast({ pro: "PRO выдан", unpro: "PRO забран", ban: "Забанен", unban: "Разбанен" }[action]);
+    loadPeople($("#ppl-q").value);
+  } catch (e) { toast("Нет доступа"); }
+}
+$("#pp-pro").onclick = () => act("pro"); $("#pp-unpro").onclick = () => act("unpro");
+$("#pp-ban").onclick = () => act(person?.banned ? "unban" : "ban");
+function closeAdmin() { tab("profile", true); }
 $("#owner-btn").onclick = openAdmin; $("#admin-back").onclick = closeAdmin;
-$("#g-go").onclick = async () => {
-  const uid = $("#g-uid").value.trim(), days = $("#g-days").value.trim() || "30";
-  if (!/^\d+$/.test(uid)) return toast("Введи числовой ID");
-  try { const r = await api("/api/admin/grant", { uid, days }); r.ok ? (okHaptic(), toast(`PRO выдан до ${new Date(r.until * 1000).toLocaleDateString("ru-RU")}`), openAdmin()) : toast(r.error); }
-  catch (e) { toast("Нет доступа"); }
-};
 
 /* ---------- tabs ---------- */
 const ORDER = ["home", "favs", "profile"]; let curTab = "home";
@@ -409,7 +464,7 @@ $("#mini").onclick = openPlayer;
 
 /* ---------- the Telegram «<» button: shown only while something can be closed ---------- */
 function syncBack() {
-  const open = !$("#rec").classList.contains("hidden") || $("#player").classList.contains("open") || $("#s-admin").classList.contains("on");
+  const open = $("#psheet").classList.contains("open") || !$("#rec").classList.contains("hidden") || $("#player").classList.contains("open") || $("#s-admin").classList.contains("on");
   try { open ? tg?.BackButton?.show() : tg?.BackButton?.hide(); } catch (e) {}
 }
 new MutationObserver(syncBack).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] });
@@ -420,7 +475,8 @@ if (tg) {
   try { tg.disableVerticalSwipes?.(); } catch (e) {}   // a scroll down must not collapse the app
   try { tg.setHeaderColor("#050607"); tg.setBackgroundColor("#050607"); tg.setBottomBarColor?.("#050607"); } catch (e) {}
   tg.BackButton?.onClick(() => {
-    if (!$("#rec").classList.contains("hidden")) closeRec();
+    if ($("#psheet").classList.contains("open")) closePerson();
+    else if (!$("#rec").classList.contains("hidden")) closeRec();
     else if ($("#player").classList.contains("open")) closePlayer();
     else if ($("#s-admin").classList.contains("on")) closeAdmin();
     else tg.close();
