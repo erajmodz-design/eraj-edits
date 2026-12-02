@@ -5,6 +5,7 @@ import asyncio, hashlib, hmac, json, logging, os, shutil, tempfile, time
 from urllib.parse import parse_qsl
 from aiohttp import web
 import sources as S
+import taste
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PREVIEWS = os.path.join(HERE, "previews")     # 30-second cuts of SoundCloud / link tracks (cache)
@@ -50,6 +51,15 @@ async def home(req):
         return {"trending": [tj(t) for t in trend[:8]], "top": [tj(t) for t in top[:14]], "phonk": [tj(t) for t in phonk[:12]]}
     return web.json_response(await cached("home", 600, build))
 
+_fy: dict = {}
+async def foryou(req):
+    u = who(req); hit = _fy.get(u["id"])
+    if hit and time.time() - hit[0] < 900 and not req.query.get("fresh"): r = hit[1]
+    else:
+        r = await taste.for_you(B, u["id"]); _fy[u["id"]] = (time.time(), r)
+    for t in r["tracks"]: B.remember(t)
+    return web.json_response({"why": r["why"], "personal": r["personal"], "tracks": [tj(t) for t in r["tracks"]]})
+
 async def search(req):
     who(req)
     q = S.clean(req.query.get("q", ""))[:100]
@@ -64,9 +74,9 @@ async def search(req):
 
 async def preview(req):
     """30 seconds to listen: free streams go straight to the player, others are cut once on the server and cached."""
-    who(req)
-    t = B.track(req.match_info["key"])
+    u = who(req); t = B.track(req.match_info["key"])
     if not t: raise web.HTTPNotFound()
+    if req.headers.get("Range", "bytes=0-").startswith("bytes=0-"): B.event(u["id"], t.key, "play")   # one listen, not every chunk
     if t.src in ("jamendo", "audius"): raise web.HTTPFound(t.url)
     name = os.path.join(PREVIEWS, hashlib.sha1(t.key.encode()).hexdigest() + ".mp3")
     if not os.path.exists(name):
@@ -119,7 +129,8 @@ async def fav(req):
     if B.DB.execute("SELECT 1 FROM favs WHERE uid=? AND key=?", (u["id"], key)).fetchone():
         B.DB.execute("DELETE FROM favs WHERE uid=? AND key=?", (u["id"], key)); on = False
     else:
-        B.DB.execute("INSERT INTO favs VALUES (?,?,?)", (u["id"], key, int(time.time()))); on = True
+        B.DB.execute("INSERT INTO favs VALUES (?,?,?)", (u["id"], key, int(time.time()))); B.event(u["id"], key, "fav"); on = True
+    _fy.pop(u["id"], None)
     B.DB.commit()
     return web.json_response({"fav": on})
 
@@ -167,7 +178,7 @@ async def start(bot_module, port: int):
     app.router.add_get("/", page); app.router.add_get("/app", page); app.router.add_get("/app/", page)
     app.router.add_static("/app/", os.path.join(HERE, "webapp"))
     for path, fn in (("/api/home", home), ("/api/search", search), ("/api/preview/{key}", preview), ("/api/me", me),
-                     ("/api/library", library)):
+                     ("/api/library", library), ("/api/foryou", foryou)):
         app.router.add_get(path, fn)
     for path, fn in (("/api/send", send), ("/api/fav", fav), ("/api/pro", pro), ("/api/recognize", recognize)):
         app.router.add_post(path, fn)

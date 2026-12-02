@@ -42,9 +42,13 @@ CREATE TABLE IF NOT EXISTS recent (uid INTEGER, key TEXT, ts INTEGER, PRIMARY KE
 CREATE TABLE IF NOT EXISTS follows (uid INTEGER, artist TEXT, PRIMARY KEY (uid, artist));
 CREATE TABLE IF NOT EXISTS seen (artist TEXT, key TEXT, PRIMARY KEY (artist, key));
 CREATE TABLE IF NOT EXISTS stats (day TEXT PRIMARY KEY, dl INTEGER DEFAULT 0, rec INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS events (uid INTEGER, key TEXT, kind TEXT, ts INTEGER);
+CREATE INDEX IF NOT EXISTS ev_uid ON events (uid);
+CREATE INDEX IF NOT EXISTS ev_key ON events (key);
 CREATE TABLE IF NOT EXISTS payments (charge TEXT PRIMARY KEY, uid INTEGER, stars INTEGER, plan TEXT, ts INTEGER);
 """)
-for col, sql in (("img", "ALTER TABLE tracks ADD COLUMN img TEXT DEFAULT ''"), ("vip_until", "ALTER TABLE users ADD COLUMN vip_until INTEGER DEFAULT 0")):
+for col, sql in (("img", "ALTER TABLE tracks ADD COLUMN img TEXT DEFAULT ''"), ("vip_until", "ALTER TABLE users ADD COLUMN vip_until INTEGER DEFAULT 0"),
+                 ("genre", "ALTER TABLE tracks ADD COLUMN genre TEXT DEFAULT ''")):
     try: DB.execute(sql)   # older databases get the new column; newer ones already have it
     except sqlite3.OperationalError: pass
 DB.commit()
@@ -54,11 +58,13 @@ today = lambda: time.strftime("%Y-%m-%d")
 
 # ---------- storage helpers ----------
 def remember(t: S.Track):
-    DB.execute("INSERT OR REPLACE INTO tracks (key,src,id,title,artist,url,dur,img) VALUES (?,?,?,?,?,?,?,?)",
-               (t.key, t.src, t.id, t.title, t.artist, t.url, t.dur, t.img or "")); DB.commit()
+    DB.execute("INSERT OR REPLACE INTO tracks (key,src,id,title,artist,url,dur,img,genre) VALUES (?,?,?,?,?,?,?,?,?)",
+               (t.key, t.src, t.id, t.title, t.artist, t.url, t.dur, t.img or "", t.genre or "")); DB.commit()
 def track(key: str) -> S.Track | None:
-    r = DB.execute("SELECT src,id,title,artist,url,dur,img FROM tracks WHERE key=?", (key,)).fetchone()
+    r = DB.execute("SELECT src,id,title,artist,url,dur,img,genre FROM tracks WHERE key=?", (key,)).fetchone()
     return S.Track(*r) if r else None
+def event(uid: int, key: str, kind: str):   # kind: play (30 s preview) | dl | fav — what «Для тебя» learns from
+    DB.execute("INSERT INTO events VALUES (?,?,?,?)", (uid, key, kind, int(time.time()))); DB.commit()
 def user(uid: int) -> dict:
     DB.execute("INSERT OR IGNORE INTO users (id, day, joined) VALUES (?,?,?)", (uid, today(), int(time.time())))
     r = DB.execute("SELECT vip, day, dl, rec, vip_until FROM users WHERE id=?", (uid,)).fetchone()
@@ -244,7 +250,7 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
         finally:
             await note.delete()
             if path: shutil.rmtree(os.path.dirname(path), ignore_errors=True)
-    DB.execute("INSERT OR REPLACE INTO recent VALUES (?,?,?)", (uid, t.key, int(time.time())))
+    DB.execute("INSERT OR REPLACE INTO recent VALUES (?,?,?)", (uid, t.key, int(time.time()))); event(uid, t.key, "dl")
     DB.execute("UPDATE users SET sent=sent+1 WHERE id=?", (uid,)); DB.commit()
     n = DB.execute("SELECT sent FROM users WHERE id=?", (uid,)).fetchone()[0]
     if SPONSOR and AD_EVERY and n % AD_EVERY == 0 and not user(uid)["vip"]: await msg.answer(SPONSOR)
@@ -272,7 +278,7 @@ async def fav(c: CallbackQuery):
     if DB.execute("SELECT 1 FROM favs WHERE uid=? AND key=?", (uid, key)).fetchone():
         DB.execute("DELETE FROM favs WHERE uid=? AND key=?", (uid, key)); txt = "Убрано из избранного"
     else:
-        DB.execute("INSERT INTO favs VALUES (?,?,?)", (uid, key, int(time.time()))); txt = "⭐ Добавлено в избранное"
+        DB.execute("INSERT INTO favs VALUES (?,?,?)", (uid, key, int(time.time()))); event(uid, key, "fav"); txt = "⭐ Добавлено в избранное"
     DB.commit()
     await c.answer(txt)
     try: await c.message.edit_reply_markup(reply_markup=track_kb(uid, key))

@@ -167,7 +167,7 @@ async function download(t, btn) {
 }
 
 /* ---------- home ---------- */
-let homeData = null, chip = "phonk";
+let homeData = null, chip = "foryou", forYou = null;
 async function loadHome() {
   skeleton($("#home-list"));
   try { homeData = await api("/api/home"); } catch (e) { homeData = { trending: [], top: [], phonk: [] }; toast("Нет связи с ботом"); }
@@ -181,8 +181,15 @@ async function showChip(name) {
   chip = name;
   document.querySelectorAll("#chips button").forEach((b) => b.classList.toggle("on", b.dataset.list === name));
   moveInk();
+  $("#why").classList.toggle("hidden", name !== "foryou");
   if (changed && box.children.length) { box.classList.add("fading"); await new Promise((r) => setTimeout(r, 160)); box.classList.remove("fading"); }
   if (name === "recent") { const lib = await loadLib(); return rowsInto($("#home-list"), lib.recent, "Здесь появятся треки, которые ты скачал"); }
+  if (name === "foryou") {
+    if (!forYou) { skeleton(box, 5); try { forYou = await api("/api/foryou"); } catch (e) { forYou = { tracks: [], why: "" }; } }
+    if (chip !== "foryou") return;
+    $("#why").textContent = forYou.why;
+    return rowsInto(box, forYou.tracks, "Подборка появится, когда послушаешь пару треков");
+  }
   rowsInto($("#home-list"), homeData?.[name] || []);
 }
 $("#chips").onclick = (e) => { const b = e.target.closest("button"); if (b) { haptic(); showChip(b.dataset.list); } };
@@ -339,6 +346,7 @@ function tab(name) {
   const scr = $(`#s-${name}`); void scr.offsetWidth; scr.classList.add(dir);
   window.scrollTo({ top: 0, behavior: "instant" });
   if (name === "favs") showFavs();
+  if (name === "home") forYou = null;   // the taste may have changed: rebuilt when «Для тебя» opens again
   if (name === "profile") refreshMe();
 }
 $("#tabbar").onclick = (e) => { const a = e.target.closest("a"); if (a) tab(a.dataset.tab); };

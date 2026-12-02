@@ -17,6 +17,7 @@ class Track:
     url: str        # jamendo: direct mp3; yt / link: page url
     dur: int = 0
     img: str = ""   # cover picture url (may be empty)
+    genre: str = ""  # for «Для тебя» (Audius genre / Jamendo tag)
 
     @property
     def key(self): return f"{self.src}:{self.id}"
@@ -25,7 +26,7 @@ class Track:
 
 async def jamendo(query: str = "", tag: str = "", artist: str = "", limit: int = 8, order: str = "popularity_month") -> list[Track]:
     if not JAMENDO_ID: return []
-    p = {"client_id": JAMENDO_ID, "format": "json", "limit": limit, "audioformat": "mp32", "order": order}
+    p = {"client_id": JAMENDO_ID, "format": "json", "limit": limit, "audioformat": "mp32", "order": order, "include": "musicinfo"}
     if query: p["search"] = query
     if tag: p["tags"] = tag
     if artist: p["artist_name"] = artist
@@ -35,7 +36,8 @@ async def jamendo(query: str = "", tag: str = "", artist: str = "", limit: int =
                 data = await r.json(content_type=None)
     except Exception:
         return []
-    return [Track("jamendo", str(t["id"]), t["name"], t["artist_name"], t.get("audiodownload") or t["audio"], int(t.get("duration", 0)), t.get("album_image") or t.get("image") or "")
+    return [Track("jamendo", str(t["id"]), t["name"], t["artist_name"], t.get("audiodownload") or t["audio"], int(t.get("duration", 0)), t.get("album_image") or t.get("image") or "",
+                  ((t.get("musicinfo") or {}).get("tags") or {}).get("genres", [""])[0] if ((t.get("musicinfo") or {}).get("tags") or {}).get("genres") else "")
             for t in data.get("results", []) if t.get("audiodownload") or t.get("audio")]
 
 # ---------- Audius (open music platform: lots of phonk / drift from young artists; no key) ----------
@@ -65,7 +67,7 @@ def _audius_tracks(data, limit):
         if (t.get("duration") or 0) > 900: continue
         url = f"{_audius_host}/v1/tracks/{t['id']}/stream?app_name={AUDIUS_APP}"
         out.append(Track("audius", str(t["id"]), t.get("title") or "?", (t.get("user") or {}).get("name") or "", url, int(t.get("duration") or 0),
-                         (t.get("artwork") or {}).get("480x480") or (t.get("artwork") or {}).get("150x150") or ""))
+                         (t.get("artwork") or {}).get("480x480") or (t.get("artwork") or {}).get("150x150") or "", t.get("genre") or ""))
         if len(out) >= limit: break
     return out
 
@@ -135,7 +137,7 @@ async def download(t: Track) -> tuple[str, Track]:
             with yt_dlp.YoutubeDL(o) as y: return y.extract_info(t.url, download=True)
         info = await asyncio.to_thread(run) or {}
         if t.title in ("Трек по ссылке", "Звук из видео"):
-            t = Track(t.src, t.id, info.get("track") or info.get("title") or t.title, info.get("artist") or info.get("uploader") or "", t.url, int(info.get("duration") or 0), info.get("thumbnail") or t.img)
+            t = Track(t.src, t.id, info.get("track") or info.get("title") or t.title, info.get("artist") or info.get("uploader") or "", t.url, int(info.get("duration") or 0), info.get("thumbnail") or t.img, t.genre)
         return os.path.join(d, "t.mp3"), t
     except Exception:
         shutil.rmtree(d, ignore_errors=True)
