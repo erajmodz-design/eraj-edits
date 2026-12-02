@@ -43,8 +43,18 @@ async def cached(name: str, ttl: int, fn):
     val = await fn(); _cache[name] = (time.time(), val); return val
 
 async def build_home():
-        trend, phonk = await asyncio.gather(S.audius(trending=True, limit=10), S.audius(query="phonk", limit=12))
-        top = trend + await S.jamendo(limit=6)
+        # owner 2026-12-02: the big catalogue on the home screen too - YouTube hits and phonk mixed with Audius/Jamendo
+        res = await asyncio.gather(S.audius(trending=True, limit=10), S.audius(query="phonk", limit=12),
+                                   S.youtube("новые хиты 2026", limit=14), S.youtube("phonk 2026", limit=12), return_exceptions=True)
+        a_trend, a_phonk, y_top, y_phonk = [[] if isinstance(r, Exception) else r for r in res]
+        song = lambda ts: [t for t in ts if 90 <= (t.dur or 0) <= 480]   # songs, not mixes or shorts
+        y_top, y_phonk = song(y_top), song(y_phonk)
+        mix = lambda a, b: [x for pair in zip(a, b) for x in pair] + a[len(b):] + b[len(a):]
+        trend = mix(y_top[:5], a_trend[:5])
+        try: jam = await S.jamendo(limit=6)
+        except Exception: jam = []
+        top = y_top + a_trend + jam
+        phonk = mix(y_phonk, a_phonk)
         if not phonk: phonk = await S.jamendo(tag="phonk", limit=10)
         for t in trend + top + phonk: B.remember(t)
         return {"trending": [tj(t) for t in trend[:8]], "top": [tj(t) for t in top[:14]], "phonk": [tj(t) for t in phonk[:12]]}

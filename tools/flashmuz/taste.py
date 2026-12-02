@@ -33,7 +33,10 @@ def people_like_you(B, uid: int, mine: Counter, limit=30) -> Counter:
 async def for_you(B, uid: int, limit=20) -> dict:
     mine, artists, genres = profile(B, uid)
     if not mine:
-        trend = await S.audius(trending=True, limit=limit)
+        res = await asyncio.gather(S.youtube("новые хиты 2026", limit=12), S.audius(trending=True, limit=limit), return_exceptions=True)
+        y, a = [[] if isinstance(r, Exception) else r for r in res]
+        y = [t for t in y if 90 <= (t.dur or 0) <= 480]
+        trend = ([x for pair in zip(y, a) for x in pair] + y[len(a):] + a[len(y):])[:limit]
         return {"tracks": trend, "why": "Слушай и сохраняй треки — подборка подстроится под тебя", "personal": False}
     have = set(mine) | {k for (k,) in B.DB.execute("SELECT key FROM favs WHERE uid=?", (uid,))}
     score: Counter = Counter(); pool = {}
@@ -41,14 +44,20 @@ async def for_you(B, uid: int, limit=20) -> dict:
         t = B.track(k)
         if t: pool[k] = t; score[k] += 2.0 * w
     jobs = [S.audius(query=a, limit=8) for a, _ in artists.most_common(3)] + \
-           [S.audius(trending=True, genre=g, limit=10) for g, _ in genres.most_common(2)]
+           [S.audius(trending=True, genre=g, limit=10) for g, _ in genres.most_common(2)] + \
+           [S.youtube(S.main_artist(a), limit=8) for a, _ in artists.most_common(2)] + \
+           [S.soundcloud(S.main_artist(a), limit=6) for a, _ in artists.most_common(2)]   # the big catalogue (owner 2026-12-02)
     results = await asyncio.gather(*jobs, return_exceptions=True)
     top_artists = {a.lower(): w for a, w in artists.most_common(3)}
     for res in results:
         if isinstance(res, Exception): continue
         for t in res:
+            if t.src in ("yt", "sc") and not (60 <= (t.dur or 0) <= 600): continue   # no cuts, no mixes
+            if B.DB.execute("SELECT 1 FROM snipped WHERE key=?", (t.key,)).fetchone(): continue
             pool.setdefault(t.key, t)
-            score[t.key] += top_artists.get(t.artist.lower(), 0) * 1.5 + genres.get(t.genre, 0) + 0.3
+            text = f"{t.artist} {t.title}".lower()   # YouTube channels are named «ArtistVEVO», «Artist - Topic»...
+            hit = max([w for a, w in top_artists.items() if S.main_artist(a).lower() in text] or [0])
+            score[t.key] += hit * 1.5 + genres.get(t.genre, 0) + 0.3
     picks, per_artist = [], Counter()
     for k, _ in score.most_common():
         t = pool[k]
