@@ -400,6 +400,18 @@ async def send_track(msg: Message, uid: int, t: S.Track, c: CallbackQuery | None
             logging.warning("download %s: %s", t.key, e)
             if "confirm you" in str(e) and "bot" in str(e):   # YouTube blocks the server: find the same song elsewhere
                 await youtube_fallback(msg, t)
+            elif fallback and t.src in ("sc", "yt", "audius", "jamendo"):
+                # DRM on SoundCloud, a removed video...: never show this track again and send the same song from elsewhere
+                DB.execute("INSERT OR IGNORE INTO snipped VALUES (?)", (t.key,)); DB.commit()
+                bad = {k for (k,) in DB.execute("SELECT key FROM snipped")}
+                alt = None
+                try: alt = await S.same_song_elsewhere(t, skip=bad)
+                except Exception as e2: logging.warning("alt for %s: %s", t.key, e2)
+                if alt:
+                    remember(alt); await note.delete(); note = await msg.answer("⏳ Этот файл закрыт — беру ту же песню с другой площадки…")
+                    if await send_track(msg, uid, alt, fallback=False): return True
+                why = f"\n\n🛠 Видно только тебе: {t.src} · {type(e).__name__}: {str(e)[:300]}" if ADMIN and uid == ADMIN else ""
+                await msg.answer("Не получилось загрузить этот трек, и другой версии не нашёл." + why)
             else:
                 why = f"\n\n🛠 Видно только тебе: {t.src} · {type(e).__name__}: {str(e)[:300]}" if ADMIN and uid == ADMIN else ""
                 await msg.answer("Не получилось загрузить этот трек. Попробуй другой из списка." + why)
@@ -421,7 +433,7 @@ async def full_version(msg: Message, t: S.Track, uid: int = 0):
     note = await msg.answer("⏳ Это был отрывок — ищу полную версию…")
     q = S.music_query(f"{t.artist} {t.title}")
     tr = []
-    for job in (S.soundcloud(q, limit=10), legal(q, limit=4)):
+    for job in (S.youtube(q, limit=6), S.soundcloud(q, limit=10), legal(q, limit=4)):   # YouTube first: SoundCloud has DRM locks
         try: tr += await job
         except Exception as e: logging.warning("full version: %s", e)
     want = S.relevant(tr, q)

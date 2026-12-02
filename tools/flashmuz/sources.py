@@ -65,13 +65,14 @@ async def _audius(path: str, **params):
 
 AUDIUS_NODES = ["creatornode.audius.co", "creatornode2.audius.co", "creatornode3.audius.co"]
 
-async def same_song_elsewhere(t):
-    """The same song (by its name, main artist) on SoundCloud or YouTube, a full track, or None."""
+async def same_song_elsewhere(t, skip: set | None = None):
+    """The same song (by its name, main artist) on YouTube or SoundCloud, a full track, or None. YouTube first:
+    SoundCloud locks label tracks with DRM (owner's test 2026-12-02)."""
     q = f"{main_artist(t.artist)} {music_query(t.title)}".strip()
     found = []
-    for r in await asyncio.gather(soundcloud(q, limit=6), youtube(q, limit=6), return_exceptions=True):
+    for r in await asyncio.gather(youtube(q, limit=6), soundcloud(q, limit=6), return_exceptions=True):
         if not isinstance(r, Exception): found += r
-    m = song_match(found, t.artist, t.title)
+    m = [x for x in song_match(found, t.artist, t.title) if x.key != t.key and x.key not in (skip or set())]
     return m[0] if m else None
 
 async def audius_stream(tid: str) -> str:
