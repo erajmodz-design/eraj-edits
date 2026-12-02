@@ -452,12 +452,16 @@ async def link_flow(m: Message, t: S.Track):
         secs = await S.audio_len(path)
         # reels often start with talking (listen further in) and edits use sped up / slowed songs that Shazam misses:
         # try the normal speed first, then put the song back to its normal tempo and pitch (owner 2026-12-02)
-        tries = [(st, 1.0) for st in (0, 15, 30, 45)] + [(st, sp) for sp in (0.8, 1.25, 0.87, 1.15) for st in (0, 20)]
+        # Shazam slows down (retries) after many calls in a row: 8 s per try, 40 s in all, then give up (owner saw it hang 2026-12-02)
+        tries = [(0, 1.0), (15, 1.0), (30, 1.0), (0, 0.8), (0, 1.25), (15, 0.8), (15, 1.25), (0, 0.87), (0, 1.15)]
+        t0 = time.time()
         for start, speed in tries:
             if start and start + 8 > secs: continue
+            if time.time() - t0 > 40: break
             try:
-                await S.to_wav(path, path + ".wav", seconds=15, start=start, speed=speed); res = await S.recognize(path + ".wav")
-            except Exception as e: logging.warning("link recognize: %s", e)
+                await S.to_wav(path, path + ".wav", seconds=15, start=start, speed=speed)
+                res = await asyncio.wait_for(S.recognize(path + ".wav"), timeout=8)
+            except Exception as e: logging.warning("link recognize %s@%s: %r", start, speed, e)
             if res:
                 if speed != 1.0: logging.info("link %s: recognised at speed %s", t.key, speed)
                 break
