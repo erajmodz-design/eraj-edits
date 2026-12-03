@@ -107,7 +107,9 @@ def kb(tracks, more=None, more2=None):
 def track_kb(uid: int, key: str):
     fav = DB.execute("SELECT 1 FROM favs WHERE uid=? AND key=?", (uid, key)).fetchone()
     return InlineKeyboardMarkup(inline_keyboard=[[B(text="★ В избранном" if fav else "☆ В избранное", callback_data=f"fav:{key}"),
-                                                  B(text="🎤 Следить за автором", callback_data=f"fol:{key}")]])
+                                                  B(text="🎤 Следить за автором", callback_data=f"fol:{key}")],
+                                                 [B(text="📤 Отправить другу", switch_inline_query=(track(key).label if track(key) else ""))]])
+    # the share button opens the chat list with «@FlashMuz_bot <song>» typed in: this is how people find inline mode (owner 2026-12-03)
 
 # ---------- PRO for Telegram Stars ----------
 def discount(uid: int) -> dict | None:
@@ -727,6 +729,12 @@ async def inline(q: InlineQuery):
         _inline_cache[text_.lower()] = (time.time(), tr)
         if len(_inline_cache) > 500: _inline_cache.clear()
         logq(uid, text_)
+    # «📤 Отправить другу» types the exact song name: that very song goes first
+    raw = (q.query or "").strip()
+    exact = DB.execute("SELECT t.src,t.id,t.title,t.artist,t.url,t.dur,t.img,t.genre FROM tracks t JOIN files f ON f.key=t.key "
+                       "WHERE substr(CASE WHEN t.artist!='' THEN t.artist||' — '||t.title ELSE t.title END,1,60)=? LIMIT 1", (raw,)).fetchone()
+    if exact:
+        e = S.Track(*exact); tr = [e] + [x for x in tr if x.key != e.key]
     res = []
     for t in tr:
         remember(t)
