@@ -11,6 +11,7 @@ import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyPr
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
 import { loadModel, modelInfo, modelParts, modelBones, modelClips, partPoints, onModelReady, VRM_REST } from "./model3d.js";
 import { putMedia } from "./media.js";
+import { soundVol, volChanges, setElVol, peaksOf, peakAt, VOL_MAX } from "./volume.js";
 import { makeRig, resetTemplate, rigParts, rigProps, isHair, drawRigOverlay, jointNear, partNear, pullTo, paintAt, frameToBox, boxToFrame, setRigRest } from "./rig.js";
 import { isNative, Media, Gallery, App } from "./native.js";
 
@@ -463,10 +464,10 @@ function syncLayerVideos(isPlaying) {
     const el = layerEls.get(l.id);
     if (!el) { if (layerActive(l, t)) layerElement(l); continue; }
     if (!layerActive(l, t)) { if (!el.paused) el.pause(); continue; }
-    const vol = Math.max(0, Math.min(1, getProp(l, "volume", t - l.start)));
-    if (isAudio) el.volume = vol;
-    else { el.muted = !!el._noSound || !!l.hidden || !!l.muted || !l.hasAudio || vol === 0 || !!l.freeze; el.volume = vol; el.playbackRate = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))); }   // video rows play their own sound
-    if (l.hidden && isAudio) el.volume = 0;
+    const vol = soundVol(l, t - l.start, l.duration);   // up to 200 %, fades of the sound (owner 2026-12-03)
+    if (isAudio) setElVol(el, vol);
+    else { el.muted = !!el._noSound || !!l.hidden || !!l.muted || !l.hasAudio || vol === 0 || !!l.freeze; setElVol(el, vol); el.playbackRate = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))); }   // video rows play their own sound
+    if (l.hidden && isAudio) setElVol(el, 0);
     if (isAudio) { el.muted = !!l.muted || !!l.hidden; el.playbackRate = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))); }
     const target = l.freeze ? l.in : Math.min(srcTime(l, t - l.start), l.srcDuration - 0.001);
     if (l.freeze) { if (!el.paused) el.pause(); if (Math.abs(el.currentTime - target) > 0.5 / project.fps) el.currentTime = target; continue; }
@@ -502,6 +503,7 @@ function updateClock(scroll) {
   });
   if (tfItem) paintTransform(true);
   openMask._repaint?.();   // the mask frame follows the object while the line moves
+  openVolume._repaint?.();
   if (cvItem) { const from = currentSeg()?.from || null; if (from !== updateClock._seg) { updateClock._seg = from; renderCurves(); } }
   $("#timecode").textContent = `${fmtTime(t, project.fps)} / ${fmtTime(total(), project.fps)}`;
   if (scroll) {
@@ -552,12 +554,13 @@ async function tick(now) {
     activeClipId = hit?.clip.id ?? null;
     if (hit?.clip.kind === "video") {
       el.currentTime = hit.clip.freeze ? hit.clip.in : hit.clip.in + hit.local;
-      el.volume = Math.min(1, hit.clip.volume ?? 1);
-      el.muted = (hit.clip.volume ?? 1) === 0;
+      setElVol(el, soundVol(hit.clip, hit.local, clipLength(hit.clip)));
+      el.muted = (hit.clip.volume ?? 1) === 0 && !volChanges(hit.clip);
       if (hit.clip.freeze) el.pause(); else el.play().catch(() => {});
     }
   }
 
+  if (hit?.clip.kind === "video" && volChanges(hit.clip)) setElVol(el, soundVol(hit.clip, hit.local, clipLength(hit.clip)));   // keys / fades follow the clock
   if (hit?.clip.kind === "video" && !hit.clip.freeze && !el.paused && !el.seeking && el.readyState >= 2) {
     t = hit.start + (el.currentTime - hit.clip.in);
     if (el.currentTime >= hit.clip.out - 0.02 || el.ended) t = hit.start + clipLength(hit.clip) + 1e-4;
@@ -638,6 +641,7 @@ function renderTimeline() {
   $("#tl-inner").style.height = `${36 + rows.length * 30 + 70}px`;   // rows = lines, not pieces
   drawRuler(half, end);
   renderKeyMarks();
+  paintVolRow();
   const empty = !project.clips.length && !project.layers.length;
 
 
@@ -3674,8 +3678,7 @@ function clipTool(tool, clip) {
   if (tool === "replace") { replaceTarget = clip.id; return pickMedia("replace"); }
   if (tool === "length") return openSlider("Длина фото", [{ label: "Секунд", min: 0.2, max: 15, step: 0.1, value: clip.duration, fmt: (v) => `${v.toFixed(1)} с`,
     set: (v) => { clip.duration = v; } }], () => seek(starts[i]));
-  if (tool === "volume") return openSlider("Громкость", [{ label: "Громкость", min: 0, max: 100, step: 1, value: Math.round((clip.volume ?? 1) * 100), fmt: (v) => `${v}%`,
-    set: (v) => { clip.volume = v / 100; } }]);
+  if (tool === "volume") return openVolume(clip);
 }
 
 const BLENDS = [["source-over", "Обычный"], ["screen", "Экран"], ["lighter", "Добавление"], ["multiply", "Умножение"], ["overlay", "Перекрытие"],
@@ -3748,8 +3751,7 @@ async function layerTool(tool, l) {
   if (tool === "color") return openColors(l);
   if (tool === "outline") { l.outline = !l.outline; commit(); return draw(); }
   if (tool === "glow") { l.glow = !l.glow; commit(); return draw(); }
-  if (tool === "volume") return openSlider("Громкость", [{ label: "Громкость", min: 0, max: 100, step: 1, value: Math.round(getProp(l, "volume", t - l.start) * 100), fmt: (v) => `${v}%`,
-    set: (v) => { setProp(l, "volume", v / 100, t - l.start, project.fps); syncLayerVideos(false); }, preview: () => renderKeyMarks() }]);
+  if (tool === "volume") return openVolume(l);
   if (tool === "edit-text") {
     const text = await ui.dialog({ title: "Текст", input: l.text.replace(/\n/g, " | "), ok: "Сохранить", text: "Новая строка — символ |" });
     if (text && String(text).trim()) { l.text = String(text).replace(/\s*\|\s*/g, "\n").trim(); commit(); draw(); }
@@ -4003,6 +4005,89 @@ function openTrim(clip, start) {
 }
 
 /** A bottom sheet with sliders; changes apply live, the timeline redraws when the sheet closes. */
+/* ---------- Громкость (owner 2026-12-03, approved sketch): a window like Маска - the row with its sound wave, volume line
+ * and keys stays visible above it; 0-200 %, quick buttons, fade in / fade out of the sound; the star keys it ---------- */
+let volItem = null;
+function paintVolRow() {
+  document.querySelectorAll(".vol-wave").forEach((n) => n.remove());
+  const it = volItem;
+  if (!it || !project) return;
+  const clip = isClipItem(it), bar = document.querySelector(clip ? `.clip[data-id="${it.id}"]` : `.lbar[data-lid="${it.id}"]`);
+  if (!bar) return;
+  const w = bar.clientWidth, h = bar.clientHeight, len = clip ? clipLength(it) : it.duration;
+  if (!w || !h || !len) return;
+  const data = it.mediaId ? peaksOf(it.mediaId, () => { if (volItem === it) paintVolRow(); }) : null;
+  const src = (loc) => (clip ? it.in + loc : srcTime(it, loc));
+  const step = 3, n = Math.max(2, Math.ceil(w / step));
+  let wave = "", line = "";
+  for (let i = 0; i <= n; i++) {
+    const x = Math.min(w, i * step), loc = (x / w) * len, v = soundVol(it, loc, len);
+    if (data && i < n) { const a = peakAt(data, src(loc)) * Math.min(1, v) * (h - 6); wave += `M${x + 1} ${(h - a) / 2}v${Math.max(1, a)}`; }
+    line += `${i ? "L" : "M"}${x} ${(h - 3 - (v / VOL_MAX) * (h - 6)).toFixed(1)}`;
+  }
+  bar.insertAdjacentHTML("beforeend", `<svg class="vol-wave" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><path class="vw" d="${wave}"/><path class="vl" d="${line}"/></svg>`);
+}
+function openVolume(item) {
+  const sheet = $("#sheet-pick"), body = $("#pick-body"), fps = project.fps;
+  const clip = isClipItem(item), len = () => (clip ? clipLength(item) : item.duration), local = () => localOf(item);
+  const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const vol = () => getProp(item, "volume", local());
+  let rafQ = 0;
+  const redraw = () => { if (rafQ) return; rafQ = requestAnimationFrame(() => { rafQ = 0; paintVolRow(); renderKeyMarks(); syncLayerVideos(false); }); };
+  body.dataset.title = "volume";
+  body.innerHTML = `<div class="fx-head"><b>Громкость</b><button class="mk-ib mk-star" data-vk="star" aria-label="Ключ">${STAR_SVG}</button><button class="adj-ok" data-vk="done" aria-label="Готово">${OK}</button></div>
+    <div class="vo-val"><b id="vo-pct"></b><small id="vo-db"></small></div>
+    <div class="vo-sl"><i class="vo-mid"></i><input type="range" class="range" id="vo-r" min="0" max="${VOL_MAX * 100}" step="1"></div>
+    <div class="vo-lab"><span>0</span><span>100%</span><span>${VOL_MAX * 100}%</span></div>
+    <div class="vo-ch">${[[0, "Без звука"], [50, "50"], [100, "100"], [150, "150"], [200, "200"]].map(([v, n]) => `<button data-vp="${v}">${n}</button>`).join("")}</div>
+    <div class="vo-fd"><label><p>Нарастание<em id="vo-ai"></em></p><input type="range" class="range" id="vo-fi" min="0" max="5" step="0.1"></label>
+      <label><p>Затухание<em id="vo-ao"></em></p><input type="range" class="range" id="vo-fo" min="0" max="5" step="0.1"></label></div>`;
+  const r = $("#vo-r"), fi = $("#vo-fi"), fo = $("#vo-fo");
+  const paint = () => {
+    const v = Math.round(vol() * 100), half = Math.max(0.1, Math.min(5, len() / 2));
+    r.value = v; r.style.setProperty("--p", `${(v / (VOL_MAX * 100)) * 100}%`);
+    $("#vo-pct").textContent = `${v}%`;
+    $("#vo-db").textContent = v <= 0 ? "тихо" : `${v >= 100 ? "+" : "−"}${Math.abs(20 * Math.log10(v / 100)).toFixed(1)} дБ`;
+    body.querySelectorAll("[data-vp]").forEach((b) => b.classList.toggle("on", Number(b.dataset.vp) === v));
+    for (const [el, k, out] of [[fi, "afIn", "#vo-ai"], [fo, "afOut", "#vo-ao"]]) {
+      el.max = half; el.value = Math.min(half, item[k] || 0); el.style.setProperty("--p", `${(el.value / half) * 100}%`);
+      $(out).textContent = `${Number(el.value).toFixed(1)} с`;
+    }
+    body.querySelector(".mk-star")?.classList.toggle("on", hasBaseKeyAt(item, local(), fps));
+  };
+  const setVol = (v) => { setProp(item, "volume", Math.max(0, Math.min(VOL_MAX, v)), local(), fps); paint(); redraw(); };
+  r.oninput = () => setVol(Number(r.value) / 100);
+  fi.oninput = () => { item.afIn = Number(fi.value); paint(); redraw(); };
+  fo.oninput = () => { item.afOut = Number(fo.value); paint(); redraw(); };
+  [r, fi, fo].forEach((el) => { el.onchange = () => commit(); });
+  body.onclick = (e) => {
+    const p = e.target.closest("[data-vp]"), a = e.target.closest("[data-vk]")?.dataset.vk;
+    if (p) { ui.buzz(); setVol(Number(p.dataset.vp) / 100); commit(); return; }
+    if (a === "star") { ui.buzz(); toggleKey(item, local(), fps); commit(); paint(); redraw(); updateKfButton(); return; }
+    if (a === "done") { ui.buzz(); closePick(); }
+  };
+  sheet.classList.add("fx-mode", "vol-mode");
+  sheet.classList.remove("mask-mode", "hidden");
+  const scr = $("#screen-editor");
+  scr.classList.add("mk-mode");
+  if (!clip) scr.classList.add("tf-layer");
+  volItem = item;
+  const fitAbove = () => { const h = sheet.querySelector(".sheet")?.offsetHeight || 300; scr.style.setProperty("--mk-h", `${h}px`); fitStage(); renderTimeline(); };
+  requestAnimationFrame(() => requestAnimationFrame(fitAbove));
+  sheet._target = item;
+  sheet._onHide = () => {
+    volItem = null; sheet.classList.remove("vol-mode"); openVolume._repaint = null; commit();
+    if (!tfItem) scr.classList.remove("tf-layer"); scr.classList.remove("mk-mode");
+    requestAnimationFrame(() => { if (project) { fitStage(); renderTimeline(); } });
+  };
+  if (!sheet._maskObs) {   // closed any other way (tap beside, back)
+    sheet._maskObs = new MutationObserver(() => { if (sheet.classList.contains("hidden")) { sheet._onHide?.(); sheet._onHide = null; } });
+    sheet._maskObs.observe(sheet, { attributes: true, attributeFilter: ["class"] });
+  }
+  openVolume._repaint = paint;   // the line moved (seek, key jump): the numbers follow
+  paint();
+}
+
 function openSlider(title, sliders, onClose) {
   $("#sheet-slider").classList.remove("adj-mode");
   $("#ss-body").onclick = null;
