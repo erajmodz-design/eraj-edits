@@ -39,7 +39,7 @@ The owner writes Russian from a phone and is not a programmer: answer in short R
   `docs/eframe/prodolzhenie-eframe.md`); next = his feedback on the picture, then APK 0.20.10 on his «да». Keep window variant A. Read only that file and the mask code (openMask in
   editor.js, maskPath/applyMask in layers.js); do NOT load skills we do not need (no brainstorming/graphify/video skills;
   ask the owner short questions with AskUserQuestion instead). Picture first, APK only on his «да». Sign with
-  apps/eraj/signing/eraj-debug.keystore (SHA-256 239803dd...). Last APK sent: 0.21.0 (versionCode 71, built 2026-12-03 after merging the mask chat; 0.20.11 = versionCode 70, 2026-12-02: mask window keeps the key row visible, star key, lag fix); waiting for his phone test.
+  apps/eraj/signing/eraj-debug.keystore (SHA-256 239803dd...). Last APK sent: 0.21.1 (versionCode 72, 2026-12-03: Громкость, Отразить и повернуть, Затемнение, Граница, 3D bones; 0.21.0 = vc71 after merging the mask chat; 0.20.11 = versionCode 70, 2026-12-02: mask window keeps the key row visible, star key, lag fix); waiting for his phone test.
 - **NEXT CHAT (owner 2026-12-02): continue EFRAME (read `docs/eframe/prodolzhenie-eframe.md` first; mask done in code, APK 0.20.10 waits for his «да») AND build FlashMuz promo codes.** Earlier note: **read `docs/eframe/prodolzhenie-eframe.md` first** (the «ключик на всех» reminder is done: star key built 2026-12-01) (handoff 2026-11-30, last APK 0.20.6: open items, build steps, rules).
 - **0.21.0 (versionCode 71, built 2026-12-03, sent): Кости.** 2D photo skeleton (`www/js/rig.js`: parts list where the owner circled
   it, pull a joint = 2-bone IK, keys "bone.<id>", hair sway, brush, WebGL mesh) - big arm moves tear puffy sleeves, owner agreed 2D
@@ -47,7 +47,7 @@ The owner writes Russian from a phone and is not a programmer: answer in short R
   Двигать (3 turns per part, keys "b3.<part>.x|y|z"), Камера (keys "cam.*"), Движение (clips from the file), VRM physics.
   Owner wants «Колдовать» and «Захват объекта» next (deadline 5 Dec). Test models: three.js Xbot.glb, pixiv sample VRM (test only).
 - **NEXT CHAT (owner 2026-12-03 evening): Eframe РЕВЕРС.** Read the top section of `docs/eframe/prodolzhenie-eframe.md`
-  (state: Громкость, Отразить и повернуть, Затемнение, Граница windows + 3D bone fixes are in code, not in an APK; 0.21.1 vc72
+  (state: Громкость, Отразить и повернуть, Затемнение, Граница windows + 3D bone fixes are in APK 0.21.1 vc72 (sent 2026-12-03, waiting for his phone test); next APK 0.21.2 vc73
   next; Колдовать design approved, not built). Owner gets 3D models from Tripo (Auto-Rig -> GLB).
 - Own Android editor app, renamed Eraj → **Eframe** in 0.7.2 (appId unchanged; 0.7.0: touchpad transform, curves, 3D tilt; wish list in its README): `apps/eraj/README.md`; APK built locally (GitHub Actions blocked by billing).
 - Environment (since 2026-11-30, owner: "now we build Eframe"): slim setup script = `setup/new-setup-script.sh` (Android SDK, design skills,

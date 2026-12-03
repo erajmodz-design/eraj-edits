@@ -1,8 +1,8 @@
 # Продолжение Eframe (handoff, 2026-11-30)
 
 ## NEXT CHAT = РЕВЕРС (owner 2026-12-03 evening: «после этих функций в новом чате реверс»)
-State at the end of chat 2026-12-03 (branch ccr-dbe14b33-dhc0ar; last APK the owner has = 0.21.0 vc71; everything below is
-in code, NOT in an APK yet - ask «собрать APK?» first, next version 0.21.1 vc72):
+State at the end of chat 2026-12-03 (branch ccr-dbe14b33-dhc0ar; everything below is in APK 0.21.1 vc72, sent 2026-12-03, waiting for his phone test;
+next APK 0.21.2 vc73, ask «собрать APK?» first):
 - 3D models: bone names from any rig (partOfName in model3d.js: Mixamo, Blender .L/.R, 3ds Max Bip001, Unity, VRM J_Bip,
   Meshy/Tripo); unknown names -> the file's own bones listed by name; no bones -> «В модели нет костей» + make Rig in
   Meshy/Tripo. Owner takes models from **Tripo** (use its Auto-Rig, export GLB). His mascot GLB had no bones.
