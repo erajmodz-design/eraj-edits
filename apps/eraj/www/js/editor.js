@@ -2,7 +2,7 @@
    clip and layer tools, + menu, 3D objects, text/subtitles, adjustments, project settings. */
 import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
-import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask, matteIds, drawMatted, penToBezier, MASK_FONTS } from "./layers.js";
+import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask, matteIds, drawMatted, penToBezier, MASK_FONTS, mbOn, drawLayerMB, mbTrail } from "./layers.js";
 import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } from "./glfx.js";
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
@@ -36,6 +36,7 @@ const getClip = () => (sel?.type === "clip" ? project.clips.find((c) => c.id ===
 const getLayer = () => (sel?.type === "layer" ? project.layers.find((l) => l.id === sel.id) : null);
 
 const ICON = {
+  mblur: '<circle cx="15" cy="12" r="5" /> <path d="M3 9h6M2 12h6M3 15h6" />',
   done: '<path d="M20 6 9 17l-5-5" />',
   adjust: '<line x1="21" x2="14" y1="4" y2="4" /> <line x1="10" x2="3" y1="4" y2="4" /> <line x1="21" x2="12" y1="12" y2="12" /> <line x1="8" x2="3" y1="12" y2="12" /> <line x1="21" x2="16" y1="20" y2="20" /> <line x1="12" x2="3" y1="20" y2="20" /> <line x1="14" x2="14" y1="2" y2="6" /> <line x1="8" x2="8" y1="10" y2="14" /> <line x1="16" x2="16" y1="18" y2="22" />',
   trim: '<path d="M6 2v14a2 2 0 0 0 2 2h14" /> <path d="M18 22V8a2 2 0 0 0-2-2H2" />',
@@ -389,6 +390,10 @@ function draw() {
     if (l.type === "media" && !src) continue;
     const m = l.matte?.id && project.layers.find((x) => x.id === l.matte.id && x.id !== l.id);
     if (m) drawMatted(ctx, l, m, W, H, t, src, m.type === "media" ? srcOf(m) : null);
+    else if (mbOn(l)) {   // Моушн-блюр: light while playing (fewer copies), full on pause (owner's choice)
+      const sp = l.type === "media" && l.kind === "video" && !l.freeze ? speedAt(l, t - l.start) : 1;
+      if (!(l.mblur.vel && mbTrail(ctx, l, W, H, t, src, playing, sp, project.fps))) drawLayerMB(ctx, l, W, H, t, src, { fps: project.fps, max: playing ? 4 : 12 });
+    }
     else drawLayer(ctx, l, W, H, t, src);
   }
   if (snapGuides && (snapGuides.v || snapGuides.h)) {
@@ -908,7 +913,7 @@ function updateSelBar() {
   } else if (layer.type === "media" && !layer.drawing) {   // video/photo rows: everything the old main track had
     const v = layer.kind === "video";
     $("#obj-name").textContent = layer.fit ? (v ? "Видео" : "Фото") : "Наложение";
-    tools = [["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["adjust", "adjust", "Настроить"],
+    tools = [["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["mblur", "mblur", "Моушн-блюр"], ["adjust", "adjust", "Настроить"],
       ["filters", "filter", "Фильтры"], ...(v ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
@@ -926,7 +931,7 @@ function updateSelBar() {
       : layer.type === "model3d" ? [["rig", "bones", "Кости"]]
       : layer.type === "shape" ? [["color", "drop", "Цвет и заливка"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"], ...fx]
       : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
-    tools = [...specific, ["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"],
+    tools = [...specific, ["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["mblur", "mblur", "Моушн-блюр"],
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ["up", "up", "Выше"], ["down", "down", "Ниже"], ...(layer.type === "media" && layer.kind !== "video" ? [["rig", "bones", "Кости"]] : []),
       ["magic", "magic", "Колдовать", "magic"], ["mask", "mask", "Маска"], SOON("track", "track", "Захват объекта")];
@@ -3371,6 +3376,7 @@ async function onSelTool(e) {
   if (tool === "magic") return ui.toast("Колдовать: свечение глаз и магия — скоро");
   if (tool === "key") return keyframeAction();
   if (tool === "reverse" && getLayer()) return reverseTool(getLayer());
+  if (tool === "mblur" && getLayer()) return openMBlurWin(getLayer());
   const qt = getLayer();
   if (qt && ["trimL", "trimR", "mute", "speed"].includes(tool)) return quickTool(tool, qt);
   if (qt && tool === "magnet") return magnetTool(qt);
@@ -4834,4 +4840,56 @@ async function reverseTool(l) {
     if (err?.message !== "cancel" && !job.cancelled) { console.error(err); ui.toast(`Реверс не получился: ${err.message || err}`); }
     if (project) renderTimeline();
   }
+}
+
+/* ---------- Моушн-блюр window (owner 2026-12-03): what smears (keys / speed / inside the video - later), Сила on the star,
+   Затвор with quick 90/120/180/270/360, Сдвиг back/centre/forward, Качество (copies). Compact rows like Граница. ---------- */
+function openMBlurWin(it) {
+  const isVid = it.type === "media" && it.kind === "video";
+  const M = () => (it.mblur ??= { on: true, keys: true, vel: isVid, amt: 100, shutter: 120, phase: "center", q: "auto" });
+  const chip = (k, n, on, dis) => `<button data-mb="${k}" class="${on ? "on" : ""}" ${dis ? "disabled" : ""}>${n}</button>`;
+  if (!it.mblur) { M(); commit(); }   // opening the window switches it on with good defaults (120°)
+  openMkWindow(it, {
+    title: "Моушн-блюр",
+    html: `<div class="mw-body">
+      <div class="mw-card mb-what"><span class="mw-l">Смазывать</span><div class="mw-ch" id="mb-what"></div></div>
+      <div class="mw-card"><span class="mw-l">Сила</span><input type="range" class="range" data-mbr="amt" min="0" max="100" step="1"><em id="mb-amt"></em></div>
+      <div class="mw-card"><span class="mw-l">Затвор</span><input type="range" class="range" data-mbr="shutter" min="0" max="360" step="5"><em id="mb-shutter"></em>
+        <div class="mw-ch">${[90, 120, 180, 270, 360].map((v) => `<button data-mbs="${v}">${v}°</button>`).join("")}</div></div>
+      <div class="mw-card"><span class="mw-l">Сдвиг</span><div class="mw-ch" id="mb-phase"></div></div>
+      <div class="mw-card"><span class="mw-l">Качество</span><div class="mw-ch" id="mb-q"></div></div></div>`,
+    paint: (b) => {
+      const m = it.mblur || {}, on = !!m.on;
+      b.querySelector("#mb-what").innerHTML = chip("keys", "Ключи", on && m.keys !== false) + (isVid ? chip("vel", "Скорость", on && m.vel) + chip("inner", "Внутри · скоро", false, true) : "");
+      const amt = getProp(it, "mb.amt", localOf(it)), r1 = b.querySelector('[data-mbr="amt"]'), r2 = b.querySelector('[data-mbr="shutter"]');
+      r1.value = amt; rangeP(r1); b.querySelector("#mb-amt").textContent = `${Math.round(amt)}%`;
+      r2.value = m.shutter ?? 120; rangeP(r2); b.querySelector("#mb-shutter").textContent = `${m.shutter ?? 120}°`;
+      b.querySelectorAll("[data-mbs]").forEach((x) => x.classList.toggle("on", Number(x.dataset.mbs) === (m.shutter ?? 120)));
+      b.querySelector("#mb-phase").innerHTML = [["back", "Назад"], ["center", "Центр"], ["fwd", "Вперёд"]].map(([k, n]) => `<button data-mbp="${k}" class="${(m.phase || "center") === k ? "on" : ""}">${n}</button>`).join("");
+      b.querySelector("#mb-q").innerHTML = [["auto", "Авто"], ["4", "4"], ["8", "8"], ["16", "16"]].map(([k, n]) => `<button data-mbq="${k}" class="${String(m.q || "auto") === k ? "on" : ""}">${n}</button>`).join("");
+      b.querySelectorAll(".mw-card:not(.mb-what)").forEach((c) => c.classList.toggle("mb-off", !on));
+    },
+    input: (e) => {
+      const k = e.target.dataset.mbr; if (!k) return false;
+      M().on = true;
+      if (k === "amt") setProp(it, "mb.amt", Number(e.target.value), localOf(it), project.fps); else M().shutter = Number(e.target.value);
+      return true;
+    },
+    click: (e) => {
+      const w = e.target.closest("[data-mb]")?.dataset.mb, s = e.target.closest("[data-mbs]")?.dataset.mbs;
+      const ph = e.target.closest("[data-mbp]")?.dataset.mbp, q = e.target.closest("[data-mbq]")?.dataset.mbq;
+      if (w && w !== "inner") {
+        const m = M();
+        if (!m.on) { m.on = true; m.keys = false; m.vel = false; }
+        m[w] = !(w === "keys" ? m.keys !== false : m[w]);
+        if (!m.keys && !m.vel) m.on = false;
+        return true;
+      }
+      if (s) { M().on = true; M().shutter = Number(s); return true; }
+      if (ph) { M().phase = ph; return true; }
+      if (q) { M().q = q; return true; }
+      return false;
+    },
+    reset: () => { it.mblur = { on: false, keys: true, vel: isVid, amt: 100, shutter: 120, phase: "center", q: "auto" }; if (it.kf?.["mb.amt"]) delete it.kf["mb.amt"]; if (it.bk?.["mb.amt"]) delete it.bk["mb.amt"]; },
+  });
 }

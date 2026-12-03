@@ -44,6 +44,12 @@ The owner reads Russian; this note is for the next Claude session.
   Fresh clone: `npm install` + `npm run vendor` in apps/eraj (www/vendor is gitignored, three-vrm/GLTFLoader live there).
 - Маска 2026-12-03 (owner): «Инверсия» = labelled pill in the head (.mk-invp); new shape «Текст» = word/symbol/emoji typed on the
   keyboard (m.text, m.font of MASK_FONTS, h = letter height, w = stretch; textMaskBox/maskAlpha fillText in layers.js), quick symbols row.
+- Моушн-блюр 2026-12-03 (owner, after asking about Blurrr; chose ALL three kinds, Сила + Затвор, light preview while playing):
+  l.mblur {on, keys, vel, amt (keyable "mb.amt", on the star), shutter 0-360 default 120, phase back|center|fwd, q auto|4|8|16};
+  layers.js drawLayerMB = the layer drawn n times inside the shutter window, averaged with "lighter" + alpha 1/n (n from how
+  far the box travels, max 4 while playing, 12 paused, 16 export); vel = export averages nv source frames per output frame
+  (frameStream with times inside each window, bigger pool), preview while playing = mbTrail (fading trail). Window = tile
+  «Моушн-блюр» (layers only). «Внутри видео» (optical flow, RSMB-like) = chip «скоро», next step, measure on the phone.
 - Not done: playing the start before 100% (needs a streaming file); main-track clips (old) still «скоро».
 
 ## Магнит like CapCut (owner 2026-12-02, after 0.20.11, NOT built into an APK yet - he said no APK, went to sleep)

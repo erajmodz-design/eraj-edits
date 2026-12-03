@@ -91,3 +91,8 @@
 .mk-syms button { flex: 0 0 34px; height: 32px; border-radius: 10px; background: #1b1c21; color: #f3efe4; font-size: 17px; transition: scale .12s; }
 .mk-fonts button:active, .mk-syms button:active { scale: .92; }
 .fx-head [hidden] { display: none !important; }   /* «Удалить точку» shows only for a chosen pen point */
+
+/* Моушн-блюр window */
+.mw-card .mw-ch button:disabled { opacity: .4; }
+.mw-card.mb-off { opacity: .45; }
+.mw-card > .mw-l + .mw-ch { grid-column: 2 / 4; }

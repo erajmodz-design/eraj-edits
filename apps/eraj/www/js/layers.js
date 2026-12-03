@@ -3,7 +3,7 @@ import { render3D } from "./three3d.js";
 import { drawShape } from "./shapes.js";
 import { animState } from "./anim.js";
 import { drawFit } from "./timeline.js";
-import { transformAt, layerAt, maskList } from "./keyframes.js";
+import { transformAt, layerAt, maskList, getProp, scaleKey } from "./keyframes.js";
 import { drawRigged } from "./rig.js";
 import { renderModel } from "./model3d.js";
 import { applyGL, needsGL } from "./glfx.js";
@@ -434,4 +434,79 @@ export function hitLayer(ctx, l, W, H, px, py) {
   const dx = px - l.x * W, dy = py - l.y * H;
   const rx = dx * Math.cos(a) - dy * Math.sin(a), ry = dx * Math.sin(a) + dy * Math.cos(a);
   return Math.abs(rx) <= (box.w * (l.sx ?? 1)) / 2 && Math.abs(ry) <= (box.h * (l.sy ?? 1)) / 2;
+}
+
+
+/* ---------- Моушн-блюр (owner 2026-12-03, after Blurrr): l.mblur = { on, keys, vel, amt 0-100 (keyable "mb.amt"),
+   shutter 0-360 (default 120: smooth but sharp enough for fast edits), phase "center" | "back" | "fwd", q "auto" | n }.
+   keys: the layer is drawn at several moments inside the shutter window and averaged (additive blend of premultiplied
+   pixels / n = an exact average), so the smear follows the real key path, curves and animations included.
+   vel: in export several source frames are averaged too (speed-up = long smear); in the preview while playing
+   a trail of the last frames stands in for it (no neighbouring frames there). ---------- */
+const mbScr = [null, null];
+function mbScratch(i, w, h) {
+  if (!mbScr[i]) mbScr[i] = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : document.createElement("canvas");
+  const c = mbScr[i];
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else c.getContext("2d").clearRect(0, 0, w, h);
+  return c;
+}
+export const mbOn = (l) => !!(l.mblur?.on && (l.mblur.keys !== false || l.mblur.vel));
+/** Shutter window [a, b] in seconds around t (0 length = no blur). */
+export function mbWindow(l, t, fps) {
+  const mb = l.mblur, amt = Math.max(0, Math.min(100, getProp(l, "mb.amt", t - l.start))) / 100;
+  const T = (amt * Math.max(0, Math.min(360, mb.shutter ?? 120))) / 360 / fps;
+  return mb.phase === "back" ? [t - T, t] : mb.phase === "fwd" ? [t, t + T] : [t - T / 2, t + T / 2];
+}
+/** How far (in frame pixels) the layer's box moves across the window: decides how many copies are worth drawing. */
+function mbTravel(ctx, l, W, H, a, b) {
+  const A = layerAt(l, a - l.start), B = layerAt(l, b - l.start), sa = animState(l.anim, a - l.start), sb = animState(l.anim, b - l.start);
+  const box = layerBox(ctx, A, W, H), r = Math.hypot(box.w, box.h) / 2;
+  const sk = scaleKey(l), s0 = (A[sk] ?? 1) * sa.scale, s1 = (B[sk] ?? 1) * sb.scale;
+  return Math.hypot((B.x - A.x + sb.dx - sa.dx) * W, (B.y - A.y + sb.dy - sa.dy) * H)
+    + Math.abs(((B.rotation || 0) + sb.rot - (A.rotation || 0) - sa.rot) * DEG) * r + Math.abs(s1 / (s0 || 1) - 1) * r;
+}
+/**
+ * Draws layer l with motion blur. `sources` = one picture or a list of pictures spread over the window (velocity, export).
+ * opts: { fps, max (copies cap), playing }. Falls back to one sharp draw when nothing moves.
+ */
+export function drawLayerMB(ctx, l, W, H, t, sources, { fps = 30, max = 12, draw = drawLayer } = {}) {
+  const [a, b] = mbWindow(l, t, fps);
+  const list = Array.isArray(sources) ? sources.filter(Boolean) : null;
+  const travel = b - a > 1e-5 && l.mblur.keys !== false ? mbTravel(ctx, l, W, H, a, b) : 0;
+  const q = l.mblur.q && l.mblur.q !== "auto" ? Number(l.mblur.q) : null;
+  let n = travel < 1.5 ? 1 : q || Math.max(3, Math.min(max, Math.ceil(travel / 4)));
+  if (list && list.length > 1) n = Math.max(n, list.length);
+  if (n <= 1) return draw(ctx, l, W, H, t, list ? list[Math.floor(list.length / 2)] : sources);
+  const acc = mbScratch(0, ctx.canvas.width, ctx.canvas.height), ax = acc.getContext("2d");
+  const one = mbScratch(1, ctx.canvas.width, ctx.canvas.height), ox = one.getContext("2d");
+  ax.globalCompositeOperation = "lighter"; ax.globalAlpha = 1 / n;
+  for (let i = 0; i < n; i++) {
+    const ts = a + ((b - a) * (i + 0.5)) / n;
+    const src = list ? list[Math.min(list.length - 1, Math.floor(((i + 0.5) / n) * list.length))] : sources;
+    ox.clearRect(0, 0, one.width, one.height);
+    draw(ox, l, W, H, l.mblur.keys === false ? t : ts, src);
+    ax.drawImage(one, 0, 0);
+  }
+  ax.globalAlpha = 1; ax.globalCompositeOperation = "source-over";
+  ctx.drawImage(acc, 0, 0);
+}
+/* preview trail for the velocity smear: the layer's own picture fades over the last frames while playing */
+const trails = new Map();
+export function mbTrail(ctx, l, W, H, t, src, playing, speed, fps = 30) {
+  const k = playing && l.mblur.vel ? Math.max(0, Math.min(0.85, (getProp(l, "mb.amt", t - l.start) / 100) * ((l.mblur.shutter ?? 120) / 360) * (Math.abs(speed) - 0.6) * 0.55)) : 0;
+  if (k < 0.02) { trails.delete(l.id); return false; }
+  let tr = trails.get(l.id);
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  if (!tr || tr.c.width !== w || tr.c.height !== h || Math.abs(t - tr.t) > 0.5) {
+    const c = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
+    tr = { c, t }; trails.set(l.id, tr);
+  }
+  const x = tr.c.getContext("2d"), cur = mbScratch(1, w, h), cx = cur.getContext("2d");
+  cx.clearRect(0, 0, w, h);
+  drawLayerMB(cx, l, W, H, t, src, { fps, max: 4 });
+  x.save(); x.globalCompositeOperation = "destination-out"; x.globalAlpha = 1 - k; x.fillRect(0, 0, w, h); x.restore();   // old frames fade
+  x.save(); x.globalAlpha = 1 - k; x.drawImage(cur, 0, 0); x.restore();
+  tr.t = t;
+  ctx.drawImage(tr.c, 0, 0);
+  return true;
 }

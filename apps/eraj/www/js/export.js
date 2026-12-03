@@ -6,7 +6,7 @@ import {
 } from "mediabunny";
 import { getMedia } from "./media.js";
 import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
-import { drawLayer, drawMain, layerActive, matteIds, drawMatted } from "./layers.js";
+import { drawLayer, drawMain, layerActive, mbOn, mbWindow, drawLayerMB, matteIds, drawMatted } from "./layers.js";
 import { srcTime, getProp } from "./keyframes.js";
 import { loadModel } from "./model3d.js";
 import { soundVol, volChanges } from "./volume.js";
@@ -220,6 +220,9 @@ async function mixAudio(p, total, onProgress) {
   return ctx.startRendering();
 }
 
+/** Source frames averaged per output frame for the speed smear: more when the clip runs fast. */
+const velN = (l) => (mbOn(l) && l.mblur.vel && l.kind === "video" && !l.freeze ? Math.max(2, Math.min(8, Number(l.mblur.q) || 6)) : 1);
+
 /** Frames by seeking the phone's own video player: slower, but opens files the fast decoder can't. */
 async function elementStream(mediaId, times) {
   const blob = await getMedia(mediaId);
@@ -242,14 +245,14 @@ async function elementStream(mediaId, times) {
 }
 
 /** Decodes the frames of one media file at the given source times, one per call of next(). Falls back to the player. */
-async function frameStream(mediaId, times) {
+async function frameStream(mediaId, times, poolSize = 3) {
   let fast = null;
   try {
     const input = await inputFor(mediaId);
     const track = await input.getPrimaryVideoTrack();
     if (track && (await track.canDecode())) {
       const offset = await track.getFirstTimestamp();
-      const sink = new CanvasSink(track, { poolSize: 3 });
+      const sink = new CanvasSink(track, { poolSize });
       const it = sink.canvasesAtTimestamps(times.map((x) => x + offset))[Symbol.asyncIterator]();
       fast = { it };
     }
@@ -377,20 +380,28 @@ async function render(p, o, onProgress) {
         }
         let src = null;
         if (l.type === "media" && l.kind === "video") {
+          const nv = velN(l);   // Моушн-блюр by speed: several source frames inside each frame's shutter window
           if (!layerStreams.has(l.id)) {
-            const times = [];
-            for (let g = f; g < frames && g / fps < l.start + l.duration; g++) times.push(l.freeze ? l.in : Math.min(srcTime(l, g / fps - l.start), l.srcDuration - 0.001));
-            layerStreams.set(l.id, await frameStream(l.mediaId, times));
+            const times = [], st = (x) => Math.max(0, Math.min(srcTime(l, x - l.start), l.srcDuration - 0.001));
+            for (let g = f; g < frames && g / fps < l.start + l.duration; g++) {
+              if (l.freeze) { times.push(l.in); continue; }
+              if (nv > 1) { const [a, b] = mbWindow(l, g / fps, fps); for (let i = 0; i < nv; i++) times.push(st(a + ((b - a) * (i + 0.5)) / nv)); }
+              else times.push(st(g / fps));
+            }
+            layerStreams.set(l.id, await frameStream(l.mediaId, times, nv > 1 ? nv + 3 : 3));
           }
-          src = await layerStreams.get(l.id).next();
+          if (nv > 1 && !l.freeze) { src = []; for (let i = 0; i < nv; i++) src.push(await layerStreams.get(l.id).next()); }
+          else src = await layerStreams.get(l.id).next();
         } else if (l.type === "media") src = await bitmap(l.mediaId);
         srcs.set(l.id, src);   // one frame per stream per frame: pictures first, drawing after (a matte needs its picture)
       }
       for (const l of layers) {
         if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
         const m = l.matte?.id && layers.find((x) => x.id === l.matte.id && x.id !== l.id);
-        if (m) drawMatted(ctx, l, m, width, height, t, srcs.get(l.id), srcs.get(m.id));
-        else drawLayer(ctx, l, width, height, t, srcs.get(l.id));
+        const sv = srcs.get(l.id);
+        if (m) drawMatted(ctx, l, m, width, height, t, Array.isArray(sv) ? sv[sv.length >> 1] : sv, [srcs.get(m.id)].flat()[0]);
+        else if (mbOn(l)) drawLayerMB(ctx, l, width, height, t, sv, { fps, max: 16 });
+        else drawLayer(ctx, l, width, height, t, Array.isArray(sv) ? sv[sv.length >> 1] : sv);
       }
 
       if (f % fps === 0) await feedAudio(t);
