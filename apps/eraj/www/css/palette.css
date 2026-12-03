@@ -103,22 +103,20 @@
 .fx-strip .fx-add .fx-name { color: #e2c99c; }
 .fx-strip [data-tag="lut"] .fx-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
-/* Сетка window */
-.gr-body { display: flex; flex-direction: column; gap: 10px !important; }
-.gr-lays { display: flex; gap: 10px; justify-content: center; }
-.gr-lays button { height: 52px; padding: 6px 10px; border-radius: 12px; background: #1d1a15; display: grid; place-items: center; }
-.gr-lays svg { height: 36px; fill: #3a342b; }
+/* Сетка window: compact (owner 2026-12-03 «занимает слишком много места»): layouts left, the parts to tap right */
+.gr-body { display: flex; flex-direction: column; gap: 8px !important; }
+.gr-top { display: flex; align-items: center; gap: 10px; }
+.gr-lays { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.gr-lays button { height: 44px; border-radius: 10px; background: #1d1a15; display: grid; place-items: center; }
+.gr-lays svg { width: auto; flex: none; fill: #3a342b; }
 .gr-lays button.on { box-shadow: 0 0 0 1.5px #d8bd8a; }
 .gr-lays button.on svg { fill: #d8bd8a; }
-.gr-cells { display: grid; place-items: center; }
-.gr-cells svg.gr-big { height: 150px; width: auto; flex: none; }
-.gr-lays svg { width: auto; flex: none; }
-.gr-big rect { fill: #24201a; stroke: #3a342b; stroke-width: .8; transition: fill .2s; cursor: pointer; }
+.gr-cells { flex: none; display: grid; place-items: center; min-width: 76px; }
+.gr-cells svg.gr-big { height: 76px; width: auto; flex: none; }
+.gr-big rect { fill: #24201a; stroke: #3a342b; stroke-width: 1; transition: fill .2s; cursor: pointer; }
 .gr-big rect.on { fill: #e6cfa2; stroke: #e6cfa2; }
-.gr-big text { fill: #b5ad9f; font: 600 14px Roboto, sans-serif; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-.gr-big rect.on + text { fill: #1b1813; stroke: none; }
-.gr-big text { stroke: none; }
-.gr-hint { margin: -4px 0 0; text-align: center; color: #928a7d; font-size: 12px; }
+.gr-big text { fill: #b5ad9f; stroke: none; font-family: Roboto, sans-serif; font-weight: 600; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.gr-big rect.on + text { fill: #1b1813; }
 .gr-gap { display: flex; align-items: center; gap: 6px; }
 .gr-gap .mw-l { margin-right: 4px; }
 

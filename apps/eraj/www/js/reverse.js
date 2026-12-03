@@ -106,7 +106,15 @@ export async function reverseMedia(mediaId, from, to, { maxSide = 1280, job = {}
       const times = [];
       for (let i = lo; i < hi; i++) times.push(timeOf(i));
       const frames = [];
-      for await (const w of sink.canvasesAtTimestamps(times)) frames.push(w?.canvas || null);
+      try { if (globalThis.__revFail) throw new Error("Decoding error."); for await (const w of sink.canvasesAtTimestamps(times)) frames.push(w?.canvas || null); }
+      catch (err) {   // owner's phone 2026-12-03: «Decoding error.» - the phone's decoder gave up; read the rest through <video>
+        if (job.cancelled) throw new Error("cancel");
+        console.warn("reverse: decoder failed, falling back to the video player", err);
+        await viaPlayer(src, hi, from, fps, (c) => { ctx.drawImage(c, 0, 0, width, height); }, async () => {
+          await feedAudio(out / fps); await video.add(out / fps, 1 / fps); out++; onProgress(0.05 + 0.93 * (out / N));
+        }, job);
+        hi = 0; break;
+      }
       for (let j = frames.length - 1; j >= 0; j--) {
         if (job.cancelled) throw new Error("cancel");
         const c = frames[j] || last;
@@ -126,4 +134,28 @@ export async function reverseMedia(mediaId, from, to, { maxSide = 1280, job = {}
   }
   onProgress(1);
   return { blob: new Blob([target.buffer], { type: "video/mp4" }), frames: N, fps, width, height, hasAudio: !!audioBuf };
+}
+
+/* Fallback reader (phones whose WebCodecs decoder fails): the same player the preview uses, one seek per frame,
+   last frame first. Slower (~20-60 ms a frame) but reads whatever the phone can play. */
+async function viaPlayer(blob, count, from, fps, draw, add, job) {
+  const v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto";
+  const url = URL.createObjectURL(blob);
+  v.src = url;
+  try {
+    await new Promise((ok, bad) => { v.onloadeddata = ok; v.onerror = () => bad(new Error("Телефон не может прочитать это видео для реверса")); });
+    const seek = (t) => new Promise((ok) => {
+      let done = false; const fin = () => { if (!done) { done = true; ok(); } };
+      if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(fin);
+      v.addEventListener("seeked", () => setTimeout(fin, v.requestVideoFrameCallback ? 80 : 0), { once: true });
+      v.currentTime = t;
+    });
+    for (let i = count - 1; i >= 0; i--) {
+      if (job.cancelled) throw new Error("cancel");
+      await seek(Math.min(from + (i + 0.5) / fps, (v.duration || 1e9) - 0.001));
+      draw(v);
+      await add();
+    }
+  } finally { v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); }
 }

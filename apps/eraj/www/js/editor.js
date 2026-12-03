@@ -394,7 +394,8 @@ function draw() {
     if (l.type === "media" && !src) continue;
     const m = l.matte?.id && project.layers.find((x) => x.id === l.matte.id && x.id !== l.id);
     if (m) drawMatted(ctx, l, m, W, H, t, src, m.type === "media" ? srcOf(m) : null);
-    else if (mbOn(l)) {   // Моушн-блюр: light while playing (fewer copies), full on pause (owner's choice)
+    else if (mbOn(l) && (playing || performance.now() < mbQuietUntil)) drawLayer(ctx, l, W, H, t, src);   // owner 2026-12-03: blur lagged while playing/scrubbing - plain then, full blur when the picture stops
+    else if (mbOn(l)) {   // Моушн-блюр: full on pause and in the export
       const sp = l.type === "media" && l.kind === "video" && !l.freeze ? speedAt(l, t - l.start) : 1;
       let srcs = src;
       if (!playing && l.mblur.vel && l.type === "media" && l.kind === "video" && !l.freeze) {   // pause: the exact export smear
@@ -549,7 +550,7 @@ export function pause() {
   playing = false;
   for (const el of [...elements.values(), ...layerEls.values()]) if ((el.tagName === "VIDEO" || el.tagName === "AUDIO") && !el.paused) el.pause();
   activeClipId = null;
-  if (project) setPlayIcon();
+  if (project) { setPlayIcon(); requestAnimationFrame(() => { if (project && !playing) draw(); }); }   // full motion blur on the still frame
 }
 
 function setPlayIcon() {
@@ -685,10 +686,12 @@ function drawRuler(half, end) {
   ruler.innerHTML = html;
 }
 
+let mbQuietUntil = 0, mbQuietT = 0;
 function onScroll() {
   const sc = $("#tl-scroll");
   if (sc.scrollLeft === lastScrollLeft) return; // vertical scroll only
   lastScrollLeft = sc.scrollLeft;
+  mbQuietUntil = performance.now() + 200; clearTimeout(mbQuietT); mbQuietT = setTimeout(() => { if (!playing && project) draw(); }, 230);
   if (Math.abs(sc.scrollLeft - lastScrollSet) < 1) return;
   lastScrollSet = -1;
   if (playing) pause();
@@ -4997,14 +5000,14 @@ function gridOff(it) {
 }
 function openGridWin(it) {
   const ar = project.width / project.height;
-  const pic = (lay, big) => `<svg viewBox="0 0 ${big ? 100 * ar : 24 * ar} ${big ? 100 : 24}" class="${big ? "gr-big" : ""}" width="${big ? Math.round(150 * ar) : Math.round(36 * ar)}" height="${big ? 150 : 36}">${lay.cells.map(([x, y, w, h], i) => {
-    const S = big ? 100 : 24, X = x * S * ar, Y = y * S, Ww = w * S * ar, Hh = h * S, p = big ? 1.5 : 1;
-    return `<rect ${big ? `data-gcell="${i}" ` : ""}x="${X + p}" y="${Y + p}" width="${Ww - 2 * p}" height="${Hh - 2 * p}" rx="${big ? 3 : 1.5}"/>${big ? `<text x="${X + Ww / 2}" y="${Y + Hh / 2}">${i + 1}</text>` : ""}`; }).join("")}</svg>`;
+  const pic = (lay, big) => `<svg viewBox="0 0 ${big ? 100 * ar : 24 * ar} ${big ? 100 : 24}" class="${big ? "gr-big" : ""}" width="${big ? Math.round(76 * ar) : Math.round(26 * ar)}" height="${big ? 76 : 26}">${lay.cells.map(([x, y, w, h], i) => {
+    const S = big ? 100 : 24, X = x * S * ar, Y = y * S, Ww = w * S * ar, Hh = h * S, p = big ? 2 : 1;
+    return `<rect ${big ? `data-gcell="${i}" ` : ""}x="${X + p}" y="${Y + p}" width="${Ww - 2 * p}" height="${Hh - 2 * p}" rx="${big ? 3 : 1.5}"/>${big ? `<text x="${X + Ww / 2}" y="${Y + Hh / 2}" font-size="${Math.min(Ww, Hh) * 0.42}">${i + 1}</text>` : ""}`; }).join("")}</svg>`;
   let lay = it.grid?.lay || "2v", gap = it.grid?.gap || 0;
   openMkWindow(it, {
     title: "Сетка",
-    html: `<div class="mw-body gr-body"><div class="gr-lays">${GRID_LAYS.map((l) => `<button data-glay="${l.id}" aria-label="Сетка ${l.cells.length}">${pic(l)}</button>`).join("")}</div>
-      <div class="gr-cells" id="gr-cells"></div><p class="gr-hint">Нажми на часть — видео встанет в неё</p>
+    html: `<div class="mw-body gr-body"><div class="gr-top"><div class="gr-lays">${GRID_LAYS.map((l) => `<button data-glay="${l.id}" aria-label="Сетка ${l.cells.length}">${pic(l)}</button>`).join("")}</div>
+      <div class="gr-cells" id="gr-cells" title="Нажми на часть"></div></div>
       <div class="mw-ch gr-gap"><span class="mw-l">Зазор</span>${[0, 4, 8, 16].map((q) => `<button data-ggap="${q}">${q ? q + " px" : "Нет"}</button>`).join("")}</div></div>`,
     paint: (b) => {
       b.querySelectorAll("[data-glay]").forEach((x) => x.classList.toggle("on", x.dataset.glay === lay));
