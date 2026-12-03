@@ -4147,17 +4147,8 @@ function openFlipRot(item) {
   };
   const PX = 4;   // ruler: px per degree; a long line every 15 degrees
   const setRot = (v) => { setProp(item, "rotation", Math.round(v * 10) / 10, local(), fps); paint(); redraw(); };
-  const flip = (k) => {   // turns over like a card: the width goes 1 -> 0 -> -1 in 260 ms, then the flag flips for good
-    const ak = k === "flipX" ? "_fx" : "_fy", from = item[k] ? -1 : 1, t0 = performance.now();
-    item[k] = !item[k]; paint();
-    const step = (now) => {
-      const p = Math.min(1, (now - t0) / 260);
-      item[ak] = from * Math.cos(Math.PI * (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2));
-      draw();
-      if (p < 1) requestAnimationFrame(step); else { delete item[ak]; draw(); commit(); }
-    };
-    requestAnimationFrame(step);
-  };
+  const flip = (k) => { item[k] = !item[k]; paint(); draw(); commit(); };   // instant (owner 2026-12-03: no flip animation)
+
   body.onclick = (e) => {
     const tab = e.target.closest("[data-frt]")?.dataset.frt, a = e.target.closest("[data-fr]")?.dataset.fr;
     if (tab && tab !== flipTab) { ui.buzz(); flipTab = tab; build(); return requestAnimationFrame(() => { const h = sheet.querySelector(".sheet")?.offsetHeight || 300; $("#screen-editor").style.setProperty("--mk-h", `${h}px`); fitStage(); renderTimeline(); }); }

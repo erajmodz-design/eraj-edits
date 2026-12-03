@@ -20,6 +20,11 @@ next APK 0.21.2 vc73, ask «собрать APK?» first):
   tracker inside Колдовать AND as its own tile). Owner chose auto-tracking now. Neural net later: MobileSAM ~40 MB +
   ONNX Runtime ~10 MB downloaded on first use (tap -> zone outline); MediaPipe face is bad on anime. Not built yet.
 - FlashMuz TikTok carousel «скачать видео из TikTok без водяного знака» made: brand/flashmuz/tiktok/ (node render.js).
+- After 0.21.1 (owner's phone test 2026-12-03): flip animation removed - Отразить flips instantly (in code, next APK).
+- Owner: «ты не добавил функцию выреза 2Д персонажа» - cutting a 2D character out of a picture/video (background removal,
+  the «Удалить фон» tile is still «скоро»; also cutting parts for Кости). Not built. Ask him: whole character off the
+  background vs cutting it into parts; photo only or video too. On-device options: MobileSAM (~40 MB, tap -> outline) or
+  a person/anime segmentation model; downloaded on first use, not in the APK.
 - Реверс: owner's wishlist says «обратная перемотка, как договаривались, проще / для реверс эффект». Ask him short
   questions (whole clip reversed vs a reversed piece/boomerang, sound reversed or muted, where the tile lives - it is a
   «скоро» tile now), picture first, then build.
