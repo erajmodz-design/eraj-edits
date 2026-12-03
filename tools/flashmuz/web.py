@@ -397,8 +397,11 @@ async def start(bot_module, port: int):
     app = web.Application(client_max_size=9 << 20)
     # the public site (owner 2026-12-03: визитка for search engines and AI answers) lives at "/", the mini app at /app/
     site = lambda req: web.FileResponse(os.path.join(HERE, "site", "index.html"), headers={"Cache-Control": "public, max-age=600"})
-    robots = lambda req: web.Response(text="User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /app/\n", content_type="text/plain")
-    app.router.add_get("/", site); app.router.add_get("/robots.txt", robots)
+    base = "https://51-83-130-10.sslip.io"
+    robots = lambda req: web.Response(text=f"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /app/\nSitemap: {base}/sitemap.xml\n", content_type="text/plain")
+    sitemap = lambda req: web.Response(text=f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>{base}/</loc></url><url><loc>{base}/llms.txt</loc></url></urlset>', content_type="application/xml")
+    llms = lambda req: web.FileResponse(os.path.join(HERE, "site", "llms.txt"), headers={"Content-Type": "text/markdown; charset=utf-8"})   # a plain summary for AI assistants
+    app.router.add_get("/", site); app.router.add_get("/robots.txt", robots); app.router.add_get("/sitemap.xml", sitemap); app.router.add_get("/llms.txt", llms)
     app.router.add_static("/site/", os.path.join(HERE, "site"))
     app.router.add_get("/app", page); app.router.add_get("/app/", page)
     app.router.add_static("/app/", os.path.join(HERE, "webapp"))
