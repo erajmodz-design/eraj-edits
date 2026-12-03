@@ -232,7 +232,7 @@ async function showChip(name) {
   chip = name;
   document.querySelectorAll("#chips button").forEach((b) => b.classList.toggle("on", b.dataset.list === name));
   moveInk();
-  $("#why").classList.toggle("hidden", name !== "foryou");
+  $("#why").classList.add("hidden");   // owner 2026-12-03: no «Потому что ты слушаешь…» line
   if (changed && box.children.length) { box.classList.add("fading"); await new Promise((r) => setTimeout(r, 160)); box.classList.remove("fading"); }
   if (name === "recent") { const lib = await loadLib(); return rowsInto($("#home-list"), lib.recent, "Здесь появятся треки, которые ты скачал"); }
   if (name === "foryou") {
