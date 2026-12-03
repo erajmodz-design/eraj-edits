@@ -2,7 +2,7 @@
    clip and layer tools, + menu, 3D objects, text/subtitles, adjustments, project settings. */
 import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
-import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask, matteIds, drawMatted, penToBezier, MASK_FONTS, mbOn, drawLayerMB, mbTrail, mbWindow, TEXT_FONTS, fontCss } from "./layers.js";
+import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask, matteIds, drawMatted, penToBezier, MASK_FONTS, mbOn, drawLayerMB, mbTrail, mbWindow, mbK, TEXT_FONTS, fontCss } from "./layers.js";
 import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } from "./glfx.js";
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
@@ -16,6 +16,7 @@ import { makeRig, resetTemplate, rigParts, rigProps, isHair, drawRigOverlay, joi
 import { isNative, Media, Gallery, App } from "./native.js";
 import { reverseMedia } from "./reverse.js";
 import { velFrames } from "./mbframes.js";
+import { innerBlur } from "./flowblur.js";
 import { lutLibrary, importCube, loadCube, forgetCube, setCubeReady } from "./luts.js";
 
 const $ = (s) => document.querySelector(s);
@@ -398,12 +399,19 @@ function draw() {
     else if (mbOn(l)) {   // Моушн-блюр: full on pause and in the export
       const sp = l.type === "media" && l.kind === "video" && !l.freeze ? speedAt(l, t - l.start) : 1;
       let srcs = src;
-      if (!playing && l.mblur.vel && l.type === "media" && l.kind === "video" && !l.freeze) {   // pause: the exact export smear
+      if (l.mblur.inner && l.type === "media" && l.kind === "video" && !l.freeze) {   // «Внутри»: motion inside the video (flowblur.js)
+        const st = (x) => Math.max(0, Math.min(srcTime(l, x - l.start), (l.srcDuration || 1e9) - 0.001));
+        const s0 = st(t), s1 = st(t + 1 / project.fps);
+        if (Math.abs(s1 - s0) > 1e-4) {
+          const fr = velFrames(l.mediaId, [s0, s1], () => { if (!playing) draw(); });
+          if (fr?.length === 2) srcs = innerBlur(fr[0], fr[1], mbK(l, t), l.mblur.phase);
+        }
+      } else if (!playing && l.mblur.vel && l.type === "media" && l.kind === "video" && !l.freeze) {   // pause: the exact export smear
         const [a, b] = mbWindow(l, t, project.fps), n = 6, st = (x) => Math.max(0, Math.min(srcTime(l, x - l.start), (l.srcDuration || 1e9) - 0.001));
         const times = Array.from({ length: n }, (_, i) => st(a + ((b - a) * (i + 0.5)) / n));
         if (times[n - 1] - times[0] > 0.5 / project.fps) srcs = velFrames(l.mediaId, times, () => { if (!playing) draw(); }) || src;
       }
-      if (!(l.mblur.vel && mbTrail(ctx, l, W, H, t, src, playing, sp, project.fps))) drawLayerMB(ctx, l, W, H, t, srcs, { fps: project.fps, max: playing ? 4 : 12 });
+      if (!(l.mblur.vel && !l.mblur.inner && mbTrail(ctx, l, W, H, t, src, playing, sp, project.fps))) drawLayerMB(ctx, l, W, H, t, srcs, { fps: project.fps, max: playing ? 4 : 12 });
     }
     else drawLayer(ctx, l, W, H, t, src);
   }
@@ -4933,7 +4941,7 @@ function openMBlurWin(it) {
       <div class="mw-card"><span class="mw-l">Качество</span><div class="mw-ch" id="mb-q"></div></div></div>`,
     paint: (b) => {
       const m = it.mblur || {}, on = !!m.on;
-      b.querySelector("#mb-what").innerHTML = chip("keys", "Ключи", on && m.keys !== false) + (isVid ? chip("vel", "Скорость", on && m.vel) + chip("inner", "Внутри · скоро", false, true) : "");
+      b.querySelector("#mb-what").innerHTML = chip("keys", "Ключи", on && m.keys !== false) + (isVid ? chip("vel", "Скорость", on && m.vel) + chip("inner", "Внутри", on && m.inner) : "");
       const amt = getProp(it, "mb.amt", localOf(it)), r1 = b.querySelector('[data-mbr="amt"]'), r2 = b.querySelector('[data-mbr="shutter"]');
       r1.value = amt; rangeP(r1); b.querySelector("#mb-amt").textContent = `${Math.round(amt)}%`;
       r2.value = m.shutter ?? 120; rangeP(r2); b.querySelector("#mb-shutter").textContent = `${m.shutter ?? 120}°`;
@@ -4951,11 +4959,13 @@ function openMBlurWin(it) {
     click: (e) => {
       const w = e.target.closest("[data-mb]")?.dataset.mb, s = e.target.closest("[data-mbs]")?.dataset.mbs;
       const ph = e.target.closest("[data-mbp]")?.dataset.mbp, q = e.target.closest("[data-mbq]")?.dataset.mbq;
-      if (w && w !== "inner") {
+      if (w) {
         const m = M();
-        if (!m.on) { m.on = true; m.keys = false; m.vel = false; }
+        if (!m.on) { m.on = true; m.keys = false; m.vel = false; m.inner = false; }
         m[w] = !(w === "keys" ? m.keys !== false : m[w]);
-        if (!m.keys && !m.vel) m.on = false;
+        if (w === "inner" && m.inner) { m.vel = false; ui.toast("Смаз внутри видно на паузе и в экспорте"); }   // «Внутри» already covers speed
+        if (w === "vel" && m.vel) m.inner = false;
+        if (!m.keys && !m.vel && !m.inner) m.on = false;
         return true;
       }
       if (s) { M().on = true; M().shutter = Number(s); return true; }

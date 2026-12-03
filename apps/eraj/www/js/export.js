@@ -8,7 +8,8 @@ import { getMedia } from "./media.js";
 import { preloadCubes } from "./luts.js";
 import { TEXT_FONTS, fontCss } from "./layers.js";
 import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
-import { drawLayer, drawMain, layerActive, mbOn, mbWindow, drawLayerMB, matteIds, drawMatted } from "./layers.js";
+import { drawLayer, drawMain, layerActive, mbOn, mbWindow, mbK, drawLayerMB, matteIds, drawMatted } from "./layers.js";
+import { innerBlur } from "./flowblur.js";
 import { srcTime, getProp } from "./keyframes.js";
 import { loadModel } from "./model3d.js";
 import { soundVol, volChanges } from "./volume.js";
@@ -224,7 +225,8 @@ async function mixAudio(p, total, onProgress) {
 }
 
 /** Source frames averaged per output frame for the speed smear: more when the clip runs fast. */
-const velN = (l) => (mbOn(l) && l.mblur.vel && l.kind === "video" && !l.freeze ? Math.max(2, Math.min(8, Number(l.mblur.q) || 6)) : 1);
+const velN = (l) => (mbOn(l) && l.mblur.vel && !l.mblur.inner && l.kind === "video" && !l.freeze ? Math.max(2, Math.min(8, Number(l.mblur.q) || 6)) : 1);
+const innerOn = (l) => mbOn(l) && l.mblur.inner && l.kind === "video" && !l.freeze;   // «Внутри»: this frame + the next one
 
 /** Frames by seeking the phone's own video player: slower, but opens files the fast decoder can't. */
 async function elementStream(mediaId, times) {
@@ -388,12 +390,14 @@ async function render(p, o, onProgress) {
             const times = [], st = (x) => Math.max(0, Math.min(srcTime(l, x - l.start), l.srcDuration - 0.001));
             for (let g = f; g < frames && g / fps < l.start + l.duration; g++) {
               if (l.freeze) { times.push(l.in); continue; }
-              if (nv > 1) { const [a, b] = mbWindow(l, g / fps, fps); for (let i = 0; i < nv; i++) times.push(st(a + ((b - a) * (i + 0.5)) / nv)); }
+              if (innerOn(l)) times.push(st(g / fps), st((g + 1) / fps));
+              else if (nv > 1) { const [a, b] = mbWindow(l, g / fps, fps); for (let i = 0; i < nv; i++) times.push(st(a + ((b - a) * (i + 0.5)) / nv)); }
               else times.push(st(g / fps));
             }
-            layerStreams.set(l.id, await frameStream(l.mediaId, times, nv > 1 ? nv + 3 : 3));
+            layerStreams.set(l.id, await frameStream(l.mediaId, times, nv > 1 ? nv + 3 : innerOn(l) ? 5 : 3));
           }
-          if (nv > 1 && !l.freeze) { src = []; for (let i = 0; i < nv; i++) src.push(await layerStreams.get(l.id).next()); }
+          if (innerOn(l)) { const a = await layerStreams.get(l.id).next(), b = await layerStreams.get(l.id).next(); src = innerBlur(a, b, mbK(l, t), l.mblur.phase); }
+          else if (nv > 1 && !l.freeze) { src = []; for (let i = 0; i < nv; i++) src.push(await layerStreams.get(l.id).next()); }
           else src = await layerStreams.get(l.id).next();
         } else if (l.type === "media") src = await bitmap(l.mediaId);
         srcs.set(l.id, src);   // one frame per stream per frame: pictures first, drawing after (a matte needs its picture)

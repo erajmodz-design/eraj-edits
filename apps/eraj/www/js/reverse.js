@@ -106,7 +106,7 @@ export async function reverseMedia(mediaId, from, to, { maxSide = 1280, job = {}
       const times = [];
       for (let i = lo; i < hi; i++) times.push(timeOf(i));
       const frames = [];
-      try { if (globalThis.__revFail) throw new Error("Decoding error."); for await (const w of sink.canvasesAtTimestamps(times)) frames.push(w?.canvas || null); }
+      try { for await (const w of sink.canvasesAtTimestamps(times)) frames.push(w?.canvas || null); }
       catch (err) {   // owner's phone 2026-12-03: «Decoding error.» - the phone's decoder gave up; read the rest through <video>
         if (job.cancelled) throw new Error("cancel");
         console.warn("reverse: decoder failed, falling back to the video player", err);

@@ -467,6 +467,8 @@ function mbScratch(i, w, h) {
 }
 export const mbOn = (l) => !!(l.mblur?.on && (l.mblur.keys !== false || l.mblur.vel));
 /** Shutter window [a, b] in seconds around t (0 length = no blur). */
+/** «Внутри»: the shutter as a part of one frame's motion (amount × angle / 360). */
+export const mbK = (l, t) => (Math.max(0, Math.min(100, getProp(l, "mb.amt", t - l.start))) / 100) * (Math.max(0, Math.min(360, l.mblur.shutter ?? 120)) / 360);
 export function mbWindow(l, t, fps) {
   const mb = l.mblur, amt = Math.max(0, Math.min(100, getProp(l, "mb.amt", t - l.start))) / 100;
   const T = (amt * Math.max(0, Math.min(360, mb.shutter ?? 120))) / 360 / fps;
