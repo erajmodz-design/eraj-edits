@@ -9,7 +9,7 @@ import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
 import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt, maskList, maskOf, maskPre, removeMask, penPointsEdit } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
-import { loadModel, modelInfo, modelParts, modelClips, partPoints, onModelReady, PARTS3, VRM_REST } from "./model3d.js";
+import { loadModel, modelInfo, modelParts, modelBones, modelClips, partPoints, onModelReady, VRM_REST } from "./model3d.js";
 import { putMedia } from "./media.js";
 import { makeRig, resetTemplate, rigParts, rigProps, isHair, drawRigOverlay, jointNear, partNear, pullTo, paintAt, frameToBox, boxToFrame, setRigRest } from "./rig.js";
 import { isNative, Media, Gallery, App } from "./native.js";
@@ -1165,7 +1165,7 @@ const TF_TOOLS = {
 /** Pad channels [horizontal, vertical] for the open tool (3D parts: the natural axes of that part). */
 function padOf() {
   if (tfTool === "bone3") {   // the right side of a body mirrors the left: "up" on the pad lifts both arms
-    const p = PARTS3.find((x) => x[0] === rigSel)?.[4] || ["x", "y"], flip = /^r[A-Z]/.test(rigSel) && p[0] === "z" ? "-" : "";
+    const p = modelParts(tfItem).find((x) => x[0] === rigSel)?.[4] || ["x", "y"], flip = /^r[A-Z]/.test(rigSel) && p[0] === "z" ? "-" : "";
     return ["b3" + p[1], flip + "b3" + p[0]];
   }
   if (tfTool === "cam3") return ["camyaw", "campitch"];
@@ -1203,7 +1203,7 @@ function rigRight(on) {
 function openRig(item) {
   if (item.type === "model3d") {   // 3D-модель: its own skeleton, nothing to place
     rigMode = true;
-    if (!PARTS3.some(([id]) => id === rigSel)) rigSel = "lUpperArm";
+    loadModel(item.mediaId).then(() => { const ps = modelParts(item); if (ps.length && !ps.some(([id]) => id === rigSel)) { rigSel = ps.find(([id]) => id === "lUpperArm")?.[0] || ps[0][0]; if (tfItem === item) { renderTransform(); draw(); } } });
     if (!TF_TOOLS[tfTool]?.rig || !["bone3", "cam3", "anim3"].includes(tfTool)) tfTool = "bone3";
     rigRight("3d");
     loadModel(item.mediaId);
@@ -1242,6 +1242,7 @@ function rigCenter3(fields) {
   const m = modelInfo(tfItem.mediaId);
   if (!m?.ready) return `<div class="rig-main"><div class="rig-hint"><b>${m?.err ? "Не открылась модель" : "Загружаю модель…"}</b><p>${m?.err ? "Файл повреждён или это не .glb / .vrm." : "Большие модели открываются несколько секунд."}</p></div></div>`;
   const parts = modelParts(tfItem);
+  if (!parts.length && tfTool !== "cam3") return `<div class="rig-main"><div class="rig-hint"><b>В модели нет костей</b><p>Это «статуя»: так отдают модели нейросети (Meshy, Tripo и другие). Сделай там <b>Rig</b> (авто-риг) и скачай модель снова в GLB, тогда руки, ноги и голова задвигаются. Камера работает и без костей.</p></div></div>`;
   const chips = parts.map(([id]) => `<button data-rigp="${id}" class="${id === rigSel ? "on" : ""}${tfItem.kf && ["x", "y", "z"].some((a) => tfItem.kf[`b3.${id}.${a}`]?.length) ? " keyed" : ""}"></button>`).join("");
   let main;
   if (tfTool === "anim3") {

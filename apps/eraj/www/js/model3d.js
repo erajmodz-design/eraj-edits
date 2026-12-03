@@ -32,6 +32,31 @@ export const PARTS3 = [
   ["rLowerLeg", "Колено П", ["rightLowerLeg"], /right_?(leg|lower_?leg|calf|shin)$/i, ["x", "z"]],
   ["rFoot", "Стопа П", ["rightFoot"], /right_?foot$/i, ["x", "z"]],
 ];
+/** Body part of a bone from its name: Mixamo, Blender (Arm.L), 3ds Max (Bip001 L UpperArm), Unity, Meshy, Tripo and others. */
+export function partOfName(name) {
+  let n = String(name || "").toLowerCase().replace(/^.*mixamorig\d*:?/, "").replace(/^(def|org|mch|j_bip|bip\d*|bone|cc_base|rig|valvebiped\.bip01)[_ .:-]+/g, "").replace(/[\s.:-]+/g, "_");
+  if (/(^|_)(end|nub|null|twist|roll|ik|pole|target|ctrl|helper)(_|\d|$)|_end$|end$/.test(n)) return null;
+  let side = "";
+  if (/left/.test(n) || /(^|_)l(_|\d|$)/.test(n)) side = "l";
+  else if (/right/.test(n) || /(^|_)r(_|\d|$)/.test(n)) side = "r";
+  n = n.replace(/left|right/g, "").replace(/(^|_)[lr](?=_|\d|$)/g, "$1").replace(/_+/g, "_").replace(/^_|_$/g, "");
+  const S = (base) => (side ? side + base : null);
+  if (/thumb|index|middle|ring|pinky|little|finger/.test(n)) return S("Fingers");
+  if (/toe|clavicle|collar|shoulder|eye|jaw|tongue|teeth|breast|hair|skirt|tail/.test(n)) return null;
+  if (/hand|wrist|palm/.test(n)) return S("Hand");
+  if (/forearm|lower_?arm|low_?arm|elbow/.test(n)) return S("LowerArm");
+  if (/upper_?arm|up_?arm|(^|_)arm\d?$/.test(n)) return S("UpperArm");
+  if (/foot|ankle/.test(n)) return S("Foot");
+  if (/thigh|upper_?leg|up_?leg/.test(n)) return S("UpperLeg");
+  if (/calf|shin|knee|lower_?leg|low_?leg|(^|_)leg\d?$/.test(n)) return S("LowerLeg");
+  if (side) return null;
+  if (/head/.test(n)) return "head";
+  if (/neck/.test(n)) return "neck";
+  if (/upper_?chest|chest|spine_?0?[2-9]|spine_?1$|torso/.test(n)) return "chest";
+  if (/spine|abdomen|waist|belly/.test(n)) return "spine";
+  if (/hips|pelvis|(^|_)hip$/.test(n)) return "hips";
+  return null;
+}
 export const AXES = [["x", "Наклон"], ["y", "Поворот"], ["z", "Крен"]];
 
 const cache = new Map();   // mediaId -> { ready, err, root, vrm, parts: { id: [bones] }, rest: Map(bone -> quaternion), clips, mixer, box }
@@ -59,11 +84,21 @@ export function loadModel(id) {
       const all = [];
       root.traverse((o) => { if (o.isBone || o.type === "Bone") all.push(o); });
       const parts = {};
-      for (const [pid, , vrmNames, re] of PARTS3) {
-        let bones = vrm ? vrmNames.map((n) => vrm.humanoid.getNormalizedBoneNode(n)).filter(Boolean) : [];
-        if (!bones.length) bones = all.filter((b) => re.test(b.name.replace(/[:.]/g, "")));
-        if (pid === "hips" && !vrm) bones = bones.slice(0, 1);
+      if (vrm) for (const [pid, , vrmNames] of PARTS3) {
+        const bones = vrmNames.map((n) => vrm.humanoid.getNormalizedBoneNode(n)).filter(Boolean);
         if (bones.length) parts[pid] = bones;
+      }
+      if (!vrm || Object.keys(parts).length < 3) {   // any other skeleton: guess each part from the bone's name (owner 2026-12-03)
+        for (const k of Object.keys(parts)) delete parts[k];
+        for (const b of all) { const pid = partOfName(b.name); if (pid && (!parts[pid] || /Fingers$/.test(pid))) (parts[pid] ??= []).push(b); }
+      }
+      let list = PARTS3.filter(([id]) => parts[id]);
+      if (list.length < 3 && all.length) {   // names we do not know: offer the file's own bones by their names
+        for (const k of Object.keys(parts)) delete parts[k];
+        list = all.filter((b) => !/(_end|end|nub|null)$/i.test(b.name)).slice(0, 60).map((b, i) => {
+          parts["bn" + i] = [b];
+          return ["bn" + i, (b.name || "Кость " + (i + 1)).replace(/^mixamorig\d*:/i, "").slice(0, 18), [], null, ["x", "y"]];
+        });
       }
       const rest = new Map();
       for (const list of Object.values(parts)) for (const b of list) rest.set(b, b.quaternion.clone());
@@ -71,7 +106,7 @@ export function loadModel(id) {
       root.updateMatrixWorld(true);
       if (vrm) vrm.update(0);
       const box = new THREE.Box3().setFromObject(root);
-      Object.assign(m, { ready: true, root, vrm, parts, rest, clips: gltf.animations, mixer, box, actions: new Map() });
+      Object.assign(m, { ready: true, root, vrm, parts, list, bones: all.length, rest, clips: gltf.animations, mixer, box, actions: new Map() });
     } catch (e) { m.err = String(e?.message || e); }
     onReady(id);
     return m;
@@ -167,5 +202,7 @@ export function renderModel(l, local, px) {
 }
 /** Last drawn place of every part of layer `l` (box parts), or null. */
 export const partPoints = (l) => cache.get(l.mediaId)?.pts?.get(l.id) || null;
-export const modelParts = (l) => { const m = cache.get(l.mediaId); return m?.ready ? PARTS3.filter(([id]) => m.parts[id]) : []; };
+export const modelParts = (l) => { const m = cache.get(l.mediaId); return m?.ready ? m.list : []; };
+/** How many bones the file has at all (0 = a statue: an AI generator's model without a rig). */
+export const modelBones = (l) => cache.get(l.mediaId)?.bones ?? 0;
 export const modelClips = (l) => cache.get(l.mediaId)?.clips || [];
