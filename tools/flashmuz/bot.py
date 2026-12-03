@@ -5,7 +5,8 @@ import asyncio, html, re, logging, os, shutil, sqlite3, tempfile, time
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import (KeyboardButton as KB, ReplyKeyboardMarkup, ForceReply, CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, LabeledPrice, Message,
-                           MenuButtonWebApp, PreCheckoutQuery, WebAppInfo)
+                           MenuButtonWebApp, PreCheckoutQuery, WebAppInfo, InlineQuery, ChosenInlineResult, InlineQueryResultArticle,
+                           InlineQueryResultCachedAudio, InputTextMessageContent, InputMediaAudio, InlineQueryResultsButton)
 import sources as S
 
 async def legal(query: str = "", limit: int = 6) -> list:
@@ -237,7 +238,8 @@ HELP = ("🎵 <b>FlashMuz</b>\n\n"
         "🔗 Пришли ссылку на видео из TikTok, Instagram или YouTube — пришлю звук.\n"
         "🎙 Отправь голосовое, видео или кружок — узнаю, что за трек играет.\n\n"
         "⭐ /favorites — избранное\n🎤 /artists — мои авторы\n🕘 /recent — недавние\n"
-        "📈 /top — популярное\n⚡ /phonk — фонк для эдитов\n🎟 /promo — ввести промокод")
+        "📈 /top — популярное\n⚡ /phonk — фонк для эдитов\n🎟 /promo — ввести промокод\n\n"
+        "💬 В любом чате напиши <code>@FlashMuz_bot название</code> — и отправь песню другу.")
 
 @dp.message(CommandStart())
 async def start(m: Message, command: CommandObject):
@@ -656,6 +658,113 @@ async def recognize(m: Message):
         logging.warning("recognize: %s", e); await m.answer("Не получилось обработать файл, попробуй ещё раз.")
     finally:
         await note.delete(); shutil.rmtree(d, ignore_errors=True)
+
+# ---------- the whole catalogue: one search for the mini app and inline mode ----------
+async def catalogue(q: str, limit: int = 50) -> list:
+    """YouTube (mainstream) + SoundCloud + Audius/Jamendo mixed (owner 2026-12-02): no hour-long mixes, no 30-second cuts."""
+    yt, sc, lg = await asyncio.gather(S.youtube(q, limit=30), S.soundcloud(q, limit=15), legal(q, limit=8), return_exceptions=True)
+    ok = lambda r: [] if isinstance(r, Exception) else r
+    snipped = lambda t: DB.execute("SELECT 1 FROM snipped WHERE key=?", (t.key,)).fetchone()
+    yt = [t for t in ok(yt) if S.songlike(t)]
+    sc = [t for t in ok(sc) if (t.dur or 0) > 31 and not snipped(t)]
+    tr, seen = [], set()
+    for t in [x for trio in zip(yt, sc + [None] * len(yt), ok(lg) + [None] * len(yt)) for x in trio if x] + yt + sc + ok(lg):
+        k = (t.artist.lower().strip(), t.title.lower().strip())
+        if t.key in seen or k in seen: continue
+        seen.add(t.key); seen.add(k); tr.append(t)
+    return tr[:limit]
+
+# ---------- inline mode (owner 2026-12-03): «@FlashMuz_bot песня» in any chat sends the track there ----------
+# BotFather: /setinline (placeholder) and /setinlinefeedback 100% - without feedback the chosen song never arrives here.
+STORE = int(os.environ.get("FM_STORE_CHAT") or ADMIN)   # where new files are uploaded once to get a file_id (deleted at once)
+BOT_LINK = "https://t.me/FlashMuz_bot"
+_inline_cache: dict = {}   # query -> (time, tracks): typing letter by letter must not search YouTube every time
+
+def mm(s: int) -> str: return f"{s // 60}:{s % 60:02d}" if s else ""
+
+async def file_for(t: S.Track) -> tuple[str | None, S.Track]:
+    """A Telegram file_id for the track: cached, or downloaded, uploaded to STORE once and the upload deleted."""
+    row = DB.execute("SELECT file_id FROM files WHERE key=?", (t.key,)).fetchone()
+    if row: return row[0], t
+    if not STORE: return None, t
+    path = None
+    try:
+        async with SEM: path, t2 = await S.download(t)
+        if t2 is not t: t = t2; remember(t)
+        secs = await S.audio_len(path)
+        if is_snippet(t, secs):
+            DB.execute("INSERT OR IGNORE INTO snipped VALUES (?)", (t.key,)); DB.commit(); return None, t
+        up = await bot.send_audio(STORE, FSInputFile(path, filename=f"{t.label}.mp3"[:60]), title=t.title, performer=t.artist or None,
+                                  duration=t.dur or None, disable_notification=True)
+        fid = up.audio.file_id
+        DB.execute("INSERT OR REPLACE INTO files (key, file_id, secs) VALUES (?,?,?)", (t.key, fid, int(secs))); DB.commit()
+        try: await up.delete()
+        except Exception: pass
+        return fid, t
+    except Exception as e:
+        logging.warning("inline download %s: %s", t.key, e)
+        DB.execute("INSERT OR IGNORE INTO snipped VALUES (?)", (t.key,)); DB.commit(); return None, t
+    finally:
+        if path: shutil.rmtree(os.path.dirname(path), ignore_errors=True)
+
+@dp.inline_query()
+async def inline(q: InlineQuery):
+    uid = q.from_user.id
+    if is_banned(uid): return await q.answer([], cache_time=300, is_personal=True)
+    text_ = S.clean(q.query)[:100]
+    if len(text_) < 2:   # empty query: a hint, nothing to search yet
+        return await q.answer([], cache_time=60, is_personal=False,
+                              button=InlineQueryResultsButton(text="Напиши название песни 🎵", start_parameter="inline"))
+    if uid != ADMIN and not rate_ok(("inl", uid), 30):
+        return await q.answer([], cache_time=5, is_personal=True)
+    hit = _inline_cache.get(text_.lower())
+    if hit and time.time() - hit[0] < 600: tr = hit[1]
+    else:
+        try: tr = await asyncio.wait_for(catalogue(text_, limit=20), 8)   # Telegram waits ~10 s for an answer
+        except asyncio.TimeoutError:
+            try: tr = await asyncio.wait_for(legal(text_, limit=10), 1.5)
+            except Exception: tr = []
+        _inline_cache[text_.lower()] = (time.time(), tr)
+        if len(_inline_cache) > 500: _inline_cache.clear()
+        logq(uid, text_)
+    res = []
+    for t in tr:
+        remember(t)
+        row = DB.execute("SELECT file_id FROM files WHERE key=?", (t.key,)).fetchone()
+        if row:   # already in Telegram: sent at once
+            res.append(InlineQueryResultCachedAudio(id=cut64(t.key), audio_file_id=row[0]))
+        else:     # a text placeholder with a button; the song replaces it as soon as it is ready (chosen_inline_result)
+            res.append(InlineQueryResultArticle(
+                id=cut64(t.key), title=t.label, description=" · ".join(x for x in (mm(t.dur or 0), {"yt": "YouTube", "sc": "SoundCloud"}.get(t.src, "FlashMuz")) if x),
+                thumbnail_url=t.img or None,
+                input_message_content=InputTextMessageContent(message_text=f"⏳ Загружаю: {esc(t.label)}", parse_mode="HTML"),
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text="🎵 FlashMuz", url=BOT_LINK)]])))
+    await q.answer(res[:20], cache_time=300, is_personal=False)
+
+@dp.chosen_inline_result()
+async def inline_chosen(r: ChosenInlineResult):
+    if not r.inline_message_id: return   # a cached audio: already sent
+    uid = r.from_user.id; t = track(r.result_id)
+    if not t: return
+    link_kb = lambda text: InlineKeyboardMarkup(inline_keyboard=[[B(text=text, url=BOT_LINK)]])
+    cached = bool(DB.execute("SELECT 1 FROM files WHERE key=?", (t.key,)).fetchone())   # like the chat: a file already in Telegram is free
+    if not cached and not allowed(uid, "dl"):
+        return await bot.edit_message_text(inline_message_id=r.inline_message_id, text=f"⏳ На сегодня всё: {FREE_DL} треков. Без паузы — с PRO в боте.",
+                                           reply_markup=link_kb("👑 PRO в FlashMuz"))
+    fid, t = await file_for(t)
+    if not fid:   # closed or cut: the same song from another site
+        bad = {k for (k,) in DB.execute("SELECT key FROM snipped")}
+        try: alt = await S.same_song_elsewhere(t, skip=bad)
+        except Exception: alt = None
+        if alt: remember(alt); fid, t = await file_for(alt)
+    if not fid:
+        return await bot.edit_message_text(inline_message_id=r.inline_message_id, text="Не получилось загрузить этот трек 😕 Попробуй другой.",
+                                           reply_markup=link_kb("🎵 Найти в FlashMuz"))
+    await bot.edit_message_media(inline_message_id=r.inline_message_id, media=InputMediaAudio(media=fid),
+                                 reply_markup=link_kb("🎵 FlashMuz"))
+    if not cached: count(uid, "dl")
+    DB.execute("INSERT OR REPLACE INTO recent VALUES (?,?,?)", (uid, t.key, int(time.time()))); event(uid, t.key, "dl")
+    DB.execute("UPDATE users SET sent=sent+1 WHERE id=?", (uid,)); DB.commit()
 
 # ---------- text: a link or a search ----------
 @dp.message(F.text & ~F.text.startswith("/"))
