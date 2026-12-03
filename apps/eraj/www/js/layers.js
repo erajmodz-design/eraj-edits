@@ -176,7 +176,8 @@ export function drawTransformed(ctx, w, h, t, W, paint) {
   ctx.rotate((t.rotation || 0) * DEG);
   ctx.scale(t.scale * zk * (t.sx ?? 1), t.scale * zk * (t.sy ?? 1));
   if (t.skewX || t.skewY) ctx.transform(1, Math.tan((t.skewY || 0) * DEG), Math.tan((t.skewX || 0) * DEG), 1, 0, 0);
-  if (t.flipX || t.flipY) ctx.scale(t.flipX ? -1 : 1, t.flipY ? -1 : 1);
+  { const fx = t.fx ?? (t.flipX ? -1 : 1), fy = t.fy ?? (t.flipY ? -1 : 1);   // fx/fy: a flip that is turning over (card animation)
+    if (fx !== 1 || fy !== 1) ctx.scale(Math.abs(fx) < 0.01 ? 0.01 : fx, Math.abs(fy) < 0.01 ? 0.01 : fy); }
   const inner = paint;
   paint = (c) => {   // border and rounded corners around the item (owner: "границы")
     const b = t.border;
@@ -221,7 +222,7 @@ function fadeK(it, local, len) {
   if (it.fadeOut > 0) k = Math.min(k, Math.max(0, (len - local) / it.fadeOut));
   return k;
 }
-const look = (it) => ({ flipX: it.flipX, flipY: it.flipY, blend: it.blend, border: it.border });
+const look = (it) => ({ flipX: it.flipX, flipY: it.flipY, fx: it._fx, fy: it._fy, blend: it.blend, border: it.border });
 
 export function drawMain(ctx, clip, src, local, W, H) {
   const st = animState(clip.anim, local);

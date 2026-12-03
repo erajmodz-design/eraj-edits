@@ -504,6 +504,7 @@ function updateClock(scroll) {
   if (tfItem) paintTransform(true);
   openMask._repaint?.();   // the mask frame follows the object while the line moves
   openVolume._repaint?.();
+  openFlipRot._repaint?.();
   if (cvItem) { const from = currentSeg()?.from || null; if (from !== updateClock._seg) { updateClock._seg = from; renderCurves(); } }
   $("#timecode").textContent = `${fmtTime(t, project.fps)} / ${fmtTime(total(), project.fps)}`;
   if (scroll) {
@@ -890,7 +891,7 @@ function updateSelBar() {
     $("#obj-name").textContent = clip.kind === "video" ? "Видео" : "Фото";   // never the file name (owner)
     tools = [["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["adjust", "adjust", "Настроить"],
       ["filters", "filter", "Фильтры"], ...(clip.kind === "video" ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
-      ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
+      ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить и повернуть"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ["fit", "fit", clip.fit === "cover" ? "Вписать" : "Заполнить"], ["replace", "replace", "Заменить"],
       ["magic", "magic", "Колдовать", "magic"],
       SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), SOON("mask", "mask", "Маска"), SOON("reverse", "reverse", "Реверс"),
@@ -906,7 +907,7 @@ function updateSelBar() {
     $("#obj-name").textContent = layer.fit ? (v ? "Видео" : "Фото") : "Наложение";
     tools = [["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["adjust", "adjust", "Настроить"],
       ["filters", "filter", "Фильтры"], ...(v ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
-      ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
+      ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить и повернуть"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
       ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"],
       SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), ["mask", "mask", "Маска"], SOON("reverse", "reverse", "Реверс"),
@@ -923,7 +924,7 @@ function updateSelBar() {
       : layer.type === "shape" ? [["color", "drop", "Цвет и заливка"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"], ...fx]
       : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
     tools = [...specific, ["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"],
-      ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
+      ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить и повернуть"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ["up", "up", "Выше"], ["down", "down", "Ниже"], ...(layer.type === "media" && layer.kind !== "video" ? [["rig", "bones", "Кости"]] : []),
       ["magic", "magic", "Колдовать", "magic"], ["mask", "mask", "Маска"], SOON("track", "track", "Захват объекта")];
   }
@@ -3688,7 +3689,8 @@ function lookTool(tool, it) {
   if (tool === "fade") return openSlider("Затемнение", [
     { label: "Появление из чёрного", min: 0, max: Math.min(5, len / 2), step: 0.05, value: it.fadeIn || 0, fmt: (v) => `${v.toFixed(2)} с`, set: (v) => { it.fadeIn = v; }, preview: draw },
     { label: "Уход в чёрный", min: 0, max: Math.min(5, len / 2), step: 0.05, value: it.fadeOut || 0, fmt: (v) => `${v.toFixed(2)} с`, set: (v) => { it.fadeOut = v; }, preview: draw }]);
-  if (tool === "mirror") {
+  if (tool === "mirror") return openFlipRot(it);
+  if (tool === "mirror-old") {
     $("#sheet-pick")._target = it;
     return openPick("Отразить", `<div class="pick-grid two">
       <button data-pick="mirror:x" class="${it.flipX ? "on" : ""}">${svg("mirror")}По горизонтали</button>
@@ -4005,6 +4007,101 @@ function openTrim(clip, start) {
 }
 
 /** A bottom sheet with sliders; changes apply live, the timeline redraws when the sheet closes. */
+/* ---------- Отразить и повернуть (owner 2026-12-03, approved sketch): a window like Громкость - the row with keys stays
+ * above it; tab Отразить = two big tiles, the picture turns over like a card; tab Повернуть = ±90/180/0 buttons, a big
+ * number and a ruler turned by the finger that catches 0/90/180 with a buzz; the star keys it ---------- */
+let flipTab = "flip";
+function openFlipRot(item) {
+  const sheet = $("#sheet-pick"), body = $("#pick-body"), fps = project.fps, local = () => localOf(item);
+  const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const FL = '<svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M9 7L3 17h6z"/><path d="M15 7l6 10h-6z" stroke-dasharray="2 2"/></svg>';
+  const RL = '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4h4"/></svg>', RR = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v4h-4"/></svg>';
+  const rot = () => getProp(item, "rotation", local()) || 0;
+  let rafQ = 0;
+  const redraw = () => { if (rafQ) return; rafQ = requestAnimationFrame(() => { rafQ = 0; draw(); renderKeyMarks(); }); };
+  body.dataset.title = "fliprot";
+  const build = () => {
+    body.innerHTML = `<div class="fx-head"><b>${flipTab === "flip" ? "Отразить" : "Повернуть"}</b><button class="fr-reset" data-fr="reset">Сброс</button><button class="mk-ib mk-star" data-fr="star" aria-label="Ключ">${STAR_SVG}</button><button class="adj-ok" data-fr="done" aria-label="Готово">${OK}</button></div>
+      <div class="fr-tabs"><button data-frt="flip" class="${flipTab === "flip" ? "on" : ""}">Отразить</button><button data-frt="rot" class="${flipTab === "rot" ? "on" : ""}">Повернуть</button></div>
+      ${flipTab === "flip" ? `<div class="fr-two"><button data-fr="fx">${FL}По горизонтали</button><button data-fr="fy"><span style="display:grid;transform:rotate(90deg)">${FL}</span>По вертикали</button></div>`
+      : `<div class="fr-q"><button data-fr="r-90">${RL}90°</button><button data-fr="r90">${RR}90°</button><button data-fr="r180">180°</button><button data-fr="r0">0°</button></div>
+        <div class="fr-val"><small>Поворот</small><b id="fr-deg"></b></div>
+        <div class="fr-rul" id="fr-rul"><div class="fr-strip" id="fr-strip"></div><i></i></div>`}`;
+    paint();
+  };
+  const paint = () => {
+    body.querySelector('[data-fr="fx"]')?.classList.toggle("on", !!item.flipX);
+    body.querySelector('[data-fr="fy"]')?.classList.toggle("on", !!item.flipY);
+    const r = rot(), deg = $("#fr-deg"), strip = $("#fr-strip");
+    if (deg) deg.textContent = `${Math.round(r * 10) / 10}°`.replace("-", "−");
+    if (strip) { const x = strip.clientWidth / 2 - 1 - r * PX; strip.style.backgroundPosition = `${x}px 8px, ${x}px 14px`; }
+    body.querySelector(".mk-star")?.classList.toggle("on", hasBaseKeyAt(item, local(), fps));
+  };
+  const PX = 4;   // ruler: px per degree; a long line every 15 degrees
+  const setRot = (v) => { setProp(item, "rotation", Math.round(v * 10) / 10, local(), fps); paint(); redraw(); };
+  const flip = (k) => {   // turns over like a card: the width goes 1 -> 0 -> -1 in 260 ms, then the flag flips for good
+    const ak = k === "flipX" ? "_fx" : "_fy", from = item[k] ? -1 : 1, t0 = performance.now();
+    item[k] = !item[k]; paint();
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / 260);
+      item[ak] = from * Math.cos(Math.PI * (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2));
+      draw();
+      if (p < 1) requestAnimationFrame(step); else { delete item[ak]; draw(); commit(); }
+    };
+    requestAnimationFrame(step);
+  };
+  body.onclick = (e) => {
+    const tab = e.target.closest("[data-frt]")?.dataset.frt, a = e.target.closest("[data-fr]")?.dataset.fr;
+    if (tab && tab !== flipTab) { ui.buzz(); flipTab = tab; build(); return requestAnimationFrame(() => { const h = sheet.querySelector(".sheet")?.offsetHeight || 300; $("#screen-editor").style.setProperty("--mk-h", `${h}px`); fitStage(); renderTimeline(); }); }
+    if (!a) return;
+    ui.buzz();
+    if (a === "fx" || a === "fy") return flip(a === "fx" ? "flipX" : "flipY");
+    if (a === "r-90" || a === "r90") { setRot(rot() + (a === "r90" ? 90 : -90)); return commit(); }
+    if (a === "r180") { setRot(rot() + 180); return commit(); }
+    if (a === "r0") { setRot(0); return commit(); }
+    if (a === "reset") {
+      if (flipTab === "flip") { if (item.flipX) flip("flipX"); if (item.flipY) flip("flipY"); }
+      else { if (item.kf?.rotation) delete item.kf.rotation; if (item.bk?.rotation) delete item.bk.rotation; item.rotation = 0; paint(); redraw(); commit(); }
+      return;
+    }
+    if (a === "star") { toggleKey(item, local(), fps); commit(); paint(); redraw(); updateKfButton(); return; }
+    if (a === "done") closePick();
+  };
+  body.onpointerdown = (e) => {   // the ruler follows the finger 1:1; 0/90/180/270 catch it with a buzz
+    const rul = e.target.closest("#fr-rul");
+    if (!rul) return;
+    rul.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, v0 = rot();
+    let caught = null;
+    rul.onpointermove = (ev) => {
+      let v = v0 - (ev.clientX - x0) / PX;
+      const near = Math.round(v / 90) * 90;
+      if (Math.abs(v - near) < 2.5) { if (caught !== near) { caught = near; if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(8); } v = near; } else caught = null;
+      setRot(v);
+    };
+    rul.onpointerup = rul.onpointercancel = () => { rul.onpointermove = rul.onpointerup = rul.onpointercancel = null; commit(); };
+  };
+  sheet.classList.add("fx-mode", "vol-mode");
+  sheet.classList.remove("mask-mode", "hidden");
+  const scr = $("#screen-editor");
+  scr.classList.add("mk-mode");
+  if (!isClipItem(item)) scr.classList.add("tf-layer");
+  build();
+  const fitAbove = () => { const h = sheet.querySelector(".sheet")?.offsetHeight || 300; scr.style.setProperty("--mk-h", `${h}px`); fitStage(); renderTimeline(); };
+  requestAnimationFrame(() => requestAnimationFrame(fitAbove));
+  sheet._target = item;
+  sheet._onHide = () => {
+    sheet.classList.remove("vol-mode"); openFlipRot._repaint = null; body.onpointerdown = null; commit();
+    if (!tfItem) scr.classList.remove("tf-layer"); scr.classList.remove("mk-mode");
+    requestAnimationFrame(() => { if (project) { fitStage(); renderTimeline(); } });
+  };
+  if (!sheet._maskObs) {
+    sheet._maskObs = new MutationObserver(() => { if (sheet.classList.contains("hidden")) { sheet._onHide?.(); sheet._onHide = null; } });
+    sheet._maskObs.observe(sheet, { attributes: true, attributeFilter: ["class"] });
+  }
+  openFlipRot._repaint = paint;
+}
+
 /* ---------- Громкость (owner 2026-12-03, approved sketch): a window like Маска - the row with its sound wave, volume line
  * and keys stays visible above it; 0-200 %, quick buttons, fade in / fade out of the sound; the star keys it ---------- */
 let volItem = null;
