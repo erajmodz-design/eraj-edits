@@ -123,13 +123,13 @@ function progress(stage, done, total, started) {
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
 
 /* ---------- renderer ---------- */
-async function pickVideoCodec(width, height, bitrate) {
+export async function pickVideoCodec(width, height, bitrate) {
   for (const codec of ["avc", "hevc", "vp9", "av1"])
     if (await canEncodeVideo(codec, { width, height, bitrate })) return codec;
   throw new Error("Телефон не умеет кодировать видео в этом размере. Попробуй 720p.");
 }
 
-async function prepareAudioCodec() {
+export async function prepareAudioCodec() {
   if (await canEncodeAudio("aac", { numberOfChannels: 2, sampleRate: 48000, bitrate: AUDIO_BITRATE })) return "aac";
   const { registerAacEncoder } = await import("../vendor/mediabunny-aac-encoder.js");
   registerAacEncoder();

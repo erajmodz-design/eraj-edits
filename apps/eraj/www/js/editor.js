@@ -10,6 +10,7 @@ import { mountProjectForm } from "./projectform.js";
 import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
 import { isNative, Media, Gallery, App } from "./native.js";
+import { reverseMedia } from "./reverse.js";
 
 const $ = (s) => document.querySelector(s);
 let ui; // { save, toast, buzz, dialog, uid, frameSize, seg, settings, aspectOf }
@@ -152,6 +153,7 @@ export function openEditor(p) {
 
 export function closeEditor() {
   pause();
+  if (revJob) { revJob.cancelled = true; revJob = null; $("#rev-card").classList.add("hidden"); }
   try { if (drawing) stopDrawing(false); } catch {}
   closeTransform(); closeCurves(); closeAddPanel(); closeGalleryFull(); select(null);
   for (const el of [...elements.values(), ...layerEls.values()]) if (el.tagName === "VIDEO") { el.pause(); el.removeAttribute("src"); el.load(); }
@@ -602,7 +604,7 @@ function renderTimeline() {
     const thumb = l.type === "media" && l.thumb ? `<i class="lthumb" style="background-image:url(${l.thumb})"></i>` : `<i class="lthumb ico">${svg(ICO[l.type] || "media")}</i>`;
     return `<div class="lrow ${on ? "cur" : ""} ${l.hidden ? "off" : ""} ${fresh.has(l.id) ? "row-in" : ""}" data-row="${l.id}">
       <div class="lhead"><button class="leye" data-eye="${l.id}" aria-label="Показать или скрыть">${svg(l.hidden ? "eyeoff" : "eye")}</button>${thumb}</div>
-      <div class="lbar ${l.type} ${on ? "sel" : ""} ${on && l.id !== lastSelDrawn ? "fresh-sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>
+      <div class="lbar ${l.type} ${on ? "sel" : ""} ${on && l.id !== lastSelDrawn ? "fresh-sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${l.rev ? `<i class="rev-mark">${svg("reverse")}</i>` : ""}${label}</span>${revJob?.lid === l.id && revJob.hidden ? revBadge() : ""}${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>
       <button class="lgrip" data-grip="${l.id}" aria-label="Переставить"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 12h16M4 16h16"/></svg></button></div>`;
   }).join("");
   lastSelDrawn = sel?.id ?? null;   // edge handles pop in only for a newly picked object, not on every rebuild (audit 2026-11-30)
@@ -875,7 +877,7 @@ function updateSelBar() {
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
       ["magic", "magic", "Колдовать", "magic"],
-      SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), ["mask", "mask", "Маска"], SOON("reverse", "reverse", "Реверс"),
+      SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
       SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), SOON("track", "track", "Захват объекта"),
       ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
       SOON("autosubs", "autosubs", "Автосубтитры")];
@@ -2844,6 +2846,7 @@ async function onSelTool(e) {
   if (b.classList.contains("soon")) return ui.toast(`«${b.querySelector("span").textContent}» — скоро`);
   if (tool === "magic") return ui.toast("Колдовать: свечение глаз и магия — скоро");
   if (tool === "key") return keyframeAction();
+  if (tool === "reverse" && getLayer()) return reverseTool(getLayer());
   const qt = getLayer();
   if (qt && ["trimL", "trimR", "mute", "speed"].includes(tool)) return quickTool(tool, qt);
   if (qt && tool === "magnet") return magnetTool(qt);
@@ -3913,4 +3916,117 @@ function setupKeyDrag() {
   };
   sc.addEventListener("pointerup", end, true);
   sc.addEventListener("pointercancel", end, true);
+}
+
+
+/* ---------- Реверс (owner 2026-12-03): centred window like CapCut, «Скрыть» lets him keep editing, ring on the bar ---------- */
+let revJob = null;   // { lid, src, from, to, pct, cancelled, hidden }
+const REV_C = 2 * Math.PI * 26, REV_C2 = 2 * Math.PI * 9;
+const revBadge = () => `<i class="rev-badge"><svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="9" class="rb-bg"/><circle cx="11" cy="11" r="9" class="rb-fg"
+  stroke-dasharray="${REV_C2}" stroke-dashoffset="${REV_C2 * (1 - (revJob?.pct || 0))}"/></svg><b>${Math.round((revJob?.pct || 0) * 100)}%</b></i>`;
+function paintRev() {
+  if (!revJob) return;
+  const p = revJob.pct || 0;
+  $("#rev-pct").textContent = `${Math.round(p * 100)}%`;
+  $("#rev-arc").style.strokeDashoffset = REV_C * (1 - p);
+  const b = document.querySelector(`.lbar[data-lid="${revJob.lid}"] .rev-badge`);
+  if (b) { b.querySelector("b").textContent = `${Math.round(p * 100)}%`; b.querySelector(".rb-fg").style.strokeDashoffset = REV_C2 * (1 - p); }
+}
+function showRevCard() {
+  revJob.hidden = false;
+  $("#rev-card").classList.remove("hidden");
+  paintRev(); renderTimeline();
+}
+function hideRevCard() {
+  if (!revJob) return $("#rev-card").classList.add("hidden");
+  revJob.hidden = true;
+  $("#rev-card").classList.add("hidden");
+  renderTimeline(); paintRev();
+  ui.toast("Реверс идёт в фоне — работай дальше");
+}
+function initRevCard() {
+  if (initRevCard.done) return;
+  initRevCard.done = true;
+  $("#rev-hide").addEventListener("click", () => { ui.buzz(); hideRevCard(); });
+  $("#rev-cancel").addEventListener("click", () => {
+    ui.buzz();
+    if (revJob) revJob.cancelled = true;
+    revJob = null;
+    $("#rev-card").classList.add("hidden");
+    renderTimeline();
+    ui.toast("Реверс отменён");
+  });
+}
+/** The used source piece of a row: [in, end] in seconds of its file. */
+const usedPiece = (l) => { const a = l.in || 0; return [a, srcTime(l, l.duration)]; };
+function refreshLayerMedia(l) {
+  const old = layerEls.get(l.id);
+  if (old?.tagName === "VIDEO") { old.pause(); old.removeAttribute("src"); old.load(); }
+  layerEls.delete(l.id);
+}
+/** Puts the reversed copy `id` (covering source [from, to] of l.mediaId backwards) on the row, keeping the same piece. */
+function applyReverse(l, id, info, from, to) {
+  const [a, b] = usedPiece(l);
+  l.rev = { mediaId: l.mediaId, from, to, thumb: l.thumb, srcDuration: l.srcDuration, hasAudio: l.hasAudio };
+  l.revCache = { src: l.mediaId, id, from, to, thumb: info.thumb, srcDuration: info.srcDuration, hasAudio: info.hasAudio };
+  Object.assign(l, { mediaId: id, thumb: info.thumb || l.thumb, srcDuration: info.srcDuration, hasAudio: !!(info.hasAudio && l.hasAudio) });
+  l.in = Math.max(0, Math.min(info.srcDuration - (b - a), to - b));
+  refreshLayerMedia(l);
+  commit(); select({ type: "layer", id: l.id }); draw();
+}
+function unReverse(l) {
+  const r = l.rev, [a, b] = usedPiece(l);
+  l.revCache = { src: r.mediaId, id: l.mediaId, from: r.from, to: r.to, thumb: l.thumb, srcDuration: l.srcDuration, hasAudio: l.hasAudio };
+  Object.assign(l, { mediaId: r.mediaId, thumb: r.thumb, srcDuration: r.srcDuration, hasAudio: r.hasAudio });
+  l.in = Math.max(0, r.to - b);   // reversed second x = source second (to - x)
+  delete l.rev;
+  refreshLayerMedia(l);
+  commit(); select({ type: "layer", id: l.id }); draw();
+  ui.toast("Реверс снят");
+}
+async function reverseTool(l) {
+  initRevCard();
+  if (l.type !== "media" || l.kind !== "video") return ui.toast("Реверс — только для видео");
+  if (revJob) {
+    if (revJob.lid === l.id) return showRevCard();
+    return ui.toast("Подожди: идёт реверс другого клипа");
+  }
+  pause();
+  if (l.rev) return unReverse(l);
+  if (l.freeze) return ui.toast("Сначала убери стоп-кадр");
+  const [from, to] = usedPiece(l);
+  const c = l.revCache;   // same piece reversed before (or a copy/split of it): instant, nothing is computed again
+  if (c && c.src === l.mediaId && from >= c.from - 1e-3 && to <= c.to + 1e-3) {
+    applyReverse(l, c.id, c, c.from, c.to);
+    return ui.toast("Реверс готов · ещё раз = вернуть");
+  }
+  const job = revJob = { lid: l.id, src: l.mediaId, from, to, pct: 0, cancelled: false, hidden: false };
+  $("#rev-info").textContent = `Кусок ${(to - from).toFixed(1)} с${l.hasAudio ? " · звук тоже задом наперёд" : ""}`;
+  showRevCard();
+  const t0 = performance.now();
+  try {
+    const maxSide = Math.max(project.width || 1280, project.height || 1280);
+    let lastPaint = 0;
+    const res = await reverseMedia(l.mediaId, from, to, { maxSide, job, onProgress: (p) => {
+      job.pct = p;
+      const now = performance.now();
+      if (revJob === job && now - lastPaint > 120) { lastPaint = now; paintRev(); }
+    } });
+    if (job.cancelled || revJob !== job) return;
+    const id = ui.uid();
+    const info = await importFile(new File([res.blob], "reverse.mp4", { type: "video/mp4" }), id);
+    if (job.cancelled || revJob !== job) return;
+    revJob = null;
+    $("#rev-card").classList.add("hidden");
+    console.info(`reverse: ${res.frames} frames ${res.width}x${res.height}@${res.fps} in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    const now = project?.layers.find((x) => x.id === job.lid);
+    const [a, b] = now ? usedPiece(now) : [0, 0];
+    if (!now || now.rev || now.mediaId !== job.src || a < from - 1e-3 || b > to + 1e-3) { renderTimeline(); return ui.toast("Клип изменился — реверс не применён"); }
+    applyReverse(now, id, info, from, to);
+    ui.toast(`Реверс готов за ${((performance.now() - t0) / 1000).toFixed(1)} с · ещё раз = вернуть`);
+  } catch (err) {
+    if (revJob === job) { revJob = null; $("#rev-card").classList.add("hidden"); }
+    if (err?.message !== "cancel" && !job.cancelled) { console.error(err); ui.toast(`Реверс не получился: ${err.message || err}`); }
+    if (project) renderTimeline();
+  }
 }

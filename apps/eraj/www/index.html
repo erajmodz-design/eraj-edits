@@ -347,6 +347,14 @@
   </div>
 
   <!-- Render progress -->
+  <div id="rev-card" class="rev-card hidden">
+    <div class="rev-box">
+      <div class="rev-ring"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="26" class="rr-bg"/><circle id="rev-arc" cx="30" cy="30" r="26" class="rr-fg"/></svg><b id="rev-pct">0%</b></div>
+      <h4>Реверс…</h4>
+      <p id="rev-info"></p>
+      <div class="rev-actions"><button class="rev-cancel" id="rev-cancel">Отмена</button><button class="rev-hide" id="rev-hide">Скрыть</button></div>
+    </div>
+  </div>
   <div id="render" class="render hidden">
     <div class="render-box">
       <div class="render-ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="ring-bg"/><circle id="render-arc" cx="60" cy="60" r="52" class="ring-fg"/></svg><b id="render-pct">0%</b></div>

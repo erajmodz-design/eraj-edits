@@ -22,3 +22,31 @@
 .fab { background: var(--add); color: var(--add-ink); }
 .fab:active { background: var(--add-2); }
 .gal-add { background: var(--add); color: var(--add-ink); box-shadow: 0 2px 8px #0008; }
+
+/* Реверс (2026-12-03): small centred window like CapCut, «Скрыть» = keep editing, ring on the bar meanwhile */
+.rev-card { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: #08080a9e; animation: revIn .18s ease-out; }
+.rev-card.hidden { display: none; }
+@keyframes revIn { from { opacity: 0; } }
+.rev-box { width: 240px; background: #1a1b20; border-radius: 20px; padding: 22px 18px 16px; text-align: center; color: #f3efe4;
+  box-shadow: 0 10px 40px #00000080; animation: revPop .22s cubic-bezier(.2, .9, .3, 1.15); }
+@keyframes revPop { from { transform: scale(.92); opacity: 0; } }
+.rev-ring { position: relative; width: 64px; height: 64px; margin: 0 auto 12px; }
+.rev-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.rr-bg { fill: none; stroke: #2c2a26; stroke-width: 4; }
+.rr-fg { fill: none; stroke: #d8bd8a; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 163.4; stroke-dashoffset: 163.4; transition: stroke-dashoffset .15s linear; }
+.rev-ring b { position: absolute; inset: 0; display: grid; place-items: center; font: 500 15px Roboto, sans-serif; }
+.rev-box h4 { margin: 0 0 4px; font: 500 16px Roboto, sans-serif; }
+.rev-box p { margin: 0 0 14px; font-size: 12.5px; color: #928a7d; }
+.rev-actions { display: flex; gap: 8px; justify-content: center; }
+.rev-actions button { border-radius: 999px; padding: 8px 18px; font: 14px Roboto, sans-serif; transition: scale .12s; }
+.rev-actions button:active { scale: .94; }
+.rev-cancel { background: none; border: 1px solid #3a3730; color: #b5ad9f; }
+.rev-hide { background: #e6cfa2; border: 0; color: #1b1813; font-weight: 500 !important; }
+.lbar .rev-badge { position: absolute; left: 4px; top: 50%; translate: 0 -50%; z-index: 3; display: flex; align-items: center; gap: 3px; pointer-events: none;
+  background: #141418e0; border-radius: 999px; padding: 1px 6px 1px 2px; color: #f3efe4; font: 500 10.5px Roboto, sans-serif; font-style: normal; }
+.lbar .rev-badge svg { width: 18px; height: 18px; transform: rotate(-90deg); }
+.rb-bg { fill: none; stroke: #3a3730; stroke-width: 2.5; }
+.rb-fg { fill: none; stroke: #d8bd8a; stroke-width: 2.5; stroke-linecap: round; transition: stroke-dashoffset .15s linear; }
+.lbar .rev-mark { display: inline-flex; vertical-align: -2px; margin-right: 4px; padding: 1px 3px; border-radius: 5px; background: #141418d9; color: #d8bd8a; font-style: normal; }
+.lbar .rev-mark svg { width: 12px; height: 12px; }
+.obj-grid-tiles button.on svg, .obj-grid-tiles button.on span { color: #d8bd8a !important; }

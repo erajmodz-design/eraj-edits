@@ -3,6 +3,15 @@
 Read this first in a new chat about Eframe, together with `CLAUDE.md` (memory) and `docs/eframe/editor-corrections.md`.
 The owner reads Russian; this note is for the next Claude session.
 
+## Реверс DONE in code 2026-12-03 (not built; owner's order now: 1 Реверс, 2 вырез 2D-персонажа = LAST with the other neural nets, 3 Колдовать = tap on the eyes + tracker first, auto search later, train our own if none found)
+- `www/js/reverse.js` (mediabunny/WebCodecs): only the used piece [in, srcTime(end)], long side <= project's, groups of frames
+  read once from their key frame (memory budget 72 MB), written back to front, key every 0.5 s, sound reversed too.
+  Browser test: 6 s 720p in 2.8 s on the container CPU. Test pages need an https origin (WebCodecs = secure context only).
+- Window = variant A like CapCut + «Скрыть» (owner): centred card (ring, Отмена/Скрыть); hidden = ring with % on the bar.
+  Done: ⏪ mark before the bar label, tile sand. Tap again = original (l.rev keeps it), again = instant (l.revCache).
+  Clip deleted/changed meanwhile = not applied; leaving the editor cancels. gcMedia keeps rev/revCache files.
+- Not done: playing the start before 100% (needs a streaming file); main-track clips (old) still «скоро».
+
 ## After 0.20.9 (owner's test, 2026-12-01; in code, not built)
 - Star keys now behave like CapCut/Alight (owner: «как у CapCut и Alight, две звезды»): once an object has a star, a change
   made off a star creates a new FULL star there (all settings as they are now, starSet in keyframes.js) and only that star

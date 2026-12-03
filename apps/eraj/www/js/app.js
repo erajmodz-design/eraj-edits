@@ -410,7 +410,7 @@ function saveProject(p) {
 let gcTimer;
 function gcMediaSoon() { clearTimeout(gcTimer); gcTimer = setTimeout(gcMedia, 4000); }
 async function gcMedia() {
-  const used = new Set(projects.flatMap((p) => [...(p.clips || []), ...(p.layers || [])].map((c) => c.mediaId).filter(Boolean)));
+  const used = new Set(projects.flatMap((p) => [...(p.clips || []), ...(p.layers || [])].flatMap((c) => [c.mediaId, c.rev?.mediaId, c.revCache?.id, c.revCache?.src]).filter(Boolean)));
   const known = store.get("eraj.media", []);
   const keep = [];
   for (const id of known) {
