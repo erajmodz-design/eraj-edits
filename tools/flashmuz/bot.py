@@ -261,14 +261,33 @@ def touch(u):   # name / @username / last seen for the owner's cabinet
 @dp.callback_query.outer_middleware()
 async def no_banned_buttons(handler, c, data):
     if is_banned(c.from_user.id): return await c.answer()
+    if c.from_user.id != ADMIN and not rate_ok(("cb", c.from_user.id), 30):
+        return await c.answer("Слишком часто, подожди минуту", show_alert=False)
     return await handler(c, data)
 
 KB_VER = 2   # raise it to send the buttons again after they change
+
+# ---------- rate limit (owner 2026-12-03): nobody can flood the server with searches / downloads ----------
+from collections import defaultdict, deque
+_hits: dict = defaultdict(deque)
+def rate_ok(key, limit: int, per: float = 60.0) -> bool:
+    """True while `key` made fewer than `limit` calls in the last `per` seconds (a sliding window, kept in memory)."""
+    now = time.time(); q = _hits[key]
+    while q and now - q[0] > per: q.popleft()
+    if len(q) >= limit: return False
+    q.append(now); return True
+_warned: dict = {}
 
 @dp.message.outer_middleware()
 async def give_buttons(handler, m, data):
     """Banned users get no answer at all. Everyone else gets the command buttons once, without having to type /start."""
     if m.from_user and is_banned(m.from_user.id): return
+    if m.from_user and m.from_user.id != ADMIN and not (rate_ok(("msg", m.from_user.id), 20) and rate_ok(("msg10", m.from_user.id), 6, 10)):
+        if time.time() - _warned.get(m.from_user.id, 0) > 30:   # one calm answer, then silence until the minute passes
+            _warned[m.from_user.id] = time.time()
+            try: await m.answer("⏳ Слишком много сообщений подряд. Подожди минуту — и продолжим.")
+            except Exception: pass
+        return
     if m.from_user: user(m.from_user.id); touch(m.from_user); DB.commit()
     res = await handler(m, data)
     try:

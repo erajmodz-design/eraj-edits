@@ -27,10 +27,19 @@ def check_init(init: str) -> dict | None:
     except Exception:
         return None
 
+# per person per minute (owner 2026-12-03): heavy calls cost the server real work (YouTube, Shazam, ffmpeg)
+HEAVY = {"/api/search": 20, "/api/recognize": 6, "/api/send": 15, "/api/more": 20, "/api/foryou": 10, "/api/promo": 10}
 def who(req) -> dict:
+    ip = req.headers.get("X-Forwarded-For", req.remote or "").split(",")[0].strip()
+    if not B.rate_ok(("ip", ip), 600): raise web.HTTPTooManyRequests(text="slow down")   # whole page from one address
     u = check_init(req.headers.get("X-Init-Data") or req.query.get("init", ""))
     if not u: raise web.HTTPUnauthorized(text="bad init data")
     if B.is_banned(u["id"]): raise web.HTTPForbidden(text="banned")
+    if u["id"] != B.ADMIN:
+        if not B.rate_ok(("web", u["id"]), 240): raise web.HTTPTooManyRequests(text="slow down")
+        path = req.path if req.path in HEAVY else ("/api/preview" if req.path.startswith("/api/preview") else "")
+        if path == "/api/preview" and not B.rate_ok(("pv", u["id"]), 40): raise web.HTTPTooManyRequests(text="slow down")
+        if path in HEAVY and not B.rate_ok((path, u["id"]), HEAVY[path]): raise web.HTTPTooManyRequests(text="slow down")
     return u
 
 def tj(t) -> dict:   # a track for the page: only what the screen shows
@@ -386,7 +395,12 @@ async def start(bot_module, port: int):
     global B
     B = bot_module
     app = web.Application(client_max_size=9 << 20)
-    app.router.add_get("/", page); app.router.add_get("/app", page); app.router.add_get("/app/", page)
+    # the public site (owner 2026-12-03: визитка for search engines and AI answers) lives at "/", the mini app at /app/
+    site = lambda req: web.FileResponse(os.path.join(HERE, "site", "index.html"), headers={"Cache-Control": "public, max-age=600"})
+    robots = lambda req: web.Response(text="User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /app/\n", content_type="text/plain")
+    app.router.add_get("/", site); app.router.add_get("/robots.txt", robots)
+    app.router.add_static("/site/", os.path.join(HERE, "site"))
+    app.router.add_get("/app", page); app.router.add_get("/app/", page)
     app.router.add_static("/app/", os.path.join(HERE, "webapp"))
     for path, fn in (("/api/home", home), ("/api/search", search), ("/api/preview/{key}", preview), ("/api/me", me),
                      ("/api/library", library), ("/api/foryou", foryou), ("/api/admin", admin), ("/api/admin/people", admin_people), ("/api/shz", shz_preview),

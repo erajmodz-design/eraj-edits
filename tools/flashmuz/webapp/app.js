@@ -33,6 +33,7 @@ async function api(path, body, tries = 2) {
   try { r = await fetch(path, opt); }
   catch (e) { if (tries > 0) { await new Promise((ok) => setTimeout(ok, 1200)); return api(path, body, tries - 1); } throw e; }
   if (r.status >= 500 && tries > 0) { await new Promise((ok) => setTimeout(ok, 1200)); return api(path, body, tries - 1); }
+  if (r.status === 429) { toast("Слишком много действий подряд — подожди минуту"); throw new Error(429); }
   if (!r.ok) throw new Error(r.status);
   return r.json();
 }
