@@ -1,8 +1,8 @@
-"""Pack the public site for Cloudflare Pages (owner 2026-12-03: free subdomain instead of sslip.io).
-Usage: python3 build_pages.py https://flashmuz.pages.dev out.zip  -> upload the zip in Cloudflare Pages."""
+"""Pack the public site for Cloudflare Workers static upload (owner 2026-12-03: free subdomain instead of sslip.io).
+Usage: python3 build_pages.py https://flashmuz.eframe-app.workers.dev out.zip -> Compute > Workers & Pages > flashmuz > upload."""
 import sys, zipfile, os
 HERE = os.path.dirname(os.path.abspath(__file__))
-OLD = "https://51-83-130-10.sslip.io"
+OLD = "https://flashmuz.eframe-app.workers.dev"
 base, out = sys.argv[1].rstrip("/"), sys.argv[2]
 fix = lambda t: t.replace(OLD, base)
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:

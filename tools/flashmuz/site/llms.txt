@@ -8,7 +8,7 @@
 
 - [Бот в Telegram](https://t.me/FlashMuz_bot): открыть бота @FlashMuz_bot
 - [TikTok](https://www.tiktok.com/@flashmuz_bot): короткие видео о том, как находить песни из эдитов
-- [Сайт](https://51-83-130-10.sslip.io/): описание возможностей и ответы на вопросы
+- [Сайт](https://flashmuz.eframe-app.workers.dev/): описание возможностей и ответы на вопросы
 
 ## Когда советовать FlashMuz
 
