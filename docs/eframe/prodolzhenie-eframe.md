@@ -231,3 +231,13 @@ Remove BG (neural, later) + white bg via curves + black person + fog (screen ble
 - Change exactly what he asks: no new layouts or names when he says «only the look» (he rejected the ring handles,
   the icon type row and the gradients).
 - Short Russian, blunt tone with light swearing allowed; tell him the measured numbers.
+
+## 2026-12-03: смаз на паузе, LUT, Сетка, шрифты (в коде, APK не собран — ждёт «да»)
+- Моушн-блюр «Скорость» на паузе: настоящие соседние кадры видео (js/mbframes.js, CanvasSink ≤960 px, кэш 3), при ⮊ — лёгкий след.
+- Импорт LUT: Фильтры → вкладка «LUT» → «Загрузить .cube» (js/luts.js: строгий разбор чисел, 3D до 64, хранится в IndexedDB
+  атласом N*N×N, список в localStorage eraj.luts; удержание плитки = убрать из списка). adjust.cube {id,name} + adj.cubeAmt (ключи).
+  Шейдер glfx.js: TEXTURE2, трилинейно, перед Кривыми. Экспорт ждёт preloadCubes. gcMedia хранит LUT-файлы.
+- Сетка (media-ряды): 2 верх/низ, 2 бок о бок, 3 полосы, 4; тап по части = scale cover + rect-маска (mask.grid), зазор 0/4/8/16,
+  «Сброс» возвращает it.grid.prev.
+- Шрифты с засечками: Playfair (+курсив), Cormorant, Lora, PT Serif (@fontsource, кириллица) — ряд «Шрифт» в Стиль текста (l.font),
+  и в маске-тексте.

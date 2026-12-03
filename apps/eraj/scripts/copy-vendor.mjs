@@ -4,12 +4,16 @@ const fonts = [
   ["unbounded", ["700", "800"]],
   ["russo-one", ["400"]],
   ["oswald", ["400", "600"]],
+  ["playfair-display", ["700", "700-italic"]],
+  ["cormorant-garamond", ["600"]],
+  ["lora", ["600"]],
+  ["pt-serif", ["700"]],
 ];
 mkdirSync("www/fonts", { recursive: true });
 for (const [family, weights] of fonts)
   for (const w of weights)
     for (const subset of ["cyrillic", "latin"]) {
-      const f = `${family}-${subset}-${w}-normal.woff2`;
+      const f = `${family}-${subset}-${w.includes("-") ? w : w + "-normal"}.woff2`;
       copyFileSync(`node_modules/@fontsource/${family}/files/${f}`, `www/fonts/${f}`);
     }
 mkdirSync("www/vendor", { recursive: true });

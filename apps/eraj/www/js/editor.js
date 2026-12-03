@@ -2,7 +2,7 @@
    clip and layer tools, + menu, 3D objects, text/subtitles, adjustments, project settings. */
 import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
-import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask, matteIds, drawMatted, penToBezier, MASK_FONTS, mbOn, drawLayerMB, mbTrail, mbWindow } from "./layers.js";
+import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask, matteIds, drawMatted, penToBezier, MASK_FONTS, mbOn, drawLayerMB, mbTrail, mbWindow, TEXT_FONTS, fontCss } from "./layers.js";
 import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } from "./glfx.js";
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
@@ -3370,7 +3370,9 @@ function open3DPicker(layer) {
 
 function openTextStyles(layer) {
   openPick("Стиль текста", `<div class="pick-grid cols3">${TEXT_STYLES.map((s) =>
-    `<button class="tile ${layer.style === s.id ? "on" : ""}" data-pick="tstyle:${s.id}"><span class="ico tstyle-${s.id}">Aa</span>${s.name}</button>`).join("")}</div>`);
+    `<button class="tile ${layer.style === s.id ? "on" : ""}" data-pick="tstyle:${s.id}"><span class="ico tstyle-${s.id}">Aa</span>${s.name}</button>`).join("")}</div>
+    <div class="tf-head">Шрифт</div>
+    <div class="tf-fonts">${TEXT_FONTS.map((f) => `<button class="${(layer.font || "") === f.id ? "on" : ""}" data-pick="tfont:${f.id}"${f.family ? ` style="font:${f.it ? "italic " : ""}${f.w} 19px '${f.family}'"` : ""}>${f.family ? "Аа" : "Aa"}<small>${f.name}</small></button>`).join("")}</div>`);
 }
 
 function onPick(e) {
@@ -3422,6 +3424,14 @@ function onPick(e) {
   if (kind === "tstyle") {
     const l = getLayer();
     if (l) { l.style = v; commit(); draw(); openTextStyles(l); }
+  }
+  if (kind === "tfont") {
+    const l = getLayer(), f = TEXT_FONTS.find((x) => x.id === v);
+    if (l && f) {
+      if (v) l.font = v; else delete l.font;
+      commit(); draw(); openTextStyles(l);
+      if (f.family) document.fonts?.load?.(fontCss(f, 40), "Аa").then(() => draw()).catch(() => {});
+    }
   }
 }
 

@@ -6,6 +6,7 @@ import {
 } from "mediabunny";
 import { getMedia } from "./media.js";
 import { preloadCubes } from "./luts.js";
+import { TEXT_FONTS, fontCss } from "./layers.js";
 import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
 import { drawLayer, drawMain, layerActive, mbOn, mbWindow, drawLayerMB, matteIds, drawMatted } from "./layers.js";
 import { srcTime, getProp } from "./keyframes.js";
@@ -283,7 +284,7 @@ async function frameStream(mediaId, times, poolSize = 3) {
 }
 
 async function loadFonts() {
-  const faces = ['600 40px "Oswald"', '800 40px "Unbounded"', '400 40px "Russo One"'];
+  const faces = ['600 40px "Oswald"', '800 40px "Unbounded"', '400 40px "Russo One"', ...TEXT_FONTS.filter((f) => f.serif).map((f) => fontCss(f, 40))];
   await Promise.all(faces.map((f) => document.fonts.load(f, "Аa").catch(() => {})));
 }
 

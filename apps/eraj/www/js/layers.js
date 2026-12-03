@@ -17,6 +17,18 @@ export const TEXT_STYLES = [
 ];
 const FONTS = { classic: "Oswald", neon: "Unbounded", chrome: "Unbounded", yellow: "Russo One", block: "Russo One" };
 const WEIGHT = { classic: 600, neon: 800, chrome: 800, yellow: 400, block: 400 };
+/* Шрифт (owner 2026-12-03): l.font overrides the style's own font; serif ones are free Google fonts with Cyrillic. */
+export const TEXT_FONTS = [
+  { id: "", name: "Как в стиле" },
+  { id: "oswald", family: "Oswald", w: 600, name: "Oswald" }, { id: "unbounded", family: "Unbounded", w: 800, name: "Unbounded" },
+  { id: "russo", family: "Russo One", w: 400, name: "Russo" },
+  { id: "playfair", family: "Playfair Display", w: 700, name: "Playfair", serif: 1 },
+  { id: "playfair-i", family: "Playfair Display", w: 700, it: 1, name: "Playfair курсив", serif: 1 },
+  { id: "cormorant", family: "Cormorant Garamond", w: 600, name: "Cormorant", serif: 1 },
+  { id: "lora", family: "Lora", w: 600, name: "Lora", serif: 1 },
+  { id: "ptserif", family: "PT Serif", w: 700, name: "PT Serif", serif: 1 },
+];
+export const fontCss = (f, px) => `${f.it ? "italic " : ""}${f.w} ${px}px "${f.family}"`;
 
 /** Настроить, like CapCut (owner 2026-11-30). css = canvas filter, gl = own shader (glfx.js). Order = the icon row. */
 export const ADJUST = [
@@ -89,7 +101,8 @@ export function layerBox(ctx, l, W, H = W) {
 }
 
 function setFont(ctx, l, W) {
-  ctx.font = `${WEIGHT[l.style] || 600} ${Math.round(l.size * W)}px "${FONTS[l.style] || "Oswald"}"`;
+  const own = l.font && TEXT_FONTS.find((f) => f.id === l.font && f.family);
+  ctx.font = own ? fontCss(own, Math.round(l.size * W)) : `${WEIGHT[l.style] || 600} ${Math.round(l.size * W)}px "${FONTS[l.style] || "Oswald"}"`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 }
@@ -292,11 +305,13 @@ export function drawLayer(ctx, l, W, H, t, source) {
 export const MASK_TYPES = ["line", "mirror", "circle", "rect", "heart", "star", "pen", "text"];
 /* Маска-текст (owner 2026-12-03, «маски прямо из клавиатуры»): any word, symbol or emoji typed on the keyboard is the
    shape. h = letter height (part of the box's short side), w = sideways stretch (1 = as the font draws it). */
-export const MASK_FONTS = [["Russo One", "Russo"], ["Unbounded", "Unbounded"], ["Oswald", "Oswald"], ["Roboto", "Roboto"]];
+export const MASK_FONTS = [["Russo One", "Russo"], ["Unbounded", "Unbounded"], ["Oswald", "Oswald"], ["Roboto", "Roboto"],
+  ["Playfair Display", "Playfair"], ["Cormorant Garamond", "Cormorant"], ["Lora", "Lora"], ["PT Serif", "PT Serif"]];
+const MASK_W = { Oswald: 700, Roboto: 700, "Playfair Display": 700, "Cormorant Garamond": 600, Lora: 600, "PT Serif": 700 };
 let measureCtx = null;
 export function textMaskBox(m, bw, bh) {
   const base = Math.min(bw, bh), ek = Math.max(0.02, 1 + (m.exp || 0) / 100);
-  const size = Math.max(4, (m.h ?? 0.3) * base * ek), font = `${m.font === "Oswald" || m.font === "Roboto" ? 700 : 400} ${size}px "${m.font || "Russo One"}", sans-serif`;
+  const size = Math.max(4, (m.h ?? 0.3) * base * ek), font = `${MASK_W[m.font] || 400} ${size}px "${m.font || "Russo One"}", sans-serif`;
   measureCtx ??= (typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(4, 4) : document.createElement("canvas")).getContext("2d");
   measureCtx.font = font;
   const lines = String(m.text || "").split("\n").filter((x, i, a) => x || a.length === 1);
