@@ -1857,7 +1857,7 @@ body { font-family: Roboto, system-ui, sans-serif; }
 #sheet-pick.mask-mode { pointer-events: none; }
 #sheet-pick.mask-mode .sheet { pointer-events: auto; }
 .stage-wrap { position: relative; }
-#mask-ov { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 60; overflow: visible; touch-action: none; }
+#mask-ov { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 60; overflow: hidden; touch-action: none; }
 #mask-ov.hidden { display: none; }
 #mask-ov .mk-line { fill: #e8c76a14; stroke: #e8c76a; stroke-width: 1.6; stroke-dasharray: 5 4; pointer-events: none; }
 #mask-ov .mk-c { fill: #e8c76a; pointer-events: none; }
@@ -1907,6 +1907,44 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .fx-head .mk-ib svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .fx-head .mk-ib:disabled { opacity: .35; }
 .fx-head .mk-inv.on { color: #1b1813; background: #d8bd8a; box-shadow: none; }
+/* several masks, Маска слоем, pen handles (owner 2026-12-01) */
+.mk-list { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 0 16px 8px; }
+.mk-list.hidden { display: none; }
+.mk-list::-webkit-scrollbar { display: none; }
+.mk-list > button { flex: 0 0 auto; display: flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border-radius: 15px; font: 500 12px Roboto, system-ui, sans-serif; color: #928a7d; background: #1f2026; white-space: nowrap; transition: color .2s, box-shadow .2s, background-color .2s; user-select: none; -webkit-user-select: none; }
+.mk-list > button.on { color: #f3efe4; background: #2a2b31; box-shadow: inset 0 0 0 1px #d8bd8a80; }
+.mk-list svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mk-list .mk-add { width: 30px; padding: 0; justify-content: center; box-shadow: inset 0 0 0 1px #ffffff26; background: none; }
+.mk-modes { display: flex; gap: 2px; margin-left: auto; padding: 2px; border-radius: 16px; background: #16171b; flex: 0 0 auto; }
+.mk-modes button { width: 34px; height: 26px; border-radius: 13px; display: grid; place-items: center; color: #928a7d; transition: color .2s, background-color .2s; }
+.mk-modes button.on { background: #d8bd8a; color: #1b1813; }
+.mk-modes svg { width: 18px; height: 18px; }
+.mk-layers { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 0 16px 10px; animation: mkIn .2s ease-out; }
+.mk-layers.hidden { display: none; }
+.mk-layers button { flex: 0 0 auto; height: 30px; padding: 0 12px; border-radius: 15px; font: 500 12px Roboto, system-ui, sans-serif; color: #d9d3c7; box-shadow: inset 0 0 0 1px #ffffff26; white-space: nowrap; }
+.mk-layers button.on { background: #e6cfa2; color: #1b1813; box-shadow: none; }
+@keyframes mkIn { from { opacity: 0; transform: translateY(4px); } }
+#mask-ov .mk-ghost { fill: none; stroke: #e8c76a66; stroke-width: 1.2; stroke-dasharray: 3 4; pointer-events: none; }
+#mask-ov .mk-arm { fill: none; stroke: #f3efe4aa; stroke-width: 1.2; pointer-events: none; }
+#mask-ov .mk-hd { fill: #e8c76a; stroke: #1b1813; stroke-width: 1.5; }
+#mask-ov rect.mk-pt { fill: #f3efe4; stroke: #1b1813; stroke-width: 1.5; }
+#mask-ov rect.mk-pt.on { fill: #e8c76a; }
+#mask-ov circle.mk-hit { fill: transparent; stroke: none; }
+.mask-mode .mk-row button { font-size: 9.5px; letter-spacing: -.1px; }
+
+/* mask window (owner 2026-12-02): the object's row with its keys stays visible right above the window, like Перемещение */
+#screen-editor.mk-mode { padding-bottom: var(--mk-h, 300px); }
+#screen-editor.mk-mode .obj-panel, #screen-editor.mk-mode .fab { display: none !important; }
+#screen-editor.mk-mode .stage-wrap { overflow: hidden; }
+#screen-editor.mk-mode .timeline { flex: 0 0 86px !important; height: 86px !important; min-height: 86px !important; }
+#screen-editor.mk-mode .kf-nav { display: grid; }
+.mk-star.on { color: #e8c76a; }
+.mk-star.on .star-ico path { fill: #e8c76a; }
+
+/* Магнит (owner 2026-12-02): pieces on one line with a joint mark between them, like CapCut */
+.ljoint { position: absolute; top: 50%; width: 22px; height: 22px; margin-left: -11px; transform: translateY(-50%); z-index: 3; border-radius: 6px;
+  background: #f3efe4; box-shadow: 0 1px 4px #0008; display: grid; place-items: center; padding: 0; }
+.ljoint i { width: 2px; height: 10px; border-radius: 1px; background: #1b1813; }
 
 /* ---------- Кости (owner 2026-12-03): parts list where the owner circled it, between the left column and the pad ---------- */
 .tf-center.rigc { flex-direction: row; padding: 6px 6px 6px 0; gap: 6px; }

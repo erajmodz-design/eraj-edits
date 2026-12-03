@@ -1,0 +1,143 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:U;src:url(unbounded-cyrillic-700-normal.woff2) format("woff2");unicode-range:U+0400-04FF}
+@font-face{font-family:U;src:url(unbounded-latin-700-normal.woff2) format("woff2")}
+body{margin:0;background:#000}canvas{display:block}
+</style></head><body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+// FlashMuz head-bop v3 (owner 2026-12-02): balanced head/body bop, 4 poses, flash + blur + RGB split ONLY on pose changes,
+// calm intro (body still, head nods), gentle 3D tilt on the logo and the background.
+const W = 1080, H = 1920;
+const c = document.getElementById("c"), g = c.getContext("2d");
+const glc = document.createElement("canvas"); glc.width = 1000; glc.height = 1000;
+const gl = glc.getContext("webgl", { premultipliedAlpha: false, preserveDrawingBuffer: true });
+let A = null, poses = {}, logo = null, BG = null, ready = false;
+const DROP = 13.55;
+const SEQ = ["cool", "think", "thumb", "heart"];
+const NECK = { cool: [.489, .708], think: [.456, .674], thumb: [.528, .708], heart: [.509, .680] };   // neck pivot per pose (texture uv)
+const BEATS_PER_POSE = 4;
+
+const vs = `attribute vec2 p;varying vec2 uv;void main(){uv=p*.5+.5;uv.y=1.-uv.y;gl_Position=vec4(p,0,1);}`;
+const fs = `precision mediump float;varying vec2 uv;uniform sampler2D tex;
+uniform float twist,rot,stretch,split,hrot,hdrop,hsq;uniform vec2 pv;
+vec2 headMove(vec2 u){float h=smoothstep(pv.y+.045,pv.y-.05,u.y);
+  vec2 d=u-pv-vec2(0.,hdrop); d.y/=1.-hsq; float a=-hrot*h;
+  d=mat2(cos(a),-sin(a),sin(a),cos(a))*d; return mix(u,pv+d,h);}
+vec2 body(vec2 q){vec2 c=vec2(.5,.62);vec2 d=q-c;float r=length(d);
+  float a=rot+twist*pow(max(0.,1.-r/.6),2.);
+  d=mat2(cos(a),-sin(a),sin(a),cos(a))*d; d.y*=1.-stretch; d.x*=1.+stretch*.5; return c+d;}
+vec4 S(vec2 q){if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)return vec4(0);return texture2D(tex,q);}
+void main(){vec2 q=body(headMove(uv));vec4 m=S(q);
+  vec4 r=S(q+vec2(split,0)),b=S(q-vec2(split,0));
+  gl_FragColor=vec4(r.r,m.g,b.b,max(m.a,max(r.a,b.a)*step(.0001,split)));}`;
+function sh(t, s) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); return x; }
+const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr); gl.useProgram(pr);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
+const lp = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 0, 0);
+const U = n => gl.getUniformLocation(pr, n), tex = {};
+function square(img) { const s = document.createElement("canvas"); s.width = s.height = 1000; const x = s.getContext("2d");
+  const k = Math.min(860 / img.height, 860 / img.width), w = img.width * k, h = img.height * k;
+  x.drawImage(img, (1000 - w) / 2, 1000 - h - 20, w, h); return s; }
+function upload(n) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, square(poses[n]));
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  tex[n] = t; }
+function drawChar(n, p) {
+  gl.viewport(0, 0, 1000, 1000); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.bindTexture(gl.TEXTURE_2D, tex[n]);
+  for (const k of ["twist", "rot", "stretch", "split", "hrot", "hdrop", "hsq"]) gl.uniform1f(U(k), p[k]);
+  gl.uniform2f(U("pv"), NECK[n][0], NECK[n][1]); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const ease = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+function beatInfo(t) { const b = A.beats; let i = -1; for (let k = 0; k < b.length; k++) { if (b[k] <= t) i = k; else break; }
+  return { i, since: i >= 0 ? t - b[i] : 99, len: i >= 0 && b[i + 1] ? b[i + 1] - b[i] : .68 }; }
+const val = (a, t) => a[Math.min(a.length - 1, Math.max(0, Math.round(t * 30)))];
+let dropBeat = 0;
+const poseAt = t => { if (t < DROP) return 0; const n = Math.floor((beatInfo(t).i - dropBeat) / BEATS_PER_POSE); return ((n % SEQ.length) + SEQ.length) % SEQ.length; };
+const changeTimes = () => { const out = []; for (let k = dropBeat + BEATS_PER_POSE; k < A.beats.length; k += BEATS_PER_POSE) out.push(A.beats[k]); return out; };
+let CH = [];
+
+function renderFrame(t) {
+  const bass = val(A.bass, t), mel = val(A.mel, t), bi = beatInfo(t), drop = t >= DROP;
+  const hit = drop ? 1 - ease(bi.since / (bi.len * .38)) : 0;
+  const side = bi.i % 2 ? 1 : -1;
+  const tempo = Math.PI * 2 * 89 / 60;
+  // pose change window: 0.12 s before to 0.2 s after the change beat
+  let tr = 0, from = SEQ[poseAt(t)], to = from, k = 1;
+  for (const ct of CH) { if (t > ct - .12 && t < ct + .2) { k = (t - (ct - .12)) / .32; from = SEQ[poseAt(ct - .01)]; to = SEQ[poseAt(ct + .01)]; tr = 1 - Math.abs(k * 2 - 1); break; } }
+
+  // ---------- background with gentle 3D tilt ----------
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+  const ay = Math.sin(t * .35) * .05 + (drop ? hit * .012 * side : 0), ax = Math.sin(t * .27 + 1) * .03;
+  g.save(); g.translate(W / 2, H / 2);
+  g.transform(Math.cos(ay), Math.sin(ax) * .25, Math.sin(ay) * .25, Math.cos(ax), 0, 0);   // fake perspective: skew + squash
+  const z = 1.08 + t * .001 + (drop ? hit * .03 : 0);
+  g.drawImage(BG, -594 * z, -1056 * z, 1188 * z, 2112 * z); g.restore();
+  g.fillStyle = `rgba(0,0,0,${drop ? .36 - hit * .14 : .48})`; g.fillRect(0, 0, W, H);
+  if (drop) { g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = `rgba(90,140,255,${hit * .07 + bass * .03})`; g.fillRect(0, 0, W, H); g.restore(); }
+  g.save(); g.strokeStyle = "rgba(190,215,255,.26)"; g.lineWidth = 1.6;
+  for (let i = 0; i < 140; i++) { const x = rnd(i) * (W + 300) - 150, sp = 1400 + rnd(i + 40) * 900, len = 26 + rnd(i + 80) * 40;
+    const y = ((rnd(i + 120) * H + t * sp) % (H + 200)) - 100; g.beginPath(); g.moveTo(x, y); g.lineTo(x - len * .18, y + len); g.stroke(); }
+  g.restore();
+  const vg = g.createRadialGradient(W / 2, H * .55, H * .25, W / 2, H * .55, H * .75); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.7)");
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+
+  const shake = drop ? 3 + hit * 26 : 0, fi = Math.floor(t * 30);
+  const sx = (rnd(fi) - .5) * shake, sy = (rnd(fi + 77) - .5) * shake;
+
+  // ---------- logo: soft 3D sway, small bass pulse ----------
+  const lx = W / 2 + sx * .4, ly = 380 + sy * .4, lr = 130 * (1 + (drop ? bass * .07 : .015 * Math.sin(t * 2)));
+  const ry = Math.sin(t * .9) * .32, rx = Math.sin(t * .7 + .6) * .18;
+  g.save(); g.translate(lx, ly);
+  for (let i = 0; i < 96; i++) { const m = mel[i % 48] * (drop ? 1 : .35), a = i / 96 * 6.283 - 1.5708;
+    g.save(); g.rotate(a); g.fillStyle = `rgba(255,210,31,${.25 + m * .7})`; g.fillRect(lr + 24, -3, 10 + m * (drop ? 110 : 40), 6); g.restore(); }
+  g.transform(Math.cos(ry), Math.sin(rx) * .2, Math.sin(ry) * .2, Math.cos(rx), 0, 0);     // badge turns a little in 3D
+  g.fillStyle = "#14161c"; g.beginPath(); g.arc(Math.sin(ry) * 14, 8, lr + 12, 0, 6.283); g.fill();   // thickness / side
+  g.shadowColor = "#ffd21f"; g.shadowBlur = 24 + bass * 40; g.fillStyle = "#0b0d12";
+  g.beginPath(); g.arc(0, 0, lr + 12, 0, 6.283); g.fill(); g.shadowBlur = 0;
+  g.strokeStyle = "rgba(255,210,31,.9)"; g.lineWidth = 5; g.stroke();
+  const shine = g.createLinearGradient(-lr, -lr, lr, lr); const sp = .5 + Math.sin(t * .9) * .5;
+  shine.addColorStop(Math.max(0, sp - .15), "rgba(255,255,255,0)"); shine.addColorStop(sp, "rgba(255,255,255,.10)"); shine.addColorStop(Math.min(1, sp + .15), "rgba(255,255,255,0)");
+  g.drawImage(logo, -lr * .9, -lr * .9, lr * 1.8, lr * 1.8);
+  g.fillStyle = shine; g.beginPath(); g.arc(0, 0, lr + 12, 0, 6.283); g.fill();
+  g.restore();
+
+  if (t < DROP - .2) { const a = Math.min(1, t / 1.5) * Math.min(1, (DROP - .2 - t) / .8);
+    g.globalAlpha = a; g.fillStyle = "#eef3f1"; g.font = "700 30px U"; g.textAlign = "center";
+    g.fillText("USE HEADPHONES FOR BETTER EXPERIENCE", W / 2, 700); g.globalAlpha = 1; }
+
+  // ---------- the mascot ----------
+  const P = drop ? {
+    twist: hit * .38 * side, rot: hit * .07 * -side, stretch: hit * .06,       // body: balanced
+    hrot: hit * .30 * side, hdrop: -hit * .042, hsq: hit * .07,                  // head: tilt + nod
+    split: tr * .02 } : {
+    twist: 0, rot: 0, stretch: 0,                                                // intro: body stands still
+    hrot: 0, hdrop: -.014 * (.5 + .5 * Math.sin(t * tempo / 2)), hsq: 0, split: 0 }; // head gently nods up and down
+  const size = 930 * (1 + (drop ? hit * .06 : 0) + tr * .05);
+  const cx = W / 2 + sx, cy = 1180 + sy + (drop ? hit * 30 : 0);
+  const blit = (name, alpha, blur) => { drawChar(name, P); g.save(); g.globalAlpha = alpha; g.filter = blur > .3 ? `blur(${blur}px)` : "none";
+    g.shadowColor = "rgba(56,189,248,.6)"; g.shadowBlur = 36 + hit * 30; g.drawImage(glc, cx - size / 2, cy - size / 2, size, size); g.restore(); };
+  if (from !== to) { const e = Math.min(1, Math.max(0, k)); blit(from, 1 - e, e * 16); blit(to, e, (1 - e) * 16); }
+  else blit(to, 1, 0);
+
+  // flash only on pose changes and on the drop
+  if (tr > 0) { g.fillStyle = `rgba(255,255,255,${tr * .3})`; g.fillRect(0, 0, W, H); }
+  if (t >= DROP && t < DROP + .3) { g.fillStyle = `rgba(255,255,255,${(1 - (t - DROP) / .3) * .7})`; g.fillRect(0, 0, W, H); }
+
+  const bv = g.createLinearGradient(0, H - 300, 0, H); bv.addColorStop(0, "rgba(0,0,0,0)"); bv.addColorStop(1, "rgba(0,0,0,.75)");
+  g.fillStyle = bv; g.fillRect(0, H - 300, W, 300);
+  g.textAlign = "center"; g.fillStyle = "#9fb0b8"; g.font = "600 34px Roboto, Arial"; g.fillText("найти этот трек", W / 2, H - 150);
+  g.fillStyle = "#ffd21f"; g.font = "700 50px U"; g.fillText("FlashMuz_bot", W / 2, H - 90);
+}
+
+async function init() {
+  A = await (await fetch("a.json")).json();
+  const load = s => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.src = s; });
+  for (const n of SEQ) { poses[n] = await load(`p_${n}.png`); upload(n); }
+  logo = await load("logo.svg"); BG = await load("bg.jpg");
+  dropBeat = A.beats.findIndex(b => b >= DROP - .05); CH = changeTimes();
+  await document.fonts.load("700 50px U"); await document.fonts.ready; ready = true;
+}
+init();
+</script></body></html>

@@ -1,0 +1,4 @@
+previews/
+*.db
+.env
+.venv/

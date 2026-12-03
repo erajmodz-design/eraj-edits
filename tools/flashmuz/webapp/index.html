@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#050607">
+<style>html,body{background:#050607}</style>
+<link rel="preload" href="/app/fonts/unbounded-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>FlashMuz</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+<div class="glow"></div>
+
+<main id="screens">
+  <!-- Главная -->
+  <section class="screen on" id="s-home">
+    <header class="top"><img class="logo" src="/app/logo.svg" alt=""><h1>Flash<i>Muz</i></h1></header>
+    <form class="search" id="search-form" autocomplete="off">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+      <input id="q" type="search" enterkeyhint="search" placeholder="Трек, исполнитель или ссылка">
+      <button type="button" class="clear hidden" id="q-clear" aria-label="Очистить">✕</button>
+    </form>
+    <div id="home-main">
+      <div class="news hidden" id="news"><button type="button" class="news-x" id="news-x" aria-label="Скрыть">✕</button><p id="news-t"></p><a class="news-b hidden" id="news-b" target="_blank" rel="noopener"></a></div>
+      <div class="hd"><b>В тренде</b></div>
+      <div class="car" id="trending"></div>
+      <nav class="chips" id="chips"><button class="on" data-list="foryou">Для тебя</button><button data-list="phonk">Фонк</button><button data-list="top">Топ</button><button data-list="recent">Недавние</button></nav>
+      <p class="why hidden" id="why"></p>
+      <div class="list" id="home-list"></div>
+    </div>
+    <div id="results" class="hidden">
+      <div class="hd"><b id="res-title">Результаты</b></div>
+      <div class="list" id="res-list"></div>
+      <button class="more" id="res-more">☁️ Искать на SoundCloud</button>
+    </div>
+  </section>
+
+  <!-- Избранное -->
+  <section class="screen" id="s-favs">
+    <header class="top"><h1 class="h1">Избранное</h1></header>
+    <div class="list" id="fav-list"></div>
+    <div class="hd"><b>Недавние</b></div>
+    <div class="list" id="recent-list"></div>
+  </section>
+
+  <!-- Профиль -->
+  <section class="screen" id="s-profile">
+    <div class="pf">
+      <div class="pfh"><div class="ava" id="ava"></div><div><b id="pf-name"></b><span id="pf-plan"></span></div></div>
+      <div class="omode hidden" id="omode"><span>Смотреть как</span><nav class="seg" id="om-seg"><button data-m="free">Free</button><button data-m="pro">PRO</button><i class="seg-ink"></i></nav></div>
+      <p class="mysale hidden" id="mysale"></p>
+      <div class="use" id="use">
+        <div class="ur"><span>Скачивания сегодня</span><b id="u-dl"></b></div><div class="ub"><i id="u-dl-bar"></i></div>
+        <div class="ur"><span>Узнавание треков</span><b id="u-rec"></b></div><div class="ub"><i id="u-rec-bar"></i></div>
+        <div class="ur"><span>Видео из TikTok и Instagram</span><b id="u-vid"></b></div><div class="ub"><i id="u-vid-bar"></i></div>
+        <p class="reset">Обновится завтра в 00:00</p>
+      </div>
+      <div class="prow" id="prow">
+        <div class="prow-h"><span class="pi">PRO</span><div><b>FlashMuz PRO</b><span id="pro-sub"></span></div><i class="chev">›</i></div>
+        <div class="pbody"><div class="pbody-in">
+          <ul><li>Слушай треки целиком</li><li>Качай сколько хочешь, без паузы</li><li>Видео из TikTok и Instagram без лимита</li><li>Узнавай треки без ограничения по времени</li><li>Ни одной рекламы</li><li>Новинки любимых авторов первым</li></ul>
+          <button class="btn" id="buy-main"></button>
+          <button class="btn ghost" id="buy-year"></button>
+          <p class="sub" id="buy-sub"></p>
+        </div></div>
+      </div>
+      <form class="promo" id="promo-form" autocomplete="off">
+        <b>Промокод</b>
+        <div class="promo-in"><input id="promo-q" maxlength="20" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><button id="promo-go">Активировать</button></div>
+        <p class="promo-msg" id="promo-msg"></p>
+      </form>
+      <div class="mystats" id="mystats">
+        <b class="ms-h">Твоя музыка</b>
+        <div class="ms-row"><div><b id="ms-plays">0</b><span>прослушано</span></div><div><b id="ms-dls">0</b><span>скачано</span></div></div>
+        <p class="ms-fav" id="ms-fav"></p>
+      </div>
+      <button class="owner hidden" id="owner-btn"><span class="ic" style="background:#ffd21f"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>Кабинет владельца<i>›</i></button>
+      <div class="grp">
+        <div class="it"><span class="ic" style="background:#16a34a"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>Мои авторы<span class="v" id="pf-artists"></span></div>
+        <div class="it"><span class="ic" style="background:#ca8a04"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9-4.3-4.1 5.9-.8z"/></svg></span>В избранном<span class="v" id="pf-favs"></span></div>
+      </div>
+    </div>
+  </section>
+  <!-- Кабинет владельца (данные приходят только если сервер узнал владельца) -->
+  <section class="screen" id="s-admin">
+    <header class="top"><button class="back" id="admin-back">‹</button><h1 class="h1">Кабинет</h1></header>
+    <nav class="seg" id="adm-seg"><button class="on" data-p="ov">Обзор</button><button data-p="people">Люди</button><button data-p="top">Топ</button><button data-p="promo">Промо</button><button data-p="bc">Рассылка</button><i class="seg-ink"></i></nav>
+    <div class="adm">
+      <div class="pane" id="p-ov">
+        <div class="kpi" id="kpi"></div>
+        <div class="mini-kpi" id="mini-kpi"></div>
+        <div class="card2"><b>Скачивания · 14 дней</b><div class="chart" id="chart"></div><div class="axis" id="axis"></div></div>
+      </div>
+      <div class="pane hidden" id="p-people">
+        <form class="search" id="ppl-form" autocomplete="off"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+          <input id="ppl-q" type="search" enterkeyhint="search" placeholder="ID, имя или @ник"></form>
+        <div id="ppl-list"></div>
+      </div>
+      <div class="pane hidden" id="p-top">
+        <div class="card2"><b>Запросы · неделя</b><ol id="top-q"></ol></div>
+        <div class="card2"><b>Треки · неделя</b><ol id="top-t"></ol></div>
+      </div>
+      <div class="pane hidden" id="p-promo">
+        <form class="card2 pnew" id="pnew" autocomplete="off">
+          <b>Новый промокод</b>
+          <nav class="seg pkind" id="pn-kind"><button type="button" class="on" data-k="code">Код</button><button type="button" data-k="link">Ссылка</button><i class="seg-ink"></i></nav>
+          <nav class="seg pkind" id="pn-gift"><button type="button" class="on" data-g="pro">PRO на дни</button><button type="button" data-g="disc">Скидка %</button><i class="seg-ink"></i></nav>
+          <p class="plink-hint hidden" id="pn-hint">Подписчик жмёт ссылку и «Запустить», PRO включается сам — без кода</p>
+          <label class="pcode" id="pn-codebox"><span>Код</span><div><input id="pn-code" maxlength="20" autocapitalize="off" autocorrect="off" spellcheck="false" value="Flash7"><button type="button" id="pn-dice" aria-label="Случайный код">🎲</button></div></label>
+          <div class="pgrid">
+            <label class="hidden" id="pn-pctbox"><span>Скидка, %</span><input id="pn-pct" type="number" inputmode="numeric" min="5" max="95" value="50"></label>
+            <label id="pn-daysbox"><span>Дней PRO</span><input id="pn-days" type="number" inputmode="numeric" min="1" max="365" value="7"></label>
+            <label><span>Активаций</span><input id="pn-uses" type="number" inputmode="numeric" min="1" max="100000" value="100"></label>
+            <div class="pplan hidden" id="pn-plan"><span>Скидка на</span><div><button type="button" data-p="month">Месяц</button><button type="button" data-p="year">Год</button><button type="button" class="on" data-p="all">На всё</button></div></div>
+            <label><span>Действует до</span><input id="pn-until" type="date" value="2026-12-31"></label>
+          </div>
+          <button class="btn" id="pn-go">Создать промокод</button>
+        </form>
+        <div id="promo-list"></div>
+      </div>
+      <div class="pane hidden" id="p-bc">
+        <div class="card2 bc-run hidden" id="bc-run"><b id="bc-run-t">Рассылка идёт</b><div class="ubar"><i id="bc-bar"></i></div><span id="bc-run-s"></span></div>
+        <form class="card2 pnew bc" id="bc" autocomplete="off">
+          <b>Сообщение</b>
+          <label class="bc-txt"><textarea id="bc-text" maxlength="4000" rows="5" placeholder="Что нового? Например: добавили видео из TikTok 🎥"></textarea><small id="bc-cnt">0 / 4000</small></label>
+          <div class="bc-media" id="bc-media"><button type="button" class="bc-add" id="bc-add">📎 Фото или видео</button><input id="bc-file" type="file" accept="image/*,video/*" hidden></div>
+          <div class="pgrid">
+            <label><span>Текст кнопки</span><input id="bc-btn" maxlength="40" placeholder="Открыть"></label>
+            <label><span>Ссылка кнопки</span><input id="bc-url" maxlength="300" inputmode="url" autocapitalize="off" placeholder="t.me/FlashMuz_bot"></label>
+          </div>
+          <b class="bc-h">Кому</b>
+          <nav class="seg pkind" id="bc-to"><button type="button" class="on" data-t="all">Всем</button><button type="button" data-t="some">Выбрать людей</button><i class="seg-ink"></i></nav>
+          <div class="hidden" id="bc-pick">
+            <div class="bc-chips" id="bc-chips"></div>
+            <div class="search bc-s"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="bc-q" type="search" enterkeyhint="search" placeholder="ID, имя или @ник"></div>
+            <div id="bc-found"></div>
+          </div>
+          <label class="bc-news"><input type="checkbox" id="bc-asnews"><i></i><span>Показать новостью в приложении</span></label>
+          <p class="bc-cur hidden" id="bc-cur"><span id="bc-cur-t"></span><button type="button" id="bc-cur-off">Убрать</button></p>
+          <button type="button" class="btn ghost" id="bc-test">Прислать сначала мне</button>
+          <button type="button" class="btn" id="bc-go">Отправить</button>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- мини-плеер -->
+<div class="mini hidden" id="mini">
+  <div class="cov" id="mini-cov"></div>
+  <div class="tx"><b id="mini-title"></b><span id="mini-sub"></span></div>
+  <button class="pp" id="mini-pp" aria-label="Пауза"></button>
+  <button class="dl" id="mini-dl" aria-label="Скачать"></button>
+  <div class="bar"><i id="mini-bar"></i></div>
+</div>
+
+<!-- нижняя панель -->
+<nav class="tb" id="tabbar">
+  <a data-tab="home" class="on"><svg viewBox="0 0 24 24"><path d="M4 10.5L12 4l8 6.5V20H15v-5H9v5H4z"/></svg>Главная</a>
+  <a data-tab="rec" class="mid"><span class="c"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></span>Узнать</a>
+  <a data-tab="favs"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9-4.3-4.1 5.9-.8z"/></svg>Избранное</a>
+  <a data-tab="profile" class="me"><i id="tab-ava"></i>Профиль</a>
+</nav>
+
+<!-- плеер -->
+<div class="sheet" id="player" aria-hidden="true">
+  <div class="sh-in">
+    <i class="hdl"></i>
+    <div class="art" id="pl-art"><div class="chips2" id="pl-chips"></div></div>
+    <div class="meta"><div><b id="pl-title"></b><span id="pl-artist"></span></div><button class="star" id="pl-star" aria-label="В избранное"></button></div>
+    <div class="prog" id="pl-prog"><div class="tr"><i id="pl-bar"></i></div><div class="tm"><span id="pl-cur">0:00</span><span id="pl-len">0:30</span></div></div>
+    <div class="ctl"><button id="pl-prev" aria-label="Назад"></button><button class="big" id="pl-pp" aria-label="Пауза"></button><button id="pl-next" aria-label="Вперёд"></button></div>
+    <button class="get" id="pl-dl"></button>
+    <p class="note" id="pl-note">Полный трек придёт в чат с ботом</p>
+  </div>
+</div>
+
+<!-- узнать -->
+<div class="rec hidden" id="rec">
+  <button class="x" id="rec-x">✕ Закрыть</button>
+  <h3 id="rec-h">Слушаю…</h3><p id="rec-p">Поднеси телефон к музыке</p>
+  <div class="ring" id="ring"><i></i><i></i><i></i><div class="core" id="core"></div></div>
+  <div class="live" id="live"></div>
+  <div class="found hidden" id="found"></div>
+  <p class="tip" id="rec-tip">Чтобы Телеграм не спрашивал микрофон — запиши боту голосовое с музыкой, узнаю так же</p>
+</div>
+
+<!-- лимит -->
+<div class="shade hidden" id="shade"></div>
+<div class="lsheet" id="limit" aria-hidden="true">
+  <i class="hdl"></i><div class="lim" id="lim-n"></div><h4>На сегодня всё</h4><p class="lt" id="lim-t"></p>
+  <div class="mini-pro"><b>FlashMuz <em>PRO</em></b><span>Треки, видео и распознавание без лимитов</span></div>
+  <button class="btn2" id="lim-buy"></button><p class="sub2" id="lim-sub"></p><button class="later" id="lim-later">Подожду до завтра</button>
+</div>
+
+<div class="psheet" id="psheet" aria-hidden="true"><i class="hdl"></i>
+  <div class="ph-h"><div class="pava" id="pp-ava"></div><div><b id="pp-name"></b><span id="pp-sub"></span></div></div>
+  <div class="ptags" id="pp-tags"></div>
+  <div class="pstats" id="pp-stats"></div>
+  <div class="pact">
+    <div class="pro-days"><button data-d="7">7 дн</button><button class="on" data-d="30">30 дн</button><button data-d="365">год</button></div>
+    <button class="a-pro" id="pp-pro">Выдать PRO</button>
+    <button class="a-unpro" id="pp-unpro">Забрать PRO</button>
+    <button class="a-ban" id="pp-ban">Забанить</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<template id="row-t">
+  <div class="row"><div class="cov"></div><div class="tx"><b></b><span></span></div><button class="pl" aria-label="Слушать"></button><button class="dl" aria-label="Скачать"></button></div>
+</template>
+<script src="/app/app.js"></script>
+</body>
+</html>

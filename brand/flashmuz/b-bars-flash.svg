@@ -1,0 +1,2 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><defs><mask id="m"><rect width="256" height="256" fill="#fff"/><path d="M152 8 L88 140 H128 L100 248 L184 112 H144 L186 8 Z" fill="#000" stroke="#000" stroke-width="10"/></mask></defs>
+<g fill="#000" mask="url(#m)"><rect x="24" y="96" width="34" height="64" rx="17"/><rect x="72" y="52" width="34" height="152" rx="17"/><rect x="120" y="20" width="34" height="216" rx="17"/><rect x="168" y="52" width="34" height="152" rx="17"/><rect x="216" y="96" width="34" height="64" rx="17" transform="translate(-8 0)"/></g></svg>
