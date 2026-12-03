@@ -172,7 +172,7 @@ async def me(req):
     n = lambda sql: B.DB.execute(sql, (u["id"],)).fetchone()[0]
     return web.json_response({
         "name": (u.get("first_name") or "")[:40], "pro": st["vip"], "until": st["until"], "paid_before": st["paid_before"],
-        "dl": st["dl"], "rec": st["rec"], "free_dl": B.FREE_DL, "free_rec": B.FREE_REC,
+        "dl": st["dl"], "rec": st["rec"], "vid": st["vid"], "free_dl": B.FREE_DL, "free_rec": B.FREE_REC, "free_vid": B.FREE_VID,
         "favs": n("SELECT COUNT(*) FROM favs WHERE uid=?"), "artists": n("SELECT COUNT(*) FROM follows WHERE uid=?"),
         "prices": B.PRICES, "owner": st["owner"], "as_free": st["as_free"], "stats": my_stats(u["id"]),
         "now": {p: B.price_for(u["id"], p) for p in B.PRICES}, "disc": B.discount(u["id"])})
@@ -350,8 +350,8 @@ async def recognize(req):
                 f.write(chunk)
         await S.to_wav(src, wav)
         res = await S.recognize_full(wav)
-        B.count(u["id"], "rec")
-        if not res: return web.json_response({"found": False})
+        if not res: return web.json_response({"found": False})   # nothing found = nothing spent (owner 2026-12-03)
+        B.count(u["id"], "rec", min(B.REC_LISTEN, int(await S.audio_len(wav)) or B.REC_LISTEN))
         artist, title = res["artist"], res["title"]
         clean_title = S.music_query(title) or title
         jobs = [B.legal(f"{artist} {clean_title}", limit=4), S.soundcloud(f"{artist} {clean_title}", limit=6), S.soundcloud(clean_title, limit=6)]

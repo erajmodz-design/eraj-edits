@@ -277,9 +277,10 @@ $("#pl-star").onclick = async () => {
 
 /* ---------- profile + PRO ---------- */
 let me = null;
-function countUp(el, to, of) {
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;   // recognition is counted in seconds
+function countUp(el, to, of, fmt = (x) => x) {
   const from = Number(el.dataset.v || 0); el.dataset.v = to; const t0 = performance.now();
-  const f = (now) => { const k = Math.min(1, (now - t0) / 600), e = 1 - Math.pow(1 - k, 3); el.textContent = `${Math.round(from + (to - from) * e)} из ${of}`; if (k < 1) requestAnimationFrame(f); };
+  const f = (now) => { const k = Math.min(1, (now - t0) / 600), e = 1 - Math.pow(1 - k, 3); el.textContent = `${fmt(Math.round(from + (to - from) * e))} из ${fmt(of)}`; if (k < 1) requestAnimationFrame(f); };
   requestAnimationFrame(f);
 }
 async function refreshMe() {
@@ -296,8 +297,8 @@ async function refreshMe() {
   else if (me.pro) { const g = document.createElement("span"); g.className = "gold"; g.textContent = me.until ? `PRO до ${new Date(me.until * 1000).toLocaleDateString("ru-RU")}` : "PRO"; plan.append(g); }
   else { const f = document.createElement("span"); f.className = "free"; f.textContent = "Free"; plan.append(f, " бесплатный план"); }
   $("#use").classList.toggle("hidden", me.pro);
-  countUp($("#u-dl"), me.dl, me.free_dl); countUp($("#u-rec"), me.rec, me.free_rec);
-  requestAnimationFrame(() => { $("#u-dl-bar").style.width = `${Math.min(100, (me.dl / me.free_dl) * 100)}%`; $("#u-rec-bar").style.width = `${Math.min(100, (me.rec / me.free_rec) * 100)}%`; });
+  countUp($("#u-dl"), me.dl, me.free_dl); countUp($("#u-rec"), me.rec, me.free_rec, mmss); countUp($("#u-vid"), me.vid, me.free_vid);
+  requestAnimationFrame(() => { $("#u-dl-bar").style.width = `${Math.min(100, (me.dl / me.free_dl) * 100)}%`; $("#u-rec-bar").style.width = `${Math.min(100, (me.rec / me.free_rec) * 100)}%`; $("#u-vid-bar").style.width = `${Math.min(100, (me.vid / me.free_vid) * 100)}%`; });
   const first = !me.paid_before, price = first ? me.prices.first : me.prices.month;
   $("#prow").classList.toggle("is-pro", me.pro); $("#prow").classList.toggle("hidden", me.owner && !me.as_free);
   $("#omode").classList.toggle("hidden", !me.owner); if (me.owner) requestAnimationFrame(() => paintMode(me.as_free ? "free" : "pro"));
@@ -360,7 +361,10 @@ async function buy(plan) {
 $("#buy-main").onclick = (e) => buy(e.currentTarget.dataset.plan);
 $("#buy-year").onclick = () => buy("year");
 $("#lim-buy").onclick = (e) => buy(e.currentTarget.dataset.plan);
-function showLimit() { $("#shade").classList.remove("hidden"); $("#limit").classList.add("open"); haptic("heavy"); }
+function showLimit(kind) {
+  if (me && kind === "rec") { $("#lim-n").textContent = `${mmss(me.rec)}/${mmss(me.free_rec)}`; $("#lim-t").textContent = `Ты использовал ${me.free_rec / 60} минуты распознавания. Хочешь дальше без паузы?`; }
+  else if (me) { $("#lim-n").textContent = `${me.dl}/${me.free_dl}`; $("#lim-t").textContent = `Ты скачал ${me.free_dl} треков. Хочешь дальше без паузы?`; }
+  $("#shade").classList.remove("hidden"); $("#limit").classList.add("open"); haptic("heavy"); }
 function hideLimit() { $("#shade").classList.add("hidden"); $("#limit").classList.remove("open"); }
 $("#shade").onclick = () => { hideLimit(); closePerson(); }; $("#lim-later").onclick = hideLimit;
 
@@ -404,7 +408,7 @@ async function openRec() {
 }
 function showFound(r) {
   const box = $("#rec"); box.classList.remove("listening");
-  if (r.limit) { closeRec(); return showLimit(); }
+  if (r.limit) { closeRec(); return showLimit("rec"); }
   if (!r.found) { $("#rec-h").textContent = "Не узнал трек"; $("#rec-p").textContent = "Попробуй, где музыка громче и без разговоров"; return; }
   okHaptic();
   $("#ring").classList.add("hidden"); $("#live").classList.add("hidden");

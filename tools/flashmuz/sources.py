@@ -190,6 +190,26 @@ async def download(t: Track) -> tuple[str, Track]:
         shutil.rmtree(d, ignore_errors=True)
         raise
 
+VIDEO_HOSTS = ("tiktok.com", "instagram.com")   # owner 2026-12-03: video download only from TikTok and Instagram
+def video_ok(url: str) -> bool:
+    return any(h in (url or "").lower() for h in VIDEO_HOSTS)
+
+async def download_video(url: str, max_mb: int = 48) -> str:
+    """TikTok / Instagram video as mp4 (Telegram bots can send up to 50 MB). Returns the path; caller deletes its folder."""
+    import yt_dlp
+    d = tempfile.mkdtemp(prefix="fv_")
+    def run():
+        o = _yt_opts({"format": f"best[ext=mp4][filesize<{max_mb}M]/best[ext=mp4]/best", "outtmpl": os.path.join(d, "v.%(ext)s"),
+                      "max_filesize": max_mb << 20, "merge_output_format": "mp4"})
+        with yt_dlp.YoutubeDL(o) as y: y.extract_info(url, download=True)
+    try:
+        await asyncio.to_thread(run)
+        files = [os.path.join(d, f) for f in os.listdir(d) if not f.endswith(".part")]
+        if not files: raise RuntimeError("video too big or not available")
+        return files[0]
+    except Exception:
+        shutil.rmtree(d, ignore_errors=True); raise
+
 async def audio_len(path: str) -> float:
     """Length of an audio file in seconds (ffprobe), 0 if unknown."""
     p = await asyncio.create_subprocess_exec("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path,

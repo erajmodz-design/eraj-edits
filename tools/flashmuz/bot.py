@@ -21,7 +21,9 @@ async def legal(query: str = "", limit: int = 6) -> list:
 logging.basicConfig(level=logging.INFO)
 bot = Bot(os.environ["BOT_TOKEN"]); dp = Dispatcher()
 FREE_DL = int(os.environ.get("FM_FREE_DL", "10"))     # downloads per day without VIP
-FREE_REC = int(os.environ.get("FM_FREE_REC", "5"))    # recognitions per day without VIP
+FREE_REC = int(os.environ.get("FM_FREE_REC", "180"))  # SECONDS of sound recognised per day without PRO (owner 2026-12-03: 3 minutes)
+FREE_VID = int(os.environ.get("FM_FREE_VID", "4"))    # TikTok / Instagram videos per day without PRO (owner 2026-12-03)
+REC_LISTEN = 20                                        # Shazam hears at most this many seconds of a clip: only they are counted
 ADMIN = int(os.environ.get("FM_ADMIN_ID", "0"))       # the owner's Telegram id: only he sees /stats
 SPONSOR = os.environ.get("FM_SPONSOR", "")            # e.g. "Монтаж и эдиты: @eraj_editz"; empty = none
 AD_EVERY = int(os.environ.get("FM_AD_EVERY", "0"))    # 0 = never; N = one sponsor line after every N-th track
@@ -72,8 +74,8 @@ def logq(uid: int, q: str):   # popular searches for the owner's cabinet
     DB.execute("INSERT INTO searches VALUES (?,?,?)", (uid, q.lower()[:60], int(time.time()))); DB.commit()
 def user(uid: int) -> dict:
     DB.execute("INSERT OR IGNORE INTO users (id, day, joined) VALUES (?,?,?)", (uid, today(), int(time.time())))
-    r = DB.execute("SELECT vip, day, dl, rec, vip_until FROM users WHERE id=?", (uid,)).fetchone()
-    if r[1] != today(): DB.execute("UPDATE users SET day=?, dl=0, rec=0 WHERE id=?", (today(), uid)); r = (r[0], today(), 0, 0, r[4])
+    r = DB.execute("SELECT vip, day, dl, rec, vip_until, vid FROM users WHERE id=?", (uid,)).fetchone()
+    if r[1] != today(): DB.execute("UPDATE users SET day=?, dl=0, rec=0, vid=0 WHERE id=?", (today(), uid)); r = (r[0], today(), 0, 0, r[4], 0)
     DB.commit()
     until = r[4] or 0
     owner = bool(ADMIN) and uid == ADMIN   # the owner always has PRO, free, unless he switched himself to Free to see what people see
@@ -82,13 +84,17 @@ def user(uid: int) -> dict:
     else: owner_pro = owner
     paid = bool(DB.execute("SELECT 1 FROM payments WHERE uid=? LIMIT 1", (uid,)).fetchone())   # a promo or a gift keeps the first-month discount
     return {"vip": owner_pro or bool(r[0]) or until > time.time(), "until": 0 if owner_pro else until, "owner": owner, "as_free": as_free,
-            "dl": r[2], "rec": r[3], "paid_before": paid}
-def count(uid: int, what: str):   # what = "dl" | "rec"
-    DB.execute(f"UPDATE users SET {what}={what}+1 WHERE id=?", (uid,))
+            "dl": r[2], "rec": r[3], "vid": r[5] or 0, "paid_before": paid}
+LIMITS = {"dl": lambda: FREE_DL, "rec": lambda: FREE_REC, "vid": lambda: FREE_VID}
+def count(uid: int, what: str, n: int = 1):   # what = "dl" | "rec" (n = seconds heard) | "vid"; stats count events
+    assert what in LIMITS
+    DB.execute(f"UPDATE users SET {what}={what}+? WHERE id=?", (max(1, int(n)), uid))
     DB.execute(f"INSERT INTO stats (day, {what}) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET {what}={what}+1", (today(),)); DB.commit()
 def allowed(uid: int, what: str) -> bool:
     u = user(uid)
-    return u["vip"] or u[what] < (FREE_DL if what == "dl" else FREE_REC)
+    return u["vip"] or u[what] < LIMITS[what]()
+def mins(s: int) -> str:   # 180 -> «3 мин», 90 -> «1:30»
+    s = int(s); return f"{s // 60} мин" if s % 60 == 0 else f"{s // 60}:{s % 60:02d}"
 
 def cut64(s: str) -> str:   # Telegram button data: 64 BYTES (a Russian letter = 2 bytes)
     b = s.encode()[:64]
@@ -237,7 +243,7 @@ async def promo_reply(m: Message):
 
 HELP = ("🎵 <b>FlashMuz</b>\n\n"
         "🔍 Напиши название песни или исполнителя.\n"
-        "🔗 Пришли ссылку на видео из TikTok, Instagram или YouTube — пришлю звук.\n"
+        "🔗 Пришли ссылку на видео из TikTok, Instagram или YouTube — пришлю звук, а из TikTok и Instagram ещё и само видео.\n"
         "🎙 Отправь голосовое, видео или кружок — узнаю, что за трек играет.\n\n"
         "⭐ /favorites — избранное\n🎤 /artists — мои авторы\n🕘 /recent — недавние\n"
         "📈 /top — популярное\n⚡ /phonk — фонк для эдитов\n🎟 /promo — ввести промокод\n\n"
@@ -251,6 +257,9 @@ async def start(m: Message, command: CommandObject):
         ok, text = redeem(m.from_user.id, command.args[6:])
         await m.answer(("👑 " if ok else "❌ ") + text)
 
+for sql in ("ALTER TABLE users ADD COLUMN vid INTEGER DEFAULT 0", "ALTER TABLE stats ADD COLUMN vid INTEGER DEFAULT 0"):
+    try: DB.execute(sql)
+    except sqlite3.OperationalError: pass
 try: DB.execute("ALTER TABLE files ADD COLUMN secs INTEGER DEFAULT 0")
 except sqlite3.OperationalError: pass
 for col in ("kb INTEGER DEFAULT 0", "banned INTEGER DEFAULT 0", "name TEXT DEFAULT ''", "uname TEXT DEFAULT ''", "seen INTEGER DEFAULT 0"):
@@ -519,7 +528,7 @@ async def link_flow(m: Message, t: S.Track):
         await note.delete()
         if not res:   # say it plainly instead of silently sending the sound (owner 2026-12-02)
             await send_track(m, uid, t)
-            rows = []
+            rows = [[B(text="🎥 Скачать видео", callback_data=f"vid:{t.key}")]] if S.video_ok(t.url) else []
             if t.artist and t.artist.lower() not in (t.title or "").lower():   # Instagram/TikTok name the sound's author
                 q = S.music_query(t.artist)[:40]
                 if q: rows.append([B(text=f"▶️ «{q}» на YouTube", callback_data=cut64(f"yt:{q}")), B(text="☁️ SoundCloud", callback_data=cut64(f"sc:{q}"))])
@@ -533,7 +542,8 @@ async def link_flow(m: Message, t: S.Track):
             else: tr += r
         seen = set(); tr = [x for x in S.song_match(tr, artist, title) if x.key != t.key and not (x.key in seen or seen.add(x.key))][:5]
         remember(t)
-        rows = [[B(text="🎬 Звук из видео", callback_data=f"dl:{t.key}")]] + kb(tr).inline_keyboard
+        rows = [[B(text="🎬 Звук из видео", callback_data=f"dl:{t.key}")] + ([B(text="🎥 Видео", callback_data=f"vid:{t.key}")] if S.video_ok(t.url) else [])] \
+               + kb(tr).inline_keyboard
         song = f"{S.main_artist(artist)}~{S.music_query(title)}"
         rows += [[B(text=label, callback_data=cut64(f"ver:{v}|{song}")) for v, label in VERSIONS]]
         await m.answer(f"🎵 Это <b>{esc(artist)} — {esc(title)}</b>\nЧто прислать?", parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
@@ -543,6 +553,32 @@ async def link_flow(m: Message, t: S.Track):
         except Exception: pass
         shutil.rmtree(keep, ignore_errors=True)
         await send_track(m, uid, t)   # fall back to the plain behaviour
+
+@dp.callback_query(F.data.startswith("vid:"))
+async def video(c: CallbackQuery):
+    """The video itself from TikTok / Instagram (owner 2026-12-03): Free 4 a day, PRO without a limit."""
+    uid = c.from_user.id; t = track(c.data[4:])
+    if not t or not S.video_ok(t.url): return await c.answer("Видео можно скачать только из TikTok и Instagram", show_alert=True)
+    row = DB.execute("SELECT file_id FROM files WHERE key=?", ("vid:" + t.key,)).fetchone()
+    if not row and not allowed(uid, "vid"):
+        await c.answer()
+        return await c.message.answer(f"⏳ На сегодня всё: {FREE_VID} видео. С PRO — без ограничений.", reply_markup=pro_kb(uid))
+    await c.answer("Готовлю видео…")
+    if row: return await c.message.answer_video(row[0])
+    note = await c.message.answer("⏳ Скачиваю видео…"); path = None
+    try:
+        async with SEM: path = await S.download_video(t.url)
+        sent = await c.message.answer_video(FSInputFile(path, filename="flashmuz.mp4"), supports_streaming=True, caption="🎥 через @FlashMuz_bot")
+        DB.execute("INSERT OR REPLACE INTO files (key, file_id, secs) VALUES (?,?,0)", ("vid:" + t.key, sent.video.file_id)); DB.commit()
+        count(uid, "vid")
+    except Exception as e:
+        logging.warning("video %s: %s", t.key, e)
+        why = f"\n\n🛠 Видно только тебе: {type(e).__name__}: {str(e)[:300]}" if ADMIN and uid == ADMIN else ""
+        await c.message.answer("Не получилось скачать это видео — возможно, оно закрыто или больше 50 МБ." + why)
+    finally:
+        try: await note.delete()
+        except Exception: pass
+        if path: shutil.rmtree(os.path.dirname(path), ignore_errors=True)
 
 @dp.callback_query(F.data.startswith("ver:"))
 async def version(c: CallbackQuery):
@@ -639,7 +675,7 @@ async def unfollow(c: CallbackQuery):
 @dp.message(F.voice | F.audio | F.video | F.video_note | (F.document & F.document.mime_type.startswith("video/")))
 async def recognize(m: Message):
     uid = m.from_user.id
-    if not allowed(uid, "rec"): return await m.answer(f"⏳ На сегодня всё: {FREE_REC} распознаваний. Хочешь дальше без паузы?", reply_markup=pro_kb(uid))
+    if not allowed(uid, "rec"): return await m.answer(f"⏳ На сегодня всё: {mins(FREE_REC)} распознавания. Хочешь дальше без паузы?", reply_markup=pro_kb(uid))
     f = m.voice or m.audio or m.video or m.video_note or m.document
     if (f.file_size or 0) > 20 << 20: return await m.answer("Файл слишком большой. Пришли отрывок покороче (до 20 МБ).")
     note = await m.answer("🎧 Слушаю…"); d = tempfile.mkdtemp(prefix="fr_")
@@ -648,8 +684,8 @@ async def recognize(m: Message):
         await bot.download(f, destination=src)
         await S.to_wav(src, wav)
         res = await S.recognize(wav)
-        count(uid, "rec")
         if not res: return await m.answer("🤷 Не узнал трек. Попробуй отрывок, где музыка громче и без разговоров.")
+        count(uid, "rec", min(REC_LISTEN, int(getattr(f, "duration", 0) or await S.audio_len(wav) or REC_LISTEN)))   # only a found song costs
         artist, title = res
         q = f"{artist} {title}"
         tr = await legal(q, limit=3)
