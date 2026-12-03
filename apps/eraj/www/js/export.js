@@ -5,6 +5,7 @@ import {
   canEncodeVideo, canEncodeAudio,
 } from "mediabunny";
 import { getMedia } from "./media.js";
+import { preloadCubes } from "./luts.js";
 import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
 import { drawLayer, drawMain, layerActive, mbOn, mbWindow, drawLayerMB, matteIds, drawMatted } from "./layers.js";
 import { srcTime, getProp } from "./keyframes.js";
@@ -75,6 +76,7 @@ export async function startRender() {
   showRender();
   try {
     const t0 = performance.now();
+    await preloadCubes(project);
     const { buffer, codec } = await render(project, opts, progress);
     if (cancelled) throw new Error("cancel");
     setStage("Сохраняю в галерею…", 1);

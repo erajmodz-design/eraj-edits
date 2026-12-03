@@ -107,7 +107,7 @@ const cloneV = (v) => (Array.isArray(v) ? structuredClone(v) : v);
 export function getProp(item, prop, local) {
   const keys = item.kf?.[prop]?.length ? item.kf[prop] : item.bk?.[prop];   // section keys win over the quick (base) key
   if (keys?.length) return interp(keys, local);
-  if (prop.startsWith("adj.")) return item.adjust?.[prop.slice(4)] ?? (prop === "adj.lookAmt" ? 100 : 0);
+  if (prop.startsWith("adj.")) return item.adjust?.[prop.slice(4)] ?? (prop === "adj.lookAmt" || prop === "adj.cubeAmt" ? 100 : 0);
   if (prop === "volume") return item.volume ?? 1;
   if (prop === "mb.amt") return item.mblur?.amt ?? 100;   // Моушн-блюр: strength 0-100, keyable
   const mp = maskProp(prop);
@@ -126,7 +126,7 @@ const writePlain = (item, prop, value) => {
 };
 /** Settings the quick key (◆ in the panel) remembers besides the transform: colour settings and volume (owner: like CapCut). */
 export const ADJ_KEYS = ["brightness", "contrast", "saturation", "hue", "blur", "bw", "sepia", "vibrance", "sharpen", "clarity",
-  "highlights", "shadows", "whites", "blacks", "temp", "tint", "fade", "vignette", "grain", "lookAmt"];
+  "highlights", "shadows", "whites", "blacks", "temp", "tint", "fade", "vignette", "grain", "lookAmt", "cubeAmt"];
 /* Маска (owner 2026-12-01): its numbers ride the star key too, so a mask can move between two stars like CapCut. */
 export const MASK_KEYS = ["x", "y", "w", "h", "rot", "feather", "round", "op", "exp"];
 export const MASK_DEF = { x: 0, y: 0, w: 0.6, h: 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0, pts: [] };

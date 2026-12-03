@@ -3,6 +3,7 @@ import { initEditor, openEditor as showEditor, closeEditor, togglePlay, closeSli
 import { projectDuration } from "./timeline.js";
 import { initExport, openExport, startRender } from "./export.js";
 import { deleteMedia, forgetMedia } from "./media.js";
+import { lutLibrary } from "./luts.js";
 import { App, StatusBar, isNative } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
@@ -410,7 +411,8 @@ function saveProject(p) {
 let gcTimer;
 function gcMediaSoon() { clearTimeout(gcTimer); gcTimer = setTimeout(gcMedia, 4000); }
 async function gcMedia() {
-  const used = new Set(projects.flatMap((p) => [...(p.clips || []), ...(p.layers || [])].flatMap((c) => [c.mediaId, c.rev?.mediaId, c.revCache?.id, c.revCache?.src]).filter(Boolean)));
+  const used = new Set(projects.flatMap((p) => [...(p.clips || []), ...(p.layers || [])].flatMap((c) => [c.mediaId, c.rev?.mediaId, c.revCache?.id, c.revCache?.src, c.adjust?.cube?.id]).filter(Boolean)));
+  for (const x of lutLibrary()) used.add(x.id);   // the LUT list keeps its files
   const known = store.get("eraj.media", []);
   const keep = [];
   for (const id of known) {

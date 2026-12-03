@@ -16,6 +16,7 @@ import { makeRig, resetTemplate, rigParts, rigProps, isHair, drawRigOverlay, joi
 import { isNative, Media, Gallery, App } from "./native.js";
 import { reverseMedia } from "./reverse.js";
 import { velFrames } from "./mbframes.js";
+import { lutLibrary, importCube, loadCube, forgetCube, setCubeReady } from "./luts.js";
 
 const $ = (s) => document.querySelector(s);
 let ui; // { save, toast, buzz, dialog, uid, frameSize, seg, settings, aspectOf }
@@ -120,6 +121,7 @@ App?.addListener?.("pause", stopForBackground);
 
 export function initEditor(api) {
   ui = api;
+  setCubeReady(() => { if (!playing) draw(); });
   $("#file-input").addEventListener("change", onFilesPicked);
   $("#tl-scroll").addEventListener("scroll", onScroll, { passive: true });
   $("#track").addEventListener("click", onTrackClick);
@@ -3131,10 +3133,10 @@ class Path2DRecorder {
 
 /* Фильтры (owner 2026-12-01): 12 looks from his list on our shader + the old 11 in «База»; tags on top, a strip of
    tiles showing this frame, strength slider for looks; the picture glides into a new look (0.25 s). */
-const FX_TAGS = [["all", "Все"], ["edit", "Эдиты"], ["mood", "Атмосфера"], ["winter", "Зима"], ["base", "База"]];
+const FX_TAGS = [["all", "Все"], ["lut", "LUT"], ["edit", "Эдиты"], ["mood", "Атмосфера"], ["winter", "Зима"], ["base", "База"]];
 let fxTag = "all";
-function lookThumb(src, id) {
-  const out = applyGL(src, src.width, src.height, { look: id, lookAmt: 100 });
+function lookThumb(src, id, a = { look: id, lookAmt: 100 }) {
+  const out = applyGL(src, src.width, src.height, a);
   const c = document.createElement("canvas"); c.width = src.width; c.height = src.height;
   c.getContext("2d").drawImage(out || src, 0, 0);
   return c.toDataURL("image/jpeg", 0.75);
@@ -3161,36 +3163,48 @@ function fadeLoop() { draw(); if (lookFading()) requestAnimationFrame(fadeLoop);
 function openFilters(item) {
   const sheet = $("#sheet-pick"), body = $("#pick-body");
   const keep = item.adjust;   // thumbnails show this frame without the object's own filter
-  item.adjust = { ...(keep || {}) }; delete item.adjust.look; draw();
+  item.adjust = { ...(keep || {}) }; delete item.adjust.look; delete item.adjust.cube; draw();
   const src = filterThumbSource();
   item.adjust = keep; draw();
   const curOf = () => (item.adjust?.look ? `look:${item.adjust.look}` : `filter:${item.filter && !item.filter.startsWith("look") ? item.filter : "none"}`);
   const usePics = frameIsEmpty(src);   // dark or empty frame: the owner's pictures instead
   const srcFor = (tag) => (usePics && fxPicCanvas(tag)) || src;
-  const tiles = [{ id: "filter:none", name: "Оригинал", tag: "*", img: filterThumb(srcFor("*"), FILTERS[0]) },
+  const PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+  const tiles = [{ id: "cube:add", name: "Загрузить .cube", tag: "lut", add: true },
+    { id: "cube:none", name: "Без LUT", tag: "lut", img: filterThumb(srcFor("lut"), FILTERS[0]) },
+    ...lutLibrary().map((x) => ({ id: `cube:${x.id}`, name: x.name, tag: "lut", lut: x.id })),
+    { id: "filter:none", name: "Оригинал", tag: "*", img: filterThumb(srcFor("*"), FILTERS[0]) },
     ...LOOKS.map((l) => ({ id: `look:${l.id}`, name: l.name, tag: l.tag, img: lookThumb(srcFor(l.tag), l.id) })),
     ...FILTERS.slice(1).map((f) => ({ id: `filter:${f.id}`, name: f.name, tag: "base", img: filterThumb(srcFor("base"), f) }))];
   const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   body.dataset.title = "fx";
   body.innerHTML = `<div class="fx-head"><b>Фильтры</b><button class="adj-ok" data-fxact="done" aria-label="Готово">${OK}</button></div>
     <div class="fx-tags">${FX_TAGS.map(([k, n]) => `<button data-fxtag="${k}" class="${k === fxTag ? "on" : ""}">${n}</button>`).join("")}<i class="fx-ink"></i></div>
-    <div class="fx-strip">${tiles.map((x, k) => `<button data-fx="${x.id}" data-tag="${x.tag}" style="--i:${Math.min(k, 10)}"><span class="fx-img"><img src="${x.img}" alt=""></span><span class="fx-name">${x.name}</span></button>`).join("")}</div>
+    <div class="fx-strip">${tiles.map((x, k) => `<button data-fx="${escapeHtml(x.id)}" data-tag="${x.tag}" class="${x.add ? "fx-add" : ""}" style="--i:${Math.min(k, 10)}"><span class="fx-img">${x.add ? PLUS : `<img src="${x.img || ""}" alt="">`}</span><span class="fx-name">${escapeHtml(x.name)}</span></button>`).join("")}</div>
     <div class="fx-amt"><span>Сила</span><input type="range" class="range adj-range" id="fx-amt" min="0" max="100" step="1"><b id="fx-amt-v"></b></div>`;
   const strip = body.querySelector(".fx-strip"), ink = body.querySelector(".fx-ink"), amt = body.querySelector("#fx-amt");
+  const cubeCur = () => `cube:${item.adjust?.cube?.id || "none"}`;
+  const lutThumbs = () => tiles.filter((x) => x.lut && !x.img).forEach((x) => loadCube(x.lut).then((d) => {
+    if (!d) return;
+    x.img = lookThumb(srcFor("lut"), null, { cube: { id: x.lut }, cubeAmt: 100 });
+    const im = body.querySelector(`[data-fx="cube:${x.lut}"] img`); if (im) im.src = x.img;
+  }).catch(() => {}));
+  const amtProp = () => (fxTag === "lut" ? "adj.cubeAmt" : "adj.lookAmt");
   const paint = () => {
-    const cur = curOf();
-    body.querySelectorAll("[data-fx]").forEach((b) => b.classList.toggle("on", b.dataset.fx === cur));
-    const isLook = cur.startsWith("look:");
+    const cur = curOf(), cc = cubeCur();
+    body.querySelectorAll("[data-fx]").forEach((b) => b.classList.toggle("on", b.dataset.fx === cur || b.dataset.fx === cc));
+    const isLook = fxTag === "lut" ? cc !== "cube:none" : cur.startsWith("look:");
     body.querySelector(".fx-amt").classList.toggle("open", isLook);
     if (isLook) {
-      const v = Math.round(getProp(item, "adj.lookAmt", localOf(item)));
+      const v = Math.round(getProp(item, amtProp(), localOf(item)));
       amt.value = v; $("#fx-amt-v").textContent = `${v}%`;
       amt.style.setProperty("--a", "0%"); amt.style.setProperty("--b", `${v}%`);
     }
   };
   const showTag = (anim) => {
     body.querySelectorAll("[data-fxtag]").forEach((b) => b.classList.toggle("on", b.dataset.fxtag === fxTag));
-    body.querySelectorAll("[data-fx]").forEach((b) => { b.hidden = !(fxTag === "all" || b.dataset.tag === "*" || b.dataset.tag === fxTag); });
+    body.querySelectorAll("[data-fx]").forEach((b) => { const t = b.dataset.tag; b.hidden = fxTag === "lut" ? t !== "lut" : t === "lut" ? true : !(fxTag === "all" || t === "*" || t === fxTag); });
+    paint();
     const on = body.querySelector(`[data-fxtag="${fxTag}"]`);
     if (on) { ink.style.width = `${on.offsetWidth - 16}px`; ink.style.transform = `translateX(${on.offsetLeft + 8}px)`; }
     if (anim) { strip.scrollLeft = 0; strip.animate([{ opacity: 0, transform: "translateX(14px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.9,.3,1)" }); }
@@ -3203,19 +3217,56 @@ function openFilters(item) {
     if (!b || b.classList.contains("on")) return;
     ui.buzz();
     const [kind, id] = b.dataset.fx.split(":");
+    if (kind === "cube") {
+      if (id === "add") return pickCube(item, () => openFilters(item));
+      const ad = { ...(item.adjust || {}) };
+      if (id === "none") { delete ad.cube; delete ad.cubeAmt; if (item.kf) delete item.kf["adj.cubeAmt"]; if (item.bk) delete item.bk["adj.cubeAmt"]; }
+      else { const x = lutLibrary().find((l) => l.id === id); if (!x) return; ad.cube = { id: x.id, name: x.name }; ad.cubeAmt = 100; }
+      item.adjust = ad;
+      commit(); draw(); paint(); renderKeyMarks();
+      return b.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
+    }
     fadeLook(item.id, item.adjust?.look, item.adjust?.lookAmt);   // the picture glides from the old look
     if (kind === "look") { item.adjust = { ...(item.adjust || {}), look: id, lookAmt: 100 }; item.filter = undefined; }
-    else { const f = FILTERS.find((x) => x.id === id); item.filter = id; item.adjust = { ...f.a }; }
+    else { const f = FILTERS.find((x) => x.id === id), cb = item.adjust?.cube; item.filter = id; item.adjust = { ...f.a, ...(cb ? { cube: cb, cubeAmt: item.adjust.cubeAmt } : {}) }; }
     commit(); fadeLoop(); paint();
     b.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
   };
-  amt.oninput = () => { setProp(item, "adj.lookAmt", Number(amt.value), localOf(item), project.fps); paint(); draw(); renderKeyMarks(); };
+  amt.oninput = () => { setProp(item, amtProp(), Number(amt.value), localOf(item), project.fps); paint(); draw(); renderKeyMarks(); };
+  /* hold a LUT tile = remove it from the list (objects using it keep their colour) */
+  let holdT = 0;
+  body.onpointerdown = (e) => {
+    const b = e.target.closest('[data-fx^="cube:lut_"]'); if (!b) return;
+    holdT = setTimeout(async () => {
+      ui.buzz(); const id = b.dataset.fx.slice(5);
+      const ok = await ui.dialog({ title: "Убрать LUT из списка?", text: "Объекты, где он уже стоит, его сохранят.", ok: "Убрать", danger: true });
+      if (ok) { forgetCube(id); b.remove(); }
+    }, 550);
+  };
+  body.onpointerup = body.onpointercancel = body.onpointerleave = () => clearTimeout(holdT);
+  lutThumbs();
   amt.onchange = () => commit();
   sheet.classList.add("fx-mode");
   sheet.classList.remove("hidden");
   $("#sheet-pick")._target = item;
   paint();
   requestAnimationFrame(() => { showTag(false); body.querySelector("[data-fx].on")?.scrollIntoView({ inline: "center", block: "nearest" }); });
+}
+
+/** «Загрузить .cube»: the phone's file picker; the file is parsed as numbers only (luts.js), then put on the object. */
+function pickCube(item, done) {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = ".cube,text/plain,application/octet-stream";
+  inp.onchange = async () => {
+    const f = inp.files?.[0];
+    if (!f) return;
+    try {
+      const x = await importCube(f);
+      item.adjust = { ...(item.adjust || {}), cube: x, cubeAmt: 100 };
+      commit(); draw(); ui.toast(`LUT «${x.name}» добавлен`); done?.();
+    } catch (err) { ui.toast(err.message === "QuotaExceededError" ? "Не хватает места на телефоне" : String(err.message || "Файл не открылся")); }
+  };
+  inp.click();
 }
 
 function filterThumbSource() {

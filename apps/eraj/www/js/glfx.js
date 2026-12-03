@@ -2,6 +2,8 @@
  * One shared GL canvas; applyGL() runs the shader on a picture and returns that canvas to drawImage() at once.
  * Works the same in the preview and in the export (OffscreenCanvas). Values are -100..100 (or 0..100). */
 
+import { cubeData } from "./luts.js";
+
 export const GL_KEYS = ["vibrance", "sharpen", "clarity", "highlights", "shadows", "whites", "blacks", "temp", "tint", "fade", "vignette", "grain"];
 /* Кривые: points [[x, y], ...] in 0..1 per channel (rgb = all, then r, g, b), like CapCut. */
 export const CURVE_CH = ["rgb", "r", "g", "b"];
@@ -26,7 +28,8 @@ const lookOn = (a) => !!a?.look && lookN(a.look) && (a.lookAmt ?? 100) > 0;
 const fades = new Map();
 export function fadeLook(id, from, fromAmt) { fades.set(id, { from: lookN(from), amt: (fromAmt ?? 100) / 100, t0: performance.now() }); }
 export const lookFading = () => [...fades.values()].some((f) => performance.now() - f.t0 < 260);
-export const needsGL = (a, id) => !!a && (GL_KEYS.some((k) => a[k]) || curvesOn(a.curves) || hslOn(a.hsl) || lookOn(a) || (id && fades.has(id)));
+const cubeOn = (a) => !!a?.cube?.id && (a.cubeAmt ?? 100) > 0;   // Импорт LUT (.cube), data from luts.js
+export const needsGL = (a, id) => !!a && (GL_KEYS.some((k) => a[k]) || curvesOn(a.curves) || hslOn(a.hsl) || lookOn(a) || cubeOn(a) || (id && fades.has(id)));
 
 /** Smooth curve through the points that never overshoots (monotone cubic), sampled at x (0..1). */
 export function curveFn(pts) {
@@ -66,7 +69,19 @@ function lutOf(cv) {
 
 const VS = `attribute vec2 p; varying vec2 uv; void main() { uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }`;
 const FS = `precision mediump float;
-varying vec2 uv; uniform sampler2D tx; uniform sampler2D lut; uniform vec2 px;
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+#define HP highp
+#else
+#define HP mediump
+#endif
+varying vec2 uv; uniform sampler2D tx; uniform sampler2D lut; uniform sampler2D cube; uniform vec2 px;
+uniform HP float cubeN; uniform float cubeAmt; uniform vec3 cubeMin, cubeMax;
+vec3 cubeLook(vec3 c) {   // 3D LUT stored as blue slices side by side (n*n x n), trilinear
+  HP float n = cubeN; vec3 k = clamp((c - cubeMin) / (cubeMax - cubeMin), 0.0, 1.0) * (n - 1.0);
+  HP float b0 = floor(k.b); HP float b1 = min(b0 + 1.0, n - 1.0);
+  HP vec2 p = vec2((k.r + 0.5) / (n * n), (k.g + 0.5) / n);
+  return mix(texture2D(cube, p + vec2(b0 / n, 0.0)).rgb, texture2D(cube, p + vec2(b1 / n, 0.0)).rgb, k.b - b0);
+}
 uniform float vib, shp, clr, hi, sh, wh, bl, tmp, tnt, fad, vig, grn, seed, useLut, useHsl;
 uniform vec3 hsl[8]; uniform float hc[8];
 uniform float lookA, lookB, amtA, amtB, lookMix;
@@ -147,11 +162,12 @@ void main() {
     v.z = clamp(v.z * (1.0 + acc.z * 0.6), 0.0, 1.0);
     c = hsv2rgb(v);
   }
+  if (cubeAmt > 0.0) c = mix(c, cubeLook(c), cubeAmt);
   if (useLut > 0.5) c = vec3(texture2D(lut, vec2(c.r * 0.996 + 0.002, 0.5)).r, texture2D(lut, vec2(c.g * 0.996 + 0.002, 0.5)).g, texture2D(lut, vec2(c.b * 0.996 + 0.002, 0.5)).b);
   gl_FragColor = vec4(c, s.a);
 }`;
 
-let gl = null, cv = null, prog = null, U = {}, broken = false, lutTex = null;
+let gl = null, cv = null, prog = null, U = {}, broken = false, lutTex = null, cubeTex = null, cubeId = null;
 
 function init() {
   cv = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(2, 2) : document.createElement("canvas");
@@ -177,8 +193,13 @@ function init() {
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, lutTex);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
     gl.texParameteri(gl.TEXTURE_2D, k, v);
+  cubeTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, cubeTex);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+    gl.texParameteri(gl.TEXTURE_2D, k, v);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.uniform1i(gl.getUniformLocation(prog, "tx"), 0); gl.uniform1i(gl.getUniformLocation(prog, "lut"), 1);
+  gl.uniform1i(gl.getUniformLocation(prog, "tx"), 0); gl.uniform1i(gl.getUniformLocation(prog, "lut"), 1); gl.uniform1i(gl.getUniformLocation(prog, "cube"), 2);
+  for (const n of ["cubeN", "cubeAmt", "cubeMin", "cubeMax"]) U[n] = gl.getUniformLocation(prog, n);
   for (const n of ["lookA", "lookB", "amtA", "amtB", "lookMix"]) U[n] = gl.getUniformLocation(prog, n);
   U.hsl = gl.getUniformLocation(prog, "hsl"); U.hc = gl.getUniformLocation(prog, "hc");
   gl.uniform1fv(U.hc, new Float32Array(HSL_COLORS.map(([, deg]) => deg / 360)));
@@ -215,6 +236,19 @@ export function applyGL(src, w, h, a, seed = 0, id = null) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, lutOf(a.curves));
       gl.activeTexture(gl.TEXTURE0);
     }
+    const cd = cubeOn(a) ? cubeData(a.cube.id) : null;
+    gl.uniform1f(U.cubeAmt, cd ? Math.min(1, (a.cubeAmt ?? 100) / 100) : 0);
+    if (cd) {
+      gl.uniform1f(U.cubeN, cd.n); gl.uniform3fv(U.cubeMin, cd.min); gl.uniform3fv(U.cubeMax, cd.max);
+      if (cubeId !== a.cube.id) {   // upload only when the LUT changes
+        gl.activeTexture(gl.TEXTURE2);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cd.n * cd.n, cd.n, 0, gl.RGBA, gl.UNSIGNED_BYTE, cd.data);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.activeTexture(gl.TEXTURE0);
+        cubeId = a.cube.id;
+      }
+    } else { gl.uniform1f(U.cubeN, 2); gl.uniform3f(U.cubeMin, 0, 0, 0); gl.uniform3f(U.cubeMax, 1, 1, 1); }
     gl.uniform1f(U.vig, v("vignette")); gl.uniform1f(U.grn, v("grain")); gl.uniform1f(U.seed, seed % 97);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
