@@ -38,6 +38,7 @@ const getClip = () => (sel?.type === "clip" ? project.clips.find((c) => c.id ===
 const getLayer = () => (sel?.type === "layer" ? project.layers.find((l) => l.id === sel.id) : null);
 
 const ICON = {
+  grid: '<rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M12 3v18M3 12h9" />',
   mblur: '<circle cx="15" cy="12" r="5" /> <path d="M3 9h6M2 12h6M3 15h6" />',
   done: '<path d="M20 6 9 17l-5-5" />',
   adjust: '<line x1="21" x2="14" y1="4" y2="4" /> <line x1="10" x2="3" y1="4" y2="4" /> <line x1="21" x2="12" y1="12" y2="12" /> <line x1="8" x2="3" y1="12" y2="12" /> <line x1="21" x2="16" y1="20" y2="20" /> <line x1="12" x2="3" y1="20" y2="20" /> <line x1="14" x2="14" y1="2" y2="6" /> <line x1="8" x2="8" y1="10" y2="14" /> <line x1="16" x2="16" y1="18" y2="22" />',
@@ -923,7 +924,7 @@ function updateSelBar() {
     const v = layer.kind === "video";
     $("#obj-name").textContent = layer.fit ? (v ? "Видео" : "Фото") : "Наложение";
     tools = [["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["mblur", "mblur", "Моушн-блюр"], ["adjust", "adjust", "Настроить"],
-      ["filters", "filter", "Фильтры"], ...(v ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
+      ["filters", "filter", "Фильтры"], ["grid", "grid", "Сетка", layer.grid ? "on" : ""], ...(v ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
       ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"],
@@ -3435,6 +3436,7 @@ async function onSelTool(e) {
   if (tool === "key") return keyframeAction();
   if (tool === "reverse" && getLayer()) return reverseTool(getLayer());
   if (tool === "mblur" && getLayer()) return openMBlurWin(getLayer());
+  if (tool === "grid" && getLayer()) return openGridWin(getLayer());
   const qt = getLayer();
   if (qt && ["trimL", "trimR", "mute", "speed"].includes(tool)) return quickTool(tool, qt);
   if (qt && tool === "magnet") return magnetTool(qt);
@@ -4949,5 +4951,67 @@ function openMBlurWin(it) {
       return false;
     },
     reset: () => { it.mblur = { on: false, keys: true, vel: isVid, amt: 100, shutter: 120, phase: "center", q: "auto" }; if (it.kf?.["mb.amt"]) delete it.kf["mb.amt"]; if (it.bk?.["mb.amt"]) delete it.bk["mb.amt"]; },
+  });
+}
+
+/* Сетка (owner 2026-12-03, split screen like FOCUS/PRESSURE reels): pick a layout, tap a cell - the video fills that
+   cell (scale to cover + a rectangle mask at the cell). The values before are kept in it.grid.prev for «Сброс». */
+const GRID_LAYS = [
+  { id: "2v", cells: [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]] },
+  { id: "2h", cells: [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]] },
+  { id: "3v", cells: [[0, 0, 1, 1 / 3], [0, 1 / 3, 1, 1 / 3], [0, 2 / 3, 1, 1 / 3]] },
+  { id: "4", cells: [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]] },
+];
+const GRID_PROPS = ["x", "y", "scale", "rotation", "sx", "sy"];
+function gridPlace(it, lay, cell, gap) {
+  const W = project.width, H = project.height, ctx = canvas().getContext("2d");
+  if (!it.grid) it.grid = { prev: { ...Object.fromEntries(GRID_PROPS.map((k) => [k, it[k]])), mask: it.mask, masks: it.masks,
+    kf: Object.fromEntries(GRID_PROPS.filter((k) => it.kf?.[k]).map((k) => [k, it.kf[k]])) } };
+  const [cx, cy, cw0, ch0] = GRID_LAYS.find((l) => l.id === lay).cells[cell];
+  const g = gap / 2, cw = cw0 * W - (cx > 0 ? g : 0) - (cx + cw0 < 0.999 ? g : 0), ch = ch0 * H - (cy > 0 ? g : 0) - (cy + ch0 < 0.999 ? g : 0);
+  const mx = cx * W + (cx > 0 ? g : 0) + cw / 2, my = cy * H + (cy > 0 ? g : 0) + ch / 2;
+  const s0 = it.scale; it.scale = 1; const b1 = layerBox(ctx, it, W, H); it.scale = s0;
+  const s = Math.max(cw / b1.w, ch / b1.h), base = s * Math.min(b1.w, b1.h);
+  for (const k of GRID_PROPS) { if (it.kf) delete it.kf[k]; if (it.bk) delete it.bk[k]; }
+  Object.assign(it, { x: mx / W, y: my / H, scale: s, rotation: 0, sx: 1, sy: 1 });
+  it.mask = { type: "rect", mode: "add", x: 0, y: 0, w: cw / base, h: ch / base, rot: 0, feather: 0, round: it.grid.round || 0, op: 100, exp: 0, invert: false, pts: [], grid: 1 };
+  it.masks = [];
+  Object.assign(it.grid, { lay, cell, gap });
+}
+function gridOff(it) {
+  const p = it.grid?.prev; if (!p) return;
+  for (const k of GRID_PROPS) it[k] = p[k];
+  it.mask = p.mask; it.masks = p.masks;
+  if (Object.keys(p.kf).length) it.kf = { ...(it.kf || {}), ...p.kf };
+  delete it.grid;
+}
+function openGridWin(it) {
+  const ar = project.width / project.height;
+  const pic = (lay, big) => `<svg viewBox="0 0 ${big ? 100 * ar : 24 * ar} ${big ? 100 : 24}" class="${big ? "gr-big" : ""}" width="${big ? Math.round(150 * ar) : Math.round(36 * ar)}" height="${big ? 150 : 36}">${lay.cells.map(([x, y, w, h], i) => {
+    const S = big ? 100 : 24, X = x * S * ar, Y = y * S, Ww = w * S * ar, Hh = h * S, p = big ? 1.5 : 1;
+    return `<rect ${big ? `data-gcell="${i}" ` : ""}x="${X + p}" y="${Y + p}" width="${Ww - 2 * p}" height="${Hh - 2 * p}" rx="${big ? 3 : 1.5}"/>${big ? `<text x="${X + Ww / 2}" y="${Y + Hh / 2}">${i + 1}</text>` : ""}`; }).join("")}</svg>`;
+  let lay = it.grid?.lay || "2v", gap = it.grid?.gap || 0;
+  openMkWindow(it, {
+    title: "Сетка",
+    html: `<div class="mw-body gr-body"><div class="gr-lays">${GRID_LAYS.map((l) => `<button data-glay="${l.id}" aria-label="Сетка ${l.cells.length}">${pic(l)}</button>`).join("")}</div>
+      <div class="gr-cells" id="gr-cells"></div><p class="gr-hint">Нажми на часть — видео встанет в неё</p>
+      <div class="mw-ch gr-gap"><span class="mw-l">Зазор</span>${[0, 4, 8, 16].map((q) => `<button data-ggap="${q}">${q ? q + " px" : "Нет"}</button>`).join("")}</div></div>`,
+    paint: (b) => {
+      b.querySelectorAll("[data-glay]").forEach((x) => x.classList.toggle("on", x.dataset.glay === lay));
+      const L = GRID_LAYS.find((l) => l.id === lay), box = b.querySelector("#gr-cells");
+      if (box.dataset.lay !== lay) { box.innerHTML = pic(L, true); box.dataset.lay = lay; }
+      box.querySelectorAll("[data-gcell]").forEach((r) => r.classList.toggle("on", it.grid?.lay === lay && Number(r.dataset.gcell) === it.grid.cell));
+      b.querySelectorAll("[data-ggap]").forEach((x) => x.classList.toggle("on", Number(x.dataset.ggap) === gap));
+    },
+    click: (e) => {
+      const l = e.target.closest("[data-glay]")?.dataset.glay;
+      if (l) { lay = l; return true; }
+      const c = e.target.closest("[data-gcell]")?.dataset.gcell;
+      if (c != null) { gridPlace(it, lay, Number(c), gap); return true; }
+      const gp = e.target.closest("[data-ggap]")?.dataset.ggap;
+      if (gp != null) { gap = Number(gp); if (it.grid) gridPlace(it, it.grid.lay, it.grid.cell, gap); return true; }
+      return false;
+    },
+    reset: () => { gridOff(it); gap = 0; },
   });
 }
