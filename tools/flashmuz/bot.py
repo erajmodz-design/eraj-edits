@@ -21,7 +21,7 @@ async def legal(query: str = "", limit: int = 6) -> list:
 logging.basicConfig(level=logging.INFO)
 bot = Bot(os.environ["BOT_TOKEN"]); dp = Dispatcher()
 FREE_DL = int(os.environ.get("FM_FREE_DL", "10"))     # downloads per day without VIP
-FREE_REC = int(os.environ.get("FM_FREE_REC", "180"))  # SECONDS of sound recognised per day without PRO (owner 2026-12-03: 3 minutes)
+FREE_REC = int(os.environ.get("FM_FREE_REC_SECS", "180"))  # (the old FM_FREE_REC=5 in .env counted tries, ignored) SECONDS of sound recognised per day without PRO (owner 2026-12-03: 3 minutes)
 FREE_VID = int(os.environ.get("FM_FREE_VID", "4"))    # TikTok / Instagram videos per day without PRO (owner 2026-12-03)
 REC_LISTEN = 20                                        # Shazam hears at most this many seconds of a clip: only they are counted
 ADMIN = int(os.environ.get("FM_ADMIN_ID", "0"))       # the owner's Telegram id: only he sees /stats
@@ -137,7 +137,7 @@ async def pro_invoice_link(uid: int, plan: str) -> str:
     title = {"first": "FlashMuz PRO · первый месяц", "month": "FlashMuz PRO · месяц", "year": "FlashMuz PRO · год"}[plan]
     price = price_for(uid, plan)
     if price < PRICES[plan]: title += f" · скидка −{discount(uid)['pct']}%"
-    return await bot.create_invoice_link(title=title, description="Без лимитов, без рекламы, новинки любимых авторов.",
+    return await bot.create_invoice_link(title=title, description="Без лимитов: треки, видео из TikTok и Instagram, распознавание. Без рекламы.",
                                          payload=f"pro:{plan}:{uid}", currency="XTR", prices=[LabeledPrice(label=title, amount=price)])
 
 def pro_kb(uid: int):
@@ -154,7 +154,7 @@ async def pro_cmd(m: Message):
         return await m.answer(f"👑 У тебя PRO до {time.strftime('%d.%m.%Y', time.localtime(u['until']))}." if u["until"] else "👑 У тебя PRO.")
     d = discount(m.from_user.id)
     sale = f"\n\n🏷 Твоя скидка −{d['pct']}% {PLAN_WORD[d['plan']]} до {time.strftime('%d.%m', time.localtime(d['until']))}" if d else ""
-    await m.answer("👑 <b>FlashMuz PRO</b>\n\n• Слушай треки целиком в приложении\n• Качай сколько хочешь, без паузы\n• Узнавай любой трек из ТикТока\n• Ни одной рекламы\n• Новинки любимых авторов первым\n\n🎟 Есть промокод? /promo" + sale,
+    await m.answer("👑 <b>FlashMuz PRO</b>\n\n• Слушай треки целиком в приложении\n• Качай сколько хочешь, без паузы\n• Видео из TikTok и Instagram без лимита\n• Узнавай треки без ограничения по времени\n• Ни одной рекламы\n• Новинки любимых авторов первым\n\n🎟 Есть промокод? /promo" + sale,
                    parse_mode="HTML", reply_markup=pro_kb(m.from_user.id))
 
 @dp.callback_query(F.data.startswith("pro:"))
