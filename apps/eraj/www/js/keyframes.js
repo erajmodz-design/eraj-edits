@@ -102,6 +102,7 @@ export function getProp(item, prop, local) {
   if (prop.startsWith("adj.")) return item.adjust?.[prop.slice(4)] ?? (prop === "adj.lookAmt" ? 100 : 0);
   if (prop === "volume") return item.volume ?? 1;
   if (prop.startsWith("mask.")) return item.mask?.[prop.slice(5)] ?? MASK_DEF[prop.slice(5)] ?? 0;
+  if (prop.startsWith("bone.")) return item.rig?.ang?.[prop.slice(5)] ?? 0;   // Кости: joint angle in degrees
   const v = holder(item)[prop];
   return v ?? DEFAULTS[prop];
 }
@@ -109,6 +110,7 @@ const writePlain = (item, prop, value) => {
   if (prop.startsWith("adj.")) { item.adjust ??= {}; item.adjust[prop.slice(4)] = value; }
   else if (prop === "volume") item.volume = value;
   else if (prop.startsWith("mask.")) { if (item.mask) item.mask[prop.slice(5)] = value; }
+  else if (prop.startsWith("bone.")) { if (item.rig) (item.rig.ang ??= {})[prop.slice(5)] = value; }
   else holder(item)[prop] = value;
 };
 /** Settings the quick key (◆ in the panel) remembers besides the transform: colour settings and volume (owner: like CapCut). */
@@ -119,7 +121,8 @@ export const MASK_KEYS = ["x", "y", "w", "h", "rot", "feather", "round", "op", "
 export const MASK_DEF = { x: 0, y: 0, w: 0.6, h: 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0 };
 const baseKeyProps = (item) => [...ALL_PROPS(item), ...(item.type !== "audio" ? ADJ_KEYS.map((k) => "adj." + k) : []),
   ...(item.mask && item.mask.type !== "pen" ? MASK_KEYS.map((k) => "mask." + k) : item.mask ? ["mask.x", "mask.y", "mask.rot", "mask.feather", "mask.op", "mask.exp"] : []),   // the star = every section (owner 2026-12-01)
-  ...((item.type === "media" && item.kind === "video") || item.type === "audio" ? ["volume"] : [])];
+  ...((item.type === "media" && item.kind === "video") || item.type === "audio" ? ["volume"] : []),
+  ...(item.rig ? item.rig.j.filter((j) => j.name).map((j) => "bone." + j.id) : [])];   // the star keeps the pose too
 
 /** All transform values at `local` seconds. */
 export function transformAt(item, local) {

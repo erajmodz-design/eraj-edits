@@ -9,6 +9,7 @@ import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
 import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
+import { makeRig, resetTemplate, rigParts, rigProps, isHair, drawRigOverlay, jointNear, partNear, pullTo, paintAt, frameToBox, setRigRest } from "./rig.js";
 import { isNative, Media, Gallery, App } from "./native.js";
 
 const $ = (s) => document.querySelector(s);
@@ -96,6 +97,7 @@ const KEY_STAR = "M12 1.6Q15.4 8.6 22.4 12Q15.4 15.4 12 22.4Q8.6 15.4 1.6 12Q8.6
 const LOGO_STAR = "M12.00 1.00 L13.31 8.89 L16.83 7.17 L15.11 10.69 L23.00 12.00 L15.11 13.31 L16.83 16.83 L13.31 15.11 L12.00 23.00 L10.69 15.11 L7.17 16.83 L8.89 13.31 L1.00 12.00 L8.89 10.69 L7.17 7.17 L10.69 8.89Z";
 const STAR_SVG = `<svg viewBox="0 0 24 24" class="star-ico"><path d="${LOGO_STAR}"/></svg>`;
 const KEY_SVG = `<svg viewBox="0 0 24 24" class="key-ico"><path class="kd" d="${KEY_STAR}"/><path class="kp" d="M12 9.3v5.4M9.3 12h5.4"/><path class="km" d="M9.3 12h5.4"/></svg>`;
+ICON.bones = '<circle cx="12" cy="4.5" r="2.2"/><path d="M12 7v6.5M12 13.5l-3.5 7M12 13.5l3.5 7M12 9l-5 3.5M12 9l4.5-2.5"/><circle cx="16.5" cy="6.5" r="1.3"/>';
 const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 
 /** Leaving the app (home button, another app, screen off) stops every sound and video (owner 2026-12-01:
@@ -119,6 +121,7 @@ export function initEditor(api) {
   $("#obj-panel").addEventListener("click", onSelTool);
   $("#pick-body").addEventListener("click", onPick);
   setupPinch(); setupTrim(); setupKeyDrag(); setupRowDrag();
+  setupRigStage();
   setupStageGestures();
   $("#audio-input").addEventListener("change", onAudioPicked);
   $("#add-panel").addEventListener("click", onAddPanel);
@@ -382,6 +385,10 @@ function draw() {
     ctx.stroke(); ctx.restore();
   }
   drawMotionPath(ctx, W, H);
+  if (rigMode && tfItem?.rig && !playing && layerActive(tfItem, t)) {   // Кости: skeleton over the picture (never exported)
+    const local = t - tfItem.start, l = layerAt(tfItem, local);
+    drawRigOverlay(ctx, l, layerBox(ctx, l, W, H), W, H, local, tfTool, rigSel);
+  }
   if (false && selLayer && selLayer.type !== "audio" && layerActive(selLayer, t)) {   // no dashed outline around the selected object (owner 2026-11-29)
     const cur = layerAt(selLayer, t - selLayer.start);
     const box = layerBox(ctx, cur, W, H);
@@ -874,7 +881,7 @@ function updateSelBar() {
       ["filters", "filter", "Фильтры"], ...(v ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
-      ["magic", "magic", "Колдовать", "magic"],
+      ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"],
       SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), ["mask", "mask", "Маска"], SOON("reverse", "reverse", "Реверс"),
       SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), SOON("track", "track", "Захват объекта"),
       ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
@@ -889,7 +896,8 @@ function updateSelBar() {
       : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
     tools = [...specific, ["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"],
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
-      ["up", "up", "Выше"], ["down", "down", "Ниже"], ["magic", "magic", "Колдовать", "magic"], ["mask", "mask", "Маска"], SOON("track", "track", "Захват объекта")];
+      ["up", "up", "Выше"], ["down", "down", "Ниже"], ...(layer.type === "media" && layer.kind !== "video" ? [["rig", "bones", "Кости"]] : []),
+      ["magic", "magic", "Колдовать", "magic"], ["mask", "mask", "Маска"], SOON("track", "track", "Захват объекта")];
   }
   // quick row like Alight Motion: speed, cut before / cut / cut after the line, mute, ◆ key
   const it = clip || layer, isVid = it.kind === "video" || it.type === "audio";
@@ -1079,6 +1087,12 @@ function propDefs(item) {
 /** Channels = what a field, ruler or touchpad edits, in panel units. Ширина/Высота combine the size with sx/sy. */
 function tfChannel(id) {
   const it = tfItem, defs = propDefs(it), sk = scaleKey(it), fps = project.fps;
+  if (id === "ang") {   // Кости: angle of the chosen part
+    const prop = "bone." + rigSel;
+    return { label: "Угол", unit: "°", min: -720, max: 720, per: 4, keys: [prop],
+      get: () => Math.round(getProp(it, prop, localOf(it)) * 10) / 10,
+      set: (u) => setProp(it, prop, Math.round(clampN(u, -720, 720) * 10) / 10, localOf(it), fps) };
+  }
   if (id === "w" || id === "h") {
     const d = defs[sk], axis = id === "w" ? "sx" : "sy", other = id === "w" ? "sy" : "sx";
     const base = () => d.toUi(getProp(it, sk, localOf(it)));
@@ -1109,6 +1123,9 @@ const TF_TOOLS = {
   tilt: { fields: ["rotY", "rotX"], view: "pad", pad: ["rotY", "rotX"], hint: "Проведите здесь — 3D-поворот" },
   opacity: { fields: ["opacity"], view: "ruler" },
   speed: { fields: [], rows: ["speed"], view: "speed" },
+  bone: { fields: ["ang"], view: "rig", pad: ["ang"], hint: "Тяни здесь или прямо за сустав на картинке", rig: true },
+  rigset: { fields: [], view: "rigset", rig: true },
+  rigbrush: { fields: [], view: "rigbrush", rig: true },
 };
 const toolChannels = (tool) => { const d = TF_TOOLS[tool]; return [...d.fields, ...(d.rows || [])]; };
 function toolKeys(tool, item) {
@@ -1117,6 +1134,156 @@ function toolKeys(tool, item) {
   try { return [...new Set(toolChannels(tool).flatMap((c) => tfChannel(c).keys))]; } finally { tfItem = keep; }
 }
 const rulerChannel = () => (tfTool === "scale" ? tfActive : TF_TOOLS[tfTool].fields[0]);
+
+/* ---------- Кости (owner 2026-12-03, "мини-блендер"): the transform screen with its own right column ----------
+   Двигать = pick a part on the left (or tap a bone), pull a joint on the picture or turn on the pad, ◆ = key;
+   Кости = drag the circles onto the joints; Кисть = paint what belongs to the chosen part; Сброс. */
+let rigMode = false, rigSel = "shL", rigErase = false, tfRightHtml = null;
+const RIG_ICONS = {
+  bone: '<path d="M12 2v20M2 12h20"/><path d="m15 19-3 3-3-3M19 9l3 3-3 3M5 9l-3 3 3 3M9 5l3-3 3 3"/>',
+  rigset: ICON.bones,
+  rigbrush: '<path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/>',
+  reset: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+};
+function rigRight(on) {
+  const r = document.querySelector("#tf-panel .tf-right");
+  tfRightHtml ??= r.innerHTML;
+  const b = (id, name, attr) => `<button ${attr}="${id}" aria-label="${name}"><svg viewBox="0 0 24 24">${RIG_ICONS[id]}</svg><span>${name}</span></button>`;
+  r.innerHTML = on ? b("bone", "Двигать", "data-tool2") + b("rigset", "Кости", "data-tool2") + b("rigbrush", "Кисть", "data-tool2") + b("reset", "Сброс", 'data-tf="rigreset" data-x') : tfRightHtml;
+}
+function openRig(item) {
+  if (!item.rig) { item.rig = makeRig(); commit(); }
+  rigMode = true;
+  if (!rigParts(item.rig).some((j) => j.id === rigSel)) rigSel = "shL";
+  tfTool = item.rig.ready ? "bone" : "rigset";
+  rigRight(true);
+  openTransform(item);
+}
+const partName = (id) => tfItem?.rig?.j.find((j) => j.id === id)?.name || "";
+function rigCenter(fields) {
+  const rig = tfItem.rig, keep = $("#rig-parts")?.scrollTop || 0;
+  rigCenter._keep = keep;
+  const chips = rigParts(rig).map((j) => `<button data-rigp="${j.id}" class="${j.id === rigSel ? "on" : ""}${rigProps(tfItem).includes("bone." + j.id) && tfItem.kf?.["bone." + j.id]?.length ? " keyed" : ""}"></button>`).join("");
+  let main = "";
+  if (tfTool === "bone") {
+    main = fields + (isHair(rigSel) ? `<div class="rig-sway"><small>Покачивание</small><input type="range" class="range" id="rig-sway" min="0" max="100" step="1"><b id="rig-sway-v"></b></div>` : "")
+      + `<div id="tf-pad" class="tf-pad"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span>${TF_TOOLS.bone.hint}</span></div>`;
+  } else if (tfTool === "rigset") {
+    main = `<div class="rig-hint"><b>Поставь кости</b><p>Перетащи кружки на суставы: плечи, локти, кисти, колени, голову и пряди волос. Пока ставишь — картинка не гнётся.</p>
+      <div class="rig-btns"><button data-rigx="template">Шаблон заново</button><button data-rigx="ready" class="primary">Готово</button></div></div>`;
+  } else {
+    main = `<div class="rig-hint"><b id="rig-brush-t"></b><p>Проведи пальцем по картинке там, что должно двигаться вместе с этой частью. Если гнётся лишнее (бок кофты за рукой) — закрась его частью «Тело».</p>
+      <div class="rig-btns"><button data-rigx="erase" class="${rigErase ? "on" : ""}">Ластик</button><button data-rigx="clearpaint">Стереть всё</button></div></div>`;
+  }
+  return `<div class="rig-parts" id="rig-parts">${chips}</div><div class="rig-main">${main}</div>`;
+}
+/** Fills the text parts after the HTML is in place (names go in as text, never as HTML). */
+function bindRig() {
+  const rig = tfItem.rig, list = $("#rig-parts");
+  if (list) {
+    const parts = rigParts(rig);
+    list.querySelectorAll("[data-rigp]").forEach((b, i) => { b.textContent = parts[i].name; });
+    list.scrollTop = rigCenter._keep || 0;
+    list.querySelector(".on")?.scrollIntoView({ block: "nearest" });
+  }
+  const bt = $("#rig-brush-t");
+  if (bt) bt.textContent = `Кисть: «${partName(rigSel)}»`;
+  const sw = $("#rig-sway");
+  if (sw) {
+    sw.value = rig.sway ?? 50; $("#rig-sway-v").textContent = sw.value;
+    sw.addEventListener("input", () => { rig.sway = Number(sw.value); $("#rig-sway-v").textContent = sw.value; draw(); });
+    sw.addEventListener("change", () => commit());
+  }
+}
+/** Removes every key of every bone (and the plain pose). */
+function dropBoneKeys(item) {
+  for (const store of [item.kf, item.bk]) if (store) for (const p of Object.keys(store)) if (p.startsWith("bone.")) delete store[p];
+  if (item.kf && !Object.keys(item.kf).length) delete item.kf;
+  if (item.rig) item.rig.ang = {};
+}
+async function rigReset(pose = false) {
+  const rig = tfItem?.rig;
+  if (!rig) return;
+  if (tfTool === "rigbrush" && !pose) {
+    const ok = await ui.dialog({ title: "Стереть закраску?", text: "Все части снова будут двигаться сами по ближайшей кости.", ok: "Стереть", danger: true });
+    if (ok) { rig.paint = {}; rig.v++; commit(); draw(); }
+    return;
+  }
+  if (tfTool === "rigset" && !pose) {
+    const ok = await ui.dialog({ title: "Поставить скелет заново?", text: "Кружки вернутся на места шаблона.", ok: "Заново" });
+    if (ok) { resetTemplate(rig); commit(); draw(); }
+    return;
+  }
+  const ok = await ui.dialog({ title: "Сбросить позу?", text: "Все части вернутся на место, ключи костей удалятся.", ok: "Сбросить", danger: true });
+  if (!ok) return;
+  dropBoneKeys(tfItem); commit(); renderKeyMarks(); renderTransform(); draw();
+}
+/** Fingers on the picture in the Кости screen: pull joints, place them, or paint. Nothing else moves the layer here. */
+function setupRigStage() {
+  const scr = $("#screen-editor"), wrap = $(".stage-wrap");
+  let g = null, raf = 0;
+  const live = (e) => rigMode && tfItem?.rig && !tfCurve && e.target.closest?.(".stage-wrap");
+  const frameOf = (e) => {
+    const c = canvas(), r = c.getBoundingClientRect();
+    return [((e.clientX - r.left) / r.width) * c.width, ((e.clientY - r.top) / r.height) * c.height, c.width / r.width];
+  };
+  const scene = () => {
+    const c = canvas(), local = localOf(tfItem), l = layerAt(tfItem, local);
+    return { l, local, box: layerBox(c.getContext("2d"), l, c.width, c.height), W: c.width, H: c.height };
+  };
+  const redraw = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); paintTransform(false); }); };
+  const brush = (e) => {
+    const [px, py] = frameOf(e), { l, box, W, H } = scene(), [u, v] = frameToBox(l, box, W, H, px, py);
+    return paintAt(tfItem.rig, box.w / box.h, u, v, 0.05, rigErase ? null : rigSel);
+  };
+  scr.addEventListener("pointerdown", (e) => {
+    if (!live(e)) return;
+    e.stopPropagation(); e.preventDefault();
+    if (g || !layerActive(tfItem, t)) return;
+    pause();
+    const [px, py, k] = frameOf(e), { l, local, box, W, H } = scene(), reach = 28 * k;
+    if (tfTool === "rigbrush") { g = { mode: "brush" }; brush(e); redraw(); }
+    else {
+      const j = jointNear(l, box, W, H, local, tfTool, px, py, reach);
+      if (!j) {   // a tap on a bone picks that part
+        const p = tfTool === "bone" && partNear(l, box, W, H, local, px, py, reach);
+        if (p && p.id !== rigSel) { ui.buzz(); rigSel = p.id; renderKeyMarks(); renderTransform(); draw(); }
+        return;
+      }
+      g = { mode: tfTool === "rigset" ? "set" : "pull", j };
+      if (g.mode === "set") { rigSel = j.name ? j.id : rigSel; }
+      ui.buzz();
+    }
+    g.id = e.pointerId;
+    try { wrap.setPointerCapture(e.pointerId); } catch {}
+  }, true);
+  scr.addEventListener("pointermove", (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    e.stopPropagation();
+    if (g.mode === "brush") { if (brush(e)) redraw(); g.moved = true; return; }
+    const [px, py] = frameOf(e), { l, local, box, W, H } = scene(), [u, v] = frameToBox(l, box, W, H, px, py);
+    if (g.mode === "set") { g.j.u = clampN(u, -0.4, 1.4); g.j.v = clampN(v, -0.4, 1.4); tfItem.rig.v++; }
+    else {
+      const ang = {};
+      for (const j of rigParts(tfItem.rig)) ang[j.id] = getProp(tfItem, "bone." + j.id, local);
+      const res = pullTo(tfItem.rig, ang, box.w / box.h, g.j.id, u, v);
+      for (const [id, a] of Object.entries(res)) setProp(tfItem, "bone." + id, a, local, project.fps);
+      const first = Object.keys(res)[0];
+      if (first && first !== rigSel && !g.picked) { g.picked = true; rigSel = first; renderTransform(); renderKeyMarks(); }
+    }
+    g.moved = true;
+    redraw();
+  }, true);
+  const up = (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    e.stopPropagation();
+    const moved = g.moved; g = null;
+    if (moved) { commit(); renderKeyMarks(); paintTransform(true); }
+    draw();
+  };
+  scr.addEventListener("pointerup", up, true);
+  scr.addEventListener("pointercancel", up, true);
+}
 
 function openTransform(item) {
   pause();
@@ -1141,7 +1308,8 @@ function closeTransform() {
   $("#tf-menu").classList.add("hidden");
   $("#screen-editor").classList.remove("tf-mode", "tf-clip", "tf-layer");
   setTfZoom(1);
-  if (tfTool === "speed") tfTool = "move";
+  if (tfTool === "speed" || TF_TOOLS[tfTool]?.rig) tfTool = "move";
+  if (rigMode) { rigMode = false; setRigRest(null); rigRight(false); }
   tfItem = null;
   commit();
   requestAnimationFrame(() => { if (project) { fitStage(); renderTimeline(); } });
@@ -1177,7 +1345,8 @@ const LINK_ICON = (on) => on
 
 function renderTransform() {
   if (!tfItem) return;
-  $("#tf-top b").textContent = tfTool === "speed" ? "Скорость" : "Перемещение и изменение";
+  $("#tf-top b").textContent = rigMode ? "Кости" : tfTool === "speed" ? "Скорость" : "Перемещение и изменение";
+  setRigRest(rigMode && tfTool === "rigset" ? tfItem.id : null);
   $("#tf-panel").classList.toggle("speed", tfTool === "speed");
   document.querySelectorAll("#tf-panel [data-tool2]").forEach((b) => b.classList.toggle("on", b.dataset.tool2 === tfTool));
   $("#tf-more").classList.toggle("on", tfTool === "tilt" || tfTool === "opacity");
@@ -1193,6 +1362,8 @@ function renderTransform() {
     if (def.link) fields.splice(1, 0, `<button class="tf-link ${tfLink ? "on" : ""}" data-tf="link" aria-label="Связать ширину и высоту">${LINK_ICON(tfLink)}</button>`);
     html += `<div class="tf-values">${fields.join("")}</div>`;
   }
+  if (def.rig) { box.classList.add("rigc"); box.innerHTML = rigCenter(html); bindTfControls(); bindRig(); paintTransform(true); return; }
+  box.classList.remove("rigc");
   if (def.view === "pad") html += `<div id="tf-pad" class="tf-pad"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span>${def.hint}</span></div>`;
   if (def.view === "speed") html += `<div class="spd-modes">${SPD_MODES.map(([id, name, ic]) => `<button data-spm="${id}" class="${id === tfSpeedMode ? "on" : ""}" aria-label="${name}">${ic}</button>`).join("")}</div>
     <div class="spd"><b id="spd-v"></b><div class="spd-row"><i class="spd-ico">${SPD_SLOW}</i>
@@ -1252,7 +1423,7 @@ function setupPad(pad) {
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     last = { x: e.clientX, y: e.clientY, id: e.pointerId };
     const [a, b] = TF_TOOLS[tfTool].pad;
-    raw = { a: tfChannel(a).get(), b: tfChannel(b).get() };
+    raw = { a: tfChannel(a).get(), b: b ? tfChannel(b).get() : 0 };
     pad.classList.add("active");
     pad.classList.toggle("fine", pts.size >= 2);
   });
@@ -1261,8 +1432,9 @@ function setupPad(pad) {
     const fine = pts.size >= 2 ? 0.1 : 1;
     const dx = (e.clientX - last.x) * fine, dy = (e.clientY - last.y) * fine;
     last = { x: e.clientX, y: e.clientY, id: e.pointerId };
-    const [a, b] = TF_TOOLS[tfTool].pad, ca = tfChannel(a), cb = tfChannel(b);
-    if (tfTool === "move") {
+    const [a, b] = TF_TOOLS[tfTool].pad, ca = tfChannel(a), cb = b && tfChannel(b);
+    if (!cb) { raw.a += (dx - dy) * 0.5; ca.set(raw.a); }   // Кости: one angle, any direction turns it
+    else if (tfTool === "move") {
       const k = project.width / (canvas().getBoundingClientRect().width || 1) * 0.6;
       raw.a += dx * k; raw.b -= dy * k;
       // snap to the centre lines; red guides while snapped
@@ -1363,7 +1535,7 @@ function paintTransform(scroll = true) {
     $("#spd-len").textContent = tfItem.kf?.speed?.length ? "Скорость меняется по ключам" : `Длина ${tfItem.duration.toFixed(2)} с`;
   }
   const keys = toolKeys(tfTool);
-  $("#tf-key").classList.toggle("on", keys.every((p) => hasKeyAt(tfItem, local, fps, p)));
+  $("#tf-key").classList.toggle("on", keys.length > 0 && keys.every((p) => hasKeyAt(tfItem, local, fps, p)));
 }
 
 /* the 4 buttons above the speed slider (Alight's time remap): what stays in place when the speed changes */
@@ -1602,7 +1774,29 @@ function setupTransformPanel() {
         commit(); draw(); renderTfCurve();
         return ui.toast(on ? "Выход за пределы: включён" : "Выход за пределы: выключен");
       }
+      if (cm === "rigpose") return rigReset(true);
+      if (cm === "rigoff") {
+        const ok = await ui.dialog({ title: "Убрать кости?", text: "Скелет, поза и ключи костей удалятся, картинка станет обычной.", ok: "Убрать", danger: true });
+        if (!ok) return;
+        dropBoneKeys(tfItem); delete tfItem.rig; commit(); closeTransform(); return draw();
+      }
       tfTool = cm; tfCurve = false; renderKeyMarks(); return renderTransform();
+    }
+    const rp = e.target.closest("[data-rigp]");
+    if (rp) { ui.buzz(); rigSel = rp.dataset.rigp; tfCurve = false; paintTransform._seg = null; renderKeyMarks(); renderTransform(); return draw(); }
+    const rx = e.target.closest("[data-rigx]");
+    if (rx) {
+      ui.buzz();
+      const rig = tfItem.rig, x = rx.dataset.rigx;
+      if (x === "ready") { rig.ready = true; tfTool = "bone"; commit(); renderKeyMarks(); renderTransform(); return draw(); }
+      if (x === "template") {
+        const ok = await ui.dialog({ title: "Поставить скелет заново?", text: "Кружки вернутся на места шаблона, закраска кистью сотрётся. Поза и ключи останутся.", ok: "Заново" });
+        if (ok) { resetTemplate(rig); commit(); draw(); }
+        return;
+      }
+      if (x === "erase") { rigErase = !rigErase; return renderTransform(); }
+      if (x === "clearpaint") return rigReset();
+      return;
     }
     const pk = e.target.closest("[data-pk]");
     if (pk) {
@@ -1655,6 +1849,7 @@ function setupTransformPanel() {
         ? `<button data-tfm="ccopy">Копировать кривую</button><button data-tfm="cpaste">Вставить кривую</button>
            <button data-tfm="cpasteall">Вставить кривую во все ключи</button>
            <button data-tfm="cover" class="${s.from.o ? "on" : ""}">Выход за пределы ${s.from.o ? "✓" : ""}</button>`
+        : rigMode ? `<button data-tfm="rigpose">Сбросить позу</button><button data-tfm="rigoff">Убрать кости</button>`
         : `<button data-tfm="tilt">3D-поворот</button><button data-tfm="opacity">Прозрачность</button><button data-tfm="reset">Сбросить всё</button>`;
       return menu.classList.toggle("hidden");
     }
@@ -1683,8 +1878,10 @@ function setupTransformPanel() {
       commit(); draw(); paintTransform(true); renderKeyMarks(); updateKfButton();
       return;   // no caption (owner 2026-12-01): the star lighting up says it
     }
+    if (v === "rigreset") return rigReset();
     if (v === "key") {
       const local = localOf(tfItem), props = toolKeys(tfTool);
+      if (!props.length) return ui.toast("Ключи ставятся в «Двигать»");
       const all = props.every((p) => hasKeyAt(tfItem, local, project.fps, p));
       for (const p of props) if (all === hasKeyAt(tfItem, local, project.fps, p)) toggleKeyProp(tfItem, p, local, project.fps);
       commit(); draw(); paintTransform(true); renderKeyMarks();
@@ -1717,7 +1914,7 @@ const needKeysDialog = () => ui.dialog({ title: "Требуются ключев
 /** "Кривые" tool: needs two keys (Alight Motion asks the same), then opens the curve view of the transform screen. */
 function openCurvesTool(item) {
   pause();
-  const keyed = Object.keys(TF_TOOLS).find((tool) => toolKeys.call(null, tool, item).some((p) => item.kf?.[p]?.length >= 2));
+  const keyed = Object.keys(TF_TOOLS).filter((tool) => !TF_TOOLS[tool].rig).find((tool) => toolKeys.call(null, tool, item).some((p) => item.kf?.[p]?.length >= 2));
   if (!keyed) return needKeysDialog();
   tfTool = keyed;
   openTransform(item);
@@ -3242,6 +3439,7 @@ async function layerTool(tool, l) {
   if (tool === "adjust") return openAdjust(l);
   if (tool === "filters") return openFilters(l);
   if (tool === "mask") return openMask(l);
+  if (tool === "rig") return openRig(l);
   if (tool === "anim") return openAnims(l);
   if (tool === "color") return openColors(l);
   if (tool === "outline") { l.outline = !l.outline; commit(); return draw(); }

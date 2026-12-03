@@ -4,6 +4,7 @@ import { drawShape } from "./shapes.js";
 import { animState } from "./anim.js";
 import { drawFit } from "./timeline.js";
 import { transformAt, layerAt } from "./keyframes.js";
+import { drawRigged } from "./rig.js";
 import { applyGL, needsGL } from "./glfx.js";
 
 export const TEXT_STYLES = [
@@ -262,7 +263,12 @@ export function drawLayer(ctx, l, W, H, t, source) {
     else if (l.type === "text") drawText(c, l, W, box);
     else if (l.type === "shape") drawShape(c, l, box.w, box.h);
     else if (l.type === "shape3d") c.drawImage(render3D(l, t - l.start, box.w * st.scale), -box.w / 2, -box.h / 2, box.w, box.h);
-    else { c.filter = filterOf(l.adjust, W); c.drawImage(graded(source.img, Math.min(box.w, W * 1.5), Math.min(box.h, H * 1.5), l.adjust, seedOf(t), l.id), -box.w / 2, -box.h / 2, box.w, box.h); }
+    else {
+      c.filter = filterOf(l.adjust, W);
+      const pic = graded(source.img, Math.min(box.w, W * 1.5), Math.min(box.h, H * 1.5), l.adjust, seedOf(t), l.id);
+      if (l.rig) drawRigged(c, pic, box.w, box.h, l, t - l.start);   // Кости: the picture bends with its skeleton
+      else c.drawImage(pic, -box.w / 2, -box.h / 2, box.w, box.h);
+    }
     c.filter = "none";
    };
     if (!hasMask(l.mask)) return paint(c0);
