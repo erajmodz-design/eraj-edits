@@ -2027,3 +2027,20 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .fr-strip { position: absolute; inset: 0; background-image: linear-gradient(90deg, #b5ad9f 2px, transparent 2px), linear-gradient(90deg, #4a4740 1.5px, transparent 1.5px);
   background-size: 60px 30px, 12px 18px; background-repeat: repeat-x; background-position-y: 8px, 14px; }
 .fr-rul i { position: absolute; left: 50%; top: 2px; bottom: 2px; width: 2px; margin-left: -1px; border-radius: 1px; background: #e6cfa2; }
+
+/* Затемнение / Граница windows (owner 2026-12-03) */
+.mw-body { display: flex; flex-direction: column; gap: 8px; padding: 8px 16px 16px; }
+.mw-card { background: #17181c; border-radius: 14px; padding: 11px 12px 10px; display: flex; flex-direction: column; gap: 8px; }
+.mw-card p { display: flex; justify-content: space-between; margin: 0; font: 500 13px Roboto, system-ui, sans-serif; color: #d9d3c7; }
+.mw-card em { font-style: normal; color: #f3efe4; font-variant-numeric: tabular-nums; }
+.mw-card .range { width: 100%; }
+.mw-ch { display: flex; gap: 6px; }
+.mw-ch button { flex: 1; height: 30px; border-radius: 15px; background: #222329; color: #b5ad9f; font: 500 12px Roboto, system-ui, sans-serif; transition: background-color .18s, color .18s, scale .12s; }
+.mw-ch button.on { background: #e6cfa2; color: #1b1813; }
+.mw-sw { display: flex; gap: 7px; flex-wrap: nowrap; justify-content: space-between; align-items: center; }
+.mw-sw button, .mw-pick { flex: 0 0 28px; width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1px #ffffff2a; transition: box-shadow .18s, scale .12s; }
+.mw-sw button.on, .mw-pick.on { box-shadow: 0 0 0 2px #17181c, 0 0 0 4px #f3efe4; }
+.mw-pick { position: relative; overflow: hidden; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+.mw-pick input { position: absolute; inset: -6px; opacity: 0; width: 44px; height: 44px; }
+.mw-row { position: absolute; inset: 0; pointer-events: none; z-index: 2; border-radius: inherit; overflow: hidden; }
+.mw-fade { position: absolute; top: 0; bottom: 0; }

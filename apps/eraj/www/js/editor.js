@@ -643,6 +643,7 @@ function renderTimeline() {
   drawRuler(half, end);
   renderKeyMarks();
   paintVolRow();
+  rowPaint?.();
   const empty = !project.clips.length && !project.layers.length;
 
 
@@ -3686,7 +3687,9 @@ const BLENDS = [["source-over", "Обычный"], ["screen", "Экран"], ["l
   ["soft-light", "Мягкий свет"], ["hard-light", "Жёсткий свет"], ["color-dodge", "Осветление"], ["difference", "Разница"], ["color", "Цвет"], ["luminosity", "Яркость"]];
 function lookTool(tool, it) {
   const len = it.duration ?? clipLength(it);
-  if (tool === "fade") return openSlider("Затемнение", [
+  if (tool === "fade") return openFadeWin(it);
+  if (tool === "border") return openBorderWin(it);
+  if (tool === "fade-old") return openSlider("Затемнение", [
     { label: "Появление из чёрного", min: 0, max: Math.min(5, len / 2), step: 0.05, value: it.fadeIn || 0, fmt: (v) => `${v.toFixed(2)} с`, set: (v) => { it.fadeIn = v; }, preview: draw },
     { label: "Уход в чёрный", min: 0, max: Math.min(5, len / 2), step: 0.05, value: it.fadeOut || 0, fmt: (v) => `${v.toFixed(2)} с`, set: (v) => { it.fadeOut = v; }, preview: draw }]);
   if (tool === "mirror") return openFlipRot(it);
@@ -3701,7 +3704,7 @@ function lookTool(tool, it) {
     const cur = it.blend || "source-over";
     return openPick("Режим наложения", `<div class="pick-grid">${BLENDS.map(([v, n]) => `<button data-pick="blend:${v}" class="${v === cur ? "on" : ""}">${n}</button>`).join("")}</div>`);
   }
-  if (tool === "border") return openSlider("Граница", [
+  if (tool === "border-old") return openSlider("Граница", [
     { label: "Толщина", min: 0, max: 40, step: 1, value: it.border?.w || 0, fmt: (v) => `${v} px`, set: (v) => { it.border = { ...(it.border || { c: "#ffffff" }), w: v }; }, preview: draw },
     { label: "Скругление", min: 0, max: 50, step: 1, value: it.border?.r || 0, fmt: (v) => `${v}%`, set: (v) => { it.border = { ...(it.border || { c: "#ffffff", w: 0 }), r: v }; }, preview: draw }]);
 }
@@ -4007,6 +4010,111 @@ function openTrim(clip, start) {
 }
 
 /** A bottom sheet with sliders; changes apply live, the timeline redraws when the sheet closes. */
+/* ---------- one window like Громкость for simple settings (owner 2026-12-03: Затемнение, Граница): the object's row stays
+ * visible above it, star key, Сброс, ✓; `paint` refreshes the numbers, `row` draws a hint on the object's bar ---------- */
+let rowPaint = null;
+function openMkWindow(item, { title, html, paint, click, input, row, reset }) {
+  const sheet = $("#sheet-pick"), body = $("#pick-body"), fps = project.fps, local = () => localOf(item);
+  const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  body.dataset.title = title;
+  body.innerHTML = `<div class="fx-head"><b>${title}</b><button class="fr-reset" data-mw="reset">Сброс</button><button class="mk-ib mk-star" data-mw="star" aria-label="Ключ">${STAR_SVG}</button><button class="adj-ok" data-mw="done" aria-label="Готово">${OK}</button></div>${html}`;
+  const bar = () => document.querySelector(isClipItem(item) ? `.clip[data-id="${item.id}"]` : `.lbar[data-lid="${item.id}"]`);
+  const doRow = () => { document.querySelectorAll(".mw-row").forEach((n) => n.remove()); const b = row && bar(); if (b) b.insertAdjacentHTML("beforeend", `<div class="mw-row">${row(b)}</div>`); };
+  let rafQ = 0;
+  const refresh = () => { paint(body); body.querySelector(".mk-star")?.classList.toggle("on", hasBaseKeyAt(item, local(), fps));
+    if (!rafQ) rafQ = requestAnimationFrame(() => { rafQ = 0; draw(); doRow(); renderKeyMarks(); }); };
+  body.onclick = (e) => {
+    const a = e.target.closest("[data-mw]")?.dataset.mw;
+    if (a) { ui.buzz();
+      if (a === "reset") { reset(); refresh(); return commit(); }
+      if (a === "star") { toggleKey(item, local(), fps); commit(); refresh(); updateKfButton(); return; }
+      if (a === "done") return closePick(); }
+    if (click?.(e)) { ui.buzz(); refresh(); commit(); }
+  };
+  body.oninput = (e) => { if (input?.(e)) refresh(); };
+  body.onchange = () => commit();
+  sheet.classList.add("fx-mode", "vol-mode");
+  sheet.classList.remove("mask-mode", "hidden");
+  const scr = $("#screen-editor");
+  scr.classList.add("mk-mode");
+  if (!isClipItem(item)) scr.classList.add("tf-layer");
+  rowPaint = doRow;
+  requestAnimationFrame(() => requestAnimationFrame(() => { const h = sheet.querySelector(".sheet")?.offsetHeight || 300; scr.style.setProperty("--mk-h", `${h}px`); fitStage(); renderTimeline(); }));
+  sheet._target = item;
+  sheet._onHide = () => {
+    rowPaint = null; document.querySelectorAll(".mw-row").forEach((n) => n.remove());
+    sheet.classList.remove("vol-mode"); body.oninput = body.onchange = null; commit();
+    if (!tfItem) scr.classList.remove("tf-layer"); scr.classList.remove("mk-mode");
+    requestAnimationFrame(() => { if (project) { fitStage(); renderTimeline(); } });
+  };
+  if (!sheet._maskObs) {
+    sheet._maskObs = new MutationObserver(() => { if (sheet.classList.contains("hidden")) { sheet._onHide?.(); sheet._onHide = null; } });
+    sheet._maskObs.observe(sheet, { attributes: true, attributeFilter: ["class"] });
+  }
+  refresh();
+}
+const rangeP = (el) => el.style.setProperty("--p", `${((el.value - el.min) / (el.max - el.min || 1)) * 100}%`);
+
+/* Затемнение: in from black / out to black, quick seconds, the dark ends drawn on the row */
+function openFadeWin(it) {
+  const len = isClipItem(it) ? clipLength(it) : it.duration, max = Math.max(0.1, Math.min(5, len / 2));
+  const QS = [0, 0.3, 0.5, 1, 2].filter((q) => q <= max);
+  const card = (k, name) => `<div class="mw-card"><p>${name}<em id="mw-${k}"></em></p><input type="range" class="range" data-fk="${k}" min="0" max="${max}" step="0.05">
+    <div class="mw-ch">${QS.map((q) => `<button data-fq="${k}:${q}">${q ? q + " с" : "Нет"}</button>`).join("")}</div></div>`;
+  openMkWindow(it, {
+    title: "Затемнение",
+    html: `<div class="mw-body">${card("fadeIn", "Появление из чёрного")}${card("fadeOut", "Уход в чёрный")}</div>`,
+    paint: (b) => {
+      for (const k of ["fadeIn", "fadeOut"]) {
+        const v = it[k] || 0, r = b.querySelector(`[data-fk="${k}"]`);
+        r.value = v; rangeP(r); b.querySelector(`#mw-${k}`).textContent = `${v.toFixed(2)} с`;
+        b.querySelectorAll(`[data-fq^="${k}:"]`).forEach((x) => x.classList.toggle("on", Math.abs(Number(x.dataset.fq.split(":")[1]) - v) < 0.001));
+      }
+    },
+    input: (e) => { const k = e.target.dataset.fk; if (!k) return false; it[k] = Number(e.target.value); return true; },
+    click: (e) => { const q = e.target.closest("[data-fq]")?.dataset.fq; if (!q) return false; const [k, v] = q.split(":"); it[k] = Number(v); return true; },
+    reset: () => { it.fadeIn = 0; it.fadeOut = 0; },
+    row: (bar) => { const w = bar.clientWidth, a = Math.min(w, ((it.fadeIn || 0) / len) * w), z = Math.min(w, ((it.fadeOut || 0) / len) * w);
+      return `<i class="mw-fade" style="left:0;width:${a}px;background:linear-gradient(90deg,#000e,#0000)"></i><i class="mw-fade" style="right:0;width:${z}px;background:linear-gradient(270deg,#000e,#0000)"></i>`; },
+  });
+}
+
+/* Граница: thickness, rounding (quick values each) and the colour, which the old window could not choose */
+const BORDER_COLORS = ["#ffffff", "#000000", "#ff1f3d", "#e2c99c", "#38bdf8", "#a855f7", "#22c55e", "#ffd21f"];
+function openBorderWin(it) {
+  const B = () => (it.border ??= { c: "#ffffff", w: 0, r: 0 });
+  const sl = (k, name, max, unit, qs) => `<div class="mw-card"><p>${name}<em id="mw-${k}"></em></p><input type="range" class="range" data-bk="${k}" min="0" max="${max}" step="1">
+    <div class="mw-ch">${qs.map((q) => `<button data-bq="${k}:${q}">${q ? q + unit : "Нет"}</button>`).join("")}</div></div>`;
+  openMkWindow(it, {
+    title: "Граница",
+    html: `<div class="mw-body">${sl("w", "Толщина", 40, "", [0, 2, 4, 8, 16])}${sl("r", "Скругление", 50, "%", [0, 10, 25, 50])}
+      <div class="mw-card"><p>Цвет</p><div class="mw-sw">${BORDER_COLORS.map((c) => `<button data-bc="${c}" style="background:${c}" aria-label="Цвет"></button>`).join("")}<label class="mw-pick" aria-label="Свой цвет"><input type="color" data-bcc></label></div></div></div>`,
+    paint: (b) => {
+      const br = it.border || {};
+      for (const [k, u] of [["w", " px"], ["r", "%"]]) {
+        const v = br[k] || 0, r = b.querySelector(`[data-bk="${k}"]`);
+        r.value = v; rangeP(r); b.querySelector(`#mw-${k}`).textContent = `${v}${u}`;
+        b.querySelectorAll(`[data-bq^="${k}:"]`).forEach((x) => x.classList.toggle("on", Number(x.dataset.bq.split(":")[1]) === v));
+      }
+      const c = (br.c || "#ffffff").toLowerCase();
+      b.querySelectorAll("[data-bc]").forEach((x) => x.classList.toggle("on", x.dataset.bc === c));
+      b.querySelector(".mw-pick")?.classList.toggle("on", !BORDER_COLORS.includes(c));
+    },
+    input: (e) => {
+      if (e.target.dataset.bk) { B()[e.target.dataset.bk] = Number(e.target.value); return true; }
+      if ("bcc" in e.target.dataset) { B().c = e.target.value; if (!B().w) B().w = 4; return true; }
+      return false;
+    },
+    click: (e) => {
+      const q = e.target.closest("[data-bq]")?.dataset.bq, c = e.target.closest("[data-bc]")?.dataset.bc;
+      if (q) { const [k, v] = q.split(":"); B()[k] = Number(v); return true; }
+      if (c) { B().c = c; if (!B().w) B().w = 4; return true; }   // a colour on a 0 px border would show nothing
+      return false;
+    },
+    reset: () => { delete it.border; },
+  });
+}
+
 /* ---------- Отразить и повернуть (owner 2026-12-03, approved sketch): a window like Громкость - the row with keys stays
  * above it; tab Отразить = two big tiles, the picture turns over like a card; tab Повернуть = ±90/180/0 buttons, a big
  * number and a ruler turned by the finger that catches 0/90/180 with a buzz; the star keys it ---------- */

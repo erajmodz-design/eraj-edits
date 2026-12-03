@@ -46,6 +46,9 @@ The owner writes Russian from a phone and is not a programmer: answer in short R
   stays light. 3D models (`www/js/model3d.js`, three.js + pixiv three-vrm MIT): «+» → 3D → «Модель .glb/.vrm»; Кости screen =
   Двигать (3 turns per part, keys "b3.<part>.x|y|z"), Камера (keys "cam.*"), Движение (clips from the file), VRM physics.
   Owner wants «Колдовать» and «Захват объекта» next (deadline 5 Dec). Test models: three.js Xbot.glb, pixiv sample VRM (test only).
+- **NEXT CHAT (owner 2026-12-03 evening): Eframe РЕВЕРС.** Read the top section of `docs/eframe/prodolzhenie-eframe.md`
+  (state: Громкость, Отразить и повернуть, Затемнение, Граница windows + 3D bone fixes are in code, not in an APK; 0.21.1 vc72
+  next; Колдовать design approved, not built). Owner gets 3D models from Tripo (Auto-Rig -> GLB).
 - Own Android editor app, renamed Eraj → **Eframe** in 0.7.2 (appId unchanged; 0.7.0: touchpad transform, curves, 3D tilt; wish list in its README): `apps/eraj/README.md`; APK built locally (GitHub Actions blocked by billing).
 - Environment (since 2026-11-30, owner: "now we build Eframe"): slim setup script = `setup/new-setup-script.sh` (Android SDK, design skills,
   faster-whisper, context7, 21st). Video/voice/upscale tools were removed; list and the full old script in `setup/README.md`.

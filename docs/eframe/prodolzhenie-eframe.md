@@ -1,5 +1,29 @@
 # Продолжение Eframe (handoff, 2026-11-30)
 
+## NEXT CHAT = РЕВЕРС (owner 2026-12-03 evening: «после этих функций в новом чате реверс»)
+State at the end of chat 2026-12-03 (branch ccr-dbe14b33-dhc0ar; last APK the owner has = 0.21.0 vc71; everything below is
+in code, NOT in an APK yet - ask «собрать APK?» first, next version 0.21.1 vc72):
+- 3D models: bone names from any rig (partOfName in model3d.js: Mixamo, Blender .L/.R, 3ds Max Bip001, Unity, VRM J_Bip,
+  Meshy/Tripo); unknown names -> the file's own bones listed by name; no bones -> «В модели нет костей» + make Rig in
+  Meshy/Tripo. Owner takes models from **Tripo** (use its Auto-Rig, export GLB). His mascot GLB had no bones.
+- New windows in one style (like Маска: the object's own row with keys stays above the window, star key, Сброс, ✓,
+  slides up from below; openMkWindow() helper in editor.js for simple ones):
+  Громкость (0-200 % via Web Audio gain, quick 0/50/100/150/200, Нарастание/Затухание = item.afIn/afOut, sound wave +
+  volume line drawn on the row, export follows: volume.js soundVol), Отразить и повернуть (tabs; card-flip animation via
+  item._fx/_fy, ±90/180/0, finger ruler 4 px/deg catching 0/90/180/270 with a buzz; flip itself is NOT keyable yet),
+  Затемнение (cards + quick seconds, dark ends drawn on the row), Граница (thickness, rounding, quick values, colour
+  swatches + own colour - the old window had no colour).
+- Fixed: `.lrow {display:flex !important}` had beaten the tf-layer rule, so mask windows showed every row.
+- Колдовать: design APPROVED in principle (sketch scratchpad koldovat-mock: tabs Зона | Свечение | Появление | Захват;
+  zones = points (eyes), brush, figure presets like mask, letters, own mesh; glow types Ровное/Шлейф/Лучи/Контур/Дымка,
+  colour inside the zone filled (Заливка: Свет/Краска), appear Вспышка/Разгорается/Только ключи + Мерцание/Пульс; Захват =
+  tracker inside Колдовать AND as its own tile). Owner chose auto-tracking now. Neural net later: MobileSAM ~40 MB +
+  ONNX Runtime ~10 MB downloaded on first use (tap -> zone outline); MediaPipe face is bad on anime. Not built yet.
+- FlashMuz TikTok carousel «скачать видео из TikTok без водяного знака» made: brand/flashmuz/tiktok/ (node render.js).
+- Реверс: owner's wishlist says «обратная перемотка, как договаривались, проще / для реверс эффект». Ask him short
+  questions (whole clip reversed vs a reversed piece/boomerang, sound reversed or muted, where the tile lives - it is a
+  «скоро» tile now), picture first, then build.
+
 Read this first in a new chat about Eframe, together with `CLAUDE.md` (memory) and `docs/eframe/editor-corrections.md`.
 The owner reads Russian; this note is for the next Claude session.
 
