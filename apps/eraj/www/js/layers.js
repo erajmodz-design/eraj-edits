@@ -465,7 +465,7 @@ function mbScratch(i, w, h) {
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else c.getContext("2d").clearRect(0, 0, w, h);
   return c;
 }
-export const mbOn = (l) => !!(l.mblur?.on && (l.mblur.keys !== false || l.mblur.vel));
+export const mbOn = (l) => !!(l.mblur?.on && (l.mblur.keys !== false || l.mblur.vel || l.mblur.inner));
 /** Shutter window [a, b] in seconds around t (0 length = no blur). */
 /** «Внутри»: the shutter as a part of one frame's motion (amount × angle / 360). */
 export const mbK = (l, t) => (Math.max(0, Math.min(100, getProp(l, "mb.amt", t - l.start))) / 100) * (Math.max(0, Math.min(360, l.mblur.shutter ?? 120)) / 360);

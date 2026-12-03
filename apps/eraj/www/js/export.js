@@ -9,7 +9,7 @@ import { preloadCubes } from "./luts.js";
 import { TEXT_FONTS, fontCss } from "./layers.js";
 import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
 import { drawLayer, drawMain, layerActive, mbOn, mbWindow, mbK, drawLayerMB, matteIds, drawMatted } from "./layers.js";
-import { innerBlur } from "./flowblur.js";
+import { flowBlur } from "./flowblur.js";
 import { srcTime, getProp } from "./keyframes.js";
 import { loadModel } from "./model3d.js";
 import { soundVol, volChanges } from "./volume.js";
@@ -225,8 +225,9 @@ async function mixAudio(p, total, onProgress) {
 }
 
 /** Source frames averaged per output frame for the speed smear: more when the clip runs fast. */
-const velN = (l) => (mbOn(l) && l.mblur.vel && !l.mblur.inner && l.kind === "video" && !l.freeze ? Math.max(2, Math.min(8, Number(l.mblur.q) || 6)) : 1);
-const innerOn = (l) => mbOn(l) && l.mblur.inner && l.kind === "video" && !l.freeze;   // «Внутри»: this frame + the next one
+const velN = () => 1;   // the old frame blending by speed made ghosts on anime (owner's Gojo export): speed now goes through flowBlur too
+const innerOn = (l) => mbOn(l) && (l.mblur.inner || l.mblur.vel) && l.kind === "video" && !l.freeze;   // «Видео»: this frame + 3 ahead
+const flowQ = new Map();
 
 /** Frames by seeking the phone's own video player: slower, but opens files the fast decoder can't. */
 async function elementStream(mediaId, times) {
@@ -380,7 +381,7 @@ async function render(p, o, onProgress) {
       for (const l of layers) {
         if (l.type === "audio" || (l.hidden && !mattes.has(l.id))) continue;
         if (!layerActive(l, t)) {
-          if (layerStreams.has(l.id)) { layerStreams.get(l.id).close(); layerStreams.delete(l.id); }
+          if (layerStreams.has(l.id)) { layerStreams.get(l.id).close(); layerStreams.delete(l.id); flowQ.delete(l.id); }
           continue;
         }
         let src = null;
@@ -390,13 +391,20 @@ async function render(p, o, onProgress) {
             const times = [], st = (x) => Math.max(0, Math.min(srcTime(l, x - l.start), l.srcDuration - 0.001));
             for (let g = f; g < frames && g / fps < l.start + l.duration; g++) {
               if (l.freeze) { times.push(l.in); continue; }
-              if (innerOn(l)) times.push(st(g / fps), st((g + 1) / fps));
+              if (innerOn(l)) { times.push(st(g / fps)); if (!(g + 1 < frames && (g + 1) / fps < l.start + l.duration)) for (let j = 1; j <= 3; j++) times.push(st((g + j) / fps)); }
               else if (nv > 1) { const [a, b] = mbWindow(l, g / fps, fps); for (let i = 0; i < nv; i++) times.push(st(a + ((b - a) * (i + 0.5)) / nv)); }
               else times.push(st(g / fps));
             }
-            layerStreams.set(l.id, await frameStream(l.mediaId, times, nv > 1 ? nv + 3 : innerOn(l) ? 5 : 3));
+            layerStreams.set(l.id, await frameStream(l.mediaId, times, nv > 1 ? nv + 3 : innerOn(l) ? 8 : 3));
+            flowQ.delete(l.id);
           }
-          if (innerOn(l)) { const a = await layerStreams.get(l.id).next(), b = await layerStreams.get(l.id).next(); src = innerBlur(a, b, mbK(l, t), l.mblur.phase); }
+          if (innerOn(l)) {   // a window of 4 frames slides along one stream: each frame is decoded once
+            const st = layerStreams.get(l.id);
+            let q = flowQ.get(l.id);
+            if (!q) { q = []; for (let j = 0; j < 4; j++) q.push(await st.next()); flowQ.set(l.id, q); }
+            src = flowBlur(q, mbK(l, t), l.mblur.phase, { max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, smooth: l.mblur.smooth ?? 2, protect: l.mblur.protect });
+            q.shift(); q.push(await st.next());
+          }
           else if (nv > 1 && !l.freeze) { src = []; for (let i = 0; i < nv; i++) src.push(await layerStreams.get(l.id).next()); }
           else src = await layerStreams.get(l.id).next();
         } else if (l.type === "media") src = await bitmap(l.mediaId);

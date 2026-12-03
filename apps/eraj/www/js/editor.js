@@ -16,7 +16,9 @@ import { makeRig, resetTemplate, rigParts, rigProps, isHair, drawRigOverlay, joi
 import { isNative, Media, Gallery, App } from "./native.js";
 import { reverseMedia } from "./reverse.js";
 import { velFrames } from "./mbframes.js";
-import { innerBlur } from "./flowblur.js";
+import { flowBlur } from "./flowblur.js";
+const mbOpts = (l) => ({ max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, smooth: l.mblur.smooth ?? 2, protect: l.mblur.protect });
+const mbShow = { id: null, arrows: false, brush: false };
 import { lutLibrary, importCube, loadCube, forgetCube, setCubeReady } from "./luts.js";
 
 const $ = (s) => document.querySelector(s);
@@ -397,21 +399,16 @@ function draw() {
     if (m) drawMatted(ctx, l, m, W, H, t, src, m.type === "media" ? srcOf(m) : null);
     else if (mbOn(l) && (playing || performance.now() < mbQuietUntil)) drawLayer(ctx, l, W, H, t, src);   // owner 2026-12-03: blur lagged while playing/scrubbing - plain then, full blur when the picture stops
     else if (mbOn(l)) {   // Моушн-блюр: full on pause and in the export
-      const sp = l.type === "media" && l.kind === "video" && !l.freeze ? speedAt(l, t - l.start) : 1;
       let srcs = src;
-      if (l.mblur.inner && l.type === "media" && l.kind === "video" && !l.freeze) {   // «Внутри»: motion inside the video (flowblur.js)
+      if ((l.mblur.inner || l.mblur.vel) && l.type === "media" && l.kind === "video" && !l.freeze) {   // «Видео»: motion inside the video (flowblur.js)
         const st = (x) => Math.max(0, Math.min(srcTime(l, x - l.start), (l.srcDuration || 1e9) - 0.001));
-        const s0 = st(t), s1 = st(t + 1 / project.fps);
-        if (Math.abs(s1 - s0) > 1e-4) {
-          const fr = velFrames(l.mediaId, [s0, s1], () => { if (!playing) draw(); });
-          if (fr?.length === 2) srcs = innerBlur(fr[0], fr[1], mbK(l, t), l.mblur.phase);
+        const times = [0, 1, 2, 3].map((i) => st(t + i / project.fps));   // this frame + 3 ahead: anime repeats drawings
+        if (Math.abs(times[3] - times[0]) > 1e-4) {
+          const fr = velFrames(l.mediaId, times, () => { if (!playing) draw(); });
+          if (fr?.length >= 2) srcs = flowBlur(fr, mbK(l, t), l.mblur.phase, { ...mbOpts(l), arrows: mbShow.arrows && mbShow.id === l.id, brush: mbShow.brush && mbShow.id === l.id });
         }
-      } else if (!playing && l.mblur.vel && l.type === "media" && l.kind === "video" && !l.freeze) {   // pause: the exact export smear
-        const [a, b] = mbWindow(l, t, project.fps), n = 6, st = (x) => Math.max(0, Math.min(srcTime(l, x - l.start), (l.srcDuration || 1e9) - 0.001));
-        const times = Array.from({ length: n }, (_, i) => st(a + ((b - a) * (i + 0.5)) / n));
-        if (times[n - 1] - times[0] > 0.5 / project.fps) srcs = velFrames(l.mediaId, times, () => { if (!playing) draw(); }) || src;
       }
-      if (!(l.mblur.vel && !l.mblur.inner && mbTrail(ctx, l, W, H, t, src, playing, sp, project.fps))) drawLayerMB(ctx, l, W, H, t, srcs, { fps: project.fps, max: playing ? 4 : 12 });
+      drawLayerMB(ctx, l, W, H, t, srcs, { fps: project.fps, max: 12 });
     }
     else drawLayer(ctx, l, W, H, t, src);
   }
@@ -4927,54 +4924,114 @@ async function reverseTool(l) {
    Затвор with quick 90/120/180/270/360, Сдвиг back/centre/forward, Качество (copies). Compact rows like Граница. ---------- */
 function openMBlurWin(it) {
   const isVid = it.type === "media" && it.kind === "video";
-  const M = () => (it.mblur ??= { on: true, keys: true, vel: isVid, amt: 100, shutter: 120, phase: "center", q: "auto" });
+  const M = () => (it.mblur ??= { on: true, keys: true, inner: isVid, amt: 100, shutter: 120, phase: "center", q: "auto" });
   const chip = (k, n, on, dis) => `<button data-mb="${k}" class="${on ? "on" : ""}" ${dis ? "disabled" : ""}>${n}</button>`;
   if (!it.mblur) { M(); commit(); }   // opening the window switches it on with good defaults (120°)
+  if (it.mblur.vel) { it.mblur.inner = true; delete it.mblur.vel; }   // old «Скорость» = the video mode now (frame blending made ghosts)
+  let tab = "main";
+  mbShow.id = it.id; mbShow.arrows = false; mbShow.brush = false;
+  const vid = () => isVid && it.mblur?.on && it.mblur.inner;
+  const slide = (k, name, min, max, step) => `<div class="mw-card"><span class="mw-l">${name}</span><input type="range" class="range" data-mbr="${k}" min="${min}" max="${max}" step="${step}"><em id="mb-${k}"></em></div>`;
   openMkWindow(it, {
     title: "Моушн-блюр",
     html: `<div class="mw-body">
+      ${isVid ? `<div class="mb-tabs"><button data-mbt="main">Смаз</button><button data-mbt="fine">Точность</button></div>` : ""}
+      <div class="mb-pane" data-pane="main">
       <div class="mw-card mb-what"><span class="mw-l">Смазывать</span><div class="mw-ch" id="mb-what"></div></div>
-      <div class="mw-card"><span class="mw-l">Сила</span><input type="range" class="range" data-mbr="amt" min="0" max="100" step="1"><em id="mb-amt"></em></div>
+      ${slide("amt", "Сила", 0, 100, 1)}
       <div class="mw-card"><span class="mw-l">Затвор</span><input type="range" class="range" data-mbr="shutter" min="0" max="360" step="5"><em id="mb-shutter"></em>
         <div class="mw-ch">${[90, 120, 180, 270, 360].map((v) => `<button data-mbs="${v}">${v}°</button>`).join("")}</div></div>
       <div class="mw-card"><span class="mw-l">Сдвиг</span><div class="mw-ch" id="mb-phase"></div></div>
-      <div class="mw-card"><span class="mw-l">Качество</span><div class="mw-ch" id="mb-q"></div></div></div>`,
+      <div class="mw-card"><span class="mw-l">Качество</span><div class="mw-ch" id="mb-q"></div></div></div>
+      <div class="mb-pane" data-pane="fine">
+      ${slide("max", "Макс. смаз", 1, 30, 1)}
+      ${slide("detail", "Детали", 0, 100, 5)}
+      <div class="mw-card"><span class="mw-l">Сглаживание</span><div class="mw-ch" id="mb-smooth"></div></div>
+      <div class="mw-card"><span class="mw-l">Показать</span><div class="mw-ch" id="mb-show"></div></div>
+      <div class="mw-card"><span class="mw-l">Не смазывать</span><div class="mw-ch" id="mb-brush"></div></div></div></div>`,
     paint: (b) => {
       const m = it.mblur || {}, on = !!m.on;
-      b.querySelector("#mb-what").innerHTML = chip("keys", "Ключи", on && m.keys !== false) + (isVid ? chip("vel", "Скорость", on && m.vel) + chip("inner", "Внутри", on && m.inner) : "");
-      const amt = getProp(it, "mb.amt", localOf(it)), r1 = b.querySelector('[data-mbr="amt"]'), r2 = b.querySelector('[data-mbr="shutter"]');
-      r1.value = amt; rangeP(r1); b.querySelector("#mb-amt").textContent = `${Math.round(amt)}%`;
-      r2.value = m.shutter ?? 120; rangeP(r2); b.querySelector("#mb-shutter").textContent = `${m.shutter ?? 120}°`;
+      b.querySelectorAll("[data-mbt]").forEach((x) => x.classList.toggle("on", x.dataset.mbt === tab));
+      b.querySelectorAll("[data-pane]").forEach((x) => { x.hidden = isVid && x.dataset.pane !== tab; if (!isVid && x.dataset.pane === "fine") x.hidden = true; });
+      b.querySelector("#mb-what").innerHTML = chip("keys", "Ключи", on && m.keys !== false) + (isVid ? chip("inner", "Видео", on && m.inner) : "");
+      const amt = getProp(it, "mb.amt", localOf(it)), set = (k, v, txt) => { const r = b.querySelector(`[data-mbr="${k}"]`); r.value = v; rangeP(r); b.querySelector(`#mb-${k}`).textContent = txt; };
+      set("amt", amt, `${Math.round(amt)}%`); set("shutter", m.shutter ?? 120, `${m.shutter ?? 120}°`);
+      set("max", m.max ?? 8, `${m.max ?? 8}%`); set("detail", m.detail ?? 50, `${m.detail ?? 50}`);
       b.querySelectorAll("[data-mbs]").forEach((x) => x.classList.toggle("on", Number(x.dataset.mbs) === (m.shutter ?? 120)));
       b.querySelector("#mb-phase").innerHTML = [["back", "Назад"], ["center", "Центр"], ["fwd", "Вперёд"]].map(([k, n]) => `<button data-mbp="${k}" class="${(m.phase || "center") === k ? "on" : ""}">${n}</button>`).join("");
       b.querySelector("#mb-q").innerHTML = [["auto", "Авто"], ["4", "4"], ["8", "8"], ["16", "16"]].map(([k, n]) => `<button data-mbq="${k}" class="${String(m.q || "auto") === k ? "on" : ""}">${n}</button>`).join("");
+      b.querySelector("#mb-smooth").innerHTML = [0, 1, 2, 3, 4].map((v) => `<button data-mbsm="${v}" class="${(m.smooth ?? 2) === v ? "on" : ""}">${v ? v : "Нет"}</button>`).join("");
+      b.querySelector("#mb-show").innerHTML = `<button data-mbx="arrows" class="${mbShow.arrows ? "on" : ""}">Стрелки</button>`;
+      b.querySelector("#mb-brush").innerHTML = `<button data-mbx="brush" class="${mbShow.brush === "paint" ? "on" : ""}">Кисть</button><button data-mbx="erase" class="${mbShow.brush === "erase" ? "on" : ""}">Ластик</button><button data-mbx="clear" ${m.protect?.length ? "" : "disabled"}>Очистить</button>`;
       b.querySelectorAll(".mw-card:not(.mb-what)").forEach((c) => c.classList.toggle("mb-off", !on));
+      b.querySelector('[data-pane="fine"]')?.classList.toggle("mb-off", !vid());
     },
     input: (e) => {
       const k = e.target.dataset.mbr; if (!k) return false;
       M().on = true;
-      if (k === "amt") setProp(it, "mb.amt", Number(e.target.value), localOf(it), project.fps); else M().shutter = Number(e.target.value);
+      if (k === "amt") setProp(it, "mb.amt", Number(e.target.value), localOf(it), project.fps); else M()[k] = Number(e.target.value);
       return true;
     },
     click: (e) => {
-      const w = e.target.closest("[data-mb]")?.dataset.mb, s = e.target.closest("[data-mbs]")?.dataset.mbs;
-      const ph = e.target.closest("[data-mbp]")?.dataset.mbp, q = e.target.closest("[data-mbq]")?.dataset.mbq;
+      const d = (k) => e.target.closest(`[data-${k}]`)?.dataset;
+      const w = d("mb")?.mb, s = d("mbs")?.mbs, ph = d("mbp")?.mbp, q = d("mbq")?.mbq, tb = d("mbt")?.mbt, sm = d("mbsm")?.mbsm, x = d("mbx")?.mbx;
+      if (tb) { tab = tb; return true; }
       if (w) {
         const m = M();
-        if (!m.on) { m.on = true; m.keys = false; m.vel = false; m.inner = false; }
+        if (!m.on) { m.on = true; m.keys = false; m.inner = false; }
         m[w] = !(w === "keys" ? m.keys !== false : m[w]);
-        if (w === "inner" && m.inner) { m.vel = false; ui.toast("Смаз внутри видно на паузе и в экспорте"); }   // «Внутри» already covers speed
-        if (w === "vel" && m.vel) m.inner = false;
-        if (!m.keys && !m.vel && !m.inner) m.on = false;
+        if (w === "inner" && m.inner) ui.toast("Смаз видео видно на паузе и в экспорте");
+        if (!m.keys && !m.inner) m.on = false;
         return true;
       }
       if (s) { M().on = true; M().shutter = Number(s); return true; }
       if (ph) { M().phase = ph; return true; }
       if (q) { M().q = q; return true; }
+      if (sm != null) { M().smooth = Number(sm); return true; }
+      if (x === "arrows") { mbShow.arrows = !mbShow.arrows; return true; }
+      if (x === "brush" || x === "erase") { const md = x === "brush" ? "paint" : "erase"; mbShow.brush = mbShow.brush === md ? false : md; if (mbShow.brush) { pause(); ui.toast("Води пальцем по картинке"); } return true; }
+      if (x === "clear") { M().protect = []; return true; }
       return false;
     },
-    reset: () => { it.mblur = { on: false, keys: true, vel: isVid, amt: 100, shutter: 120, phase: "center", q: "auto" }; if (it.kf?.["mb.amt"]) delete it.kf["mb.amt"]; if (it.bk?.["mb.amt"]) delete it.bk["mb.amt"]; },
+    reset: () => { it.mblur = { on: false, keys: true, inner: isVid, amt: 100, shutter: 120, phase: "center", q: "auto" }; if (it.kf?.["mb.amt"]) delete it.kf["mb.amt"]; if (it.bk?.["mb.amt"]) delete it.bk["mb.amt"]; },
   });
+  const sheet = $("#sheet-pick"), prevHide = sheet._onHide;
+  sheet._onHide = () => { mbShow.id = null; mbShow.arrows = false; mbShow.brush = false; prevHide?.(); if (project) draw(); };
+  setupMbBrush();
+}
+/* «Не смазывать» brush: the finger on the picture paints soft circles in the video's own coordinates (u, v of the frame). */
+let mbBrushOn = false;
+function setupMbBrush() {
+  if (mbBrushOn) return; mbBrushOn = true;
+  const scr = $("#screen-editor");
+  let g = null, raf = 0;
+  const item = () => mbShow.brush && project?.layers?.find((x) => x.id === mbShow.id);
+  const at = (e) => {
+    const l0 = item(); if (!l0) return null;
+    const c = canvas(), r = c.getBoundingClientRect(), local = localOf(l0), l = layerAt(l0, local);
+    const px = ((e.clientX - r.left) / r.width) * c.width, py = ((e.clientY - r.top) / r.height) * c.height;
+    const box = layerBox(c.getContext("2d"), l, c.width, c.height), [u, v] = frameToBox(l, box, c.width, c.height, px, py);
+    return { l0, u, v, rad: 0.06 };
+  };
+  const paint = (e) => {
+    const p = at(e); if (!p || p.u < -0.1 || p.u > 1.1 || p.v < -0.1 || p.v > 1.1) return;
+    const list = (p.l0.mblur.protect ??= []);
+    if (mbShow.brush === "erase") p.l0.mblur.protect = list.filter(([u, v]) => Math.hypot(u - p.u, (v - p.v) * 1.6) > p.rad * 1.2);
+    else {
+      const last = list[list.length - 1];
+      if (!last || Math.hypot(last[0] - p.u, last[1] - p.v) > p.rad * 0.35) list.push([+p.u.toFixed(3), +p.v.toFixed(3), p.rad]);
+      if (list.length > 600) list.splice(0, list.length - 600);
+    }
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); });
+  };
+  scr.addEventListener("pointerdown", (e) => {
+    if (!item() || !e.target.closest?.(".stage-wrap")) return;
+    e.stopPropagation(); e.preventDefault();
+    g = e.pointerId; paint(e);
+  }, true);
+  scr.addEventListener("pointermove", (e) => { if (g !== e.pointerId || !item()) return; e.stopPropagation(); paint(e); }, true);
+  const up = (e) => { if (g !== e.pointerId) return; g = null; e.stopPropagation(); commit(); };
+  scr.addEventListener("pointerup", up, true); scr.addEventListener("pointercancel", up, true);
 }
 
 /* Сетка (owner 2026-12-03, split screen like FOCUS/PRESSURE reels): pick a layout, tap a cell - the video fills that

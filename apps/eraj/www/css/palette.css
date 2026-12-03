@@ -129,3 +129,10 @@
 .tf-fonts small { font: 400 11px Roboto, sans-serif; color: #928a7d; white-space: nowrap; }
 .tf-fonts button.on { background: #e6cfa2; color: #1b1813; }
 .tf-fonts button.on small { color: #1b1813; }
+
+/* Моушн-блюр: two tabs so the window stays short */
+.mb-tabs { display: flex; gap: 6px; padding: 0 0 4px; }
+.mb-tabs button { flex: 1; height: 32px; border-radius: 10px; background: #1d1a15; color: #b5ad9f; font: 500 13px Roboto, sans-serif; }
+.mb-tabs button.on { background: #e6cfa2; color: #1b1813; }
+.mb-pane[hidden] { display: none !important; }
+.mb-pane { display: flex; flex-direction: column; gap: 4px; }
