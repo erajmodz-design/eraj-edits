@@ -97,6 +97,13 @@ async def more(req):
     for t in tr: B.remember(t)
     return web.json_response({"tracks": [tj(t) for t in tr]})
 
+async def played(req):
+    """The mini app reports a track heard for 10+ seconds: only then it counts for «Для тебя»."""
+    u = who(req); body = await req.json()
+    t = B.track(str(body.get("key", ""))[:80])
+    if t and B.rate_ok(("played", u["id"]), 30): B.event(u["id"], t.key, "play")
+    return web.json_response({"ok": True})
+
 async def search(req):
     u = who(req)
     q = S.clean(req.query.get("q", ""))[:100]
@@ -114,7 +121,7 @@ async def preview(req):
     """Listening in the mini app: Free = 30 seconds (cut on the server), PRO = the whole track. Decided here, not in the page."""
     u = who(req); t = B.track(req.match_info["key"])
     if not t: raise web.HTTPNotFound()
-    if req.headers.get("Range", "bytes=0-").startswith("bytes=0-"): B.event(u["id"], t.key, "play")   # one listen, not every chunk
+    # a listen is recorded by /api/played after 10 real seconds, not when the file starts loading (owner 2026-12-03)
     pro = B.user(u["id"])["vip"]
     if t.src == "jamendo": raise web.HTTPFound(t.url)   # Jamendo's own stable CDN; the page limits Free to 30 s
     # Audius goes through OUR server: a stored Audius address can point to a host that has died (owner 2026-12-02)
@@ -399,7 +406,7 @@ async def start(bot_module, port: int):
                      ("/api/library", library), ("/api/foryou", foryou), ("/api/admin", admin), ("/api/admin/people", admin_people), ("/api/shz", shz_preview),
                      ("/api/admin/promos", admin_promos), ("/api/more", more)):
         app.router.add_get(path, fn)
-    for path, fn in (("/api/send", send), ("/api/fav", fav), ("/api/pro", pro), ("/api/recognize", recognize), ("/api/admin/action", admin_action),
+    for path, fn in (("/api/played", played), ("/api/send", send), ("/api/fav", fav), ("/api/pro", pro), ("/api/recognize", recognize), ("/api/admin/action", admin_action),
                      ("/api/promo", promo), ("/api/admin/promo", admin_promo), ("/api/owner/mode", owner_mode)):
         app.router.add_post(path, fn)
     runner = web.AppRunner(app); await runner.setup()

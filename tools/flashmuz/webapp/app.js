@@ -117,12 +117,19 @@ function cardsInto(box, tracks) {
 
 /* ---------- player: 30-second preview ---------- */
 const audio = new Audio(); audio.preload = "none";
+// «Для тебя» learns from a track only after 10 seconds really played (owner 2026-12-03: an accidental tap must not count)
+let heard = 0, heardSent = false, lastT = 0;
+audio.addEventListener("timeupdate", () => {
+  const d = audio.currentTime - lastT; lastT = audio.currentTime;
+  if (d > 0 && d < 1.5) heard += d;
+  if (!heardSent && heard >= 10 && cur && cur.src !== "shazam") { heardSent = true; api("/api/played", { key: cur.key }).catch(() => {}); }
+});
 let cur = null, list = [], startAt = 0, favSet = new Set();
 let LEN = 30;   // Free: 30-second listening; PRO: the whole track (the server sends PRO the full file)
 const isPro = () => !!(me && me.pro);
 function play(t, from) {
   haptic();
-  cur = t; list = from || [t];
+  cur = t; list = from || [t]; heard = 0; heardSent = false;
   audio.src = t.preview || `/api/preview/${encodeURIComponent(t.key)}?init=${encodeURIComponent(INIT)}`;
   setLoading(true);
   startAt = 0;

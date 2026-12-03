@@ -68,7 +68,9 @@ def remember(t: S.Track):
 def track(key: str) -> S.Track | None:
     r = DB.execute("SELECT src,id,title,artist,url,dur,img,genre FROM tracks WHERE key=?", (key,)).fetchone()
     return S.Track(*r) if r else None
-def event(uid: int, key: str, kind: str):   # kind: play (30 s preview) | dl | fav — what «Для тебя» learns from
+def event(uid: int, key: str, kind: str):   # kind: play (listened 10 s+) | dl | fav — what «Для тебя» learns from
+    # owner 2026-12-03: sounds from TikTok/Instagram links carry the uploader's name, not an artist - they never teach «Для тебя»
+    if key.startswith(("link:", "shz:", "vid:")): return
     DB.execute("INSERT INTO events VALUES (?,?,?,?)", (uid, key, kind, int(time.time()))); DB.commit()
 def logq(uid: int, q: str):   # popular searches for the owner's cabinet
     DB.execute("INSERT INTO searches VALUES (?,?,?)", (uid, q.lower()[:60], int(time.time()))); DB.commit()
