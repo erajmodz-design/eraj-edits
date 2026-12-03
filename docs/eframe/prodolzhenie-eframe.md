@@ -42,6 +42,8 @@ The owner reads Russian; this note is for the next Claude session.
 - Merged with ccr-dbe14b33 (0.21.1) on 2026-12-03. Owner then: Отразить и повернуть / Затемнение / Граница too big -> tile = «Отразить»,
   compact windows (label | slider | value on one line, small quick values, no card boxes, flip buttons one short row; palette.css).
   Fresh clone: `npm install` + `npm run vendor` in apps/eraj (www/vendor is gitignored, three-vrm/GLTFLoader live there).
+- Маска 2026-12-03 (owner): «Инверсия» = labelled pill in the head (.mk-invp); new shape «Текст» = word/symbol/emoji typed on the
+  keyboard (m.text, m.font of MASK_FONTS, h = letter height, w = stretch; textMaskBox/maskAlpha fillText in layers.js), quick symbols row.
 - Not done: playing the start before 100% (needs a streaming file); main-track clips (old) still «скоро».
 
 ## Магнит like CapCut (owner 2026-12-02, after 0.20.11, NOT built into an APK yet - he said no APK, went to sleep)

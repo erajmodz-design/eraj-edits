@@ -2,7 +2,7 @@
    clip and layer tools, + menu, 3D objects, text/subtitles, adjustments, project settings. */
 import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
-import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask, matteIds, drawMatted, penToBezier } from "./layers.js";
+import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask, matteIds, drawMatted, penToBezier, MASK_FONTS } from "./layers.js";
 import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } from "./glfx.js";
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
@@ -2750,7 +2750,9 @@ const MASK_SHAPES = [["none", "Нет", '<circle cx="12" cy="12" r="8"/><path d=
   ["rect", "Прямоуг.", '<rect x="4" y="6" width="16" height="12" rx="2"/>'],
   ["heart", "Сердце", '<path d="M12 19s-7-4.4-7-9.2A3.8 3.8 0 0 1 12 7.6a3.8 3.8 0 0 1 7 2.2C19 14.6 12 19 12 19z"/>'],
   ["star", "Звезда", '<path d="M12 3.5l2.6 5.6 6 .7-4.5 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6L3.4 9.8l6-.7z"/>'],
-  ["pen", "Перо", '<path d="M4 20l4-1 10.5-10.5-3-3L5 16z"/><path d="M14 7l3 3"/>']];
+  ["pen", "Перо", '<path d="M4 20l4-1 10.5-10.5-3-3L5 16z"/><path d="M14 7l3 3"/>'],
+  ["text", "Текст", '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>']];
+const MASK_SYMBOLS = ["★", "♥", "⚡", "☾", "✦", "✿", "☠", "♛", "😈", "🔥", "👁", "💀"];   // quick shapes for the text mask
 let maskTab = "feather", maskClip = null;   // copied mask (Копировать / Вставить) stays while the app is open
 const MK_MODES = [["add", "Добавить", '<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>'],
   ["sub", "Вычесть", '<circle cx="9" cy="12" r="6"/><path d="M15 6a6 6 0 0 1 0 12" stroke-dasharray="2 2"/>'],
@@ -2772,26 +2774,33 @@ function openMask(item) {
   const PRM = { x: ["X", -100, 100, 100, "%"], y: ["Y", -100, 100, 100, "%"], w: ["Ширина", 2, 300, 100, "%"], h: ["Высота", 2, 300, 100, "%"],
     rot: ["Поворот", -180, 180, 1, "°"], feather: ["Растушёвка", 0, 100, 1, ""], round: ["Скругление", 0, 100, 1, ""],
     op: ["Прозрачность", 0, 100, 1, "%"], exp: ["Расширение", -100, 100, 1, ""] };
-  const chipsFor = (t) => t === "line" || t === "pen" ? ["x", "y", "rot", "feather", "exp", "op"] : t === "mirror" ? ["x", "y", "h", "rot", "feather", "exp", "op"]
+  const chipsFor = (t) => t === "text" ? ["x", "y", "h", "w", "rot", "feather", "exp", "op"] : t === "line" || t === "pen" ? ["x", "y", "rot", "feather", "exp", "op"] : t === "mirror" ? ["x", "y", "h", "rot", "feather", "exp", "op"]
     : ["x", "y", "w", "h", "rot", "feather", ...(t === "rect" ? ["round"] : []), "exp", "op"];
   const INV = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>';
   const CP = '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
   const PS = '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2"/><path d="M9 12h6M9 16h4"/></svg>';
   const DEL = '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
-  const fresh = (t) => ({ type: t, mode: "add", x: 0, y: 0, w: t === "mirror" ? 1 : 0.6, h: t === "mirror" ? 0.3 : 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0, invert: false, pts: [], ...(t === "pen" ? { bz: 1 } : {}) });
+  const fresh = (t) => ({ type: t, mode: "add", x: 0, y: 0, w: t === "mirror" ? 1 : 0.6, h: t === "mirror" ? 0.3 : 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0, invert: false, pts: [], ...(t === "pen" ? { bz: 1 } : {}), ...(t === "text" ? { w: 1, h: 0.3, text: "EFRAME", font: "Russo One" } : {}) });
   for (const m of maskList(item)) if (m.type === "pen" && !m.bz) { m.pts = penToBezier(m.pts || []); m.bz = 1; }   // old pen: same outline, now with handles
   const layerName = (l) => l.type === "text" ? `Текст «${String(l.text || "").slice(0, 12)}»` : { media: l.kind === "video" ? "Видео" : "Фото", shape: "Фигура", shape3d: "3D" }[l.type] || "Слой";
   body.dataset.title = "mask";
   body.innerHTML = `<div class="fx-head"><b>Маска</b><button class="mk-ib" data-mk="delpt" aria-label="Удалить точку" hidden>${DEL}</button><button class="mk-ib" data-mk="copy" aria-label="Копировать маску">${CP}</button><button class="mk-ib" data-mk="paste" aria-label="Вставить маску">${PS}</button>
-      <button class="mk-ib mk-inv" data-mk="invert" aria-label="Инверсия">${INV}</button><button class="mk-ib mk-star" data-mk="star" aria-label="Ключ">${STAR_SVG}</button><button class="adj-ok" data-mk="done" aria-label="Готово">${OK}</button></div>
+      <button class="mk-invp mk-inv" data-mk="invert">${INV}<span>Инверсия</span></button><button class="mk-ib mk-star" data-mk="star" aria-label="Ключ">${STAR_SVG}</button><button class="adj-ok" data-mk="done" aria-label="Готово">${OK}</button></div>
     <div class="mk-list" id="mk-list"></div>
     <div class="mk-row">${MASK_SHAPES.map(([k, n, ic]) => `<button data-mshape="${k}"><svg viewBox="0 0 24 24">${ic}</svg><span>${n}</span></button>`).join("")}<button data-mshape="layer"><svg viewBox="0 0 24 24">${MK_LAYER_IC}</svg><span>Слой</span></button></div>
     <div class="mk-layers hidden" id="mk-layers"></div>
+    <div class="mk-text hidden" id="mk-text"><input id="mk-text-in" type="text" maxlength="40" autocomplete="off" placeholder="Слово, символ или эмодзи">
+      <div class="mk-fonts">${MASK_FONTS.map(([f, n]) => `<button data-mfont="${f}" style="font-family:'${f}'">${n}</button>`).join("")}</div>
+      <div class="mk-syms">${MASK_SYMBOLS.map((c) => `<button data-msym="${c}">${c}</button>`).join("")}</div></div>
     <div class="mk-chips" id="mk-chips"></div>
     <div class="mk-dialbox"><div class="mk-dial" id="mk-dial"><div class="mk-strip" id="mk-strip"></div></div><i class="mk-needle"></i></div>
     <p class="mk-hint" id="mk-hint"></p>`;
   const PER = 4;   // ruler: px per unit
   const dial = $("#mk-dial"), strip = $("#mk-strip"), listEl = $("#mk-list"), layersEl = $("#mk-layers");
+  { const inp = $("#mk-text-in");   // Маска-текст: typed letters redraw at once, one undo step when the keyboard closes
+    inp.oninput = () => { if (cur()?.type !== "text") return; cur().text = inp.value; redraw(); };
+    inp.onchange = () => { if (cur()?.type === "text") commit(); };
+    inp.onkeydown = (e) => { if (e.key === "Enter") inp.blur(); }; }
   const fmtV = (k) => { const [, , , mul, u] = PRM[k]; return `${Math.round(val(k) * mul)}${u}`; };
   const paintList = () => {   // Маска 1 · Маска 2 · Слой · +   (tap = choose, hold = delete); mode buttons for the chosen one
     const n = count(), ms = maskList(item);
@@ -2808,6 +2817,9 @@ function openMask(item) {
     paintList();
     const m = cur(), mt = sel === "matte", type = mt ? "layer" : m?.type || "none";
     body.querySelectorAll("[data-mshape]").forEach((b) => b.classList.toggle("on", b.dataset.mshape === type));
+    { const tb = $("#mk-text"), inp = $("#mk-text-in");
+      tb.classList.toggle("hidden", type !== "text");
+      if (type === "text") { if (document.activeElement !== inp) inp.value = m.text || ""; tb.querySelectorAll("[data-mfont]").forEach((b) => b.classList.toggle("on", b.dataset.mfont === (m.font || "Russo One"))); } }
     body.querySelector(".mk-inv").classList.toggle("on", mt ? !!item.matte?.invert : !!m?.invert);
     body.querySelector("[data-mk=invert]").disabled = !m && !mt;
     body.querySelector("[data-mk=copy]").disabled = !m;
@@ -3025,6 +3037,10 @@ function openMask(item) {
     if (mm && cur()) { ui.buzz(); cur().mode = mm.dataset.mmode; commit(); draw(); paint(); return; }
     const by = e.target.closest("[data-mby]");
     if (by && item.matte) { ui.buzz(); item.matte.by = by.dataset.mby; $("#mk-chips").dataset.sig = ""; commit(); draw(); paint(); return; }
+    const mf = e.target.closest("[data-mfont]");
+    if (mf && cur()?.type === "text") { ui.buzz(); cur().font = mf.dataset.mfont; document.fonts?.load?.(`40px "${mf.dataset.mfont}"`).then(() => { draw(); paintOv(); }); commit(); draw(); paintOv(); paint(); return; }
+    const sy = e.target.closest("[data-msym]");
+    if (sy && cur()?.type === "text") { ui.buzz(); cur().text = sy.dataset.msym; $("#mk-text-in").value = cur().text; commit(); draw(); paintOv(); paint(); return; }
     const sh = e.target.closest("[data-mshape]");
     if (sh) {
       ui.buzz();
@@ -3035,9 +3051,14 @@ function openMask(item) {
       if (t === "none") { if (sel === "matte") delete item.matte; else removeMask(item, sel); sel = 0; commit(); draw(); paintOv(); paint(); return; }
       if (sel === "matte") sel = count();   // from the matte chip, a shape makes a new shape mask
       if (!cur()) { if (!item.mask) { item.mask = fresh(t); sel = 0; } else { (item.masks ??= []).push(fresh(t)); sel = count() - 1; } }
-      else { const m = cur(); if (t === "pen" && m.type !== "pen") { m.bz = 1; m.pts = []; } m.type = t; }
+      else { const m = cur(); if (t === "pen" && m.type !== "pen") { m.bz = 1; m.pts = []; }
+        if (t === "text" && m.type !== "text") { set("w", 1); set("h", 0.3); } else if (t !== "text" && m.type === "text") { set("w", 0.6); set("h", 0.6); }
+        m.type = t; }
       if (cur()?.type === "mirror" && val("h") > 1) set("h", 0.3);
-      commit(); draw(); paintOv(); paint(); return;
+      if (cur()?.type === "text") { const m = cur(); m.text ??= "EFRAME"; m.font ??= "Russo One"; }
+      commit(); draw(); paintOv(); paint();
+      if (t === "text") setTimeout(() => { const i = $("#mk-text-in"); i.focus(); i.select(); }, 60);   // the keyboard opens at once
+      return;
     }
     const cp = e.target.closest("[data-mkp]");
     if (cp) { ui.buzz(); maskTab = cp.dataset.mkp; return paint(); }

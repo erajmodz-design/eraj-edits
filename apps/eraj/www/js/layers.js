@@ -289,7 +289,20 @@ export function drawLayer(ctx, l, W, H, t, source) {
 }
 
 /* ---------- Маска (owner 2026-12-01): CapCut shapes + own shape by finger; x/y/w/h are parts of the layer box ---------- */
-export const MASK_TYPES = ["line", "mirror", "circle", "rect", "heart", "star", "pen"];
+export const MASK_TYPES = ["line", "mirror", "circle", "rect", "heart", "star", "pen", "text"];
+/* Маска-текст (owner 2026-12-03, «маски прямо из клавиатуры»): any word, symbol or emoji typed on the keyboard is the
+   shape. h = letter height (part of the box's short side), w = sideways stretch (1 = as the font draws it). */
+export const MASK_FONTS = [["Russo One", "Russo"], ["Unbounded", "Unbounded"], ["Oswald", "Oswald"], ["Roboto", "Roboto"]];
+let measureCtx = null;
+export function textMaskBox(m, bw, bh) {
+  const base = Math.min(bw, bh), ek = Math.max(0.02, 1 + (m.exp || 0) / 100);
+  const size = Math.max(4, (m.h ?? 0.3) * base * ek), font = `${m.font === "Oswald" || m.font === "Roboto" ? 700 : 400} ${size}px "${m.font || "Russo One"}", sans-serif`;
+  measureCtx ??= (typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(4, 4) : document.createElement("canvas")).getContext("2d");
+  measureCtx.font = font;
+  const lines = String(m.text || "").split("\n").filter((x, i, a) => x || a.length === 1);
+  const tw = Math.max(...lines.map((ln) => measureCtx.measureText(ln).width), 1);
+  return { font, size, lines, sx: Math.max(0.05, m.w ?? 1), tw, th: size * 1.05 * lines.length };
+}
 export const hasMask = (m) => !!m && MASK_TYPES.includes(m.type) && (m.type !== "pen" || (m.pts?.length || 0) >= 3);
 const mScr = [null, null];
 function maskScratch(i, w, h) {
@@ -303,6 +316,7 @@ export function maskPath(x, m, bw, bh) {
   const base = Math.min(bw, bh);   // a circle stays a circle on a tall picture (owner: like CapCut)
   const ek = Math.max(0.02, 1 + (m.exp || 0) / 100);   // Расширение: -100..100 shrinks/grows the shape
   const w = (m.w ?? 0.6) * base * ek, h = (m.h ?? 0.6) * (m.type === "mirror" ? bh : base) * ek, BIG = 8 * Math.max(bw, bh);
+  if (m.type === "text") { const b = textMaskBox(m, bw, bh); x.rect((-b.tw * b.sx) / 2, -b.th / 2, b.tw * b.sx, b.th); return; }   // the frame around the letters
   if (m.type === "line") { x.rect(-BIG, -((m.exp || 0) / 100) * 0.25 * bh, 2 * BIG, BIG); return; }   // everything below the line stays
   if (m.type === "mirror") { x.rect(-BIG, -h / 2, 2 * BIG, h); return; }   // a band through the centre
   if (m.type === "circle") { x.ellipse(0, 0, Math.max(1, w / 2), Math.max(1, h / 2), 0, 0, Math.PI * 2); return; }
@@ -377,7 +391,12 @@ function maskAlpha(m, W, H, bw, bh) {
   if (fr > 0.5) x.filter = `blur(${fr}px)`;
   x.translate(W / 2 + (m.x || 0) * bw, H / 2 + (m.y || 0) * bh);
   x.rotate((m.rot || 0) * DEG);
-  x.fillStyle = "#fff"; x.beginPath(); maskPath(x, m, bw, bh); x.fill();
+  x.fillStyle = "#fff";
+  if (m.type === "text") {   // the letters themselves (emoji too: their shape, colour does not matter)
+    const b = textMaskBox(m, bw, bh);
+    x.scale(b.sx, 1); x.font = b.font; x.textAlign = "center"; x.textBaseline = "middle";
+    b.lines.forEach((ln, i) => x.fillText(ln, 0, (i - (b.lines.length - 1) / 2) * b.size * 1.05));
+  } else { x.beginPath(); maskPath(x, m, bw, bh); x.fill(); }
   x.restore();
   return mc;
 }

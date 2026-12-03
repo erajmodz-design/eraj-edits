@@ -68,3 +68,26 @@
 .fr-two { padding: 10px 16px 14px !important; }
 .fr-two button { height: 44px !important; flex-direction: row !important; gap: 8px !important; border-radius: 13px !important; font-size: 13px !important; }
 .fr-two svg { width: 22px !important; height: 22px !important; }
+
+/* Маска (owner 2026-12-03): Инверсия as a labelled pill; Текст shape = word / symbol / emoji from the keyboard */
+.fx-head .mk-invp { display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 11px 0 8px; margin-right: 6px; border-radius: 16px;
+  color: #d9d3c7; font: 500 12.5px Roboto, system-ui, sans-serif; box-shadow: inset 0 0 0 1.5px #ffffff26; transition: background-color .18s, color .18s, scale .12s; }
+.fx-head .mk-invp svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.fx-head .mk-invp.on { background: #d8bd8a; color: #1b1813; box-shadow: none; }
+.fx-head .mk-invp:disabled { opacity: .35; }
+.fx-head .mk-invp:active { scale: .94; }
+.mk-row { overflow-x: auto; scrollbar-width: none; justify-content: flex-start !important; }
+.mk-row::-webkit-scrollbar { display: none; }
+.mk-row button { flex: 0 0 52px !important; }
+.mk-text { padding: 0 16px 6px; display: flex; flex-direction: column; gap: 6px; animation: mkIn .2s ease-out; }
+.mk-text.hidden { display: none; }
+.mk-text input { height: 38px; border-radius: 12px; border: 0; padding: 0 12px; background: #1b1c21; color: #f3efe4; font: 500 15px Roboto, system-ui, sans-serif;
+  box-shadow: inset 0 0 0 1px #ffffff14; outline: none; }
+.mk-text input:focus { box-shadow: inset 0 0 0 1.5px #d8bd8a; }
+.mk-fonts, .mk-syms { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.mk-fonts::-webkit-scrollbar, .mk-syms::-webkit-scrollbar { display: none; }
+.mk-fonts button { flex: 0 0 auto; height: 28px; padding: 0 12px; border-radius: 14px; background: #222329; color: #b5ad9f; font-size: 13px; transition: background-color .18s, color .18s, scale .12s; }
+.mk-fonts button.on { background: #e6cfa2; color: #1b1813; }
+.mk-syms button { flex: 0 0 34px; height: 32px; border-radius: 10px; background: #1b1c21; color: #f3efe4; font-size: 17px; transition: scale .12s; }
+.mk-fonts button:active, .mk-syms button:active { scale: .92; }
+.fx-head [hidden] { display: none !important; }   /* «Удалить точку» shows only for a chosen pen point */
