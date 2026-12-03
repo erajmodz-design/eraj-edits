@@ -2,7 +2,7 @@
    clip and layer tools, + menu, 3D objects, text/subtitles, adjustments, project settings. */
 import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
-import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask, matteIds, drawMatted, penToBezier, MASK_FONTS, mbOn, drawLayerMB, mbTrail } from "./layers.js";
+import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask, matteIds, drawMatted, penToBezier, MASK_FONTS, mbOn, drawLayerMB, mbTrail, mbWindow } from "./layers.js";
 import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } from "./glfx.js";
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
@@ -15,6 +15,7 @@ import { soundVol, volChanges, setElVol, peaksOf, peakAt, VOL_MAX } from "./volu
 import { makeRig, resetTemplate, rigParts, rigProps, isHair, drawRigOverlay, jointNear, partNear, pullTo, paintAt, frameToBox, boxToFrame, setRigRest } from "./rig.js";
 import { isNative, Media, Gallery, App } from "./native.js";
 import { reverseMedia } from "./reverse.js";
+import { velFrames } from "./mbframes.js";
 
 const $ = (s) => document.querySelector(s);
 let ui; // { save, toast, buzz, dialog, uid, frameSize, seg, settings, aspectOf }
@@ -392,7 +393,13 @@ function draw() {
     if (m) drawMatted(ctx, l, m, W, H, t, src, m.type === "media" ? srcOf(m) : null);
     else if (mbOn(l)) {   // Моушн-блюр: light while playing (fewer copies), full on pause (owner's choice)
       const sp = l.type === "media" && l.kind === "video" && !l.freeze ? speedAt(l, t - l.start) : 1;
-      if (!(l.mblur.vel && mbTrail(ctx, l, W, H, t, src, playing, sp, project.fps))) drawLayerMB(ctx, l, W, H, t, src, { fps: project.fps, max: playing ? 4 : 12 });
+      let srcs = src;
+      if (!playing && l.mblur.vel && l.type === "media" && l.kind === "video" && !l.freeze) {   // pause: the exact export smear
+        const [a, b] = mbWindow(l, t, project.fps), n = 6, st = (x) => Math.max(0, Math.min(srcTime(l, x - l.start), (l.srcDuration || 1e9) - 0.001));
+        const times = Array.from({ length: n }, (_, i) => st(a + ((b - a) * (i + 0.5)) / n));
+        if (times[n - 1] - times[0] > 0.5 / project.fps) srcs = velFrames(l.mediaId, times, () => { if (!playing) draw(); }) || src;
+      }
+      if (!(l.mblur.vel && mbTrail(ctx, l, W, H, t, src, playing, sp, project.fps))) drawLayerMB(ctx, l, W, H, t, srcs, { fps: project.fps, max: playing ? 4 : 12 });
     }
     else drawLayer(ctx, l, W, H, t, src);
   }
