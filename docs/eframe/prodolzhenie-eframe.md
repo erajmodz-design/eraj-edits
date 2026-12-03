@@ -1,5 +1,34 @@
 # Продолжение Eframe (handoff, 2026-11-30)
 
+## NEXT CHAT = РЕВЕРС (owner 2026-12-03 evening: «после этих функций в новом чате реверс»)
+State at the end of chat 2026-12-03 (branch ccr-dbe14b33-dhc0ar; everything below is in APK 0.21.1 vc72, sent 2026-12-03, waiting for his phone test;
+next APK 0.21.2 vc73, ask «собрать APK?» first):
+- 3D models: bone names from any rig (partOfName in model3d.js: Mixamo, Blender .L/.R, 3ds Max Bip001, Unity, VRM J_Bip,
+  Meshy/Tripo); unknown names -> the file's own bones listed by name; no bones -> «В модели нет костей» + make Rig in
+  Meshy/Tripo. Owner takes models from **Tripo** (use its Auto-Rig, export GLB). His mascot GLB had no bones.
+- New windows in one style (like Маска: the object's own row with keys stays above the window, star key, Сброс, ✓,
+  slides up from below; openMkWindow() helper in editor.js for simple ones):
+  Громкость (0-200 % via Web Audio gain, quick 0/50/100/150/200, Нарастание/Затухание = item.afIn/afOut, sound wave +
+  volume line drawn on the row, export follows: volume.js soundVol), Отразить и повернуть (tabs; card-flip animation via
+  item._fx/_fy, ±90/180/0, finger ruler 4 px/deg catching 0/90/180/270 with a buzz; flip itself is NOT keyable yet),
+  Затемнение (cards + quick seconds, dark ends drawn on the row), Граница (thickness, rounding, quick values, colour
+  swatches + own colour - the old window had no colour).
+- Fixed: `.lrow {display:flex !important}` had beaten the tf-layer rule, so mask windows showed every row.
+- Колдовать: design APPROVED in principle (sketch scratchpad koldovat-mock: tabs Зона | Свечение | Появление | Захват;
+  zones = points (eyes), brush, figure presets like mask, letters, own mesh; glow types Ровное/Шлейф/Лучи/Контур/Дымка,
+  colour inside the zone filled (Заливка: Свет/Краска), appear Вспышка/Разгорается/Только ключи + Мерцание/Пульс; Захват =
+  tracker inside Колдовать AND as its own tile). Owner chose auto-tracking now. Neural net later: MobileSAM ~40 MB +
+  ONNX Runtime ~10 MB downloaded on first use (tap -> zone outline); MediaPipe face is bad on anime. Not built yet.
+- FlashMuz TikTok carousel «скачать видео из TikTok без водяного знака» made: brand/flashmuz/tiktok/ (node render.js).
+- After 0.21.1 (owner's phone test 2026-12-03): flip animation removed - Отразить flips instantly (in code, next APK).
+- Owner: «ты не добавил функцию выреза 2Д персонажа» - cutting a 2D character out of a picture/video (background removal,
+  the «Удалить фон» tile is still «скоро»; also cutting parts for Кости). Not built. Ask him: whole character off the
+  background vs cutting it into parts; photo only or video too. On-device options: MobileSAM (~40 MB, tap -> outline) or
+  a person/anime segmentation model; downloaded on first use, not in the APK.
+- Реверс: owner's wishlist says «обратная перемотка, как договаривались, проще / для реверс эффект». Ask him short
+  questions (whole clip reversed vs a reversed piece/boomerang, sound reversed or muted, where the tile lives - it is a
+  «скоро» tile now), picture first, then build.
+
 Read this first in a new chat about Eframe, together with `CLAUDE.md` (memory) and `docs/eframe/editor-corrections.md`.
 The owner reads Russian; this note is for the next Claude session.
 
@@ -10,7 +39,29 @@ The owner reads Russian; this note is for the next Claude session.
 - Window = variant A like CapCut + «Скрыть» (owner): centred card (ring, Отмена/Скрыть); hidden = ring with % on the bar.
   Done: ⏪ mark before the bar label, tile sand. Tap again = original (l.rev keeps it), again = instant (l.revCache).
   Clip deleted/changed meanwhile = not applied; leaving the editor cancels. gcMedia keeps rev/revCache files.
+- Merged with ccr-dbe14b33 (0.21.1) on 2026-12-03. Owner then: Отразить и повернуть / Затемнение / Граница too big -> tile = «Отразить»,
+  compact windows (label | slider | value on one line, small quick values, no card boxes, flip buttons one short row; palette.css).
+  Fresh clone: `npm install` + `npm run vendor` in apps/eraj (www/vendor is gitignored, three-vrm/GLTFLoader live there).
 - Not done: playing the start before 100% (needs a streaming file); main-track clips (old) still «скоро».
+
+## Магнит like CapCut (owner 2026-12-02, after 0.20.11, NOT built into an APK yet - he said no APK, went to sleep)
+Pieces of one object (fam) go end to end on ONE line: layers share `lane` (= id of the first piece), renderTimeline
+groups rows by laneOf(); white joint marks (.ljoint) between pieces that touch (hidden next to the selected piece,
+tap = «Переходы — скоро»); dragging a piece up/down, glue up/down and copy drop the lane; delete of a piece on a
+shared line removes only its bar. Next: real transitions on the joints (his CapCut screenshot has them there).
+
+## NEXT (owner 2026-12-02 evening): «Head-bop / эффект на бит» in Eframe
+Owner wants the CapCut head-bop trick (his reference: CapCut tutorial reel, transcript summary below) as an Eframe
+feature, and cutting + animating right while editing. Ask him short questions first (AskUserQuestion), picture before APK.
+- Auto beats on the music row (yellow beat dots, like CapCut Beats -> Auto-generate); keys snap to beats.
+- One-tap «Бит-эффект» on a layer: a key on every beat with twist/rotate/zoom and a key between them back to 0,
+  curves cubic-in on the hit / cubic-out after (all editable keys, not a baked preset).
+- Camera shake per layer with its own strength (tutorial: 7, 8, 9, 10 so each layer bops differently).
+- Head separate from body: a pivot point the user places (neck), the part above bends/tilts/nods more than the body.
+- Pose/clip swaps on beats with a transition only at the swap (blur + flash + RGB split).
+- Cut out (remove background) and animate without leaving the editor.
+Prototype that shows the maths: `tools/beatbop/viz.html` (shader headMove + body warp). Owner did not like the
+rendered result itself, so ask what exactly he expects (show reference) before building.
 
 ## After 0.20.9 (owner's test, 2026-12-01; in code, not built)
 - Star keys now behave like CapCut/Alight (owner: «как у CapCut и Alight, две звезды»): once an object has a star, a change
@@ -33,7 +84,7 @@ The owner reads Russian; this note is for the next Claude session.
 - item.mask {type line|mirror|circle|rect|heart|star|pen, x,y (parts of the layer box from its centre), w,h (parts of the
   box's SHORT side so a circle stays round; mirror h = part of box height), rot, feather 0-100, round 0-100, invert, pts}.
   Drawn in layers.js (maskPath/applyMask: layer painted apart, destination-in, blur = feather). Keyed via the star
-  (mask.* in baseKeyProps; pen points are not keyable). Window = #sheet-pick mask-mode (backdrop lets touches through):
+  (mask.* in baseKeyProps; pen points keyable since the MASK TODO pass). Window = #sheet-pick mask-mode (backdrop lets touches through):
   shapes row, Инверсия, ✓, tabs Положение/Поворот/Растушёвка/Размер/Скругление with sliders; on the picture an SVG frame
   #mask-ov: drag = move, two fingers = size+turn, side dots = width/height, arrow = feather; Перо: tap adds a point,
   drag moves, double tap removes. Main-track clips still show Маска «скоро» (layers only).
@@ -42,9 +93,15 @@ The owner reads Russian; this note is for the next Claude session.
   chips with values (X, Y, Ширина, Высота, Поворот, Растушёвка, Скругление, Расширение, Прозрачность), one ruler dial
   (#mk-dial, 4 px per unit, ticks every 5), copy / paste / invert icons by ✓. Added: Прозрачность (op 0-100, how hard
   the mask hides), Расширение (exp -100..100, scales the shape), copy/paste (maskClip, while the app is open).
-- **MASK TODO (owner asked for all 9; next chat):** several masks per object with add/subtract; mask from another layer
-  (track matte: video inside letters); pen with Bezier handles; pen points on keys. Main track = not needed (old clips
-  migrate to rows). Mask follows object = with «Захват объекта» later.
+- **MASK TODO DONE in code 2026-12-01 (not built; owner picked the recommended option for each):** several masks = item.mask
+  (first) + item.masks (rest), props mask.x / mask1.x / ... (keyframes.js maskProp/maskOf/maskPre, removeMask renumbers keys);
+  chips «Маска 1 · Маска 2 · +» above the shapes (hold = delete), mode buttons Добавить/Вычесть/Пересечь (m.mode, layers.js
+  applyMasks); other masks drawn faint on the picture. Маска слоем = tile «Слой» -> list of layers -> l.matte {id, by alpha|luma,
+  invert}; matte layer is hidden itself (matteIds), drawn via drawMatted in preview and export. Pen with Bezier: m.bz=1,
+  pts [x,y,ox,oy] (in handle mirrored); tap = sharp point, tap+pull = smooth, double tap toggles, trash in the head deletes
+  the chosen point, two fingers = Расширение + turn; old pens converted exactly (penToBezier). Pen points on keys: «mask.pts»
+  is keyable (array values interpolate point by point, penPointsEdit keeps the count equal across keys).
+  Checked in Playwright (circle minus pen, picture inside «ERAJ»). Mask follows object = with «Захват объекта» later.
 
 ## Plan agreed 2026-12-01 (no neural nets until the end)
 Mask (now) -> effects screen (+ live fog/snow overlays, transitions) -> chroma key -> keys for curves/HSL -> reverse,

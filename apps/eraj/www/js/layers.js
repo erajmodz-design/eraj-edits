@@ -3,7 +3,9 @@ import { render3D } from "./three3d.js";
 import { drawShape } from "./shapes.js";
 import { animState } from "./anim.js";
 import { drawFit } from "./timeline.js";
-import { transformAt, layerAt } from "./keyframes.js";
+import { transformAt, layerAt, maskList } from "./keyframes.js";
+import { drawRigged } from "./rig.js";
+import { renderModel } from "./model3d.js";
 import { applyGL, needsGL } from "./glfx.js";
 
 export const TEXT_STYLES = [
@@ -81,7 +83,7 @@ export function layerBox(ctx, l, W, H = W) {
     const w = Math.max(...lines.map((s) => ctx.measureText(s).width)) + l.size * W * 0.6;
     return { w, h: lines.length * lh + l.size * W * 0.3 };
   }
-  if (l.type === "shape3d" || l.type === "shape") return { w: l.scale * W, h: l.scale * W };
+  if (l.type === "shape3d" || l.type === "shape" || l.type === "model3d") return { w: l.scale * W, h: l.scale * W };
   const w = l.scale * W;
   return { w, h: w * (l.h / l.w) };
 }
@@ -174,7 +176,8 @@ export function drawTransformed(ctx, w, h, t, W, paint) {
   ctx.rotate((t.rotation || 0) * DEG);
   ctx.scale(t.scale * zk * (t.sx ?? 1), t.scale * zk * (t.sy ?? 1));
   if (t.skewX || t.skewY) ctx.transform(1, Math.tan((t.skewY || 0) * DEG), Math.tan((t.skewX || 0) * DEG), 1, 0, 0);
-  if (t.flipX || t.flipY) ctx.scale(t.flipX ? -1 : 1, t.flipY ? -1 : 1);
+  { const fx = t.fx ?? (t.flipX ? -1 : 1), fy = t.fy ?? (t.flipY ? -1 : 1);   // fx/fy: a flip that is turning over (card animation)
+    if (fx !== 1 || fy !== 1) ctx.scale(Math.abs(fx) < 0.01 ? 0.01 : fx, Math.abs(fy) < 0.01 ? 0.01 : fy); }
   const inner = paint;
   paint = (c) => {   // border and rounded corners around the item (owner: "границы")
     const b = t.border;
@@ -219,7 +222,7 @@ function fadeK(it, local, len) {
   if (it.fadeOut > 0) k = Math.min(k, Math.max(0, (len - local) / it.fadeOut));
   return k;
 }
-const look = (it) => ({ flipX: it.flipX, flipY: it.flipY, blend: it.blend, border: it.border });
+const look = (it) => ({ flipX: it.flipX, flipY: it.flipY, fx: it._fx, fy: it._fy, blend: it.blend, border: it.border });
 
 export function drawMain(ctx, clip, src, local, W, H) {
   const st = animState(clip.anim, local);
@@ -262,16 +265,23 @@ export function drawLayer(ctx, l, W, H, t, source) {
     else if (l.type === "text") drawText(c, l, W, box);
     else if (l.type === "shape") drawShape(c, l, box.w, box.h);
     else if (l.type === "shape3d") c.drawImage(render3D(l, t - l.start, box.w * st.scale), -box.w / 2, -box.h / 2, box.w, box.h);
-    else { c.filter = filterOf(l.adjust, W); c.drawImage(graded(source.img, Math.min(box.w, W * 1.5), Math.min(box.h, H * 1.5), l.adjust, seedOf(t), l.id), -box.w / 2, -box.h / 2, box.w, box.h); }
+    else if (l.type === "model3d") { const cv = renderModel(l, t - l.start, box.w * st.scale); if (cv) c.drawImage(cv, -box.w / 2, -box.h / 2, box.w, box.h); }
+    else {
+      c.filter = filterOf(l.adjust, W);
+      const pic = graded(source.img, Math.min(box.w, W * 1.5), Math.min(box.h, H * 1.5), l.adjust, seedOf(t), l.id);
+      if (l.rig) drawRigged(c, pic, box.w, box.h, l, t - l.start);   // Кости: the picture bends with its skeleton
+      else c.drawImage(pic, -box.w / 2, -box.h / 2, box.w, box.h);
+    }
     c.filter = "none";
    };
-    if (!hasMask(l.mask)) return paint(c0);
+    const masks = maskList(l).filter(hasMask);
+    if (!masks.length) return paint(c0);
     // Маска: the layer is drawn apart (room for glow), the mask cuts its shape with a soft edge, then it is placed
     const pad = l.type === "media" ? 1 : 1.6, pw = Math.ceil(box.w * pad + (pad > 1 ? 40 : 0)), ph = Math.ceil(box.h * pad + (pad > 1 ? 40 : 0));
     const k = Math.min(1, 2048 / Math.max(pw, ph));
     const tc = maskScratch(0, Math.ceil(pw * k), Math.ceil(ph * k)), x = tc.getContext("2d");
     x.save(); x.translate(tc.width / 2, tc.height / 2); x.scale(k, k); paint(x); x.restore();
-    applyMask(tc, l.mask, box.w * k, box.h * k);
+    applyMasks(tc, masks, box.w * k, box.h * k);
     c0.drawImage(tc, -pw / 2, -ph / 2, pw, ph);
   });
   flashOver(ctx, st, W, H);
@@ -311,7 +321,17 @@ export function maskPath(x, m, bw, bh) {
     }
     x.closePath(); return;
   }
-  if (m.type === "pen") {   // own shape: points in box parts around the mask centre, smooth corners
+  if (m.type === "pen" && m.bz) {   // pen with Bezier handles: [x, y, ox, oy] = point + its out handle (in = mirrored)
+    const P = (m.pts || []).map(([a, b, c = 0, d = 0]) => [a * bw * ek, b * bh * ek, c * bw * ek, d * bh * ek]);
+    if (P.length < 3) return;
+    x.moveTo(P[0][0], P[0][1]);
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length];
+      x.bezierCurveTo(a[0] + a[2], a[1] + a[3], b[0] - b[2], b[1] - b[3], b[0], b[1]);
+    }
+    x.closePath(); return;
+  }
+  if (m.type === "pen") {   // old projects: points in box parts around the mask centre, smooth corners
     const P = (m.pts || []).map(([a, b]) => [a * bw * ek, b * bh * ek]);
     if (P.length < 3) return;
     const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -320,21 +340,71 @@ export function maskPath(x, m, bw, bh) {
     x.closePath();
   }
 }
+/** Old pen points [x, y] (smoothed through midpoints) as Bezier points [x, y, ox, oy] that draw the very same outline. */
+export function penToBezier(pts) {
+  const n = pts.length;
+  return pts.map((p, i) => { const q = pts[(i + 1) % n]; return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (q[0] - p[0]) / 3, (q[1] - p[1]) / 3]; });
+}
+/** Several masks (owner 2026-12-01): each one makes its own soft alpha, then they are added, subtracted or crossed
+    top to bottom (mode add | sub | isect); the content of `tc` keeps only what the result lets through. */
+export function applyMasks(tc, list, bw, bh) {
+  if (list.length === 1) return applyMask(tc, list[0], bw, bh);
+  const acc = maskScratch(2, tc.width, tc.height), a = acc.getContext("2d");
+  list.forEach((m, i) => {
+    const one = maskAlpha(m, tc.width, tc.height, bw, bh);
+    a.save();
+    if (i === 0 && m.mode === "sub") { a.fillStyle = "#fff"; a.fillRect(0, 0, acc.width, acc.height); }
+    a.globalCompositeOperation = i === 0 ? (m.mode === "sub" ? "destination-out" : "source-over")
+      : { sub: "destination-out", isect: "destination-in" }[m.mode] || "source-over";
+    a.drawImage(one, 0, 0); a.restore();
+  });
+  const t = tc.getContext("2d");
+  t.save(); t.globalCompositeOperation = "destination-in"; t.drawImage(acc, 0, 0); t.restore();
+}
 /** Cuts the content of `tc` (its centre = the layer centre) to the mask, with a soft edge (feather) and inversion. */
 export function applyMask(tc, m, bw, bh) {
-  const mc = maskScratch(1, tc.width, tc.height), x = mc.getContext("2d");
+  const mc = maskAlpha(m, tc.width, tc.height, bw, bh);
+  const t = tc.getContext("2d");
+  t.save(); t.globalCompositeOperation = "destination-in"; t.drawImage(mc, 0, 0); t.restore();
+}
+function maskAlpha(m, W, H, bw, bh) {
+  const mc = maskScratch(1, W, H), x = mc.getContext("2d");
   const fr = ((m.feather || 0) / 100) * 0.25 * Math.min(bw, bh);
   const op = Math.max(0, Math.min(1, (m.op ?? 100) / 100));   // Прозрачность: how strongly the mask hides
   x.save();
   if (m.invert) { x.fillStyle = "#fff"; x.fillRect(0, 0, mc.width, mc.height); x.globalCompositeOperation = "destination-out"; x.globalAlpha = op; }
   else if (op < 1) { x.fillStyle = `rgba(255,255,255,${1 - op})`; x.fillRect(0, 0, mc.width, mc.height); }
   if (fr > 0.5) x.filter = `blur(${fr}px)`;
-  x.translate(tc.width / 2 + (m.x || 0) * bw, tc.height / 2 + (m.y || 0) * bh);
+  x.translate(W / 2 + (m.x || 0) * bw, H / 2 + (m.y || 0) * bh);
   x.rotate((m.rot || 0) * DEG);
   x.fillStyle = "#fff"; x.beginPath(); maskPath(x, m, bw, bh); x.fill();
   x.restore();
-  const t = tc.getContext("2d");
-  t.save(); t.globalCompositeOperation = "destination-in"; t.drawImage(mc, 0, 0); t.restore();
+  return mc;
+}
+
+/* ---------- Маска слоем (owner 2026-12-01, track matte): the object shows only where another layer is, e.g. a video
+   inside the letters of a text. l.matte = { id, by: "alpha" | "luma", invert }. The matte layer itself is not drawn. ---------- */
+const fScr = [null, null];
+function frameScratch(i, w, h) {
+  if (!fScr[i]) fScr[i] = document.createElement("canvas");
+  const c = fScr[i];
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else c.getContext("2d").clearRect(0, 0, w, h);
+  return c;
+}
+/** Ids of layers used as a matte by another layer (they are hidden themselves). */
+export const matteIds = (layers) => new Set(layers.filter((l) => l.matte?.id && l.matte.id !== l.id && layers.some((x) => x.id === l.matte.id)).map((l) => l.matte.id));
+/** Draws layer `l` cut by layer `m` (its matte). `src`/`msrc` = their pictures for media layers. */
+export function drawMatted(ctx, l, m, W, H, t, src, msrc) {
+  const a = frameScratch(0, W, H), b = frameScratch(1, W, H), ax = a.getContext("2d"), bx = b.getContext("2d");
+  drawLayer(ax, l, W, H, t, src);
+  if (layerActive(m, t) && m.type !== "audio") drawLayer(bx, { ...m, hidden: false }, W, H, t, msrc);
+  if (l.matte.by === "luma") {   // brightness becomes see-through: white = shows, black = hides
+    const d = bx.getImageData(0, 0, W, H), p = d.data;
+    for (let i = 0; i < p.length; i += 4) { p[i + 3] = (p[i + 3] * (p[i] * 0.2126 + p[i + 1] * 0.7152 + p[i + 2] * 0.0722)) / 255; }
+    bx.putImageData(d, 0, 0);
+  }
+  ax.save(); ax.globalCompositeOperation = l.matte.invert ? "destination-out" : "destination-in"; ax.drawImage(b, 0, 0); ax.restore();
+  ctx.drawImage(a, 0, 0);
 }
 
 /** True if frame point (px, py) is inside the rotated layer box. */

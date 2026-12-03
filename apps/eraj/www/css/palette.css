@@ -50,3 +50,21 @@
 .lbar .rev-mark { display: inline-flex; vertical-align: -2px; margin-right: 4px; padding: 1px 3px; border-radius: 5px; background: #141418d9; color: #d8bd8a; font-style: normal; }
 .lbar .rev-mark svg { width: 12px; height: 12px; }
 .obj-grid-tiles button.on svg, .obj-grid-tiles button.on span { color: #d8bd8a !important; }
+
+/* Compact windows (owner 2026-12-03: Затемнение, Граница, Отразить took too much room): label | slider | value on one line,
+   quick values as a small row under it, no card boxes; Отразить buttons in one short row */
+.mw-body { gap: 4px !important; padding: 2px 16px 12px !important; }
+.mw-card { display: grid !important; grid-template-columns: 82px 1fr 54px; align-items: center; column-gap: 10px; row-gap: 6px;
+  background: none !important; padding: 6px 0 !important; border-radius: 0 !important; }
+.mw-card + .mw-card { border-top: 1px solid #ffffff0d; }
+.mw-card .mw-l { font: 500 13px Roboto, system-ui, sans-serif; color: #d9d3c7; white-space: nowrap; }
+.mw-card em { text-align: right; font: 500 13px Roboto, system-ui, sans-serif; }
+.mw-card .mw-ch { grid-column: 2 / 4; }
+.mw-ch button { height: 26px !important; font-size: 11.5px !important; }
+.mw-colors { grid-template-columns: 82px 1fr !important; }
+.mw-colors .mw-sw { gap: 4px; justify-content: flex-start !important; padding: 4px 4px 4px 2px; }
+.mw-sw button, .mw-pick { flex-basis: 24px !important; width: 24px !important; height: 24px !important; }
+.fr-tabs { margin-top: 2px !important; }
+.fr-two { padding: 10px 16px 14px !important; }
+.fr-two button { height: 44px !important; flex-direction: row !important; gap: 8px !important; border-radius: 13px !important; font-size: 13px !important; }
+.fr-two svg { width: 22px !important; height: 22px !important; }

@@ -2,13 +2,17 @@
    clip and layer tools, + menu, 3D objects, text/subtitles, adjustments, project settings. */
 import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
-import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask } from "./layers.js";
+import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask, matteIds, drawMatted, penToBezier } from "./layers.js";
 import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } from "./glfx.js";
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
-import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt } from "./keyframes.js";
+import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt, maskList, maskOf, maskPre, removeMask, penPointsEdit } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
+import { loadModel, modelInfo, modelParts, modelBones, modelClips, partPoints, onModelReady, VRM_REST } from "./model3d.js";
+import { putMedia } from "./media.js";
+import { soundVol, volChanges, setElVol, peaksOf, peakAt, VOL_MAX } from "./volume.js";
+import { makeRig, resetTemplate, rigParts, rigProps, isHair, drawRigOverlay, jointNear, partNear, pullTo, paintAt, frameToBox, boxToFrame, setRigRest } from "./rig.js";
 import { isNative, Media, Gallery, App } from "./native.js";
 import { reverseMedia } from "./reverse.js";
 
@@ -97,6 +101,7 @@ const KEY_STAR = "M12 1.6Q15.4 8.6 22.4 12Q15.4 15.4 12 22.4Q8.6 15.4 1.6 12Q8.6
 const LOGO_STAR = "M12.00 1.00 L13.31 8.89 L16.83 7.17 L15.11 10.69 L23.00 12.00 L15.11 13.31 L16.83 16.83 L13.31 15.11 L12.00 23.00 L10.69 15.11 L7.17 16.83 L8.89 13.31 L1.00 12.00 L8.89 10.69 L7.17 7.17 L10.69 8.89Z";
 const STAR_SVG = `<svg viewBox="0 0 24 24" class="star-ico"><path d="${LOGO_STAR}"/></svg>`;
 const KEY_SVG = `<svg viewBox="0 0 24 24" class="key-ico"><path class="kd" d="${KEY_STAR}"/><path class="kp" d="M12 9.3v5.4M9.3 12h5.4"/><path class="km" d="M9.3 12h5.4"/></svg>`;
+ICON.bones = '<circle cx="12" cy="4.5" r="2.2"/><path d="M12 7v6.5M12 13.5l-3.5 7M12 13.5l3.5 7M12 9l-5 3.5M12 9l4.5-2.5"/><circle cx="16.5" cy="6.5" r="1.3"/>';
 const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 
 /** Leaving the app (home button, another app, screen off) stops every sound and video (owner 2026-12-01:
@@ -120,6 +125,8 @@ export function initEditor(api) {
   $("#obj-panel").addEventListener("click", onSelTool);
   $("#pick-body").addEventListener("click", onPick);
   setupPinch(); setupTrim(); setupKeyDrag(); setupRowDrag();
+  setupRigStage();
+  onModelReady(() => { if (!project) return; draw(); if (rigMode && tfItem?.type === "model3d") renderTransform(); });
   setupStageGestures();
   $("#audio-input").addEventListener("change", onAudioPicked);
   $("#add-panel").addEventListener("click", onAddPanel);
@@ -369,12 +376,20 @@ function draw() {
     if (src) drawMain(ctx, hit.clip, src, hit.local, W, H);
   }
   const selLayer = getLayer();
-  for (const l of project.layers) {
-    if (l.type === "audio" || l.hidden || !layerActive(l, t)) continue;
+  const mattes = matteIds(project.layers);   // layers used as «Маска слоем» are not drawn themselves
+  const srcOf = (l) => {
     let src = l.type === "media" ? mediaSource(layerEls.get(l.id)) : null;
     if (l.type === "media" && !src) src = twinSource(l);   // split/copy: borrow the twin's picture while its own video loads
-    if (l.type === "media" && !src) { layerElement(l); continue; }
-    drawLayer(ctx, l, W, H, t, src);
+    if (l.type === "media" && !src) layerElement(l);
+    return src;
+  };
+  for (const l of project.layers) {
+    if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
+    const src = srcOf(l);
+    if (l.type === "media" && !src) continue;
+    const m = l.matte?.id && project.layers.find((x) => x.id === l.matte.id && x.id !== l.id);
+    if (m) drawMatted(ctx, l, m, W, H, t, src, m.type === "media" ? srcOf(m) : null);
+    else drawLayer(ctx, l, W, H, t, src);
   }
   if (snapGuides && (snapGuides.v || snapGuides.h)) {
     ctx.save(); ctx.strokeStyle = SNAP_RED; ctx.lineWidth = Math.max(1.5, W / 400);
@@ -384,6 +399,11 @@ function draw() {
     ctx.stroke(); ctx.restore();
   }
   drawMotionPath(ctx, W, H);
+  if (rigMode && tfItem?.rig && !playing && layerActive(tfItem, t)) {   // Кости: skeleton over the picture (never exported)
+    const local = t - tfItem.start, l = layerAt(tfItem, local);
+    drawRigOverlay(ctx, l, layerBox(ctx, l, W, H), W, H, local, tfTool, rigSel);
+  }
+  if (rigMode && tfItem?.type === "model3d" && tfTool === "bone3" && !playing && layerActive(tfItem, t)) drawModelDots(ctx, W, H);
   if (false && selLayer && selLayer.type !== "audio" && layerActive(selLayer, t)) {   // no dashed outline around the selected object (owner 2026-11-29)
     const cur = layerAt(selLayer, t - selLayer.start);
     const box = layerBox(ctx, cur, W, H);
@@ -446,10 +466,10 @@ function syncLayerVideos(isPlaying) {
     const el = layerEls.get(l.id);
     if (!el) { if (layerActive(l, t)) layerElement(l); continue; }
     if (!layerActive(l, t)) { if (!el.paused) el.pause(); continue; }
-    const vol = Math.max(0, Math.min(1, getProp(l, "volume", t - l.start)));
-    if (isAudio) el.volume = vol;
-    else { el.muted = !!el._noSound || !!l.hidden || !!l.muted || !l.hasAudio || vol === 0 || !!l.freeze; el.volume = vol; el.playbackRate = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))); }   // video rows play their own sound
-    if (l.hidden && isAudio) el.volume = 0;
+    const vol = soundVol(l, t - l.start, l.duration);   // up to 200 %, fades of the sound (owner 2026-12-03)
+    if (isAudio) setElVol(el, vol);
+    else { el.muted = !!el._noSound || !!l.hidden || !!l.muted || !l.hasAudio || vol === 0 || !!l.freeze; setElVol(el, vol); el.playbackRate = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))); }   // video rows play their own sound
+    if (l.hidden && isAudio) setElVol(el, 0);
     if (isAudio) { el.muted = !!l.muted || !!l.hidden; el.playbackRate = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))); }
     const target = l.freeze ? l.in : Math.min(srcTime(l, t - l.start), l.srcDuration - 0.001);
     if (l.freeze) { if (!el.paused) el.pause(); if (Math.abs(el.currentTime - target) > 0.5 / project.fps) el.currentTime = target; continue; }
@@ -485,6 +505,8 @@ function updateClock(scroll) {
   });
   if (tfItem) paintTransform(true);
   openMask._repaint?.();   // the mask frame follows the object while the line moves
+  openVolume._repaint?.();
+  openFlipRot._repaint?.();
   if (cvItem) { const from = currentSeg()?.from || null; if (from !== updateClock._seg) { updateClock._seg = from; renderCurves(); } }
   $("#timecode").textContent = `${fmtTime(t, project.fps)} / ${fmtTime(total(), project.fps)}`;
   if (scroll) {
@@ -535,12 +557,13 @@ async function tick(now) {
     activeClipId = hit?.clip.id ?? null;
     if (hit?.clip.kind === "video") {
       el.currentTime = hit.clip.freeze ? hit.clip.in : hit.clip.in + hit.local;
-      el.volume = Math.min(1, hit.clip.volume ?? 1);
-      el.muted = (hit.clip.volume ?? 1) === 0;
+      setElVol(el, soundVol(hit.clip, hit.local, clipLength(hit.clip)));
+      el.muted = (hit.clip.volume ?? 1) === 0 && !volChanges(hit.clip);
       if (hit.clip.freeze) el.pause(); else el.play().catch(() => {});
     }
   }
 
+  if (hit?.clip.kind === "video" && volChanges(hit.clip)) setElVol(el, soundVol(hit.clip, hit.local, clipLength(hit.clip)));   // keys / fades follow the clock
   if (hit?.clip.kind === "video" && !hit.clip.freeze && !el.paused && !el.seeking && el.readyState >= 2) {
     t = hit.start + (el.currentTime - hit.clip.in);
     if (el.currentTime >= hit.clip.out - 0.02 || el.ended) t = hit.start + clipLength(hit.clip) + 1e-4;
@@ -589,28 +612,40 @@ function renderTimeline() {
       <span class="clip-kind">${c.kind === "video" ? (c.hasAudio ? "♪ видео" : "видео") : "фото"}</span>
       <span class="clip-len">${len.toFixed(1)}s</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>`;
   }).join("");
-  const rows = [...project.layers].reverse();   // top row = drawn on top
-  const fresh = new Set(rows.filter((l) => knownRows && !knownRows.has(l.id)).map((l) => l.id));
-  knownRows = new Set(rows.map((l) => l.id));
-  const ICO = { text: "text", shape: "spark", shape3d: "cube", audio: "audio", media: "media" };
-  $("#layer-rows").innerHTML = rows.map((l) => {
+  const rows = [];   // top row = drawn on top; pieces with one lane (Магнит) share a row, like CapCut's line
+  for (const l of [...project.layers].reverse()) { const k = laneOf(l), r = rows.find((x) => x.key === k); if (r) r.items.push(l); else rows.push({ key: k, items: [l] }); }
+  const fresh = new Set(rows.filter((r) => knownRows && !knownRows.has(r.key)).map((r) => r.key));
+  knownRows = new Set(rows.map((r) => r.key));
+  const ICO = { text: "text", shape: "spark", shape3d: "cube", model3d: "bones", audio: "audio", media: "media" };
+  const barOf = (l) => {
     const on = sel?.type === "layer" && sel.id === l.id;
     const label = l.type === "text" ? escapeHtml(l.text.split("\n")[0]).slice(0, 24)
       : l.type === "shape3d" ? `3D ${SHAPES.find((s) => s.id === l.obj.shape)?.name || ""}`
+      : l.type === "model3d" ? "3D-модель"
       : l.type === "shape" ? (SHAPES_2D.find((s) => s.id === l.shape)?.name || "Фигура")
       : l.type === "audio" ? escapeHtml(l.name || "Звук").slice(0, 26)
       : l.drawing ? "Рисунок" : l.fit ? (l.kind === "video" ? "Видео" : "Фото") : "Наложение";
     const bg = l.type === "media" ? `background-image:url(${l.thumb})` : "";
     const thumb = l.type === "media" && l.thumb ? `<i class="lthumb" style="background-image:url(${l.thumb})"></i>` : `<i class="lthumb ico">${svg(ICO[l.type] || "media")}</i>`;
-    return `<div class="lrow ${on ? "cur" : ""} ${l.hidden ? "off" : ""} ${fresh.has(l.id) ? "row-in" : ""}" data-row="${l.id}">
-      <div class="lhead"><button class="leye" data-eye="${l.id}" aria-label="Показать или скрыть">${svg(l.hidden ? "eyeoff" : "eye")}</button>${thumb}</div>
-      <div class="lbar ${l.type} ${on ? "sel" : ""} ${on && l.id !== lastSelDrawn ? "fresh-sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${l.rev ? `<i class="rev-mark">${svg("reverse")}</i>` : ""}${label}</span>${revJob?.lid === l.id && revJob.hidden ? revBadge() : ""}${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>
-      <button class="lgrip" data-grip="${l.id}" aria-label="Переставить"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 12h16M4 16h16"/></svg></button></div>`;
+    return { thumb, html: `<div class="lbar ${l.type} ${on ? "sel" : ""} ${on && l.id !== lastSelDrawn ? "fresh-sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${l.rev ? `<i class="rev-mark">${svg("reverse")}</i>` : ""}${label}</span>${revJob?.lid === l.id && revJob.hidden ? revBadge() : ""}${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>` };
+  };
+  $("#layer-rows").innerHTML = rows.map(({ key, items }) => {
+    const first = items[0], on = items.some((l) => sel?.type === "layer" && sel.id === l.id), bars = items.map(barOf);
+    const byTime = [...items].sort((a, b) => a.start - b.start);   // joints between pieces end to end (CapCut's transition marks)
+    const isSel = (x) => sel?.type === "layer" && sel.id === x.id;   // the selected piece shows its trim handles there instead
+    const joints = byTime.slice(1).filter((l, i) => Math.abs(byTime[i].start + byTime[i].duration - l.start) < 1.5 / project.fps && !isSel(l) && !isSel(byTime[i]))
+      .map((l) => `<button class="ljoint" data-joint="${l.id}" style="left:${half + l.start * pxPerSec}px" aria-label="Переход"><i></i></button>`).join("");
+    return `<div class="lrow ${on ? "cur" : ""} ${items.every((l) => l.hidden) ? "off" : ""} ${fresh.has(key) ? "row-in" : ""}" data-row="${key}">
+      <div class="lhead"><button class="leye" data-eye="${first.id}" aria-label="Показать или скрыть">${svg(first.hidden ? "eyeoff" : "eye")}</button>${bars[0].thumb}</div>
+      ${bars.map((b) => b.html).join("")}${joints}
+      <button class="lgrip" data-grip="${first.id}" aria-label="Переставить"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 12h16M4 16h16"/></svg></button></div>`;
   }).join("");
   lastSelDrawn = sel?.id ?? null;   // edge handles pop in only for a newly picked object, not on every rebuild (audit 2026-11-30)
-  $("#tl-inner").style.height = `${36 + rows.length * 30 + 70}px`;
+  $("#tl-inner").style.height = `${36 + rows.length * 30 + 70}px`;   // rows = lines, not pieces
   drawRuler(half, end);
   renderKeyMarks();
+  paintVolRow();
+  rowPaint?.();
   const empty = !project.clips.length && !project.layers.length;
 
 
@@ -770,12 +805,13 @@ function onTrackClick(e) {
 
 function onLayerRowClick(e) {
   if (Date.now() - trimEndAt < 300 || e.target.closest("[data-trim]") || e.target.closest("[data-grip]")) return;
+  if (e.target.closest("[data-joint]")) { ui.buzz(); return ui.toast("Переходы между кусками — скоро"); }
   const eye = e.target.closest("[data-eye]");
   if (eye) {   // eye off: stays on its row, but not drawn, not exported, muted (correction 6)
     ui.buzz();
     const l = project.layers.find((x) => x.id === eye.dataset.eye);
-    l.hidden = !l.hidden;
-    if (!l.hidden) delete l.hidden;
+    const hide = !l.hidden;
+    for (const x of project.layers.filter((y) => laneOf(y) === laneOf(l))) { if (hide) x.hidden = true; else delete x.hidden; }
     commit(); syncLayerVideos(false); draw();
     return ui.toast(l.hidden ? "Скрыто: не видно и не попадёт в видео" : "Снова видно");
   }
@@ -876,22 +912,24 @@ function updateSelBar() {
       ["filters", "filter", "Фильтры"], ...(v ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
-      ["magic", "magic", "Колдовать", "magic"],
+      ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"],
       SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
       SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), SOON("track", "track", "Захват объекта"),
       ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
       SOON("autosubs", "autosubs", "Автосубтитры")];
   } else {
-    const names = { text: "Текст", shape: "Фигура", shape3d: "3D-объект", media: layer.drawing ? "Рисунок" : "Наложение" };
+    const names = { text: "Текст", shape: "Фигура", shape3d: "3D-объект", model3d: "3D-модель", media: layer.drawing ? "Рисунок" : "Наложение" };
     $("#obj-name").textContent = names[layer.type];
     const fx = [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];   // text and shapes get them too (owner 2026-11-30)
     const specific = layer.type === "text" ? [["edit-text", "text", "Текст"], ["text-style", "style", "Стиль"], ["color", "drop", "Цвет"], ...fx]
       : layer.type === "shape3d" ? [["obj3d", "cube", "Объект"], ["spin", "spin", "Вращение"]]
+      : layer.type === "model3d" ? [["rig", "bones", "Кости"]]
       : layer.type === "shape" ? [["color", "drop", "Цвет и заливка"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"], ...fx]
       : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
     tools = [...specific, ["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"],
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
-      ["up", "up", "Выше"], ["down", "down", "Ниже"], ["magic", "magic", "Колдовать", "magic"], ["mask", "mask", "Маска"], SOON("track", "track", "Захват объекта")];
+      ["up", "up", "Выше"], ["down", "down", "Ниже"], ...(layer.type === "media" && layer.kind !== "video" ? [["rig", "bones", "Кости"]] : []),
+      ["magic", "magic", "Колдовать", "magic"], ["mask", "mask", "Маска"], SOON("track", "track", "Захват объекта")];
   }
   // quick row like Alight Motion: speed, cut before / cut / cut after the line, mute, ◆ key
   const it = clip || layer, isVid = it.kind === "video" || it.type === "audio";
@@ -1080,7 +1118,21 @@ function propDefs(item) {
 
 /** Channels = what a field, ruler or touchpad edits, in panel units. Ширина/Высота combine the size with sx/sy. */
 function tfChannel(id) {
+  if (id?.[0] === "-") { const c = tfChannel(id.slice(1)); return { ...c, get: () => -c.get(), set: (u) => c.set(-u) }; }   // mirrored pad axis
   const it = tfItem, defs = propDefs(it), sk = scaleKey(it), fps = project.fps;
+  if (/^b3[xyz]$/.test(id) || /^cam(yaw|pitch|zoom)$/.test(id)) {   // 3D-модель: turns of the chosen part, camera
+    const cam = id.startsWith("cam"), ax = cam ? id.slice(3) : id[2], prop = cam ? "cam." + ax : `b3.${rigSel}.${ax}`, zoom = ax === "zoom";
+    const label = cam ? { yaw: "Облёт", pitch: "Высота", zoom: "Зум" }[ax] : AXES3[ax];
+    return { label, unit: zoom ? "%" : "°", min: zoom ? 20 : -360, max: zoom ? 400 : 360, per: 4, keys: [prop],
+      get: () => zoom ? Math.round((getProp(it, prop, localOf(it)) || 1) * 100) : Math.round((getProp(it, prop, localOf(it)) || 0) * 10) / 10,
+      set: (u) => setProp(it, prop, zoom ? clampN(u, 20, 400) / 100 : Math.round(clampN(u, -360, 360) * 10) / 10, localOf(it), fps) };
+  }
+  if (id === "ang") {   // Кости: angle of the chosen part
+    const prop = "bone." + rigSel;
+    return { label: "Угол", unit: "°", min: -720, max: 720, per: 4, keys: [prop],
+      get: () => Math.round(getProp(it, prop, localOf(it)) * 10) / 10,
+      set: (u) => setProp(it, prop, Math.round(clampN(u, -720, 720) * 10) / 10, localOf(it), fps) };
+  }
   if (id === "w" || id === "h") {
     const d = defs[sk], axis = id === "w" ? "sx" : "sy", other = id === "w" ? "sy" : "sx";
     const base = () => d.toUi(getProp(it, sk, localOf(it)));
@@ -1111,7 +1163,22 @@ const TF_TOOLS = {
   tilt: { fields: ["rotY", "rotX"], view: "pad", pad: ["rotY", "rotX"], hint: "Проведите здесь — 3D-поворот" },
   opacity: { fields: ["opacity"], view: "ruler" },
   speed: { fields: [], rows: ["speed"], view: "speed" },
+  bone: { fields: ["ang"], view: "rig", pad: ["ang"], hint: "Тяни здесь или прямо за сустав на картинке", rig: true },
+  rigset: { fields: [], view: "rigset", rig: true },
+  rigbrush: { fields: [], view: "rigbrush", rig: true },
+  bone3: { fields: ["b3x", "b3y", "b3z"], view: "rig", hint: "Тяни здесь или прямо по картинке", rig: true },
+  cam3: { fields: ["camyaw", "campitch", "camzoom"], view: "rig", hint: "Тяни — камера облетает модель", rig: true },
+  anim3: { fields: [], view: "rig", rig: true },
 };
+/** Pad channels [horizontal, vertical] for the open tool (3D parts: the natural axes of that part). */
+function padOf() {
+  if (tfTool === "bone3") {   // the right side of a body mirrors the left: "up" on the pad lifts both arms
+    const p = modelParts(tfItem).find((x) => x[0] === rigSel)?.[4] || ["x", "y"], flip = /^r[A-Z]/.test(rigSel) && p[0] === "z" ? "-" : "";
+    return ["b3" + p[1], flip + "b3" + p[0]];
+  }
+  if (tfTool === "cam3") return ["camyaw", "campitch"];
+  return TF_TOOLS[tfTool].pad;
+}
 const toolChannels = (tool) => { const d = TF_TOOLS[tool]; return [...d.fields, ...(d.rows || [])]; };
 function toolKeys(tool, item) {
   const keep = tfItem;
@@ -1119,6 +1186,261 @@ function toolKeys(tool, item) {
   try { return [...new Set(toolChannels(tool).flatMap((c) => tfChannel(c).keys))]; } finally { tfItem = keep; }
 }
 const rulerChannel = () => (tfTool === "scale" ? tfActive : TF_TOOLS[tfTool].fields[0]);
+
+/* ---------- Кости (owner 2026-12-03, "мини-блендер"): the transform screen with its own right column ----------
+   Двигать = pick a part on the left (or tap a bone), pull a joint on the picture or turn on the pad, ◆ = key;
+   Кости = drag the circles onto the joints; Кисть = paint what belongs to the chosen part; Сброс. */
+const AXES3 = { x: "Наклон", y: "Поворот", z: "Крен" };
+let rigMode = false, rigSel = "shL", rigErase = false, tfRightHtml = null;
+const RIG_ICONS = {
+  bone: '<path d="M12 2v20M2 12h20"/><path d="m15 19-3 3-3-3M19 9l3 3-3 3M5 9l-3 3 3 3M9 5l3-3 3 3"/>',
+  rigset: ICON.bones,
+  rigbrush: '<path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/>',
+  reset: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  bone3: '<path d="M12 2v20M2 12h20"/><path d="m15 19-3 3-3-3M19 9l3 3-3 3M5 9l-3 3 3 3M9 5l3-3 3 3"/>',
+  cam3: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
+  anim3: '<circle cx="13" cy="4" r="1.6"/><path d="m7 21 3-6 3 2v5M10 15l1-5-3 1-2 3M11 10l4 3 3-1"/>',
+};
+function rigRight(on) {
+  const r = document.querySelector("#tf-panel .tf-right");
+  tfRightHtml ??= r.innerHTML;
+  const b = (id, name, attr) => `<button ${attr}="${id}" aria-label="${name}"><svg viewBox="0 0 24 24">${RIG_ICONS[id]}</svg><span>${name}</span></button>`;
+  r.innerHTML = on === "3d" ? b("bone3", "Двигать", "data-tool2") + b("cam3", "Камера", "data-tool2") + b("anim3", "Движение", "data-tool2") + b("reset", "Сброс", 'data-tf="rigreset" data-x')
+    : on ? b("bone", "Двигать", "data-tool2") + b("rigset", "Кости", "data-tool2") + b("rigbrush", "Кисть", "data-tool2") + b("reset", "Сброс", 'data-tf="rigreset" data-x') : tfRightHtml;
+}
+function openRig(item) {
+  if (item.type === "model3d") {   // 3D-модель: its own skeleton, nothing to place
+    rigMode = true;
+    loadModel(item.mediaId).then(() => { const ps = modelParts(item); if (ps.length && !ps.some(([id]) => id === rigSel)) { rigSel = ps.find(([id]) => id === "lUpperArm")?.[0] || ps[0][0]; if (tfItem === item) { renderTransform(); draw(); } } });
+    if (!TF_TOOLS[tfTool]?.rig || !["bone3", "cam3", "anim3"].includes(tfTool)) tfTool = "bone3";
+    rigRight("3d");
+    loadModel(item.mediaId);
+    return openTransform(item);
+  }
+  if (!item.rig) { item.rig = makeRig(); commit(); }
+  rigMode = true;
+  if (!rigParts(item.rig).some((j) => j.id === rigSel)) rigSel = "shL";
+  if (TF_TOOLS[tfTool]?.rig && ["bone3", "cam3", "anim3"].includes(tfTool)) tfTool = "bone";
+  tfTool = item.rig.ready ? "bone" : "rigset";
+  rigRight(true);
+  openTransform(item);
+}
+const partName = (id) => tfItem?.rig?.j.find((j) => j.id === id)?.name || "";
+function rigCenter(fields) {
+  const keep = $("#rig-parts")?.scrollTop || 0;
+  rigCenter._keep = keep;
+  if (tfItem.type === "model3d") return rigCenter3(fields);
+  const rig = tfItem.rig;
+  const chips = rigParts(rig).map((j) => `<button data-rigp="${j.id}" class="${j.id === rigSel ? "on" : ""}${rigProps(tfItem).includes("bone." + j.id) && tfItem.kf?.["bone." + j.id]?.length ? " keyed" : ""}"></button>`).join("");
+  let main = "";
+  if (tfTool === "bone") {
+    main = fields + (isHair(rigSel) ? `<div class="rig-sway"><small>Покачивание</small><input type="range" class="range" id="rig-sway" min="0" max="100" step="1"><b id="rig-sway-v"></b></div>` : "")
+      + `<div id="tf-pad" class="tf-pad"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span>${TF_TOOLS.bone.hint}</span></div>`;
+  } else if (tfTool === "rigset") {
+    main = `<div class="rig-hint"><b>Поставь кости</b><p>Перетащи кружки на суставы: плечи, локти, кисти, колени, голову и пряди волос. Пока ставишь — картинка не гнётся.</p>
+      <div class="rig-btns"><button data-rigx="template">Шаблон заново</button><button data-rigx="ready" class="primary">Готово</button></div></div>`;
+  } else {
+    main = `<div class="rig-hint"><b id="rig-brush-t"></b><p>Проведи пальцем по картинке там, что должно двигаться вместе с этой частью. Если гнётся лишнее (бок кофты за рукой) — закрась его частью «Тело».</p>
+      <div class="rig-btns"><button data-rigx="erase" class="${rigErase ? "on" : ""}">Ластик</button><button data-rigx="clearpaint">Стереть всё</button></div></div>`;
+  }
+  return `<div class="rig-parts" id="rig-parts">${chips}</div><div class="rig-main">${main}</div>`;
+}
+const PAD_HTML = (hint) => `<div id="tf-pad" class="tf-pad"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span>${hint}</span></div>`;
+function rigCenter3(fields) {
+  const m = modelInfo(tfItem.mediaId);
+  if (!m?.ready) return `<div class="rig-main"><div class="rig-hint"><b>${m?.err ? "Не открылась модель" : "Загружаю модель…"}</b><p>${m?.err ? "Файл повреждён или это не .glb / .vrm." : "Большие модели открываются несколько секунд."}</p></div></div>`;
+  const parts = modelParts(tfItem);
+  if (!parts.length && tfTool !== "cam3") return `<div class="rig-main"><div class="rig-hint"><b>В модели нет костей</b><p>Это «статуя»: так отдают модели нейросети (Meshy, Tripo и другие). Сделай там <b>Rig</b> (авто-риг) и скачай модель снова в GLB, тогда руки, ноги и голова задвигаются. Камера работает и без костей.</p></div></div>`;
+  const chips = parts.map(([id]) => `<button data-rigp="${id}" class="${id === rigSel ? "on" : ""}${tfItem.kf && ["x", "y", "z"].some((a) => tfItem.kf[`b3.${id}.${a}`]?.length) ? " keyed" : ""}"></button>`).join("");
+  let main;
+  if (tfTool === "anim3") {
+    const clips = modelClips(tfItem);
+    main = `<div class="rig-hint"><b>Движение из файла</b><p>${clips.length ? "Готовое движение модели. Сверху можно двигать части — они добавятся к движению." : "В этом файле нет готовых движений. Возьми модель с движениями (например, из Mixamo) или двигай части ключами."}</p>
+      <div class="rig-btns clips"><button data-clip="-1" class="${tfItem.clip == null ? "on" : ""}">Без движения</button>${clips.map((c, i) => `<button data-clip="${i}" class="${tfItem.clip === i ? "on" : ""}"></button>`).join("")}</div></div>`;
+  } else {
+    const phys = tfTool === "bone3" && m.vrm?.springBoneManager ? `<button class="rig-toggle ${tfItem.physics ?? true ? "on" : ""}" data-rigx="physics">Волосы и одежда качаются сами</button>` : "";
+    main = fields + phys + PAD_HTML(TF_TOOLS[tfTool].hint);
+  }
+  return `${tfTool === "cam3" ? "" : `<div class="rig-parts" id="rig-parts">${chips}</div>`}<div class="rig-main">${main}</div>`;
+}
+/** Fills the text parts after the HTML is in place (names go in as text, never as HTML). */
+function bindRig() {
+  if (tfItem.type === "model3d") {
+    const parts = modelParts(tfItem), list = $("#rig-parts");
+    if (list) {
+      list.querySelectorAll("[data-rigp]").forEach((b, i) => { b.textContent = parts[i][1]; });
+      list.scrollTop = rigCenter._keep || 0;
+      list.querySelector(".on")?.scrollIntoView({ block: "nearest" });
+    }
+    const clips = modelClips(tfItem);
+    document.querySelectorAll("#tf-center [data-clip]").forEach((b) => { const i = Number(b.dataset.clip); if (i >= 0) b.textContent = clips[i]?.name || `Движение ${i + 1}`; });
+    return;
+  }
+  const rig = tfItem.rig, list = $("#rig-parts");
+  if (list) {
+    const parts = rigParts(rig);
+    list.querySelectorAll("[data-rigp]").forEach((b, i) => { b.textContent = parts[i].name; });
+    list.scrollTop = rigCenter._keep || 0;
+    list.querySelector(".on")?.scrollIntoView({ block: "nearest" });
+  }
+  const bt = $("#rig-brush-t");
+  if (bt) bt.textContent = `Кисть: «${partName(rigSel)}»`;
+  const sw = $("#rig-sway");
+  if (sw) {
+    sw.value = rig.sway ?? 50; $("#rig-sway-v").textContent = sw.value;
+    sw.addEventListener("input", () => { rig.sway = Number(sw.value); $("#rig-sway-v").textContent = sw.value; draw(); });
+    sw.addEventListener("change", () => commit());
+  }
+}
+/** Removes every key of every bone (and the plain pose). */
+function dropBoneKeys(item) {
+  for (const store of [item.kf, item.bk]) if (store) for (const p of Object.keys(store)) if (/^(bone|b3)\./.test(p)) delete store[p];
+  for (const p of Object.keys(item)) if (p.startsWith("b3.")) delete item[p];
+  if (item.type === "model3d" && modelInfo(item.mediaId)?.vrm) Object.assign(item, VRM_REST);
+  if (item.kf && !Object.keys(item.kf).length) delete item.kf;
+  if (item.rig) item.rig.ang = {};
+}
+async function rigReset(pose = false) {
+  const rig = tfItem?.rig;
+  if (!rig) return;
+  if (tfTool === "rigbrush" && !pose) {
+    const ok = await ui.dialog({ title: "Стереть закраску?", text: "Все части снова будут двигаться сами по ближайшей кости.", ok: "Стереть", danger: true });
+    if (ok) { rig.paint = {}; rig.v++; commit(); draw(); }
+    return;
+  }
+  if (tfTool === "rigset" && !pose) {
+    const ok = await ui.dialog({ title: "Поставить скелет заново?", text: "Кружки вернутся на места шаблона.", ok: "Заново" });
+    if (ok) { resetTemplate(rig); commit(); draw(); }
+    return;
+  }
+  if (tfTool === "cam3") {
+    const ok = await ui.dialog({ title: "Сбросить камеру?", text: "Камера вернётся прямо на модель, её ключи удалятся.", ok: "Сбросить", danger: true });
+    if (!ok) return;
+    for (const store of [tfItem.kf, tfItem.bk]) if (store) for (const p of Object.keys(store)) if (p.startsWith("cam.")) delete store[p];
+    for (const p of ["cam.yaw", "cam.pitch", "cam.zoom"]) delete tfItem[p];
+    commit(); renderKeyMarks(); renderTransform(); return draw();
+  }
+  const ok = await ui.dialog({ title: "Сбросить позу?", text: "Все части вернутся на место, ключи костей удалятся.", ok: "Сбросить", danger: true });
+  if (!ok) return;
+  dropBoneKeys(tfItem); commit(); renderKeyMarks(); renderTransform(); draw();
+}
+/** Circles on the joints of a 3D model (from its last render); the chosen part is bigger. */
+function drawModelDots(ctx, W, H) {
+  const l = layerAt(tfItem, t - tfItem.start), pts = partPoints(tfItem);
+  if (!pts) return;
+  const box = layerBox(ctx, l, W, H), unit = W / 400;
+  ctx.save();
+  for (const [id, p] of Object.entries(pts)) {
+    const [x, y] = boxToFrame(l, box, W, H, p.u, p.v), on = id === rigSel;
+    ctx.fillStyle = "#1b1813"; ctx.strokeStyle = on ? "#e6cfa2" : "rgba(243,239,228,.75)"; ctx.lineWidth = (on ? 2.4 : 1.6) * unit;
+    ctx.beginPath(); ctx.arc(x, y, (on ? 6 : 3.8) * unit, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (on) { ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.arc(x, y, 13 * unit, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
+  }
+  ctx.restore();
+}
+/** 3D-модель: «+» → 3D → Модель: a .glb / .vrm file from the phone becomes a layer. */
+function pickModel() {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = ".glb,.vrm,model/gltf-binary,application/octet-stream";
+  inp.onchange = async () => {
+    const f = inp.files?.[0];
+    if (!f) return;
+    if (!/\.(glb|vrm)$/i.test(f.name)) return ui.toast("Нужен файл .glb или .vrm");
+    const mediaId = ui.uid();
+    try { await putMedia(mediaId, f); } catch { return ui.toast("Не хватает места на телефоне"); }
+    ui.toast("Открываю модель…");
+    const m = await loadModel(mediaId);
+    if (!m?.ready) return ui.toast("Не открылась: файл повреждён или это не модель");
+    const l = { type: "model3d", mediaId, name: f.name.replace(/\.(glb|vrm)$/i, ""), duration: 5, x: 0.5, y: 0.52, scale: 1.35, rotation: 0, opacity: 1 };
+    if (m.vrm) Object.assign(l, VRM_REST);   // VRM files stand in a T-pose: arms down to start
+    const idle = m.clips.findIndex((c) => /idle/i.test(c.name));
+    if (idle >= 0) l.clip = idle;
+    addLayer(l);
+  };
+  inp.click();
+}
+/** Fingers on the picture in the Кости screen: pull joints, place them, or paint. Nothing else moves the layer here. */
+function setupRigStage() {
+  const scr = $("#screen-editor"), wrap = $(".stage-wrap");
+  let g = null, raf = 0;
+  const live = (e) => rigMode && (tfItem?.rig || tfItem?.type === "model3d") && !tfCurve && e.target.closest?.(".stage-wrap");
+  const frameOf = (e) => {
+    const c = canvas(), r = c.getBoundingClientRect();
+    return [((e.clientX - r.left) / r.width) * c.width, ((e.clientY - r.top) / r.height) * c.height, c.width / r.width];
+  };
+  const scene = () => {
+    const c = canvas(), local = localOf(tfItem), l = layerAt(tfItem, local);
+    return { l, local, box: layerBox(c.getContext("2d"), l, c.width, c.height), W: c.width, H: c.height };
+  };
+  const redraw = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); paintTransform(false); }); };
+  const brush = (e) => {
+    const [px, py] = frameOf(e), { l, box, W, H } = scene(), [u, v] = frameToBox(l, box, W, H, px, py);
+    return paintAt(tfItem.rig, box.w / box.h, u, v, 0.05, rigErase ? null : rigSel);
+  };
+  scr.addEventListener("pointerdown", (e) => {
+    if (!live(e)) return;
+    e.stopPropagation(); e.preventDefault();
+    if (g || !layerActive(tfItem, t)) return;
+    pause();
+    const [px, py, k] = frameOf(e), { l, local, box, W, H } = scene(), reach = 28 * k;
+    if (tfItem.type === "model3d") {   // tap a circle = that part; drag anywhere = turn it like on the pad (camera in Камера)
+      const pts = tfTool === "bone3" && partPoints(tfItem);
+      let best = null, bd = reach;
+      if (pts) for (const [id, p] of Object.entries(pts)) { const [x, y] = boxToFrame(l, box, W, H, p.u, p.v), d = Math.hypot(x - px, y - py); if (d < bd) { bd = d; best = id; } }
+      if (best && best !== rigSel) { ui.buzz(); rigSel = best; renderKeyMarks(); renderTransform(); draw(); }
+      if (tfTool === "anim3") return;
+      const [a, b] = padOf();
+      g = { mode: "turn", x: e.clientX, y: e.clientY, a: tfChannel(a).get(), b: tfChannel(b).get(), ch: [a, b], id: e.pointerId };
+      try { wrap.setPointerCapture(e.pointerId); } catch {}
+      return;
+    }
+    if (tfTool === "rigbrush") { g = { mode: "brush" }; brush(e); redraw(); }
+    else {
+      const j = jointNear(l, box, W, H, local, tfTool, px, py, reach);
+      if (!j) {   // a tap on a bone picks that part
+        const p = tfTool === "bone" && partNear(l, box, W, H, local, px, py, reach);
+        if (p && p.id !== rigSel) { ui.buzz(); rigSel = p.id; renderKeyMarks(); renderTransform(); draw(); }
+        return;
+      }
+      g = { mode: tfTool === "rigset" ? "set" : "pull", j };
+      if (g.mode === "set") { rigSel = j.name ? j.id : rigSel; }
+      ui.buzz();
+    }
+    g.id = e.pointerId;
+    try { wrap.setPointerCapture(e.pointerId); } catch {}
+  }, true);
+  scr.addEventListener("pointermove", (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    e.stopPropagation();
+    if (g.mode === "brush") { if (brush(e)) redraw(); g.moved = true; return; }
+    if (g.mode === "turn") {
+      g.a += (e.clientX - g.x) * 0.45; g.b -= (e.clientY - g.y) * 0.45; g.x = e.clientX; g.y = e.clientY;
+      tfChannel(g.ch[0]).set(g.a); tfChannel(g.ch[1]).set(g.b);
+      g.moved = true; return redraw();
+    }
+    const [px, py] = frameOf(e), { l, local, box, W, H } = scene(), [u, v] = frameToBox(l, box, W, H, px, py);
+    if (g.mode === "set") { g.j.u = clampN(u, -0.4, 1.4); g.j.v = clampN(v, -0.4, 1.4); tfItem.rig.v++; }
+    else {
+      const ang = {};
+      for (const j of rigParts(tfItem.rig)) ang[j.id] = getProp(tfItem, "bone." + j.id, local);
+      const res = pullTo(tfItem.rig, ang, box.w / box.h, g.j.id, u, v);
+      for (const [id, a] of Object.entries(res)) setProp(tfItem, "bone." + id, a, local, project.fps);
+      const first = Object.keys(res)[0];
+      if (first && first !== rigSel && !g.picked) { g.picked = true; rigSel = first; renderTransform(); renderKeyMarks(); }
+    }
+    g.moved = true;
+    redraw();
+  }, true);
+  const up = (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    e.stopPropagation();
+    const moved = g.moved; g = null;
+    if (moved) { commit(); renderKeyMarks(); paintTransform(true); }
+    draw();
+  };
+  scr.addEventListener("pointerup", up, true);
+  scr.addEventListener("pointercancel", up, true);
+}
 
 function openTransform(item) {
   pause();
@@ -1143,7 +1465,8 @@ function closeTransform() {
   $("#tf-menu").classList.add("hidden");
   $("#screen-editor").classList.remove("tf-mode", "tf-clip", "tf-layer");
   setTfZoom(1);
-  if (tfTool === "speed") tfTool = "move";
+  if (tfTool === "speed" || TF_TOOLS[tfTool]?.rig) tfTool = "move";
+  if (rigMode) { rigMode = false; setRigRest(null); rigRight(false); }
   tfItem = null;
   commit();
   requestAnimationFrame(() => { if (project) { fitStage(); renderTimeline(); } });
@@ -1179,7 +1502,8 @@ const LINK_ICON = (on) => on
 
 function renderTransform() {
   if (!tfItem) return;
-  $("#tf-top b").textContent = tfTool === "speed" ? "Скорость" : "Перемещение и изменение";
+  $("#tf-top b").textContent = rigMode ? "Кости" : tfTool === "speed" ? "Скорость" : "Перемещение и изменение";
+  setRigRest(rigMode && tfTool === "rigset" ? tfItem.id : null);
   $("#tf-panel").classList.toggle("speed", tfTool === "speed");
   document.querySelectorAll("#tf-panel [data-tool2]").forEach((b) => b.classList.toggle("on", b.dataset.tool2 === tfTool));
   $("#tf-more").classList.toggle("on", tfTool === "tilt" || tfTool === "opacity");
@@ -1195,6 +1519,8 @@ function renderTransform() {
     if (def.link) fields.splice(1, 0, `<button class="tf-link ${tfLink ? "on" : ""}" data-tf="link" aria-label="Связать ширину и высоту">${LINK_ICON(tfLink)}</button>`);
     html += `<div class="tf-values">${fields.join("")}</div>`;
   }
+  if (def.rig) { box.classList.add("rigc"); box.innerHTML = rigCenter(html); bindTfControls(); bindRig(); paintTransform(true); return; }
+  box.classList.remove("rigc");
   if (def.view === "pad") html += `<div id="tf-pad" class="tf-pad"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span>${def.hint}</span></div>`;
   if (def.view === "speed") html += `<div class="spd-modes">${SPD_MODES.map(([id, name, ic]) => `<button data-spm="${id}" class="${id === tfSpeedMode ? "on" : ""}" aria-label="${name}">${ic}</button>`).join("")}</div>
     <div class="spd"><b id="spd-v"></b><div class="spd-row"><i class="spd-ico">${SPD_SLOW}</i>
@@ -1253,8 +1579,8 @@ function setupPad(pad) {
     pad.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     last = { x: e.clientX, y: e.clientY, id: e.pointerId };
-    const [a, b] = TF_TOOLS[tfTool].pad;
-    raw = { a: tfChannel(a).get(), b: tfChannel(b).get() };
+    const [a, b] = padOf();
+    raw = { a: tfChannel(a).get(), b: b ? tfChannel(b).get() : 0 };
     pad.classList.add("active");
     pad.classList.toggle("fine", pts.size >= 2);
   });
@@ -1263,8 +1589,9 @@ function setupPad(pad) {
     const fine = pts.size >= 2 ? 0.1 : 1;
     const dx = (e.clientX - last.x) * fine, dy = (e.clientY - last.y) * fine;
     last = { x: e.clientX, y: e.clientY, id: e.pointerId };
-    const [a, b] = TF_TOOLS[tfTool].pad, ca = tfChannel(a), cb = tfChannel(b);
-    if (tfTool === "move") {
+    const [a, b] = padOf(), ca = tfChannel(a), cb = b && tfChannel(b);
+    if (!cb) { raw.a += (dx - dy) * 0.5; ca.set(raw.a); }   // Кости: one angle, any direction turns it
+    else if (tfTool === "move") {
       const k = project.width / (canvas().getBoundingClientRect().width || 1) * 0.6;
       raw.a += dx * k; raw.b -= dy * k;
       // snap to the centre lines; red guides while snapped
@@ -1365,7 +1692,7 @@ function paintTransform(scroll = true) {
     $("#spd-len").textContent = tfItem.kf?.speed?.length ? "Скорость меняется по ключам" : `Длина ${tfItem.duration.toFixed(2)} с`;
   }
   const keys = toolKeys(tfTool);
-  $("#tf-key").classList.toggle("on", keys.every((p) => hasKeyAt(tfItem, local, fps, p)));
+  $("#tf-key").classList.toggle("on", keys.length > 0 && keys.every((p) => hasKeyAt(tfItem, local, fps, p)));
 }
 
 /* the 4 buttons above the speed slider (Alight's time remap): what stays in place when the speed changes */
@@ -1604,7 +1931,32 @@ function setupTransformPanel() {
         commit(); draw(); renderTfCurve();
         return ui.toast(on ? "Выход за пределы: включён" : "Выход за пределы: выключен");
       }
+      if (cm === "rigpose") return rigReset(true);
+      if (cm === "rigoff") {
+        const ok = await ui.dialog({ title: "Убрать кости?", text: "Скелет, поза и ключи костей удалятся, картинка станет обычной.", ok: "Убрать", danger: true });
+        if (!ok) return;
+        dropBoneKeys(tfItem); delete tfItem.rig; commit(); closeTransform(); return draw();
+      }
       tfTool = cm; tfCurve = false; renderKeyMarks(); return renderTransform();
+    }
+    const rp = e.target.closest("[data-rigp]");
+    if (rp) { ui.buzz(); rigSel = rp.dataset.rigp; tfCurve = false; paintTransform._seg = null; renderKeyMarks(); renderTransform(); return draw(); }
+    const cl = e.target.closest("[data-clip]");
+    if (cl) { ui.buzz(); const i = Number(cl.dataset.clip); if (i < 0) delete tfItem.clip; else tfItem.clip = i; commit(); renderTransform(); return draw(); }
+    const rx = e.target.closest("[data-rigx]");
+    if (rx) {
+      ui.buzz();
+      const rig = tfItem.rig, x = rx.dataset.rigx;
+      if (x === "ready") { rig.ready = true; tfTool = "bone"; commit(); renderKeyMarks(); renderTransform(); return draw(); }
+      if (x === "template") {
+        const ok = await ui.dialog({ title: "Поставить скелет заново?", text: "Кружки вернутся на места шаблона, закраска кистью сотрётся. Поза и ключи останутся.", ok: "Заново" });
+        if (ok) { resetTemplate(rig); commit(); draw(); }
+        return;
+      }
+      if (x === "erase") { rigErase = !rigErase; return renderTransform(); }
+      if (x === "physics") { tfItem.physics = !(tfItem.physics ?? true); commit(); renderTransform(); return draw(); }
+      if (x === "clearpaint") return rigReset();
+      return;
     }
     const pk = e.target.closest("[data-pk]");
     if (pk) {
@@ -1646,6 +1998,7 @@ function setupTransformPanel() {
       commit(); draw(); return renderTfCurve();
     }
     const b = e.target.closest("[data-tf]");
+    if (b && !tfItem && $("#screen-editor").classList.contains("mk-mode") && (b.dataset.tf === "kprev" || b.dataset.tf === "knext")) return jumpKey(b.dataset.tf === "kprev" ? -1 : 1);
     if (!b || !tfItem) return;
     ui.buzz();
     const v = b.dataset.tf;
@@ -1657,6 +2010,7 @@ function setupTransformPanel() {
         ? `<button data-tfm="ccopy">Копировать кривую</button><button data-tfm="cpaste">Вставить кривую</button>
            <button data-tfm="cpasteall">Вставить кривую во все ключи</button>
            <button data-tfm="cover" class="${s.from.o ? "on" : ""}">Выход за пределы ${s.from.o ? "✓" : ""}</button>`
+        : rigMode ? `<button data-tfm="rigpose">Сбросить позу</button><button data-tfm="rigoff">Убрать кости</button>`
         : `<button data-tfm="tilt">3D-поворот</button><button data-tfm="opacity">Прозрачность</button><button data-tfm="reset">Сбросить всё</button>`;
       return menu.classList.toggle("hidden");
     }
@@ -1685,8 +2039,10 @@ function setupTransformPanel() {
       commit(); draw(); paintTransform(true); renderKeyMarks(); updateKfButton();
       return;   // no caption (owner 2026-12-01): the star lighting up says it
     }
+    if (v === "rigreset") return rigReset();
     if (v === "key") {
       const local = localOf(tfItem), props = toolKeys(tfTool);
+      if (!props.length) return ui.toast("Ключи ставятся в «Двигать»");
       const all = props.every((p) => hasKeyAt(tfItem, local, project.fps, p));
       for (const p of props) if (all === hasKeyAt(tfItem, local, project.fps, p)) toggleKeyProp(tfItem, p, local, project.fps);
       commit(); draw(); paintTransform(true); renderKeyMarks();
@@ -1719,7 +2075,7 @@ const needKeysDialog = () => ui.dialog({ title: "Требуются ключев
 /** "Кривые" tool: needs two keys (Alight Motion asks the same), then opens the curve view of the transform screen. */
 function openCurvesTool(item) {
   pause();
-  const keyed = Object.keys(TF_TOOLS).find((tool) => toolKeys.call(null, tool, item).some((p) => item.kf?.[p]?.length >= 2));
+  const keyed = Object.keys(TF_TOOLS).filter((tool) => !TF_TOOLS[tool].rig).find((tool) => toolKeys.call(null, tool, item).some((p) => item.kf?.[p]?.length >= 2));
   if (!keyed) return needKeysDialog();
   tfTool = keyed;
   openTransform(item);
@@ -2005,7 +2361,8 @@ function renderAddTab(force = false) {
   if (apTab === "media" || apTab === "sound") renderGalleryTab(body, apTab === "sound" ? "audio" : "visual");
   if (apTab === "3d") {
     const mats = MATERIALS.map((m) => `<button data-mat="${m.id}" class="${m.id === ap3DMat ? "on" : ""}"><i class="sw" style="background:${m.swatch}"></i>${m.name}</button>`).join("");
-    const objs = SHAPES.map((x) => `<button class="obj3" data-obj="${x.id}"><img src="${thumb3D(x.id, ap3DMat)}" alt="">${x.name}</button>`);
+    const objs = [`<button class="obj3 model-btn" data-model3d="1"><i class="model-ico">${svg("bones")}</i>Модель .glb/.vrm</button>`,
+      ...SHAPES.map((x) => `<button class="obj3" data-obj="${x.id}"><img src="${thumb3D(x.id, ap3DMat)}" alt="">${x.name}</button>`)];
     body.innerHTML = `<div class="mat-row">${mats}</div>` + pagesHtml(chunk(objs, 10).map((p) => p.join("")), "cols5");
   }
   if (apTab === "tpl") {
@@ -2050,6 +2407,7 @@ async function onAddPanel(e) {
   }
   const mat = e.target.closest("[data-mat]");
   if (mat) { ui.buzz(); ap3DMat = mat.dataset.mat; return renderAddTab(true); }
+  if (e.target.closest("[data-model3d]")) { ui.buzz(); closeAddPanel(); return pickModel(); }
   const obj = e.target.closest("[data-obj]");
   if (obj) {
     ui.buzz();
@@ -2394,11 +2752,21 @@ const MASK_SHAPES = [["none", "Нет", '<circle cx="12" cy="12" r="8"/><path d=
   ["star", "Звезда", '<path d="M12 3.5l2.6 5.6 6 .7-4.5 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6L3.4 9.8l6-.7z"/>'],
   ["pen", "Перо", '<path d="M4 20l4-1 10.5-10.5-3-3L5 16z"/><path d="M14 7l3 3"/>']];
 let maskTab = "feather", maskClip = null;   // copied mask (Копировать / Вставить) stays while the app is open
+const MK_MODES = [["add", "Добавить", '<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>'],
+  ["sub", "Вычесть", '<circle cx="9" cy="12" r="6"/><path d="M15 6a6 6 0 0 1 0 12" stroke-dasharray="2 2"/>'],
+  ["isect", "Пересечь", '<path d="M12 7.2a6 6 0 0 1 0 9.6a6 6 0 0 1 0-9.6z" fill="currentColor"/><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>']];
+const MK_LAYER_IC = '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5" />';
 function openMask(item) {
   const sheet = $("#sheet-pick"), body = $("#pick-body");
   const fps = project.fps, local = () => localOf(item);
-  const val = (k) => getProp(item, "mask." + k, local());
-  const set = (k, v) => { if (item.mask) { setProp(item, "mask." + k, v, local(), fps); draw(); paintOv(); paint(); } };
+  let sel = 0, penSel = -1;   // selected mask (number, or "matte" for Маска слоем) and selected pen point
+  const cur = () => (sel === "matte" ? null : maskOf(item, sel));
+  const count = () => maskList(item).length;
+  const pre = () => maskPre(sel === "matte" ? 0 : sel);
+  const val = (k) => getProp(item, pre() + k, local());
+  let rafQ = 0;   // phone lag (owner 2026-12-02): many changes per frame -> one redraw per frame
+  const redraw = () => { if (rafQ) return; rafQ = requestAnimationFrame(() => { rafQ = 0; draw(); paintOv(); paint(); }); };
+  const set = (k, v) => { if (cur()) { setProp(item, pre() + k, v, local(), fps); redraw(); } };
   const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   /* variant A (owner 2026-12-01): thin shape icons, chips with values, one ruler dial like Перемещение */
   const PRM = { x: ["X", -100, 100, 100, "%"], y: ["Y", -100, 100, 100, "%"], w: ["Ширина", 2, 300, 100, "%"], h: ["Высота", 2, 300, 100, "%"],
@@ -2409,25 +2777,54 @@ function openMask(item) {
   const INV = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>';
   const CP = '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
   const PS = '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2"/><path d="M9 12h6M9 16h4"/></svg>';
+  const DEL = '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+  const fresh = (t) => ({ type: t, mode: "add", x: 0, y: 0, w: t === "mirror" ? 1 : 0.6, h: t === "mirror" ? 0.3 : 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0, invert: false, pts: [], ...(t === "pen" ? { bz: 1 } : {}) });
+  for (const m of maskList(item)) if (m.type === "pen" && !m.bz) { m.pts = penToBezier(m.pts || []); m.bz = 1; }   // old pen: same outline, now with handles
+  const layerName = (l) => l.type === "text" ? `Текст «${String(l.text || "").slice(0, 12)}»` : { media: l.kind === "video" ? "Видео" : "Фото", shape: "Фигура", shape3d: "3D" }[l.type] || "Слой";
   body.dataset.title = "mask";
-  body.innerHTML = `<div class="fx-head"><b>Маска</b><button class="mk-ib" data-mk="copy" aria-label="Копировать маску">${CP}</button><button class="mk-ib" data-mk="paste" aria-label="Вставить маску">${PS}</button>
-      <button class="mk-ib mk-inv" data-mk="invert" aria-label="Инверсия">${INV}</button><button class="adj-ok" data-mk="done" aria-label="Готово">${OK}</button></div>
-    <div class="mk-row">${MASK_SHAPES.map(([k, n, ic]) => `<button data-mshape="${k}"><svg viewBox="0 0 24 24">${ic}</svg><span>${n}</span></button>`).join("")}</div>
+  body.innerHTML = `<div class="fx-head"><b>Маска</b><button class="mk-ib" data-mk="delpt" aria-label="Удалить точку" hidden>${DEL}</button><button class="mk-ib" data-mk="copy" aria-label="Копировать маску">${CP}</button><button class="mk-ib" data-mk="paste" aria-label="Вставить маску">${PS}</button>
+      <button class="mk-ib mk-inv" data-mk="invert" aria-label="Инверсия">${INV}</button><button class="mk-ib mk-star" data-mk="star" aria-label="Ключ">${STAR_SVG}</button><button class="adj-ok" data-mk="done" aria-label="Готово">${OK}</button></div>
+    <div class="mk-list" id="mk-list"></div>
+    <div class="mk-row">${MASK_SHAPES.map(([k, n, ic]) => `<button data-mshape="${k}"><svg viewBox="0 0 24 24">${ic}</svg><span>${n}</span></button>`).join("")}<button data-mshape="layer"><svg viewBox="0 0 24 24">${MK_LAYER_IC}</svg><span>Слой</span></button></div>
+    <div class="mk-layers hidden" id="mk-layers"></div>
     <div class="mk-chips" id="mk-chips"></div>
     <div class="mk-dialbox"><div class="mk-dial" id="mk-dial"><div class="mk-strip" id="mk-strip"></div></div><i class="mk-needle"></i></div>
     <p class="mk-hint" id="mk-hint"></p>`;
   const PER = 4;   // ruler: px per unit
-  const dial = $("#mk-dial"), strip = $("#mk-strip");
+  const dial = $("#mk-dial"), strip = $("#mk-strip"), listEl = $("#mk-list"), layersEl = $("#mk-layers");
   const fmtV = (k) => { const [, , , mul, u] = PRM[k]; return `${Math.round(val(k) * mul)}${u}`; };
+  const paintList = () => {   // Маска 1 · Маска 2 · Слой · +   (tap = choose, hold = delete); mode buttons for the chosen one
+    const n = count(), ms = maskList(item);
+    if (sel !== "matte" && sel >= n) sel = Math.max(0, n - 1);
+    if (sel === "matte" && !item.matte) sel = 0;
+    const modeIc = (m) => `<svg viewBox="0 0 24 24">${MK_MODES.find((x) => x[0] === (m.mode || "add"))[2]}</svg>`;
+    listEl.innerHTML = (n || item.matte ? ms.map((m, i) => `<button data-mi="${i}" class="${sel === i ? "on" : ""}">${n > 1 ? modeIc(m) : ""}Маска ${i + 1}</button>`).join("")
+      + (item.matte ? `<button data-mi="matte" class="${sel === "matte" ? "on" : ""}"><svg viewBox="0 0 24 24">${MK_LAYER_IC}</svg>Слой</button>` : "")
+      + (n ? `<button data-mi="add" class="mk-add" aria-label="Ещё маска"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>` : "") : "")
+      + (n > 1 && sel !== "matte" ? `<span class="mk-modes">${MK_MODES.map(([k, nm, ic]) => `<button data-mmode="${k}" class="${(cur()?.mode || "add") === k ? "on" : ""}" aria-label="${nm}"><svg viewBox="0 0 24 24">${ic}</svg></button>`).join("")}</span>` : "");
+    listEl.classList.toggle("hidden", !n && !item.matte);
+  };
   const paint = () => {
-    const m = item.mask, type = m?.type || "none";
+    paintList();
+    const m = cur(), mt = sel === "matte", type = mt ? "layer" : m?.type || "none";
     body.querySelectorAll("[data-mshape]").forEach((b) => b.classList.toggle("on", b.dataset.mshape === type));
-    body.querySelector(".mk-inv").classList.toggle("on", !!m?.invert);
-    for (const b of body.querySelectorAll("[data-mk=invert],[data-mk=copy]")) b.disabled = !m;
+    body.querySelector(".mk-inv").classList.toggle("on", mt ? !!item.matte?.invert : !!m?.invert);
+    body.querySelector("[data-mk=invert]").disabled = !m && !mt;
+    body.querySelector("[data-mk=copy]").disabled = !m;
+    body.querySelector(".mk-star").classList.toggle("on", hasBaseKeyAt(item, local(), fps));
     body.querySelector("[data-mk=paste]").disabled = !maskClip;
+    body.querySelector("[data-mk=delpt]").hidden = !(m?.type === "pen" && penSel >= 0 && penSel < (m.pts?.length || 0));
+    const chips = $("#mk-chips");
+    if (mt) {   // Маска слоем: by transparency or by brightness
+      const sig = "matte:" + item.matte.by;
+      if (chips.dataset.sig !== sig) { chips.dataset.sig = sig; chips.innerHTML = [["alpha", "По прозрачности"], ["luma", "По яркости"]].map(([k, n]) => `<button data-mby="${k}" class="${item.matte.by === k ? "on" : ""}">${n}</button>`).join(""); }
+      dial.classList.add("off");
+      const src = project.layers.find((x) => x.id === item.matte.id);
+      $("#mk-hint").textContent = src ? `Видно только внутри: ${layerName(src)}. Сам слой спрятан` : "Слой удалён — выбери другой";
+      return;
+    }
     const list = m ? chipsFor(type) : [];
     if (!list.includes(maskTab)) maskTab = list.includes("feather") ? "feather" : list[0] || "x";
-    const chips = $("#mk-chips");
     if (chips.dataset.sig !== type) { chips.dataset.sig = type; chips.innerHTML = list.map((k) => `<button data-mkp="${k}">${PRM[k][0]}<b></b></button>`).join(""); }
     chips.querySelectorAll("[data-mkp]").forEach((b) => { b.classList.toggle("on", b.dataset.mkp === maskTab); b.querySelector("b").textContent = fmtV(b.dataset.mkp); });
     dial.classList.toggle("off", !m);
@@ -2445,12 +2842,12 @@ function openMask(item) {
       const want = (clampN(val(maskTab) * mul, mn, mx) - mn) * PER;
       if (!dial._touch && Math.abs(dial.scrollLeft - want) > 1) { dial._prog = true; dial.scrollLeft = want; }
     }
-    $("#mk-hint").textContent = !m ? "Выбери форму" : type === "pen" ? (m.pts?.length || 0) < 3 ? "Нажимай на картинку — ставь точки (минимум 3)" : "Тащи точки. Двойной тап по точке — удалить"
+    $("#mk-hint").textContent = !m ? "Выбери форму" : type === "pen" ? (val("pts").length < 3 ? "Нажми — острая точка, нажми и тяни — плавная (минимум 3)" : "Тащи точки и ручки. Двойной тап — острая/плавная")
       : "Тащи рамку пальцем, два пальца — размер и поворот";
   };
   dial.addEventListener("scroll", () => {
     if (dial._prog) { dial._prog = false; return; }
-    if (!item.mask) return;
+    if (!cur()) return;
     const [, mn, mx, mul] = PRM[maskTab];
     const u = clampN(Math.round(mn + dial.scrollLeft / PER), mn, mx);
     if (Math.round(val(maskTab) * mul) !== u) { set(maskTab, u / mul); if (ui.settings().haptics && navigator.vibrate && u % 10 === 0) navigator.vibrate(2); }
@@ -2458,6 +2855,17 @@ function openMask(item) {
   dial.addEventListener("pointerdown", () => { dial._touch = true; });
   dial.addEventListener("pointerup", () => { dial._touch = false; commit(); });
   dial.addEventListener("touchend", () => { dial._touch = false; setTimeout(commit, 300); }, { passive: true });
+  /* hold a mask chip = delete it */
+  let holdT = 0;
+  listEl.addEventListener("pointerdown", (e) => {
+    const b = e.target.closest("[data-mi]"); if (!b || b.dataset.mi === "add") return;
+    holdT = setTimeout(() => {
+      holdT = -1; ui.buzz();
+      if (b.dataset.mi === "matte") delete item.matte; else { removeMask(item, Number(b.dataset.mi)); sel = 0; }
+      penSel = -1; commit(); draw(); paintOv(); paint(); ui.toast("Маска удалена");
+    }, 520);
+  });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) listEl.addEventListener(ev, () => { if (holdT > 0) clearTimeout(holdT); });
   /* ---- the frame on the picture ---- */
   let ov = $("#mask-ov");
   if (!ov) { ov = document.createElementNS("http://www.w3.org/2000/svg", "svg"); ov.id = "mask-ov"; $(".stage-wrap").appendChild(ov); }
@@ -2469,54 +2877,80 @@ function openMask(item) {
   };
   const toScr = (g, bx, by) => { const x = bx * g.sx, y = by * g.sy; return [g.cx + x * Math.cos(g.rot) - y * Math.sin(g.rot), g.cy + x * Math.sin(g.rot) + y * Math.cos(g.rot)]; };
   const toBox = (g, X, Y) => { const dx = X - g.cx, dy = Y - g.cy; const x = dx * Math.cos(-g.rot) - dy * Math.sin(-g.rot), y = dx * Math.sin(-g.rot) + dy * Math.cos(-g.rot); return [x / g.sx, y / g.sy]; };
+  // mask space (parts of the box around the mask centre, unturned) <-> screen
+  const mkScr = (g, a, b, i = sel) => { const pr = maskPre(i), L = local();
+    const mx = getProp(item, pr + "x", L) * g.bw, my = getProp(item, pr + "y", L) * g.bh, mr = getProp(item, pr + "rot", L) * Math.PI / 180, ek = Math.max(0.02, 1 + getProp(item, pr + "exp", L) / 100);
+    const px = a * g.bw * ek, py = b * g.bh * ek;
+    return toScr(g, px * Math.cos(mr) - py * Math.sin(mr) + mx, px * Math.sin(mr) + py * Math.cos(mr) + my); };
+  const scrMk = (g, X, Y) => { const [bx, by] = toBox(g, X, Y), mx = val("x") * g.bw, my = val("y") * g.bh, mr = -val("rot") * Math.PI / 180, ek = Math.max(0.02, 1 + val("exp") / 100);
+    const dx = bx - mx, dy = by - my; return [(dx * Math.cos(mr) - dy * Math.sin(mr)) / g.bw / ek, (dx * Math.sin(mr) + dy * Math.cos(mr)) / g.bh / ek]; };
+  const outline = (g, i, cls) => {
+    const pr = maskPre(i), L = local(), m = maskOf(item, i);
+    const mm = { ...m, ...Object.fromEntries(["w", "h", "round", "exp", "pts"].map((k) => [k, getProp(item, pr + k, L)])) };
+    if (!hasMask(mm)) return "";
+    const mx = getProp(item, pr + "x", L) * g.bw, my = getProp(item, pr + "y", L) * g.bh, mr = getProp(item, pr + "rot", L) * Math.PI / 180;
+    const local2 = (px, py) => toScr(g, px * Math.cos(mr) - py * Math.sin(mr) + mx, px * Math.sin(mr) + py * Math.cos(mr) + my);
+    const path = new Path2DRecorder(); maskPath(path, mm, g.bw, g.bh);
+    return `<path d="${path.svg(local2, Math.max(g.bw, g.bh))}" class="${cls}"/>`;
+  };
   function paintOv() {
-    const m = item.mask;
-    if (!m || !hasMaskShape(m)) { ov.innerHTML = m?.type === "pen" ? penDots() : ""; return; }
-    const g = geo(), mx = val("x") * g.bw, my = val("y") * g.bh, mr = val("rot") * Math.PI / 180;
+    const m = cur(), g = geo();
+    const ghosts = maskList(item).map((_, i) => (i === sel ? "" : outline(g, i, "mk-ghost"))).join("");   // the other masks, faint
+    if (!m) { ov.innerHTML = ghosts; return; }
+    if (m.type === "pen") { ov.innerHTML = ghosts + outline(g, sel, "mk-line") + penDots(g); return; }
+    const mx = val("x") * g.bw, my = val("y") * g.bh, mr = val("rot") * Math.PI / 180;
     const local2 = (px, py) => { const x = px * Math.cos(mr) - py * Math.sin(mr) + mx, y = px * Math.sin(mr) + py * Math.cos(mr) + my; return toScr(g, x, y); };
-    const path = new Path2DRecorder(); maskPath(path, { ...m, w: val("w"), h: val("h"), round: val("round") }, g.bw, g.bh);
-    const d = path.svg(local2, Math.max(g.bw, g.bh));
-    const base = Math.min(g.bw, g.bh), w = val("w") * base, h = val("h") * (m.type === "mirror" ? g.bh : base);
+    const base = Math.min(g.bw, g.bh), ek = Math.max(0.02, 1 + val("exp") / 100), w = val("w") * base * ek, h = val("h") * (m.type === "mirror" ? g.bh : base) * ek;
     const hw = local2(w / 2 + 14 / g.sx, 0), hh = local2(0, -h / 2 - 14 / g.sy), c = local2(0, 0);
     const fe = local2(0, (m.type === "line" ? 0 : h / 2) + (26 + val("feather") * 0.5) / g.sy);
-    ov.innerHTML = `<path d="${d}" class="mk-line"/>${m.type === "pen" ? penDots() : ""}<circle cx="${c[0]}" cy="${c[1]}" r="4" class="mk-c"/>
+    ov.innerHTML = `${ghosts}${outline(g, sel, "mk-line")}<circle cx="${c[0]}" cy="${c[1]}" r="4" class="mk-c"/>
       ${["circle", "rect", "heart", "star"].includes(m.type) ? `<circle cx="${hw[0]}" cy="${hw[1]}" r="7" class="mk-h" data-h="w"/>` : ""}
       ${["circle", "rect", "heart", "star", "mirror"].includes(m.type) ? `<circle cx="${hh[0]}" cy="${hh[1]}" r="7" class="mk-h" data-h="h"/>` : ""}
       <path d="M${fe[0] - 7} ${fe[1] - 4}L${fe[0]} ${fe[1] + 4}L${fe[0] + 7} ${fe[1] - 4}" class="mk-f" data-h="f"/><circle cx="${fe[0]}" cy="${fe[1]}" r="14" class="mk-hit" data-h="f"/>`;
   }
-  function penDots() {
-    const g = geo(), mx = val("x") * g.bw, my = val("y") * g.bh, mr = val("rot") * Math.PI / 180;
-    return (item.mask?.pts || []).map(([a, b], i) => { const px = a * g.bw, py = b * g.bh;
-      const [X, Y] = toScr(g, px * Math.cos(mr) - py * Math.sin(mr) + mx, px * Math.sin(mr) + py * Math.cos(mr) + my);
-      return `<circle cx="${X}" cy="${Y}" r="7" class="mk-pt" data-pt="${i}"/>`; }).join("");
+  function penDots(g) {   // points; the chosen one shows its two handles (in = mirrored out)
+    const P = val("pts");
+    let out = "";
+    if (penSel >= 0 && P[penSel] && (P[penSel][2] || P[penSel][3])) {
+      const [a, b, c, d] = P[penSel], o = mkScr(g, a, b), h1 = mkScr(g, a + c, b + d), h2 = mkScr(g, a - c, b - d);
+      out += `<path d="M${h2[0]} ${h2[1]}L${o[0]} ${o[1]}L${h1[0]} ${h1[1]}" class="mk-arm"/><circle cx="${h1[0]}" cy="${h1[1]}" r="6" class="mk-hd" data-hd="1"/><circle cx="${h2[0]}" cy="${h2[1]}" r="6" class="mk-hd" data-hd="-1"/>`;
+    }
+    return out + P.map(([a, b, c, d], i) => { const [X, Y] = mkScr(g, a, b);
+      return `<rect x="${X - 6}" y="${Y - 6}" width="12" height="12" rx="${c || d ? 6 : 1.5}" class="mk-pt${i === penSel ? " on" : ""}" data-pt="${i}"/><circle cx="${X}" cy="${Y}" r="16" class="mk-hit" data-pt="${i}"/>`; }).join("");
   }
-  const hasMaskShape = (m) => hasMask(m);
+  /* pen editing goes through the keys (owner: points on keys): every change writes a NEW array */
+  const setPts = (fn) => set("pts", fn(structuredClone(val("pts"))));
+  const autoHandle = (P, i) => { const n = P.length, a = P[(i - 1 + n) % n], b = P[(i + 1) % n]; return [(b[0] - a[0]) / 6, (b[1] - a[1]) / 6]; };
   /* gestures on the frame */
   const pts = new Map(); let drag = null, lastTap = { t: 0, i: -1 };
   ov.onpointerdown = (e) => {
-    e.stopPropagation(); if (!item.mask) return;
+    e.stopPropagation(); const m = cur(); if (!m) return;
     ov.setPointerCapture(e.pointerId);
     const wr = $(".stage-wrap").getBoundingClientRect(), X = e.clientX - wr.left, Y = e.clientY - wr.top;
     pts.set(e.pointerId, { X, Y });
-    const g = geo(), m = item.mask;
+    const g = geo();
     if (pts.size === 2) {   // two fingers: size and turn
       const [a, b] = [...pts.values()];
-      drag = { kind: "pinch", d0: Math.hypot(a.X - b.X, a.Y - b.Y), a0: Math.atan2(b.Y - a.Y, b.X - a.X), w0: val("w"), h0: val("h"), r0: val("rot") };
+      drag = { kind: "pinch", d0: Math.hypot(a.X - b.X, a.Y - b.Y), a0: Math.atan2(b.Y - a.Y, b.X - a.X), w0: val("w"), h0: val("h"), r0: val("rot"), e0: val("exp") };
       return;
     }
-    const hd = e.target.dataset?.h, pi = e.target.dataset?.pt;
+    const hd = e.target.dataset?.h, pi = e.target.dataset?.pt, hn = e.target.dataset?.hd;
+    if (hn != null) { drag = { kind: "hd", s: Number(hn) }; return; }
     if (pi != null) {
-      const now = performance.now();
-      if (now - lastTap.t < 320 && lastTap.i === Number(pi)) { m.pts.splice(Number(pi), 1); commit(); draw(); paintOv(); paint(); drag = null; return; }
-      lastTap = { t: now, i: Number(pi) };
-      drag = { kind: "pt", i: Number(pi) }; return;
+      const i = Number(pi), now = performance.now();
+      if (now - lastTap.t < 320 && lastTap.i === i) {   // double tap: sharp <-> smooth
+        setPts((P) => { const p = P[i]; if (p[2] || p[3]) { p[2] = 0; p[3] = 0; } else { const [c, d] = autoHandle(P, i); p[2] = c; p[3] = d; } return P; });
+        ui.buzz(); commit(); drag = null; lastTap = { t: 0, i: -1 }; return;
+      }
+      lastTap = { t: now, i }; penSel = i; paintOv(); paint();
+      drag = { kind: "pt", i, X0: X, Y0: Y }; return;
     }
     if (hd) { drag = { kind: hd, X0: X, Y0: Y, w0: val("w"), h0: val("h"), f0: val("feather") }; return; }
-    if (m.type === "pen") {   // a tap adds a point (in box parts around the mask centre)
-      const [bx, by] = toBox(g, X, Y), mx = val("x") * g.bw, my = val("y") * g.bh, mr = -val("rot") * Math.PI / 180;
-      const dx = bx - mx, dy = by - my;
-      m.pts ??= []; m.pts.push([(dx * Math.cos(mr) - dy * Math.sin(mr)) / g.bw, (dx * Math.sin(mr) + dy * Math.cos(mr)) / g.bh]);
-      ui.buzz(); draw(); paintOv(); paint(); drag = { kind: "pt", i: m.pts.length - 1 }; return;
+    if (m.type === "pen") {   // tap = sharp point; tap and pull = smooth point with handles (like Illustrator / Alight)
+      const [a, b] = scrMk(g, X, Y), n = val("pts").length;
+      penPointsEdit(item, sel, (P) => { const q = P[P.length - 1], r = P[0]; P.push(q && r ? [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2, 0, 0] : [a, b, 0, 0]); return P; });
+      setPts((P) => { if (P.length === n) P.push([a, b, 0, 0]); else P[n] = [a, b, 0, 0]; return P; });
+      penSel = n; ui.buzz(); paint(); drag = { kind: "new", i: n, X0: X, Y0: Y }; return;
     }
     drag = { kind: "move", X0: X, Y0: Y, x0: val("x"), y0: val("y") };
   };
@@ -2529,7 +2963,9 @@ function openMask(item) {
     if (drag.kind === "pinch" && pts.size === 2) {
       const [a, b] = [...pts.values()], k = Math.hypot(a.X - b.X, a.Y - b.Y) / drag.d0;
       let ang = ((Math.atan2(b.Y - a.Y, b.X - a.X) - drag.a0) * 180) / Math.PI; ang = ((ang + 540) % 360) - 180;
-      set("w", clampN(drag.w0 * k, 0.02, 2)); set("h", clampN(drag.h0 * k, 0.02, 2)); set("rot", Math.round((drag.r0 + ang) * 10) / 10);
+      if (cur().type === "pen") set("exp", clampN(Math.round(((1 + drag.e0 / 100) * k - 1) * 100), -100, 100));   // pen: two fingers grow the whole shape
+      else { set("w", clampN(drag.w0 * k, 0.02, 2)); set("h", clampN(drag.h0 * k, 0.02, 2)); }
+      set("rot", Math.round((drag.r0 + ang) * 10) / 10);
       return;
     }
     if (drag.kind === "move") {
@@ -2537,47 +2973,114 @@ function openMask(item) {
       set("x", clampN(drag.x0 + (b1x - b0x) / g.bw, -1, 1)); set("y", clampN(drag.y0 + (b1y - b0y) / g.bh, -1, 1)); return;
     }
     if (drag.kind === "pt") {
-      const [bx, by] = toBox(g, X, Y), mx = val("x") * g.bw, my = val("y") * g.bh, mr = -val("rot") * Math.PI / 180, dx = bx - mx, dy = by - my;
-      item.mask.pts[drag.i] = [(dx * Math.cos(mr) - dy * Math.sin(mr)) / g.bw, (dx * Math.sin(mr) + dy * Math.cos(mr)) / g.bh];
-      draw(); paintOv(); return;
+      if (Math.hypot(X - drag.X0, Y - drag.Y0) < 4 && !drag.moved) return;
+      drag.moved = true;
+      const [a, b] = scrMk(g, X, Y); setPts((P) => { P[drag.i][0] = a; P[drag.i][1] = b; return P; }); return;
+    }
+    if (drag.kind === "new") {   // pulling right after the tap: the point gets handles towards the finger
+      if (Math.hypot(X - drag.X0, Y - drag.Y0) < 8 && !drag.moved) return;
+      drag.moved = true;
+      const [a, b] = scrMk(g, X, Y);
+      setPts((P) => { const p = P[drag.i]; p[2] = a - p[0]; p[3] = b - p[1]; return P; }); return;
+    }
+    if (drag.kind === "hd") {
+      const [a, b] = scrMk(g, X, Y);
+      setPts((P) => { const p = P[penSel]; p[2] = (a - p[0]) * drag.s; p[3] = (b - p[1]) * drag.s; return P; }); return;
     }
     const [b0x, b0y] = toBox(g, drag.X0, drag.Y0), [b1x, b1y] = toBox(g, X, Y), mr = -val("rot") * Math.PI / 180;
     const ddx = (b1x - b0x) * Math.cos(mr) - (b1y - b0y) * Math.sin(mr), ddy = (b1x - b0x) * Math.sin(mr) + (b1y - b0y) * Math.cos(mr);
     const base = Math.min(g.bw, g.bh);
     if (drag.kind === "w") set("w", clampN(drag.w0 + (2 * ddx) / base, 0.02, 3));
-    if (drag.kind === "h") set("h", clampN(drag.h0 - (2 * ddy) / (item.mask.type === "mirror" ? g.bh : base), 0.02, 3));
+    if (drag.kind === "h") set("h", clampN(drag.h0 - (2 * ddy) / (cur().type === "mirror" ? g.bh : base), 0.02, 3));
     if (drag.kind === "f") set("feather", clampN(drag.f0 + ddy * g.sy * 0.6, 0, 100));
   };
   ov.onpointerup = ov.onpointercancel = (e) => { pts.delete(e.pointerId); if (!pts.size) { if (drag) commit(); drag = null; } };
+  const pickLayer = () => {   // «Слой»: which layer cuts this object
+    const opts = project.layers.filter((l) => l.id !== item.id && l.type !== "audio");
+    layersEl.innerHTML = opts.length ? `<button data-mlayer="">Нет</button>` + opts.map((l, i) => `<button data-mlayer="${i + 1}" class="${item.matte?.id === l.id ? "on" : ""}"></button>`).join("")
+      : `<p class="mk-hint">Добавь сверху текст или фигуру — видео будет видно только внутри неё</p>`;
+    opts.forEach((l, i) => { layersEl.querySelectorAll("[data-mlayer]")[i + 1].textContent = layerName(l); });   // user text only as textContent
+    layersEl._opts = opts;
+    layersEl.classList.toggle("hidden");
+  };
   body.onclick = (e) => {
+    const lb = e.target.closest("[data-mlayer]");
+    if (lb) {
+      ui.buzz(); layersEl.classList.add("hidden");
+      if (!lb.dataset.mlayer) { delete item.matte; sel = 0; }
+      else { item.matte = { id: layersEl._opts[Number(lb.dataset.mlayer) - 1].id, by: item.matte?.by || "alpha", invert: !!item.matte?.invert }; sel = "matte"; }
+      commit(); draw(); paintOv(); paint(); return;
+    }
+    const mi = e.target.closest("[data-mi]");
+    if (mi) {
+      if (holdT === -1) { holdT = 0; return; }   // the hold already deleted it
+      ui.buzz(); layersEl.classList.add("hidden"); penSel = -1;
+      if (mi.dataset.mi === "add") {   // another mask (adds; the mode buttons change it)
+        (item.masks ??= []).push(fresh("circle")); sel = count() - 1;
+        commit(); draw();
+      } else sel = mi.dataset.mi === "matte" ? "matte" : Number(mi.dataset.mi);
+      paintOv(); paint(); return;
+    }
+    const mm = e.target.closest("[data-mmode]");
+    if (mm && cur()) { ui.buzz(); cur().mode = mm.dataset.mmode; commit(); draw(); paint(); return; }
+    const by = e.target.closest("[data-mby]");
+    if (by && item.matte) { ui.buzz(); item.matte.by = by.dataset.mby; $("#mk-chips").dataset.sig = ""; commit(); draw(); paint(); return; }
     const sh = e.target.closest("[data-mshape]");
     if (sh) {
       ui.buzz();
       const t = sh.dataset.mshape;
-      if (t === "none") item.mask = undefined;
-      else if (!item.mask) item.mask = { type: t, x: 0, y: 0, w: t === "mirror" ? 1 : 0.6, h: t === "mirror" ? 0.3 : 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0, invert: false, pts: [] };
-      else item.mask.type = t;
-      if (item.mask?.type === "mirror" && val("h") > 1) set("h", 0.3);
+      if (t === "layer") return pickLayer();
+      layersEl.classList.add("hidden");
+      penSel = -1;
+      if (t === "none") { if (sel === "matte") delete item.matte; else removeMask(item, sel); sel = 0; commit(); draw(); paintOv(); paint(); return; }
+      if (sel === "matte") sel = count();   // from the matte chip, a shape makes a new shape mask
+      if (!cur()) { if (!item.mask) { item.mask = fresh(t); sel = 0; } else { (item.masks ??= []).push(fresh(t)); sel = count() - 1; } }
+      else { const m = cur(); if (t === "pen" && m.type !== "pen") { m.bz = 1; m.pts = []; } m.type = t; }
+      if (cur()?.type === "mirror" && val("h") > 1) set("h", 0.3);
       commit(); draw(); paintOv(); paint(); return;
     }
     const cp = e.target.closest("[data-mkp]");
     if (cp) { ui.buzz(); maskTab = cp.dataset.mkp; return paint(); }
     const a = e.target.closest("[data-mk]")?.dataset.mk;
-    if (a === "copy" && item.mask) { ui.buzz(); maskClip = structuredClone(item.mask); paint(); return ui.toast("Маска скопирована"); }
-    if (a === "paste" && maskClip) { ui.buzz(); item.mask = structuredClone(maskClip); commit(); draw(); paintOv(); paint(); return ui.toast("Маска вставлена"); }
-    if (a === "invert" && item.mask) { ui.buzz(); item.mask.invert = !item.mask.invert; commit(); draw(); paint(); return; }
+    if (a === "copy" && cur()) { ui.buzz(); maskClip = structuredClone(cur()); paint(); return ui.toast("Маска скопирована"); }
+    if (a === "paste" && maskClip) {
+      ui.buzz();
+      if (!item.mask) { item.mask = structuredClone(maskClip); sel = 0; }
+      else if (cur()) { const all = maskList(item); all[sel] = { ...structuredClone(maskClip), mode: cur().mode }; item.mask = all[0]; item.masks = all.slice(1); if (!item.masks.length) delete item.masks; }
+      else { (item.masks ??= []).push(structuredClone(maskClip)); sel = count() - 1; }
+      commit(); draw(); paintOv(); paint(); return ui.toast("Маска вставлена");
+    }
+    if (a === "invert" && sel === "matte" && item.matte) { ui.buzz(); item.matte.invert = !item.matte.invert; commit(); draw(); paint(); return; }
+    if (a === "invert" && cur()) { ui.buzz(); cur().invert = !cur().invert; commit(); draw(); paint(); return; }
+    if (a === "delpt" && cur()?.type === "pen" && penSel >= 0) {
+      ui.buzz(); const i = penSel, n = val("pts").length;
+      penPointsEdit(item, sel, (P) => { P.splice(i, 1); return P; });
+      if (val("pts").length === n) setPts((P) => { P.splice(i, 1); return P; });   // no keys: the plain shape
+      penSel = -1; commit(); draw(); paintOv(); paint(); return;
+    }
+    if (a === "star") {   // the star key, like in Перемещение: every setting incl. the mask remembered here
+      ui.buzz(); toggleKey(item, local(), fps); commit(); draw(); paintOv(); paint(); renderKeyMarks(); updateKfButton(); return;
+    }
     if (a === "done") { ui.buzz(); closePick(); }
   };
   sheet.classList.add("fx-mode", "mask-mode");
   sheet.classList.remove("hidden");
+  const scr = $("#screen-editor");
+  scr.classList.add("mk-mode", "tf-layer");
+  const fitAbove = () => { const h = sheet.querySelector(".sheet")?.offsetHeight || 300; scr.style.setProperty("--mk-h", `${h}px`); fitStage(); renderTimeline(); paintOv(); };
+  requestAnimationFrame(() => requestAnimationFrame(fitAbove));
   $("#sheet-pick")._target = item;
-  $("#sheet-pick")._onHide = () => { ov.classList.add("hidden"); ov.innerHTML = ""; sheet.classList.remove("mask-mode"); openMask._repaint = null; commit(); };
+  $("#sheet-pick")._onHide = () => {
+    ov.classList.add("hidden"); ov.innerHTML = ""; sheet.classList.remove("mask-mode"); openMask._repaint = null; commit();
+    if (!tfItem) scr.classList.remove("tf-layer"); scr.classList.remove("mk-mode");
+    requestAnimationFrame(() => { if (project) { fitStage(); renderTimeline(); } });
+  };
   if (!sheet._maskObs) {   // closed any other way (tap beside, back): the frame goes too
     sheet._maskObs = new MutationObserver(() => { if (sheet.classList.contains("hidden")) { sheet._onHide?.(); sheet._onHide = null; } });
     sheet._maskObs.observe(sheet, { attributes: true, attributeFilter: ["class"] });
   }
   paint(); paintOv();
-  openMask._repaint = paintOv;
+  openMask._repaint = () => { paintOv(); body.querySelector(".mk-star")?.classList.toggle("on", hasBaseKeyAt(item, local(), fps)); };
 }
 /** Records canvas path calls so the same mask outline can be drawn as an SVG frame on the picture. */
 class Path2DRecorder {
@@ -2962,7 +3465,7 @@ function cutSnapshot(l) {
 }
 /** The cut-away part fades and sinks where it was, the rest stays (trim before/after the line). */
 function cutGhost(snap, l, side, px) {
-  const row = document.querySelector(`.lrow[data-row="${l.id}"]`);
+  const row = rowEl(l);
   if (!snap.bar || !row || reduceMotion()) return;
   const g = snap.bar;
   g.querySelectorAll(".trim-h, .kf-clip, .kf-mark").forEach((x) => x.remove());
@@ -3027,6 +3530,7 @@ function glueTool(tool, l) {
   const rows = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
   l.start = Math.max(0, Math.round(at * project.fps) / project.fps);
   if (tool === "glueU" || tool === "glueD") {
+    delete l.lane;
     project.layers.splice(project.layers.indexOf(l), 1);
     const ti = project.layers.indexOf(target);
     project.layers.splice(tool === "glueU" ? ti + 1 : ti, 0, l);   // rows are shown top = last
@@ -3054,11 +3558,14 @@ function glueTool(tool, l) {
     : { glueL: "Склеено слева", glueR: "Склеено справа", glueU: "Склеено сверху", glueD: "Склеено снизу" }[tool]);
 }
 
+/** The row a layer sits on: its lane (pieces glued by Магнит share one) or its own. */
+const laneOf = (l) => (l.lane && project.layers.some((x) => x !== l && x.lane === l.lane) ? l.lane : l.id);
+const rowEl = (l) => document.querySelector(`.lrow[data-row="${laneOf(l)}"]`);
 /** Pieces cut from one object: split marks them with fam; older projects fall back to the same video/music file. */
 const famOf = (x) => x.fam || ((x.type === "media" || x.type === "audio") && x.mediaId ? "m:" + x.mediaId : x.id);
 
-/** Магнит (owner 2026-12-01): every piece of this object comes back together end to end, in their original order,
- *  each on its own row like right after cutting; the bars glide there. */
+/** Магнит (owner 2026-12-02, CapCut screenshot): every piece of this object comes back together end to end, in their
+ *  original order, on ONE line, with a joint mark between pieces (transitions later); the bars glide there. */
 function magnetTool(l) {
   const fam = famOf(l);
   const group = project.layers.filter((x) => x.type === l.type && famOf(x) === fam);
@@ -3067,7 +3574,7 @@ function magnetTool(l) {
   const bars = new Map([...document.querySelectorAll(".lbar[data-lid]")].map((b) => [b.dataset.lid, b.getBoundingClientRect()]));
   const rows = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
   let at = Math.min(...group.map((x) => x.start));
-  for (const x of order) { x.start = Math.round(at * project.fps) / project.fps; at = x.start + x.duration; }
+  for (const x of order) { x.start = Math.round(at * project.fps) / project.fps; at = x.start + x.duration; x.lane = order[0].id; }
   const first = Math.min(...group.map((x) => project.layers.indexOf(x)));
   for (const x of group) project.layers.splice(project.layers.indexOf(x), 1);
   project.layers.splice(first, 0, ...order);   // first piece lowest, the next right above it (rows are shown top = last)
@@ -3091,7 +3598,7 @@ function magnetTool(l) {
     });
   }
   ui.buzz();
-  ui.toast(`Магнит: собрано кусков — ${group.length}`);
+  ui.toast(`Магнит: ${group.length} кусков в одной строке`);
 }
 
 /** Quick row: cut away before / after the line, mute, speed (0.1×–10×). */
@@ -3176,18 +3683,20 @@ function clipTool(tool, clip) {
   if (tool === "replace") { replaceTarget = clip.id; return pickMedia("replace"); }
   if (tool === "length") return openSlider("Длина фото", [{ label: "Секунд", min: 0.2, max: 15, step: 0.1, value: clip.duration, fmt: (v) => `${v.toFixed(1)} с`,
     set: (v) => { clip.duration = v; } }], () => seek(starts[i]));
-  if (tool === "volume") return openSlider("Громкость", [{ label: "Громкость", min: 0, max: 100, step: 1, value: Math.round((clip.volume ?? 1) * 100), fmt: (v) => `${v}%`,
-    set: (v) => { clip.volume = v / 100; } }]);
+  if (tool === "volume") return openVolume(clip);
 }
 
 const BLENDS = [["source-over", "Обычный"], ["screen", "Экран"], ["lighter", "Добавление"], ["multiply", "Умножение"], ["overlay", "Перекрытие"],
   ["soft-light", "Мягкий свет"], ["hard-light", "Жёсткий свет"], ["color-dodge", "Осветление"], ["difference", "Разница"], ["color", "Цвет"], ["luminosity", "Яркость"]];
 function lookTool(tool, it) {
   const len = it.duration ?? clipLength(it);
-  if (tool === "fade") return openSlider("Затемнение", [
+  if (tool === "fade") return openFadeWin(it);
+  if (tool === "border") return openBorderWin(it);
+  if (tool === "fade-old") return openSlider("Затемнение", [
     { label: "Появление из чёрного", min: 0, max: Math.min(5, len / 2), step: 0.05, value: it.fadeIn || 0, fmt: (v) => `${v.toFixed(2)} с`, set: (v) => { it.fadeIn = v; }, preview: draw },
     { label: "Уход в чёрный", min: 0, max: Math.min(5, len / 2), step: 0.05, value: it.fadeOut || 0, fmt: (v) => `${v.toFixed(2)} с`, set: (v) => { it.fadeOut = v; }, preview: draw }]);
-  if (tool === "mirror") {
+  if (tool === "mirror") return openFlipRot(it);
+  if (tool === "mirror-old") {
     $("#sheet-pick")._target = it;
     return openPick("Отразить", `<div class="pick-grid two">
       <button data-pick="mirror:x" class="${it.flipX ? "on" : ""}">${svg("mirror")}По горизонтали</button>
@@ -3198,7 +3707,7 @@ function lookTool(tool, it) {
     const cur = it.blend || "source-over";
     return openPick("Режим наложения", `<div class="pick-grid">${BLENDS.map(([v, n]) => `<button data-pick="blend:${v}" class="${v === cur ? "on" : ""}">${n}</button>`).join("")}</div>`);
   }
-  if (tool === "border") return openSlider("Граница", [
+  if (tool === "border-old") return openSlider("Граница", [
     { label: "Толщина", min: 0, max: 40, step: 1, value: it.border?.w || 0, fmt: (v) => `${v} px`, set: (v) => { it.border = { ...(it.border || { c: "#ffffff" }), w: v }; }, preview: draw },
     { label: "Скругление", min: 0, max: 50, step: 1, value: it.border?.r || 0, fmt: (v) => `${v}%`, set: (v) => { it.border = { ...(it.border || { c: "#ffffff", w: 0 }), r: v }; }, preview: draw }]);
 }
@@ -3245,12 +3754,12 @@ async function layerTool(tool, l) {
   if (tool === "adjust") return openAdjust(l);
   if (tool === "filters") return openFilters(l);
   if (tool === "mask") return openMask(l);
+  if (tool === "rig") return openRig(l);
   if (tool === "anim") return openAnims(l);
   if (tool === "color") return openColors(l);
   if (tool === "outline") { l.outline = !l.outline; commit(); return draw(); }
   if (tool === "glow") { l.glow = !l.glow; commit(); return draw(); }
-  if (tool === "volume") return openSlider("Громкость", [{ label: "Громкость", min: 0, max: 100, step: 1, value: Math.round(getProp(l, "volume", t - l.start) * 100), fmt: (v) => `${v}%`,
-    set: (v) => { setProp(l, "volume", v / 100, t - l.start, project.fps); syncLayerVideos(false); }, preview: () => renderKeyMarks() }]);
+  if (tool === "volume") return openVolume(l);
   if (tool === "edit-text") {
     const text = await ui.dialog({ title: "Текст", input: l.text.replace(/\n/g, " | "), ok: "Сохранить", text: "Новая строка — символ |" });
     if (text && String(text).trim()) { l.text = String(text).replace(/\s*\|\s*/g, "\n").trim(); commit(); draw(); }
@@ -3281,14 +3790,14 @@ async function layerTool(tool, l) {
   if (tool === "copy") {
     const copy = structuredClone(l);
     copy.id = ui.uid();
-    delete copy.fam;   // a copy is a new object, not a piece of this one (Магнит)
+    delete copy.fam; delete copy.lane;   // a copy is a new object, not a piece of this one (Магнит)
     copy.x = Math.min(0.95, l.x + 0.04); copy.y = Math.min(0.95, l.y + 0.04);
     project.layers.splice(i + 1, 0, copy);
     commit(); select({ type: "layer", id: copy.id });
     return ui.toast("Копия добавлена");
   }
   if (tool === "delete") {
-    const row = document.querySelector(`.lrow[data-row="${l.id}"]`);
+    const row = laneOf(l) === l.id ? rowEl(l) : null;   // a piece on a shared line: only the bar goes, the line stays
     if (row && !row._out) {   // only this row folds away (rows below glide up), the panel slides down; the rest stays put (owner)
       row._out = true;
       row.classList.add("row-gone");   // a transition: .lrow height is !important, animations cannot touch it
@@ -3504,6 +4013,280 @@ function openTrim(clip, start) {
 }
 
 /** A bottom sheet with sliders; changes apply live, the timeline redraws when the sheet closes. */
+/* ---------- one window like Громкость for simple settings (owner 2026-12-03: Затемнение, Граница): the object's row stays
+ * visible above it, star key, Сброс, ✓; `paint` refreshes the numbers, `row` draws a hint on the object's bar ---------- */
+let rowPaint = null;
+function openMkWindow(item, { title, html, paint, click, input, row, reset }) {
+  const sheet = $("#sheet-pick"), body = $("#pick-body"), fps = project.fps, local = () => localOf(item);
+  const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  body.dataset.title = title;
+  body.innerHTML = `<div class="fx-head"><b>${title}</b><button class="fr-reset" data-mw="reset">Сброс</button><button class="mk-ib mk-star" data-mw="star" aria-label="Ключ">${STAR_SVG}</button><button class="adj-ok" data-mw="done" aria-label="Готово">${OK}</button></div>${html}`;
+  const bar = () => document.querySelector(isClipItem(item) ? `.clip[data-id="${item.id}"]` : `.lbar[data-lid="${item.id}"]`);
+  const doRow = () => { document.querySelectorAll(".mw-row").forEach((n) => n.remove()); const b = row && bar(); if (b) b.insertAdjacentHTML("beforeend", `<div class="mw-row">${row(b)}</div>`); };
+  let rafQ = 0;
+  const refresh = () => { paint(body); body.querySelector(".mk-star")?.classList.toggle("on", hasBaseKeyAt(item, local(), fps));
+    if (!rafQ) rafQ = requestAnimationFrame(() => { rafQ = 0; draw(); doRow(); renderKeyMarks(); }); };
+  body.onclick = (e) => {
+    const a = e.target.closest("[data-mw]")?.dataset.mw;
+    if (a) { ui.buzz();
+      if (a === "reset") { reset(); refresh(); return commit(); }
+      if (a === "star") { toggleKey(item, local(), fps); commit(); refresh(); updateKfButton(); return; }
+      if (a === "done") return closePick(); }
+    if (click?.(e)) { ui.buzz(); refresh(); commit(); }
+  };
+  body.oninput = (e) => { if (input?.(e)) refresh(); };
+  body.onchange = () => commit();
+  sheet.classList.add("fx-mode", "vol-mode");
+  sheet.classList.remove("mask-mode", "hidden");
+  const scr = $("#screen-editor");
+  scr.classList.add("mk-mode");
+  if (!isClipItem(item)) scr.classList.add("tf-layer");
+  rowPaint = doRow;
+  requestAnimationFrame(() => requestAnimationFrame(() => { const h = sheet.querySelector(".sheet")?.offsetHeight || 300; scr.style.setProperty("--mk-h", `${h}px`); fitStage(); renderTimeline(); }));
+  sheet._target = item;
+  sheet._onHide = () => {
+    rowPaint = null; document.querySelectorAll(".mw-row").forEach((n) => n.remove());
+    sheet.classList.remove("vol-mode"); body.oninput = body.onchange = null; commit();
+    if (!tfItem) scr.classList.remove("tf-layer"); scr.classList.remove("mk-mode");
+    requestAnimationFrame(() => { if (project) { fitStage(); renderTimeline(); } });
+  };
+  if (!sheet._maskObs) {
+    sheet._maskObs = new MutationObserver(() => { if (sheet.classList.contains("hidden")) { sheet._onHide?.(); sheet._onHide = null; } });
+    sheet._maskObs.observe(sheet, { attributes: true, attributeFilter: ["class"] });
+  }
+  refresh();
+}
+const rangeP = (el) => el.style.setProperty("--p", `${((el.value - el.min) / (el.max - el.min || 1)) * 100}%`);
+
+/* Затемнение: in from black / out to black, quick seconds, the dark ends drawn on the row */
+function openFadeWin(it) {
+  const len = isClipItem(it) ? clipLength(it) : it.duration, max = Math.max(0.1, Math.min(5, len / 2));
+  const QS = [0, 0.3, 0.5, 1, 2].filter((q) => q <= max);
+  const card = (k, name) => `<div class="mw-card"><span class="mw-l">${name}</span><input type="range" class="range" data-fk="${k}" min="0" max="${max}" step="0.05"><em id="mw-${k}"></em>
+    <div class="mw-ch">${QS.map((q) => `<button data-fq="${k}:${q}">${q ? q + " с" : "Нет"}</button>`).join("")}</div></div>`;
+  openMkWindow(it, {
+    title: "Затемнение",
+    html: `<div class="mw-body">${card("fadeIn", "Появление")}${card("fadeOut", "Уход")}</div>`,
+    paint: (b) => {
+      for (const k of ["fadeIn", "fadeOut"]) {
+        const v = it[k] || 0, r = b.querySelector(`[data-fk="${k}"]`);
+        r.value = v; rangeP(r); b.querySelector(`#mw-${k}`).textContent = `${v.toFixed(2)} с`;
+        b.querySelectorAll(`[data-fq^="${k}:"]`).forEach((x) => x.classList.toggle("on", Math.abs(Number(x.dataset.fq.split(":")[1]) - v) < 0.001));
+      }
+    },
+    input: (e) => { const k = e.target.dataset.fk; if (!k) return false; it[k] = Number(e.target.value); return true; },
+    click: (e) => { const q = e.target.closest("[data-fq]")?.dataset.fq; if (!q) return false; const [k, v] = q.split(":"); it[k] = Number(v); return true; },
+    reset: () => { it.fadeIn = 0; it.fadeOut = 0; },
+    row: (bar) => { const w = bar.clientWidth, a = Math.min(w, ((it.fadeIn || 0) / len) * w), z = Math.min(w, ((it.fadeOut || 0) / len) * w);
+      return `<i class="mw-fade" style="left:0;width:${a}px;background:linear-gradient(90deg,#000e,#0000)"></i><i class="mw-fade" style="right:0;width:${z}px;background:linear-gradient(270deg,#000e,#0000)"></i>`; },
+  });
+}
+
+/* Граница: thickness, rounding (quick values each) and the colour, which the old window could not choose */
+const BORDER_COLORS = ["#ffffff", "#000000", "#ff1f3d", "#e2c99c", "#38bdf8", "#a855f7", "#22c55e", "#ffd21f"];
+function openBorderWin(it) {
+  const B = () => (it.border ??= { c: "#ffffff", w: 0, r: 0 });
+  const sl = (k, name, max, unit, qs) => `<div class="mw-card"><span class="mw-l">${name}</span><input type="range" class="range" data-bk="${k}" min="0" max="${max}" step="1"><em id="mw-${k}"></em>
+    <div class="mw-ch">${qs.map((q) => `<button data-bq="${k}:${q}">${q ? q + unit : "Нет"}</button>`).join("")}</div></div>`;
+  openMkWindow(it, {
+    title: "Граница",
+    html: `<div class="mw-body">${sl("w", "Толщина", 40, "", [0, 2, 4, 8, 16])}${sl("r", "Скругление", 50, "%", [0, 10, 25, 50])}
+      <div class="mw-card mw-colors"><span class="mw-l">Цвет</span><div class="mw-sw">${BORDER_COLORS.map((c) => `<button data-bc="${c}" style="background:${c}" aria-label="Цвет"></button>`).join("")}<label class="mw-pick" aria-label="Свой цвет"><input type="color" data-bcc></label></div></div></div>`,
+    paint: (b) => {
+      const br = it.border || {};
+      for (const [k, u] of [["w", " px"], ["r", "%"]]) {
+        const v = br[k] || 0, r = b.querySelector(`[data-bk="${k}"]`);
+        r.value = v; rangeP(r); b.querySelector(`#mw-${k}`).textContent = `${v}${u}`;
+        b.querySelectorAll(`[data-bq^="${k}:"]`).forEach((x) => x.classList.toggle("on", Number(x.dataset.bq.split(":")[1]) === v));
+      }
+      const c = (br.c || "#ffffff").toLowerCase();
+      b.querySelectorAll("[data-bc]").forEach((x) => x.classList.toggle("on", x.dataset.bc === c));
+      b.querySelector(".mw-pick")?.classList.toggle("on", !BORDER_COLORS.includes(c));
+    },
+    input: (e) => {
+      if (e.target.dataset.bk) { B()[e.target.dataset.bk] = Number(e.target.value); return true; }
+      if ("bcc" in e.target.dataset) { B().c = e.target.value; if (!B().w) B().w = 4; return true; }
+      return false;
+    },
+    click: (e) => {
+      const q = e.target.closest("[data-bq]")?.dataset.bq, c = e.target.closest("[data-bc]")?.dataset.bc;
+      if (q) { const [k, v] = q.split(":"); B()[k] = Number(v); return true; }
+      if (c) { B().c = c; if (!B().w) B().w = 4; return true; }   // a colour on a 0 px border would show nothing
+      return false;
+    },
+    reset: () => { delete it.border; },
+  });
+}
+
+/* ---------- Отразить и повернуть (owner 2026-12-03, approved sketch): a window like Громкость - the row with keys stays
+ * above it; tab Отразить = two big tiles, the picture turns over like a card; tab Повернуть = ±90/180/0 buttons, a big
+ * number and a ruler turned by the finger that catches 0/90/180 with a buzz; the star keys it ---------- */
+let flipTab = "flip";
+function openFlipRot(item) {
+  const sheet = $("#sheet-pick"), body = $("#pick-body"), fps = project.fps, local = () => localOf(item);
+  const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const FL = '<svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M9 7L3 17h6z"/><path d="M15 7l6 10h-6z" stroke-dasharray="2 2"/></svg>';
+  const RL = '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4h4"/></svg>', RR = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v4h-4"/></svg>';
+  const rot = () => getProp(item, "rotation", local()) || 0;
+  let rafQ = 0;
+  const redraw = () => { if (rafQ) return; rafQ = requestAnimationFrame(() => { rafQ = 0; draw(); renderKeyMarks(); }); };
+  body.dataset.title = "fliprot";
+  const build = () => {
+    body.innerHTML = `<div class="fx-head"><b>${flipTab === "flip" ? "Отразить" : "Повернуть"}</b><button class="fr-reset" data-fr="reset">Сброс</button><button class="mk-ib mk-star" data-fr="star" aria-label="Ключ">${STAR_SVG}</button><button class="adj-ok" data-fr="done" aria-label="Готово">${OK}</button></div>
+      <div class="fr-tabs"><button data-frt="flip" class="${flipTab === "flip" ? "on" : ""}">Отразить</button><button data-frt="rot" class="${flipTab === "rot" ? "on" : ""}">Повернуть</button></div>
+      ${flipTab === "flip" ? `<div class="fr-two"><button data-fr="fx">${FL}По горизонтали</button><button data-fr="fy"><span style="display:grid;transform:rotate(90deg)">${FL}</span>По вертикали</button></div>`
+      : `<div class="fr-q"><button data-fr="r-90">${RL}90°</button><button data-fr="r90">${RR}90°</button><button data-fr="r180">180°</button><button data-fr="r0">0°</button></div>
+        <div class="fr-val"><small>Поворот</small><b id="fr-deg"></b></div>
+        <div class="fr-rul" id="fr-rul"><div class="fr-strip" id="fr-strip"></div><i></i></div>`}`;
+    paint();
+  };
+  const paint = () => {
+    body.querySelector('[data-fr="fx"]')?.classList.toggle("on", !!item.flipX);
+    body.querySelector('[data-fr="fy"]')?.classList.toggle("on", !!item.flipY);
+    const r = rot(), deg = $("#fr-deg"), strip = $("#fr-strip");
+    if (deg) deg.textContent = `${Math.round(r * 10) / 10}°`.replace("-", "−");
+    if (strip) { const x = strip.clientWidth / 2 - 1 - r * PX; strip.style.backgroundPosition = `${x}px 8px, ${x}px 14px`; }
+    body.querySelector(".mk-star")?.classList.toggle("on", hasBaseKeyAt(item, local(), fps));
+  };
+  const PX = 4;   // ruler: px per degree; a long line every 15 degrees
+  const setRot = (v) => { setProp(item, "rotation", Math.round(v * 10) / 10, local(), fps); paint(); redraw(); };
+  const flip = (k) => { item[k] = !item[k]; paint(); draw(); commit(); };   // instant (owner 2026-12-03: no flip animation)
+
+  body.onclick = (e) => {
+    const tab = e.target.closest("[data-frt]")?.dataset.frt, a = e.target.closest("[data-fr]")?.dataset.fr;
+    if (tab && tab !== flipTab) { ui.buzz(); flipTab = tab; build(); return requestAnimationFrame(() => { const h = sheet.querySelector(".sheet")?.offsetHeight || 300; $("#screen-editor").style.setProperty("--mk-h", `${h}px`); fitStage(); renderTimeline(); }); }
+    if (!a) return;
+    ui.buzz();
+    if (a === "fx" || a === "fy") return flip(a === "fx" ? "flipX" : "flipY");
+    if (a === "r-90" || a === "r90") { setRot(rot() + (a === "r90" ? 90 : -90)); return commit(); }
+    if (a === "r180") { setRot(rot() + 180); return commit(); }
+    if (a === "r0") { setRot(0); return commit(); }
+    if (a === "reset") {
+      if (flipTab === "flip") { if (item.flipX) flip("flipX"); if (item.flipY) flip("flipY"); }
+      else { if (item.kf?.rotation) delete item.kf.rotation; if (item.bk?.rotation) delete item.bk.rotation; item.rotation = 0; paint(); redraw(); commit(); }
+      return;
+    }
+    if (a === "star") { toggleKey(item, local(), fps); commit(); paint(); redraw(); updateKfButton(); return; }
+    if (a === "done") closePick();
+  };
+  body.onpointerdown = (e) => {   // the ruler follows the finger 1:1; 0/90/180/270 catch it with a buzz
+    const rul = e.target.closest("#fr-rul");
+    if (!rul) return;
+    rul.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, v0 = rot();
+    let caught = null;
+    rul.onpointermove = (ev) => {
+      let v = v0 - (ev.clientX - x0) / PX;
+      const near = Math.round(v / 90) * 90;
+      if (Math.abs(v - near) < 2.5) { if (caught !== near) { caught = near; if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(8); } v = near; } else caught = null;
+      setRot(v);
+    };
+    rul.onpointerup = rul.onpointercancel = () => { rul.onpointermove = rul.onpointerup = rul.onpointercancel = null; commit(); };
+  };
+  sheet.classList.add("fx-mode", "vol-mode");
+  sheet.classList.remove("mask-mode", "hidden");
+  const scr = $("#screen-editor");
+  scr.classList.add("mk-mode");
+  if (!isClipItem(item)) scr.classList.add("tf-layer");
+  build();
+  const fitAbove = () => { const h = sheet.querySelector(".sheet")?.offsetHeight || 300; scr.style.setProperty("--mk-h", `${h}px`); fitStage(); renderTimeline(); };
+  requestAnimationFrame(() => requestAnimationFrame(fitAbove));
+  sheet._target = item;
+  sheet._onHide = () => {
+    sheet.classList.remove("vol-mode"); openFlipRot._repaint = null; body.onpointerdown = null; commit();
+    if (!tfItem) scr.classList.remove("tf-layer"); scr.classList.remove("mk-mode");
+    requestAnimationFrame(() => { if (project) { fitStage(); renderTimeline(); } });
+  };
+  if (!sheet._maskObs) {
+    sheet._maskObs = new MutationObserver(() => { if (sheet.classList.contains("hidden")) { sheet._onHide?.(); sheet._onHide = null; } });
+    sheet._maskObs.observe(sheet, { attributes: true, attributeFilter: ["class"] });
+  }
+  openFlipRot._repaint = paint;
+}
+
+/* ---------- Громкость (owner 2026-12-03, approved sketch): a window like Маска - the row with its sound wave, volume line
+ * and keys stays visible above it; 0-200 %, quick buttons, fade in / fade out of the sound; the star keys it ---------- */
+let volItem = null;
+function paintVolRow() {
+  document.querySelectorAll(".vol-wave").forEach((n) => n.remove());
+  const it = volItem;
+  if (!it || !project) return;
+  const clip = isClipItem(it), bar = document.querySelector(clip ? `.clip[data-id="${it.id}"]` : `.lbar[data-lid="${it.id}"]`);
+  if (!bar) return;
+  const w = bar.clientWidth, h = bar.clientHeight, len = clip ? clipLength(it) : it.duration;
+  if (!w || !h || !len) return;
+  const data = it.mediaId ? peaksOf(it.mediaId, () => { if (volItem === it) paintVolRow(); }) : null;
+  const src = (loc) => (clip ? it.in + loc : srcTime(it, loc));
+  const step = 3, n = Math.max(2, Math.ceil(w / step));
+  let wave = "", line = "";
+  for (let i = 0; i <= n; i++) {
+    const x = Math.min(w, i * step), loc = (x / w) * len, v = soundVol(it, loc, len);
+    if (data && i < n) { const a = peakAt(data, src(loc)) * Math.min(1, v) * (h - 6); wave += `M${x + 1} ${(h - a) / 2}v${Math.max(1, a)}`; }
+    line += `${i ? "L" : "M"}${x} ${(h - 3 - (v / VOL_MAX) * (h - 6)).toFixed(1)}`;
+  }
+  bar.insertAdjacentHTML("beforeend", `<svg class="vol-wave" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><path class="vw" d="${wave}"/><path class="vl" d="${line}"/></svg>`);
+}
+function openVolume(item) {
+  const sheet = $("#sheet-pick"), body = $("#pick-body"), fps = project.fps;
+  const clip = isClipItem(item), len = () => (clip ? clipLength(item) : item.duration), local = () => localOf(item);
+  const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const vol = () => getProp(item, "volume", local());
+  let rafQ = 0;
+  const redraw = () => { if (rafQ) return; rafQ = requestAnimationFrame(() => { rafQ = 0; paintVolRow(); renderKeyMarks(); syncLayerVideos(false); }); };
+  body.dataset.title = "volume";
+  body.innerHTML = `<div class="fx-head"><b>Громкость</b><button class="mk-ib mk-star" data-vk="star" aria-label="Ключ">${STAR_SVG}</button><button class="adj-ok" data-vk="done" aria-label="Готово">${OK}</button></div>
+    <div class="vo-val"><b id="vo-pct"></b><small id="vo-db"></small></div>
+    <div class="vo-sl"><i class="vo-mid"></i><input type="range" class="range" id="vo-r" min="0" max="${VOL_MAX * 100}" step="1"></div>
+    <div class="vo-lab"><span>0</span><span>100%</span><span>${VOL_MAX * 100}%</span></div>
+    <div class="vo-ch">${[[0, "Без звука"], [50, "50"], [100, "100"], [150, "150"], [200, "200"]].map(([v, n]) => `<button data-vp="${v}">${n}</button>`).join("")}</div>
+    <div class="vo-fd"><label><p>Нарастание<em id="vo-ai"></em></p><input type="range" class="range" id="vo-fi" min="0" max="5" step="0.1"></label>
+      <label><p>Затухание<em id="vo-ao"></em></p><input type="range" class="range" id="vo-fo" min="0" max="5" step="0.1"></label></div>`;
+  const r = $("#vo-r"), fi = $("#vo-fi"), fo = $("#vo-fo");
+  const paint = () => {
+    const v = Math.round(vol() * 100), half = Math.max(0.1, Math.min(5, len() / 2));
+    r.value = v; r.style.setProperty("--p", `${(v / (VOL_MAX * 100)) * 100}%`);
+    $("#vo-pct").textContent = `${v}%`;
+    $("#vo-db").textContent = v <= 0 ? "тихо" : `${v >= 100 ? "+" : "−"}${Math.abs(20 * Math.log10(v / 100)).toFixed(1)} дБ`;
+    body.querySelectorAll("[data-vp]").forEach((b) => b.classList.toggle("on", Number(b.dataset.vp) === v));
+    for (const [el, k, out] of [[fi, "afIn", "#vo-ai"], [fo, "afOut", "#vo-ao"]]) {
+      el.max = half; el.value = Math.min(half, item[k] || 0); el.style.setProperty("--p", `${(el.value / half) * 100}%`);
+      $(out).textContent = `${Number(el.value).toFixed(1)} с`;
+    }
+    body.querySelector(".mk-star")?.classList.toggle("on", hasBaseKeyAt(item, local(), fps));
+  };
+  const setVol = (v) => { setProp(item, "volume", Math.max(0, Math.min(VOL_MAX, v)), local(), fps); paint(); redraw(); };
+  r.oninput = () => setVol(Number(r.value) / 100);
+  fi.oninput = () => { item.afIn = Number(fi.value); paint(); redraw(); };
+  fo.oninput = () => { item.afOut = Number(fo.value); paint(); redraw(); };
+  [r, fi, fo].forEach((el) => { el.onchange = () => commit(); });
+  body.onclick = (e) => {
+    const p = e.target.closest("[data-vp]"), a = e.target.closest("[data-vk]")?.dataset.vk;
+    if (p) { ui.buzz(); setVol(Number(p.dataset.vp) / 100); commit(); return; }
+    if (a === "star") { ui.buzz(); toggleKey(item, local(), fps); commit(); paint(); redraw(); updateKfButton(); return; }
+    if (a === "done") { ui.buzz(); closePick(); }
+  };
+  sheet.classList.add("fx-mode", "vol-mode");
+  sheet.classList.remove("mask-mode", "hidden");
+  const scr = $("#screen-editor");
+  scr.classList.add("mk-mode");
+  if (!clip) scr.classList.add("tf-layer");
+  volItem = item;
+  const fitAbove = () => { const h = sheet.querySelector(".sheet")?.offsetHeight || 300; scr.style.setProperty("--mk-h", `${h}px`); fitStage(); renderTimeline(); };
+  requestAnimationFrame(() => requestAnimationFrame(fitAbove));
+  sheet._target = item;
+  sheet._onHide = () => {
+    volItem = null; sheet.classList.remove("vol-mode"); openVolume._repaint = null; commit();
+    if (!tfItem) scr.classList.remove("tf-layer"); scr.classList.remove("mk-mode");
+    requestAnimationFrame(() => { if (project) { fitStage(); renderTimeline(); } });
+  };
+  if (!sheet._maskObs) {   // closed any other way (tap beside, back)
+    sheet._maskObs = new MutationObserver(() => { if (sheet.classList.contains("hidden")) { sheet._onHide?.(); sheet._onHide = null; } });
+    sheet._maskObs.observe(sheet, { attributes: true, attributeFilter: ["class"] });
+  }
+  openVolume._repaint = paint;   // the line moved (seek, key jump): the numbers follow
+  paint();
+}
+
 function openSlider(title, sliders, onClose) {
   $("#sheet-slider").classList.remove("adj-mode");
   $("#ss-body").onclick = null;
@@ -3770,6 +4553,7 @@ function setupRowDrag() {
       const to = n - 1 - disp, from = project.layers.indexOf(l);
       if (to !== from) {
         const before = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
+        delete l.lane;   // dragged up/down: the piece leaves the shared line
         project.layers.splice(from, 1);
         project.layers.splice(to, 0, l);
         if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(4);
@@ -3781,7 +4565,7 @@ function setupRowDrag() {
           requestAnimationFrame(() => { r.style.transition = "transform .2s cubic-bezier(.2,.9,.3,1)"; r.style.transform = ""; });
         });
       }
-      document.querySelector(`.lrow[data-row="${l.id}"]`)?.classList.add("lifting");
+      rowEl(l)?.classList.add("lifting");
     }
   };
   const end = (e) => {

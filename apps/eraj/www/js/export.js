@@ -6,8 +6,10 @@ import {
 } from "mediabunny";
 import { getMedia } from "./media.js";
 import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
-import { drawLayer, drawMain, layerActive } from "./layers.js";
+import { drawLayer, drawMain, layerActive, matteIds, drawMatted } from "./layers.js";
 import { srcTime, getProp } from "./keyframes.js";
+import { loadModel } from "./model3d.js";
+import { soundVol, volChanges } from "./volume.js";
 import { isNative, Filesystem, Media, Share } from "./native.js";
 
 const $ = (s) => document.querySelector(s);
@@ -150,7 +152,7 @@ async function mixAudio(p, total, onProgress) {
   const rate = 48000;
   const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(total * rate)), rate);
   const { starts } = layout(p.clips);
-  const withSound = p.clips.map((c, i) => [c, starts[i]]).filter(([c]) => c.kind === "video" && c.hasAudio && (c.volume ?? 1) > 0);
+  const withSound = p.clips.map((c, i) => [c, starts[i]]).filter(([c]) => c.kind === "video" && c.hasAudio && ((c.volume ?? 1) > 0 || volChanges(c)));
   // sound of video rows counts like the old main track; hidden rows (eye off) are muted
   // speed with keys (time remap) is silent in the export for now: the sound would have to stretch frame by frame
   const music = (p.layers || []).filter((l) => !l.hidden && !l.muted && !(l.kf?.speed?.length) && ((l.volume ?? 1) > 0 || l.kf?.volume || l.bk?.volume) && !l.freeze
@@ -163,10 +165,10 @@ async function mixAudio(p, total, onProgress) {
     if (!track || !(await track.canDecode().catch(() => false))) continue;
     const first = await track.getFirstTimestamp();
     const gain = ctx.createGain();
-    gain.gain.value = l.volume ?? 1;
-    if (l.kf?.volume?.length || l.bk?.volume?.length) {   // volume with keys: the same curve as in the preview, 50 points a second
+    gain.gain.value = soundVol(l, 0, l.duration);
+    if (volChanges(l)) {   // volume with keys / fades: the same curve as in the preview, 50 points a second
       const n = Math.max(2, Math.ceil(l.duration * 50)), curve = new Float32Array(n);
-      for (let i = 0; i < n; i++) curve[i] = Math.max(0, getProp(l, "volume", (i / (n - 1)) * l.duration));
+      for (let i = 0; i < n; i++) curve[i] = soundVol(l, (i / (n - 1)) * l.duration, l.duration);
       gain.gain.setValueCurveAtTime(curve, l.start, l.duration);
     }
     gain.connect(ctx.destination);
@@ -192,7 +194,13 @@ async function mixAudio(p, total, onProgress) {
     if (!track || !(await track.canDecode().catch(() => false))) { onProgress(++n, withSound.length); continue; }
     const first = await track.getFirstTimestamp();
     const gain = ctx.createGain();
-    gain.gain.value = clip.volume ?? 1;
+    const clen = clipLength(clip);
+    gain.gain.value = soundVol(clip, 0, clen);
+    if (volChanges(clip)) {   // keys / fades on a main-track video
+      const n = Math.max(2, Math.ceil(clen * 50)), curve = new Float32Array(n);
+      for (let i = 0; i < n; i++) curve[i] = soundVol(clip, (i / (n - 1)) * clen, clen);
+      gain.gain.setValueCurveAtTime(curve, start, clen);
+    }
     gain.connect(ctx.destination);
     const end = start + clipLength(clip);
     try {
@@ -284,6 +292,7 @@ async function render(p, o, onProgress) {
   const total = projectDuration(p);
   const frames = Math.max(1, Math.round(total * fps));
   const layers = p.layers || [];
+  await Promise.all(layers.filter((l) => l.type === "model3d").map((l) => loadModel(l.mediaId)));   // 3D models ready before frame 1
 
   const codec = await pickVideoCodec(width, height, bitrate);
   const canvas = new OffscreenCanvas(width, height);
@@ -359,8 +368,9 @@ async function render(p, o, onProgress) {
       }
 
       // layers, bottom to top
+      const srcs = new Map(), mattes = matteIds(layers);
       for (const l of layers) {
-        if (l.type === "audio" || l.hidden) continue;
+        if (l.type === "audio" || (l.hidden && !mattes.has(l.id))) continue;
         if (!layerActive(l, t)) {
           if (layerStreams.has(l.id)) { layerStreams.get(l.id).close(); layerStreams.delete(l.id); }
           continue;
@@ -374,7 +384,13 @@ async function render(p, o, onProgress) {
           }
           src = await layerStreams.get(l.id).next();
         } else if (l.type === "media") src = await bitmap(l.mediaId);
-        drawLayer(ctx, l, width, height, t, src);
+        srcs.set(l.id, src);   // one frame per stream per frame: pictures first, drawing after (a matte needs its picture)
+      }
+      for (const l of layers) {
+        if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
+        const m = l.matte?.id && layers.find((x) => x.id === l.matte.id && x.id !== l.id);
+        if (m) drawMatted(ctx, l, m, width, height, t, srcs.get(l.id), srcs.get(m.id));
+        else drawLayer(ctx, l, width, height, t, srcs.get(l.id));
       }
 
       if (f % fps === 0) await feedAudio(t);

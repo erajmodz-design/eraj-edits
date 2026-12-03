@@ -19,4 +19,10 @@ copyFileSync("node_modules/@capacitor/core/dist/capacitor.js", "www/vendor/capac
 mkdirSync("www/vendor/three", { recursive: true });
 for (const f of ["three.module.js", "three.core.js"]) copyFileSync(`node_modules/three/build/${f}`, `www/vendor/three/${f}`);
 copyFileSync("node_modules/three/examples/jsm/environments/RoomEnvironment.js", "www/vendor/three/RoomEnvironment.js");
+// 3D models (.glb / .vrm) for Кости 3D: the glTF loader with its two helpers, and pixiv's VRM plugin (MIT)
+mkdirSync("www/vendor/three/loaders", { recursive: true });
+mkdirSync("www/vendor/three/utils", { recursive: true });
+copyFileSync("node_modules/three/examples/jsm/loaders/GLTFLoader.js", "www/vendor/three/loaders/GLTFLoader.js");
+for (const f of ["BufferGeometryUtils.js", "SkeletonUtils.js"]) copyFileSync(`node_modules/three/examples/jsm/utils/${f}`, `www/vendor/three/utils/${f}`);
+copyFileSync("node_modules/@pixiv/three-vrm/lib/three-vrm.module.min.js", "www/vendor/three-vrm.js");
 console.log("fonts and vendor libraries copied");
