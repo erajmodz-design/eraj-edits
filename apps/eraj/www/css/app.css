@@ -1931,3 +1931,15 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .rig-sway small { font-size: 11px; color: #928a7d; }
 .rig-sway input { flex: 1; }
 .rig-sway b { font-size: 12px; font-weight: 500; min-width: 22px; text-align: right; }
+.rig-toggle { align-self: flex-start; padding: 7px 12px; border-radius: 13px; background: var(--card-2); color: #b5ad9f; font-size: 12px; transition: background .18s, color .18s, scale .12s; }
+.rig-toggle.on { background: #2f2a21; color: #e6cfa2; box-shadow: inset 0 0 0 1px #e6cfa255; }
+.rig-btns.clips { max-height: 120px; overflow-y: auto; }
+.model-btn .model-ico { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 12px; background: var(--card-2); color: #e6cfa2; }
+.model-btn .model-ico svg { width: 46%; height: 46%; stroke: currentColor; fill: none; stroke-width: 1.6; }
+/* 3D parts: three turns side by side next to the parts list - compact fields */
+.rig-main .tf-values { gap: 4px; }
+#tf-center.rigc .tf-val { padding: 3px 0 3px 6px; }
+#tf-center.rigc .tf-val .num small { font-size: 9.5px; }
+#tf-center.rigc .tf-val .num b { font-size: 13px; }
+#tf-center.rigc .tf-val .pk { width: 22px; }
+#tf-center.rigc .tf-val .pk { display: none; }   /* keys: the ◆+ on the left keys all three turns */

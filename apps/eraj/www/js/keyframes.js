@@ -122,7 +122,8 @@ export const MASK_DEF = { x: 0, y: 0, w: 0.6, h: 0.6, rot: 0, feather: 0, round:
 const baseKeyProps = (item) => [...ALL_PROPS(item), ...(item.type !== "audio" ? ADJ_KEYS.map((k) => "adj." + k) : []),
   ...(item.mask && item.mask.type !== "pen" ? MASK_KEYS.map((k) => "mask." + k) : item.mask ? ["mask.x", "mask.y", "mask.rot", "mask.feather", "mask.op", "mask.exp"] : []),   // the star = every section (owner 2026-12-01)
   ...((item.type === "media" && item.kind === "video") || item.type === "audio" ? ["volume"] : []),
-  ...(item.rig ? item.rig.j.filter((j) => j.name).map((j) => "bone." + j.id) : [])];   // the star keeps the pose too
+  ...(item.rig ? item.rig.j.filter((j) => j.name).map((j) => "bone." + j.id) : []),
+  ...(item.type === "model3d" ? [...new Set([...Object.keys(item), ...Object.keys(item.kf || {})].filter((k) => /^(b3|cam)\./.test(k)))] : [])];   // the star keeps the pose too
 
 /** All transform values at `local` seconds. */
 export function transformAt(item, local) {

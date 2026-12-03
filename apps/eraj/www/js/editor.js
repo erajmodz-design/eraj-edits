@@ -9,7 +9,9 @@ import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
 import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
-import { makeRig, resetTemplate, rigParts, rigProps, isHair, drawRigOverlay, jointNear, partNear, pullTo, paintAt, frameToBox, setRigRest } from "./rig.js";
+import { loadModel, modelInfo, modelParts, modelClips, partPoints, onModelReady, PARTS3, VRM_REST } from "./model3d.js";
+import { putMedia } from "./media.js";
+import { makeRig, resetTemplate, rigParts, rigProps, isHair, drawRigOverlay, jointNear, partNear, pullTo, paintAt, frameToBox, boxToFrame, setRigRest } from "./rig.js";
 import { isNative, Media, Gallery, App } from "./native.js";
 
 const $ = (s) => document.querySelector(s);
@@ -122,6 +124,7 @@ export function initEditor(api) {
   $("#pick-body").addEventListener("click", onPick);
   setupPinch(); setupTrim(); setupKeyDrag(); setupRowDrag();
   setupRigStage();
+  onModelReady(() => { if (!project) return; draw(); if (rigMode && tfItem?.type === "model3d") renderTransform(); });
   setupStageGestures();
   $("#audio-input").addEventListener("change", onAudioPicked);
   $("#add-panel").addEventListener("click", onAddPanel);
@@ -389,6 +392,7 @@ function draw() {
     const local = t - tfItem.start, l = layerAt(tfItem, local);
     drawRigOverlay(ctx, l, layerBox(ctx, l, W, H), W, H, local, tfTool, rigSel);
   }
+  if (rigMode && tfItem?.type === "model3d" && tfTool === "bone3" && !playing && layerActive(tfItem, t)) drawModelDots(ctx, W, H);
   if (false && selLayer && selLayer.type !== "audio" && layerActive(selLayer, t)) {   // no dashed outline around the selected object (owner 2026-11-29)
     const cur = layerAt(selLayer, t - selLayer.start);
     const box = layerBox(ctx, cur, W, H);
@@ -597,11 +601,12 @@ function renderTimeline() {
   const rows = [...project.layers].reverse();   // top row = drawn on top
   const fresh = new Set(rows.filter((l) => knownRows && !knownRows.has(l.id)).map((l) => l.id));
   knownRows = new Set(rows.map((l) => l.id));
-  const ICO = { text: "text", shape: "spark", shape3d: "cube", audio: "audio", media: "media" };
+  const ICO = { text: "text", shape: "spark", shape3d: "cube", model3d: "bones", audio: "audio", media: "media" };
   $("#layer-rows").innerHTML = rows.map((l) => {
     const on = sel?.type === "layer" && sel.id === l.id;
     const label = l.type === "text" ? escapeHtml(l.text.split("\n")[0]).slice(0, 24)
       : l.type === "shape3d" ? `3D ${SHAPES.find((s) => s.id === l.obj.shape)?.name || ""}`
+      : l.type === "model3d" ? "3D-модель"
       : l.type === "shape" ? (SHAPES_2D.find((s) => s.id === l.shape)?.name || "Фигура")
       : l.type === "audio" ? escapeHtml(l.name || "Звук").slice(0, 26)
       : l.drawing ? "Рисунок" : l.fit ? (l.kind === "video" ? "Видео" : "Фото") : "Наложение";
@@ -887,11 +892,12 @@ function updateSelBar() {
       ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
       SOON("autosubs", "autosubs", "Автосубтитры")];
   } else {
-    const names = { text: "Текст", shape: "Фигура", shape3d: "3D-объект", media: layer.drawing ? "Рисунок" : "Наложение" };
+    const names = { text: "Текст", shape: "Фигура", shape3d: "3D-объект", model3d: "3D-модель", media: layer.drawing ? "Рисунок" : "Наложение" };
     $("#obj-name").textContent = names[layer.type];
     const fx = [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];   // text and shapes get them too (owner 2026-11-30)
     const specific = layer.type === "text" ? [["edit-text", "text", "Текст"], ["text-style", "style", "Стиль"], ["color", "drop", "Цвет"], ...fx]
       : layer.type === "shape3d" ? [["obj3d", "cube", "Объект"], ["spin", "spin", "Вращение"]]
+      : layer.type === "model3d" ? [["rig", "bones", "Кости"]]
       : layer.type === "shape" ? [["color", "drop", "Цвет и заливка"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"], ...fx]
       : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
     tools = [...specific, ["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"],
@@ -1086,7 +1092,15 @@ function propDefs(item) {
 
 /** Channels = what a field, ruler or touchpad edits, in panel units. Ширина/Высота combine the size with sx/sy. */
 function tfChannel(id) {
+  if (id?.[0] === "-") { const c = tfChannel(id.slice(1)); return { ...c, get: () => -c.get(), set: (u) => c.set(-u) }; }   // mirrored pad axis
   const it = tfItem, defs = propDefs(it), sk = scaleKey(it), fps = project.fps;
+  if (/^b3[xyz]$/.test(id) || /^cam(yaw|pitch|zoom)$/.test(id)) {   // 3D-модель: turns of the chosen part, camera
+    const cam = id.startsWith("cam"), ax = cam ? id.slice(3) : id[2], prop = cam ? "cam." + ax : `b3.${rigSel}.${ax}`, zoom = ax === "zoom";
+    const label = cam ? { yaw: "Облёт", pitch: "Высота", zoom: "Зум" }[ax] : AXES3[ax];
+    return { label, unit: zoom ? "%" : "°", min: zoom ? 20 : -360, max: zoom ? 400 : 360, per: 4, keys: [prop],
+      get: () => zoom ? Math.round((getProp(it, prop, localOf(it)) || 1) * 100) : Math.round((getProp(it, prop, localOf(it)) || 0) * 10) / 10,
+      set: (u) => setProp(it, prop, zoom ? clampN(u, 20, 400) / 100 : Math.round(clampN(u, -360, 360) * 10) / 10, localOf(it), fps) };
+  }
   if (id === "ang") {   // Кости: angle of the chosen part
     const prop = "bone." + rigSel;
     return { label: "Угол", unit: "°", min: -720, max: 720, per: 4, keys: [prop],
@@ -1126,7 +1140,19 @@ const TF_TOOLS = {
   bone: { fields: ["ang"], view: "rig", pad: ["ang"], hint: "Тяни здесь или прямо за сустав на картинке", rig: true },
   rigset: { fields: [], view: "rigset", rig: true },
   rigbrush: { fields: [], view: "rigbrush", rig: true },
+  bone3: { fields: ["b3x", "b3y", "b3z"], view: "rig", hint: "Тяни здесь или прямо по картинке", rig: true },
+  cam3: { fields: ["camyaw", "campitch", "camzoom"], view: "rig", hint: "Тяни — камера облетает модель", rig: true },
+  anim3: { fields: [], view: "rig", rig: true },
 };
+/** Pad channels [horizontal, vertical] for the open tool (3D parts: the natural axes of that part). */
+function padOf() {
+  if (tfTool === "bone3") {   // the right side of a body mirrors the left: "up" on the pad lifts both arms
+    const p = PARTS3.find((x) => x[0] === rigSel)?.[4] || ["x", "y"], flip = /^r[A-Z]/.test(rigSel) && p[0] === "z" ? "-" : "";
+    return ["b3" + p[1], flip + "b3" + p[0]];
+  }
+  if (tfTool === "cam3") return ["camyaw", "campitch"];
+  return TF_TOOLS[tfTool].pad;
+}
 const toolChannels = (tool) => { const d = TF_TOOLS[tool]; return [...d.fields, ...(d.rows || [])]; };
 function toolKeys(tool, item) {
   const keep = tfItem;
@@ -1138,31 +1164,47 @@ const rulerChannel = () => (tfTool === "scale" ? tfActive : TF_TOOLS[tfTool].fie
 /* ---------- Кости (owner 2026-12-03, "мини-блендер"): the transform screen with its own right column ----------
    Двигать = pick a part on the left (or tap a bone), pull a joint on the picture or turn on the pad, ◆ = key;
    Кости = drag the circles onto the joints; Кисть = paint what belongs to the chosen part; Сброс. */
+const AXES3 = { x: "Наклон", y: "Поворот", z: "Крен" };
 let rigMode = false, rigSel = "shL", rigErase = false, tfRightHtml = null;
 const RIG_ICONS = {
   bone: '<path d="M12 2v20M2 12h20"/><path d="m15 19-3 3-3-3M19 9l3 3-3 3M5 9l-3 3 3 3M9 5l3-3 3 3"/>',
   rigset: ICON.bones,
   rigbrush: '<path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/>',
   reset: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  bone3: '<path d="M12 2v20M2 12h20"/><path d="m15 19-3 3-3-3M19 9l3 3-3 3M5 9l-3 3 3 3M9 5l3-3 3 3"/>',
+  cam3: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
+  anim3: '<circle cx="13" cy="4" r="1.6"/><path d="m7 21 3-6 3 2v5M10 15l1-5-3 1-2 3M11 10l4 3 3-1"/>',
 };
 function rigRight(on) {
   const r = document.querySelector("#tf-panel .tf-right");
   tfRightHtml ??= r.innerHTML;
   const b = (id, name, attr) => `<button ${attr}="${id}" aria-label="${name}"><svg viewBox="0 0 24 24">${RIG_ICONS[id]}</svg><span>${name}</span></button>`;
-  r.innerHTML = on ? b("bone", "Двигать", "data-tool2") + b("rigset", "Кости", "data-tool2") + b("rigbrush", "Кисть", "data-tool2") + b("reset", "Сброс", 'data-tf="rigreset" data-x') : tfRightHtml;
+  r.innerHTML = on === "3d" ? b("bone3", "Двигать", "data-tool2") + b("cam3", "Камера", "data-tool2") + b("anim3", "Движение", "data-tool2") + b("reset", "Сброс", 'data-tf="rigreset" data-x')
+    : on ? b("bone", "Двигать", "data-tool2") + b("rigset", "Кости", "data-tool2") + b("rigbrush", "Кисть", "data-tool2") + b("reset", "Сброс", 'data-tf="rigreset" data-x') : tfRightHtml;
 }
 function openRig(item) {
+  if (item.type === "model3d") {   // 3D-модель: its own skeleton, nothing to place
+    rigMode = true;
+    if (!PARTS3.some(([id]) => id === rigSel)) rigSel = "lUpperArm";
+    if (!TF_TOOLS[tfTool]?.rig || !["bone3", "cam3", "anim3"].includes(tfTool)) tfTool = "bone3";
+    rigRight("3d");
+    loadModel(item.mediaId);
+    return openTransform(item);
+  }
   if (!item.rig) { item.rig = makeRig(); commit(); }
   rigMode = true;
   if (!rigParts(item.rig).some((j) => j.id === rigSel)) rigSel = "shL";
+  if (TF_TOOLS[tfTool]?.rig && ["bone3", "cam3", "anim3"].includes(tfTool)) tfTool = "bone";
   tfTool = item.rig.ready ? "bone" : "rigset";
   rigRight(true);
   openTransform(item);
 }
 const partName = (id) => tfItem?.rig?.j.find((j) => j.id === id)?.name || "";
 function rigCenter(fields) {
-  const rig = tfItem.rig, keep = $("#rig-parts")?.scrollTop || 0;
+  const keep = $("#rig-parts")?.scrollTop || 0;
   rigCenter._keep = keep;
+  if (tfItem.type === "model3d") return rigCenter3(fields);
+  const rig = tfItem.rig;
   const chips = rigParts(rig).map((j) => `<button data-rigp="${j.id}" class="${j.id === rigSel ? "on" : ""}${rigProps(tfItem).includes("bone." + j.id) && tfItem.kf?.["bone." + j.id]?.length ? " keyed" : ""}"></button>`).join("");
   let main = "";
   if (tfTool === "bone") {
@@ -1177,8 +1219,36 @@ function rigCenter(fields) {
   }
   return `<div class="rig-parts" id="rig-parts">${chips}</div><div class="rig-main">${main}</div>`;
 }
+const PAD_HTML = (hint) => `<div id="tf-pad" class="tf-pad"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span>${hint}</span></div>`;
+function rigCenter3(fields) {
+  const m = modelInfo(tfItem.mediaId);
+  if (!m?.ready) return `<div class="rig-main"><div class="rig-hint"><b>${m?.err ? "Не открылась модель" : "Загружаю модель…"}</b><p>${m?.err ? "Файл повреждён или это не .glb / .vrm." : "Большие модели открываются несколько секунд."}</p></div></div>`;
+  const parts = modelParts(tfItem);
+  const chips = parts.map(([id]) => `<button data-rigp="${id}" class="${id === rigSel ? "on" : ""}${tfItem.kf && ["x", "y", "z"].some((a) => tfItem.kf[`b3.${id}.${a}`]?.length) ? " keyed" : ""}"></button>`).join("");
+  let main;
+  if (tfTool === "anim3") {
+    const clips = modelClips(tfItem);
+    main = `<div class="rig-hint"><b>Движение из файла</b><p>${clips.length ? "Готовое движение модели. Сверху можно двигать части — они добавятся к движению." : "В этом файле нет готовых движений. Возьми модель с движениями (например, из Mixamo) или двигай части ключами."}</p>
+      <div class="rig-btns clips"><button data-clip="-1" class="${tfItem.clip == null ? "on" : ""}">Без движения</button>${clips.map((c, i) => `<button data-clip="${i}" class="${tfItem.clip === i ? "on" : ""}"></button>`).join("")}</div></div>`;
+  } else {
+    const phys = tfTool === "bone3" && m.vrm?.springBoneManager ? `<button class="rig-toggle ${tfItem.physics ?? true ? "on" : ""}" data-rigx="physics">Волосы и одежда качаются сами</button>` : "";
+    main = fields + phys + PAD_HTML(TF_TOOLS[tfTool].hint);
+  }
+  return `${tfTool === "cam3" ? "" : `<div class="rig-parts" id="rig-parts">${chips}</div>`}<div class="rig-main">${main}</div>`;
+}
 /** Fills the text parts after the HTML is in place (names go in as text, never as HTML). */
 function bindRig() {
+  if (tfItem.type === "model3d") {
+    const parts = modelParts(tfItem), list = $("#rig-parts");
+    if (list) {
+      list.querySelectorAll("[data-rigp]").forEach((b, i) => { b.textContent = parts[i][1]; });
+      list.scrollTop = rigCenter._keep || 0;
+      list.querySelector(".on")?.scrollIntoView({ block: "nearest" });
+    }
+    const clips = modelClips(tfItem);
+    document.querySelectorAll("#tf-center [data-clip]").forEach((b) => { const i = Number(b.dataset.clip); if (i >= 0) b.textContent = clips[i]?.name || `Движение ${i + 1}`; });
+    return;
+  }
   const rig = tfItem.rig, list = $("#rig-parts");
   if (list) {
     const parts = rigParts(rig);
@@ -1197,7 +1267,9 @@ function bindRig() {
 }
 /** Removes every key of every bone (and the plain pose). */
 function dropBoneKeys(item) {
-  for (const store of [item.kf, item.bk]) if (store) for (const p of Object.keys(store)) if (p.startsWith("bone.")) delete store[p];
+  for (const store of [item.kf, item.bk]) if (store) for (const p of Object.keys(store)) if (/^(bone|b3)\./.test(p)) delete store[p];
+  for (const p of Object.keys(item)) if (p.startsWith("b3.")) delete item[p];
+  if (item.type === "model3d" && modelInfo(item.mediaId)?.vrm) Object.assign(item, VRM_REST);
   if (item.kf && !Object.keys(item.kf).length) delete item.kf;
   if (item.rig) item.rig.ang = {};
 }
@@ -1214,15 +1286,57 @@ async function rigReset(pose = false) {
     if (ok) { resetTemplate(rig); commit(); draw(); }
     return;
   }
+  if (tfTool === "cam3") {
+    const ok = await ui.dialog({ title: "Сбросить камеру?", text: "Камера вернётся прямо на модель, её ключи удалятся.", ok: "Сбросить", danger: true });
+    if (!ok) return;
+    for (const store of [tfItem.kf, tfItem.bk]) if (store) for (const p of Object.keys(store)) if (p.startsWith("cam.")) delete store[p];
+    for (const p of ["cam.yaw", "cam.pitch", "cam.zoom"]) delete tfItem[p];
+    commit(); renderKeyMarks(); renderTransform(); return draw();
+  }
   const ok = await ui.dialog({ title: "Сбросить позу?", text: "Все части вернутся на место, ключи костей удалятся.", ok: "Сбросить", danger: true });
   if (!ok) return;
   dropBoneKeys(tfItem); commit(); renderKeyMarks(); renderTransform(); draw();
+}
+/** Circles on the joints of a 3D model (from its last render); the chosen part is bigger. */
+function drawModelDots(ctx, W, H) {
+  const l = layerAt(tfItem, t - tfItem.start), pts = partPoints(tfItem);
+  if (!pts) return;
+  const box = layerBox(ctx, l, W, H), unit = W / 400;
+  ctx.save();
+  for (const [id, p] of Object.entries(pts)) {
+    const [x, y] = boxToFrame(l, box, W, H, p.u, p.v), on = id === rigSel;
+    ctx.fillStyle = "#1b1813"; ctx.strokeStyle = on ? "#e6cfa2" : "rgba(243,239,228,.75)"; ctx.lineWidth = (on ? 2.4 : 1.6) * unit;
+    ctx.beginPath(); ctx.arc(x, y, (on ? 6 : 3.8) * unit, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (on) { ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.arc(x, y, 13 * unit, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
+  }
+  ctx.restore();
+}
+/** 3D-модель: «+» → 3D → Модель: a .glb / .vrm file from the phone becomes a layer. */
+function pickModel() {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = ".glb,.vrm,model/gltf-binary,application/octet-stream";
+  inp.onchange = async () => {
+    const f = inp.files?.[0];
+    if (!f) return;
+    if (!/\.(glb|vrm)$/i.test(f.name)) return ui.toast("Нужен файл .glb или .vrm");
+    const mediaId = ui.uid();
+    try { await putMedia(mediaId, f); } catch { return ui.toast("Не хватает места на телефоне"); }
+    ui.toast("Открываю модель…");
+    const m = await loadModel(mediaId);
+    if (!m?.ready) return ui.toast("Не открылась: файл повреждён или это не модель");
+    const l = { type: "model3d", mediaId, name: f.name.replace(/\.(glb|vrm)$/i, ""), duration: 5, x: 0.5, y: 0.52, scale: 1.35, rotation: 0, opacity: 1 };
+    if (m.vrm) Object.assign(l, VRM_REST);   // VRM files stand in a T-pose: arms down to start
+    const idle = m.clips.findIndex((c) => /idle/i.test(c.name));
+    if (idle >= 0) l.clip = idle;
+    addLayer(l);
+  };
+  inp.click();
 }
 /** Fingers on the picture in the Кости screen: pull joints, place them, or paint. Nothing else moves the layer here. */
 function setupRigStage() {
   const scr = $("#screen-editor"), wrap = $(".stage-wrap");
   let g = null, raf = 0;
-  const live = (e) => rigMode && tfItem?.rig && !tfCurve && e.target.closest?.(".stage-wrap");
+  const live = (e) => rigMode && (tfItem?.rig || tfItem?.type === "model3d") && !tfCurve && e.target.closest?.(".stage-wrap");
   const frameOf = (e) => {
     const c = canvas(), r = c.getBoundingClientRect();
     return [((e.clientX - r.left) / r.width) * c.width, ((e.clientY - r.top) / r.height) * c.height, c.width / r.width];
@@ -1242,6 +1356,17 @@ function setupRigStage() {
     if (g || !layerActive(tfItem, t)) return;
     pause();
     const [px, py, k] = frameOf(e), { l, local, box, W, H } = scene(), reach = 28 * k;
+    if (tfItem.type === "model3d") {   // tap a circle = that part; drag anywhere = turn it like on the pad (camera in Камера)
+      const pts = tfTool === "bone3" && partPoints(tfItem);
+      let best = null, bd = reach;
+      if (pts) for (const [id, p] of Object.entries(pts)) { const [x, y] = boxToFrame(l, box, W, H, p.u, p.v), d = Math.hypot(x - px, y - py); if (d < bd) { bd = d; best = id; } }
+      if (best && best !== rigSel) { ui.buzz(); rigSel = best; renderKeyMarks(); renderTransform(); draw(); }
+      if (tfTool === "anim3") return;
+      const [a, b] = padOf();
+      g = { mode: "turn", x: e.clientX, y: e.clientY, a: tfChannel(a).get(), b: tfChannel(b).get(), ch: [a, b], id: e.pointerId };
+      try { wrap.setPointerCapture(e.pointerId); } catch {}
+      return;
+    }
     if (tfTool === "rigbrush") { g = { mode: "brush" }; brush(e); redraw(); }
     else {
       const j = jointNear(l, box, W, H, local, tfTool, px, py, reach);
@@ -1261,6 +1386,11 @@ function setupRigStage() {
     if (!g || e.pointerId !== g.id) return;
     e.stopPropagation();
     if (g.mode === "brush") { if (brush(e)) redraw(); g.moved = true; return; }
+    if (g.mode === "turn") {
+      g.a += (e.clientX - g.x) * 0.45; g.b -= (e.clientY - g.y) * 0.45; g.x = e.clientX; g.y = e.clientY;
+      tfChannel(g.ch[0]).set(g.a); tfChannel(g.ch[1]).set(g.b);
+      g.moved = true; return redraw();
+    }
     const [px, py] = frameOf(e), { l, local, box, W, H } = scene(), [u, v] = frameToBox(l, box, W, H, px, py);
     if (g.mode === "set") { g.j.u = clampN(u, -0.4, 1.4); g.j.v = clampN(v, -0.4, 1.4); tfItem.rig.v++; }
     else {
@@ -1422,7 +1552,7 @@ function setupPad(pad) {
     pad.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     last = { x: e.clientX, y: e.clientY, id: e.pointerId };
-    const [a, b] = TF_TOOLS[tfTool].pad;
+    const [a, b] = padOf();
     raw = { a: tfChannel(a).get(), b: b ? tfChannel(b).get() : 0 };
     pad.classList.add("active");
     pad.classList.toggle("fine", pts.size >= 2);
@@ -1432,7 +1562,7 @@ function setupPad(pad) {
     const fine = pts.size >= 2 ? 0.1 : 1;
     const dx = (e.clientX - last.x) * fine, dy = (e.clientY - last.y) * fine;
     last = { x: e.clientX, y: e.clientY, id: e.pointerId };
-    const [a, b] = TF_TOOLS[tfTool].pad, ca = tfChannel(a), cb = b && tfChannel(b);
+    const [a, b] = padOf(), ca = tfChannel(a), cb = b && tfChannel(b);
     if (!cb) { raw.a += (dx - dy) * 0.5; ca.set(raw.a); }   // Кости: one angle, any direction turns it
     else if (tfTool === "move") {
       const k = project.width / (canvas().getBoundingClientRect().width || 1) * 0.6;
@@ -1784,6 +1914,8 @@ function setupTransformPanel() {
     }
     const rp = e.target.closest("[data-rigp]");
     if (rp) { ui.buzz(); rigSel = rp.dataset.rigp; tfCurve = false; paintTransform._seg = null; renderKeyMarks(); renderTransform(); return draw(); }
+    const cl = e.target.closest("[data-clip]");
+    if (cl) { ui.buzz(); const i = Number(cl.dataset.clip); if (i < 0) delete tfItem.clip; else tfItem.clip = i; commit(); renderTransform(); return draw(); }
     const rx = e.target.closest("[data-rigx]");
     if (rx) {
       ui.buzz();
@@ -1795,6 +1927,7 @@ function setupTransformPanel() {
         return;
       }
       if (x === "erase") { rigErase = !rigErase; return renderTransform(); }
+      if (x === "physics") { tfItem.physics = !(tfItem.physics ?? true); commit(); renderTransform(); return draw(); }
       if (x === "clearpaint") return rigReset();
       return;
     }
@@ -2200,7 +2333,8 @@ function renderAddTab(force = false) {
   if (apTab === "media" || apTab === "sound") renderGalleryTab(body, apTab === "sound" ? "audio" : "visual");
   if (apTab === "3d") {
     const mats = MATERIALS.map((m) => `<button data-mat="${m.id}" class="${m.id === ap3DMat ? "on" : ""}"><i class="sw" style="background:${m.swatch}"></i>${m.name}</button>`).join("");
-    const objs = SHAPES.map((x) => `<button class="obj3" data-obj="${x.id}"><img src="${thumb3D(x.id, ap3DMat)}" alt="">${x.name}</button>`);
+    const objs = [`<button class="obj3 model-btn" data-model3d="1"><i class="model-ico">${svg("bones")}</i>Модель .glb/.vrm</button>`,
+      ...SHAPES.map((x) => `<button class="obj3" data-obj="${x.id}"><img src="${thumb3D(x.id, ap3DMat)}" alt="">${x.name}</button>`)];
     body.innerHTML = `<div class="mat-row">${mats}</div>` + pagesHtml(chunk(objs, 10).map((p) => p.join("")), "cols5");
   }
   if (apTab === "tpl") {
@@ -2245,6 +2379,7 @@ async function onAddPanel(e) {
   }
   const mat = e.target.closest("[data-mat]");
   if (mat) { ui.buzz(); ap3DMat = mat.dataset.mat; return renderAddTab(true); }
+  if (e.target.closest("[data-model3d]")) { ui.buzz(); closeAddPanel(); return pickModel(); }
   const obj = e.target.closest("[data-obj]");
   if (obj) {
     ui.buzz();

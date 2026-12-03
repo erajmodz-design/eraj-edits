@@ -5,6 +5,7 @@ import { animState } from "./anim.js";
 import { drawFit } from "./timeline.js";
 import { transformAt, layerAt } from "./keyframes.js";
 import { drawRigged } from "./rig.js";
+import { renderModel } from "./model3d.js";
 import { applyGL, needsGL } from "./glfx.js";
 
 export const TEXT_STYLES = [
@@ -82,7 +83,7 @@ export function layerBox(ctx, l, W, H = W) {
     const w = Math.max(...lines.map((s) => ctx.measureText(s).width)) + l.size * W * 0.6;
     return { w, h: lines.length * lh + l.size * W * 0.3 };
   }
-  if (l.type === "shape3d" || l.type === "shape") return { w: l.scale * W, h: l.scale * W };
+  if (l.type === "shape3d" || l.type === "shape" || l.type === "model3d") return { w: l.scale * W, h: l.scale * W };
   const w = l.scale * W;
   return { w, h: w * (l.h / l.w) };
 }
@@ -263,6 +264,7 @@ export function drawLayer(ctx, l, W, H, t, source) {
     else if (l.type === "text") drawText(c, l, W, box);
     else if (l.type === "shape") drawShape(c, l, box.w, box.h);
     else if (l.type === "shape3d") c.drawImage(render3D(l, t - l.start, box.w * st.scale), -box.w / 2, -box.h / 2, box.w, box.h);
+    else if (l.type === "model3d") { const cv = renderModel(l, t - l.start, box.w * st.scale); if (cv) c.drawImage(cv, -box.w / 2, -box.h / 2, box.w, box.h); }
     else {
       c.filter = filterOf(l.adjust, W);
       const pic = graded(source.img, Math.min(box.w, W * 1.5), Math.min(box.h, H * 1.5), l.adjust, seedOf(t), l.id);

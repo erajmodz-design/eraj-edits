@@ -8,6 +8,7 @@ import { getMedia } from "./media.js";
 import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
 import { drawLayer, drawMain, layerActive } from "./layers.js";
 import { srcTime, getProp } from "./keyframes.js";
+import { loadModel } from "./model3d.js";
 import { isNative, Filesystem, Media, Share } from "./native.js";
 
 const $ = (s) => document.querySelector(s);
@@ -284,6 +285,7 @@ async function render(p, o, onProgress) {
   const total = projectDuration(p);
   const frames = Math.max(1, Math.round(total * fps));
   const layers = p.layers || [];
+  await Promise.all(layers.filter((l) => l.type === "model3d").map((l) => loadModel(l.mediaId)));   // 3D models ready before frame 1
 
   const codec = await pickVideoCodec(width, height, bitrate);
   const canvas = new OffscreenCanvas(width, height);
