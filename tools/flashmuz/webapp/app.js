@@ -334,7 +334,7 @@ $("#promo-form").onsubmit = async (e) => {
   q.blur(); haptic("medium"); go.disabled = true; go.classList.add("wait");
   try {
     const r = await api("/api/promo", { code: q.value });
-    msg.className = `promo-msg ${r.ok ? "good" : "bad"}`; msg.textContent = r.text;
+    msg.className = `promo-msg ${r.ok ? "good" : "bad"}`; msg.textContent = (r.text || "").replace("купить — /pro", "жми «Попробовать PRO» выше");
     if (r.ok) { okHaptic(); q.value = ""; refreshMe(); } else haptic("heavy");
   } catch (err) { msg.className = "promo-msg bad"; msg.textContent = "Нет связи с ботом, попробуй ещё раз"; }
   go.disabled = false; go.classList.remove("wait");
@@ -361,7 +361,7 @@ async function buy(plan) {
   haptic("medium");
   try {
     const { link } = await api("/api/pro", { plan });
-    if (tg?.openInvoice) tg.openInvoice(link, (status) => { if (status === "paid") { okHaptic(); toast("PRO включён 👑"); hideLimit(); refreshMe(); } });
+    if (tg?.openInvoice) tg.openInvoice(link, (status) => { if (status === "paid") { okHaptic(); toast("PRO включён 👑"); hideLimit(); $("#promo-msg").textContent = ""; refreshMe(); } });
     else location.href = link;
   } catch (e) { toast("Оплата сейчас недоступна"); }
 }
