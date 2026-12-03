@@ -812,6 +812,44 @@ async def inline_chosen(r: ChosenInlineResult):
     DB.execute("INSERT OR REPLACE INTO recent VALUES (?,?,?)", (uid, t.key, int(time.time()))); event(uid, t.key, "dl")
     DB.execute("UPDATE users SET sent=sent+1 WHERE id=?", (uid,)); DB.commit()
 
+# ---------- broadcast + news (owner 2026-12-03): the owner writes to everyone or to chosen people from his cabinet ----------
+DB.execute("CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT, btn TEXT, url TEXT, ts INTEGER, active INTEGER DEFAULT 1)")
+DB.commit()
+BCAST = {"state": "idle", "sent": 0, "failed": 0, "total": 0, "ts": 0}   # one broadcast at a time, progress for the cabinet
+
+def bcast_kb(btn: str, url: str):
+    return InlineKeyboardMarkup(inline_keyboard=[[B(text=btn, url=url)]]) if btn and url else None
+
+async def deliver(uid: int, text: str, media: dict | None, btn: str, url: str) -> bool:
+    """One message: photo/video with the text as caption (a long text goes as a second message), or just the text.
+    Plain text only (no HTML), so nothing the owner types can break the message."""
+    markup = bcast_kb(btn, url)
+    from aiogram.exceptions import TelegramRetryAfter
+    for _ in range(3):
+        try:
+            if media:
+                cap = text if len(text) <= 1024 else None
+                send = bot.send_photo if media["kind"] == "photo" else bot.send_video
+                await send(uid, media["file_id"], caption=cap, reply_markup=markup if cap is not None or not text else None)
+                if text and cap is None: await bot.send_message(uid, text, reply_markup=markup, disable_web_page_preview=True)
+            else:
+                await bot.send_message(uid, text, reply_markup=markup, disable_web_page_preview=True)
+            return True
+        except TelegramRetryAfter as e:   # Telegram asks to slow down: wait exactly as long as it says
+            await asyncio.sleep(e.retry_after + 1)
+        except Exception as e:            # blocked the bot, deleted account...: count as not delivered
+            logging.info("broadcast %s: %s", uid, type(e).__name__); return False
+    return False
+
+async def broadcast(ids: list, text: str, media: dict | None, btn: str, url: str):
+    BCAST.update(state="running", sent=0, failed=0, total=len(ids), ts=int(time.time()))
+    for uid in ids:
+        if await deliver(uid, text, media, btn, url): BCAST["sent"] += 1
+        else: BCAST["failed"] += 1
+        await asyncio.sleep(0.05)   # ~20 messages a second, under Telegram's limit of 30
+    BCAST["state"] = "done"
+    logging.info("broadcast done: %s", BCAST)
+
 # ---------- text: a link or a search ----------
 @dp.message(F.text & ~F.text.startswith("/"))
 async def text(m: Message):

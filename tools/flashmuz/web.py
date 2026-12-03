@@ -257,6 +257,81 @@ async def admin_action(req):
     B.DB.commit()
     return web.json_response({"ok": True, "person": person(uid)})
 
+# ---------- broadcast + news (owner 2026-12-03) ----------
+URL_OK = ("https://", "http://", "tg://")
+async def admin_media(req):
+    """A photo or video for a broadcast: uploaded once to Telegram (the owner's chat, deleted at once) to get a file_id."""
+    owner_only(req)
+    ctype = (req.headers.get("Content-Type") or "").lower()
+    kind = "photo" if ctype.startswith("image/") else "video" if ctype.startswith("video/") else ""
+    if not kind: return web.json_response({"ok": False, "error": "Нужно фото или видео"})
+    limit = (10 if kind == "photo" else 50) << 20
+    d = tempfile.mkdtemp(prefix="fb_")
+    try:
+        path = os.path.join(d, "m.jpg" if kind == "photo" else "m.mp4"); size = 0
+        with open(path, "wb") as f:
+            async for chunk in req.content.iter_chunked(1 << 16):
+                size += len(chunk)
+                if size > limit: return web.json_response({"ok": False, "error": f"Файл больше {limit >> 20} МБ"})
+                f.write(chunk)
+        from aiogram.types import FSInputFile
+        send = B.bot.send_photo if kind == "photo" else B.bot.send_video
+        m = await send(B.STORE, FSInputFile(path), disable_notification=True)
+        fid = m.photo[-1].file_id if kind == "photo" else m.video.file_id
+        try: await m.delete()
+        except Exception: pass
+        return web.json_response({"ok": True, "media": {"kind": kind, "file_id": fid}})
+    except Exception as e:
+        logging.warning("broadcast media: %s", e); return web.json_response({"ok": False, "error": "Telegram не принял файл"})
+    finally: shutil.rmtree(d, ignore_errors=True)
+
+def clean_bcast(body: dict):
+    """Allow-listed fields only; the page can never choose anything else."""
+    text = str(body.get("text") or "").strip()[:4000]
+    btn = str(body.get("btn") or "").strip()[:40]; url = str(body.get("url") or "").strip()[:300]
+    if url and not url.startswith(URL_OK): url = "https://" + url
+    if not (btn and url): btn = url = ""
+    m = body.get("media")
+    media = {"kind": m["kind"], "file_id": str(m["file_id"])[:300]} if isinstance(m, dict) and m.get("kind") in ("photo", "video") and m.get("file_id") else None
+    return text, media, btn, url
+
+async def admin_broadcast(req):
+    owner_only(req); body = await req.json()
+    text, media, btn, url = clean_bcast(body)
+    if not text and not media: return web.json_response({"ok": False, "error": "Напиши текст или добавь фото/видео"})
+    if body.get("test"):
+        ok = await B.deliver(B.ADMIN, text, media, btn, url)
+        return web.json_response({"ok": ok, "error": "" if ok else "Не отправилось — проверь ссылку кнопки"})
+    if B.BCAST["state"] == "running": return web.json_response({"ok": False, "error": "Предыдущая рассылка ещё идёт"})
+    to = body.get("to")
+    if to == "all":
+        ids = [i for (i,) in B.DB.execute("SELECT id FROM users WHERE COALESCE(banned,0)=0")]
+    else:
+        try: want = {int(x) for x in (to or [])}
+        except (TypeError, ValueError): return web.json_response({"ok": False, "error": "Неверный список"})
+        ids = [i for i in want if B.DB.execute("SELECT 1 FROM users WHERE id=? AND COALESCE(banned,0)=0", (i,)).fetchone()]
+    if not ids: return web.json_response({"ok": False, "error": "Некому отправлять"})
+    if body.get("news") and text:   # the same text as a banner on the app's home screen
+        B.DB.execute("UPDATE news SET active=0")
+        B.DB.execute("INSERT INTO news (text, btn, url, ts) VALUES (?,?,?,?)", (text[:600], btn, url, int(time.time()))); B.DB.commit()
+    asyncio.create_task(B.broadcast(ids, text, media, btn, url))
+    return web.json_response({"ok": True, "total": len(ids)})
+
+async def admin_bstatus(req):
+    owner_only(req)
+    n = B.DB.execute("SELECT id, text FROM news WHERE active=1 ORDER BY id DESC LIMIT 1").fetchone()
+    return web.json_response({**B.BCAST, "all": B.DB.execute("SELECT COUNT(*) FROM users WHERE COALESCE(banned,0)=0").fetchone()[0],
+                              "news": {"id": n[0], "text": n[1]} if n else None})
+
+async def admin_news_off(req):
+    owner_only(req); B.DB.execute("UPDATE news SET active=0"); B.DB.commit()
+    return web.json_response({"ok": True})
+
+async def news(req):
+    who(req)
+    n = B.DB.execute("SELECT id, text, btn, url FROM news WHERE active=1 ORDER BY id DESC LIMIT 1").fetchone()
+    return web.json_response({"news": {"id": n[0], "text": n[1], "btn": n[2], "url": n[3]} if n else None})
+
 # ---------- promo codes ----------
 OWNER_TZ = os.environ.get("FM_TZ", "Asia/Dushanbe")   # «до 31 декабря» = the end of that day in the owner's time
 
@@ -404,10 +479,11 @@ async def start(bot_module, port: int):
     app.router.add_static("/app/", os.path.join(HERE, "webapp"))
     for path, fn in (("/api/home", home), ("/api/search", search), ("/api/preview/{key}", preview), ("/api/me", me),
                      ("/api/library", library), ("/api/foryou", foryou), ("/api/admin", admin), ("/api/admin/people", admin_people), ("/api/shz", shz_preview),
-                     ("/api/admin/promos", admin_promos), ("/api/more", more)):
+                     ("/api/admin/promos", admin_promos), ("/api/more", more), ("/api/admin/bstatus", admin_bstatus), ("/api/news", news)):
         app.router.add_get(path, fn)
     for path, fn in (("/api/played", played), ("/api/send", send), ("/api/fav", fav), ("/api/pro", pro), ("/api/recognize", recognize), ("/api/admin/action", admin_action),
-                     ("/api/promo", promo), ("/api/admin/promo", admin_promo), ("/api/owner/mode", owner_mode)):
+                     ("/api/promo", promo), ("/api/admin/promo", admin_promo), ("/api/owner/mode", owner_mode),
+                     ("/api/admin/media", admin_media), ("/api/admin/broadcast", admin_broadcast), ("/api/admin/news_off", admin_news_off)):
         app.router.add_post(path, fn)
     runner = web.AppRunner(app); await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", port).start()   # only Caddy (on the same server) talks to it

@@ -288,3 +288,43 @@ s.old{opacity:.55;margin-right:2px;text-decoration-thickness:2px}
 /* endless list loader */
 .more-load{height:56px;display:flex;align-items:center;justify-content:center}
 .more-load.on::after{content:"";width:22px;height:22px;border-radius:50%;border:2.5px solid #38bdf855;border-top-color:var(--sky);animation:spin .7s linear infinite}
+
+/* рассылка (кабинет) */
+.bc textarea{width:100%;border-radius:12px;background:#ffffff08;border:1px solid var(--line);color:var(--tx);padding:10px;font:500 14px/1.4 Inter,sans-serif;outline:0;resize:vertical;min-height:110px;display:block}
+.bc textarea:focus{border-color:#38bdf866}
+.bc-txt{position:relative}.bc-txt small{display:block;text-align:right;font-size:11px;color:var(--mut);margin-top:4px}
+.bc-media{margin:6px 0 12px}
+.bc-add{width:100%;height:42px;border-radius:12px;border:1px dashed #ffffff30;background:transparent;color:var(--tx);font:600 13px Inter,sans-serif}
+.bc-prev{position:relative;border-radius:12px;overflow:hidden;background:#000;max-height:220px;display:flex;justify-content:center}
+.bc-prev img,.bc-prev video{max-width:100%;max-height:220px;display:block}
+.bc-prev .x{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:50%;background:#000a;color:#fff;font-size:13px}
+.bc-prev .up{position:absolute;inset:0;display:grid;place-items:center;background:#0008;font-size:13px}
+.bc-h{margin-top:14px}
+.bc-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 8px}
+.bc-chips span{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 6px 0 10px;border-radius:15px;background:#38bdf81f;color:#bae6fd;font-size:12.5px;max-width:100%}
+.bc-chips span b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bc-chips button{width:20px;height:20px;border-radius:50%;background:#ffffff1a;color:var(--tx);font-size:10px;flex:none}
+.bc-s{margin:0 0 6px}
+#bc-found .prow2{padding:8px 4px}#bc-found .prow2.sel{background:#38bdf814;border-radius:12px}
+.bc-news{display:flex!important;align-items:center;gap:10px;margin:14px 0 4px;font-size:13.5px}
+.bc-news input{position:absolute;opacity:0;width:0;height:0}
+.bc-news i{width:40px;height:24px;border-radius:12px;background:#ffffff1f;position:relative;flex:none;transition:background .2s}
+.bc-news i::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s cubic-bezier(.3,1.4,.5,1)}
+.bc-news input:checked+i{background:#38bdf8}.bc-news input:checked+i::after{transform:translateX(16px)}
+.bc-news span{display:inline!important;margin:0!important;color:var(--tx)!important;font-size:13.5px!important}
+.bc-cur{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--mut);margin:6px 0 0}
+.bc-cur span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bc-cur button{color:#f87171;font:600 12px Inter,sans-serif;background:none}
+.bc-run .ubar{height:6px;border-radius:3px;background:#ffffff14;overflow:hidden;margin-bottom:8px}
+.bc-run .ubar i{display:block;height:100%;width:0;background:#22c55e;transition:width .4s}
+.bc-run span{font-size:12.5px;color:var(--mut)}
+/* новость на главной */
+.news{position:relative;margin:4px 0 14px;padding:14px 40px 14px 16px;border-radius:18px;background:linear-gradient(135deg,#38bdf81f,#38bdf80a);border:1px solid #38bdf833;animation:in .35s ease both}
+.news p{margin:0;font-size:13.5px;line-height:1.45;white-space:pre-line;text-wrap:balance}
+.news-x{position:absolute;top:10px;right:10px;width:26px;height:26px;border-radius:50%;background:#ffffff12;color:var(--mut);font-size:11px}
+.news-b{display:inline-flex;align-items:center;height:34px;padding:0 14px;margin-top:10px;border-radius:17px;background:#38bdf8;color:#04121b;font:700 12.5px Inter,sans-serif;text-decoration:none}
+.news.out{transition:opacity .2s,transform .2s;opacity:0;transform:translateY(-6px)}
+.news{margin:4px 20px 14px}
+.bc .pgrid{grid-template-columns:1fr}
+.bc .bc-s{margin:0 0 6px;padding:0 12px}.bc .bc-s input{height:auto;border:0;background:none;padding:0}
+.pnew .btn.ghost{background:transparent;color:var(--tx);border:1px solid #ffffff26}

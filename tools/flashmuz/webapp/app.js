@@ -452,6 +452,7 @@ function admPane(p) {
   document.querySelectorAll("#s-admin .pane").forEach((x) => x.classList.toggle("hidden", x.id !== `p-${p}`));
   if (p === "promo") { loadPromos(); requestAnimationFrame(() => { setKind(pnKind); setGift(pnGift); }); }
   if (p === "people") loadPeople($("#ppl-q").value);
+  if (p === "bc") { requestAnimationFrame(() => segTo("#bc-to", "t", bcTo)); bcStatus(); }
 }
 $("#adm-seg").onclick = (e) => { const b = e.target.closest("button"); if (b) { haptic(); admPane(b.dataset.p); } };
 async function openAdmin() {
@@ -664,7 +665,114 @@ if (tg) {
   });
 }
 document.addEventListener("touchstart", () => {}, { passive: true });   // :active press effect on every phone
-loadHome(); refreshMe(); loadLib();
+
+/* ---------- broadcast (owner cabinet) ---------- */
+const bcFile = $("#bc-file"); let bcTo = "all", bcMedia = null, bcAll = 0, bcPoll = 0; const bcPicked = new Map();
+$("#bc-text").oninput = () => { $("#bc-cnt").textContent = `${$("#bc-text").value.length} / 4000`; };
+function bcGoLabel() {
+  const n = bcTo === "all" ? bcAll : bcPicked.size;
+  $("#bc-go").textContent = n ? `Отправить ${n} ${n % 10 === 1 && n % 100 !== 11 ? "человеку" : "людям"}` : "Отправить";
+}
+$("#bc-to").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; haptic(); bcTo = b.dataset.t; segTo("#bc-to", "t", bcTo);
+  $("#bc-pick").classList.toggle("hidden", bcTo !== "some"); if (bcTo === "some" && !$("#bc-found").children.length) bcFind(""); bcGoLabel(); };
+function bcChips() {
+  const box = $("#bc-chips"); box.textContent = "";
+  bcPicked.forEach((p, id) => { const c = el("span"); c.append(el("b", "", p.name || p.uname || `ID ${id}`)); const x = el("button", "", "✕"); x.type = "button";
+    x.onclick = () => { haptic(); bcPicked.delete(id); bcChips(); bcMark(); }; c.append(x); box.append(c); });
+  bcGoLabel();
+}
+function bcMark() { document.querySelectorAll("#bc-found .prow2").forEach((r) => r.classList.toggle("sel", bcPicked.has(Number(r.dataset.id)))); }
+async function bcFind(q) {
+  const box = $("#bc-found"); skeleton(box, 3);
+  let r; try { r = await api(`/api/admin/people?q=${encodeURIComponent(q || "")}`); } catch (e) { box.textContent = ""; return; }
+  box.textContent = "";
+  if (!r.people.length) return box.append(el("p", "empty", "Никого не нашёл"));
+  r.people.slice(0, 20).forEach((p) => {
+    const row = el("div", "prow2"); row.dataset.id = p.id; const av = el("div", "pava"); avaOf(p, av);
+    const tx = el("div", "tx"); tx.append(el("b", "", p.name || "Без имени"), el("span", "", [p.uname && `@${p.uname}`, `ID ${p.id}`].filter(Boolean).join(" · ")));
+    row.append(av, tx, tagsOf(p));
+    row.onclick = () => { haptic(); if (bcPicked.has(p.id)) bcPicked.delete(p.id); else bcPicked.set(p.id, p); bcChips(); bcMark(); };
+    box.append(row);
+  });
+  bcMark();
+}
+let bcT = 0; $("#bc-q").oninput = () => { clearTimeout(bcT); bcT = setTimeout(() => bcFind($("#bc-q").value), 350); };
+$("#bc-add").onclick = () => { haptic(); bcFile.click(); };
+function bcMediaBox(file) {
+  const box = $("#bc-media"); box.textContent = "";
+  if (!file) { const a = el("button", "bc-add", "📎 Фото или видео"); a.type = "button"; a.onclick = () => { haptic(); bcFile.click(); }; box.append(a, bcFile); return null; }
+  const pv = el("div", "bc-prev"), url = URL.createObjectURL(file);
+  const m = file.type.startsWith("video/") ? Object.assign(document.createElement("video"), { src: url, muted: true, playsInline: true, autoplay: true, loop: true }) : Object.assign(document.createElement("img"), { src: url, alt: "" });
+  const up = el("div", "up", "Загружаю…"), x = el("button", "x", "✕"); x.type = "button";
+  x.onclick = () => { haptic(); bcMedia = null; URL.revokeObjectURL(url); bcMediaBox(null); };
+  pv.append(m, up, x); box.append(pv, bcFile); return up;
+}
+bcFile.onchange = async () => {
+  const f = bcFile.files[0]; bcFile.value = ""; if (!f) return;
+  const mb = f.size / 1048576, vid = f.type.startsWith("video/");
+  if (!vid && !f.type.startsWith("image/")) return toast("Нужно фото или видео");
+  if (mb > (vid ? 50 : 10)) return toast(vid ? "Видео больше 50 МБ" : "Фото больше 10 МБ");
+  bcMedia = "loading"; const up = bcMediaBox(f);
+  try { const r = await api("/api/admin/media", f, 0); if (!r.ok) throw new Error(r.error); bcMedia = r.media; up.remove(); }
+  catch (e) { bcMedia = null; bcMediaBox(null); toast(e.message && isNaN(e.message) ? e.message : "Не загрузилось"); }
+};
+function bcBody(extra) { return { text: $("#bc-text").value.trim(), media: bcMedia && bcMedia !== "loading" ? bcMedia : null, btn: $("#bc-btn").value.trim(), url: $("#bc-url").value.trim(), ...extra }; }
+function bcReady() {
+  if (bcMedia === "loading") { toast("Подожди, файл ещё загружается"); return false; }
+  const b = bcBody({}); if (!b.text && !b.media) { toast("Напиши текст или добавь фото/видео"); return false; }
+  if (!!b.btn !== !!b.url) { toast("Для кнопки нужны и текст, и ссылка"); return false; }
+  return true;
+}
+$("#bc-test").onclick = async () => {
+  if (!bcReady()) return; haptic(); const b = $("#bc-test"); b.disabled = true; b.textContent = "Отправляю…";
+  try { const r = await api("/api/admin/broadcast", bcBody({ test: true })); toast(r.ok ? "Отправил тебе в чат с ботом" : r.error); }
+  catch (e) { toast("Не отправилось"); }
+  b.disabled = false; b.textContent = "Прислать сначала мне";
+};
+$("#bc-go").onclick = async () => {
+  if (!bcReady()) return;
+  const ids = [...bcPicked.keys()], n = bcTo === "all" ? bcAll : ids.length;
+  if (bcTo === "some" && !ids.length) return toast("Выбери хотя бы одного человека");
+  if (!confirm(`Отправить ${n} ${n % 10 === 1 && n % 100 !== 11 ? "человеку" : "людям"}? Отменить потом нельзя.`)) return;
+  haptic("medium"); const b = $("#bc-go"); b.disabled = true;
+  try {
+    const r = await api("/api/admin/broadcast", bcBody({ to: bcTo === "all" ? "all" : ids, news: $("#bc-asnews").checked }));
+    if (!r.ok) { toast(r.error); b.disabled = false; return; }
+    $("#bc-text").value = ""; $("#bc-text").oninput(); $("#bc-btn").value = ""; $("#bc-url").value = ""; $("#bc-asnews").checked = false;
+    bcMedia = null; bcMediaBox(null); bcPicked.clear(); bcChips(); bcMark();
+    toast("Рассылка пошла"); bcStatus();
+  } catch (e) { toast("Не отправилось"); }
+  b.disabled = false;
+};
+async function bcStatus() {
+  clearTimeout(bcPoll);
+  let s; try { s = await api("/api/admin/bstatus"); } catch (e) { return; }
+  bcAll = s.all; bcGoLabel();
+  $("#bc-cur").classList.toggle("hidden", !s.news); if (s.news) $("#bc-cur-t").textContent = `В приложении сейчас: «${s.news.text}»`;
+  const run = $("#bc-run"); run.classList.toggle("hidden", s.state === "idle");
+  if (s.state !== "idle") {
+    const done = s.sent + s.failed; $("#bc-bar").style.width = `${s.total ? (done / s.total) * 100 : 0}%`;
+    $("#bc-run-t").textContent = s.state === "running" ? "Рассылка идёт" : "Рассылка готова";
+    $("#bc-run-s").textContent = `Дошло ${s.sent} из ${s.total}` + (s.failed ? ` · ${s.failed} заблокировали бота` : "");
+    if (s.state === "running" && $("#s-admin").classList.contains("on") && !$("#p-bc").classList.contains("hidden")) bcPoll = setTimeout(bcStatus, 1500);
+  }
+}
+$("#bc-cur-off").onclick = async () => { haptic(); try { await api("/api/admin/news_off", {}); toast("Новость убрана"); } catch (e) { toast("Не вышло"); } bcStatus(); };
+
+/* ---------- news banner on the home screen (text only via textContent) ---------- */
+async function loadNews() {
+  let r; try { r = await api("/api/news"); } catch (e) { return; }
+  const n = r.news; let seen = null; try { seen = localStorage.getItem("fm-news-x"); } catch (e) {}
+  if (!n || String(n.id) === seen) return;
+  $("#news-t").textContent = n.text;
+  const a = $("#news-b"); a.classList.toggle("hidden", !(n.btn && n.url));
+  if (n.btn && n.url) { a.textContent = n.btn; a.href = n.url;
+    a.onclick = (e) => { e.preventDefault(); haptic(); if (/^https:\/\/t\.me\//.test(n.url) && tg?.openTelegramLink) tg.openTelegramLink(n.url); else if (tg?.openLink) tg.openLink(n.url); else window.open(n.url, "_blank"); }; }
+  $("#news").classList.remove("hidden");
+  $("#news-x").onclick = () => { haptic(); try { localStorage.setItem("fm-news-x", String(n.id)); } catch (e) {}
+    $("#news").classList.add("out"); setTimeout(() => $("#news").classList.add("hidden"), 200); };
+}
+loadHome(); refreshMe(); loadLib(); loadNews();
 requestAnimationFrame(() => { movePill(); moveInk(); });
 document.fonts?.ready.then(() => { movePill(); moveInk(); });
 addEventListener("resize", () => { movePill(); moveInk(); });

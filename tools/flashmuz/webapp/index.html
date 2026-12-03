@@ -23,6 +23,7 @@
       <button type="button" class="clear hidden" id="q-clear" aria-label="Очистить">✕</button>
     </form>
     <div id="home-main">
+      <div class="news hidden" id="news"><button type="button" class="news-x" id="news-x" aria-label="Скрыть">✕</button><p id="news-t"></p><a class="news-b hidden" id="news-b" target="_blank" rel="noopener"></a></div>
       <div class="hd"><b>В тренде</b></div>
       <div class="car" id="trending"></div>
       <nav class="chips" id="chips"><button class="on" data-list="foryou">Для тебя</button><button data-list="phonk">Фонк</button><button data-list="top">Топ</button><button data-list="recent">Недавние</button></nav>
@@ -85,7 +86,7 @@
   <!-- Кабинет владельца (данные приходят только если сервер узнал владельца) -->
   <section class="screen" id="s-admin">
     <header class="top"><button class="back" id="admin-back">‹</button><h1 class="h1">Кабинет</h1></header>
-    <nav class="seg" id="adm-seg"><button class="on" data-p="ov">Обзор</button><button data-p="people">Люди</button><button data-p="top">Топ</button><button data-p="promo">Промо</button><i class="seg-ink"></i></nav>
+    <nav class="seg" id="adm-seg"><button class="on" data-p="ov">Обзор</button><button data-p="people">Люди</button><button data-p="top">Топ</button><button data-p="promo">Промо</button><button data-p="bc">Рассылка</button><i class="seg-ink"></i></nav>
     <div class="adm">
       <div class="pane" id="p-ov">
         <div class="kpi" id="kpi"></div>
@@ -118,6 +119,29 @@
           <button class="btn" id="pn-go">Создать промокод</button>
         </form>
         <div id="promo-list"></div>
+      </div>
+      <div class="pane hidden" id="p-bc">
+        <div class="card2 bc-run hidden" id="bc-run"><b id="bc-run-t">Рассылка идёт</b><div class="ubar"><i id="bc-bar"></i></div><span id="bc-run-s"></span></div>
+        <form class="card2 pnew bc" id="bc" autocomplete="off">
+          <b>Сообщение</b>
+          <label class="bc-txt"><textarea id="bc-text" maxlength="4000" rows="5" placeholder="Что нового? Например: добавили видео из TikTok 🎥"></textarea><small id="bc-cnt">0 / 4000</small></label>
+          <div class="bc-media" id="bc-media"><button type="button" class="bc-add" id="bc-add">📎 Фото или видео</button><input id="bc-file" type="file" accept="image/*,video/*" hidden></div>
+          <div class="pgrid">
+            <label><span>Текст кнопки</span><input id="bc-btn" maxlength="40" placeholder="Открыть"></label>
+            <label><span>Ссылка кнопки</span><input id="bc-url" maxlength="300" inputmode="url" autocapitalize="off" placeholder="t.me/FlashMuz_bot"></label>
+          </div>
+          <b class="bc-h">Кому</b>
+          <nav class="seg pkind" id="bc-to"><button type="button" class="on" data-t="all">Всем</button><button type="button" data-t="some">Выбрать людей</button><i class="seg-ink"></i></nav>
+          <div class="hidden" id="bc-pick">
+            <div class="bc-chips" id="bc-chips"></div>
+            <div class="search bc-s"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="bc-q" type="search" enterkeyhint="search" placeholder="ID, имя или @ник"></div>
+            <div id="bc-found"></div>
+          </div>
+          <label class="bc-news"><input type="checkbox" id="bc-asnews"><i></i><span>Показать новостью в приложении</span></label>
+          <p class="bc-cur hidden" id="bc-cur"><span id="bc-cur-t"></span><button type="button" id="bc-cur-off">Убрать</button></p>
+          <button type="button" class="btn ghost" id="bc-test">Прислать сначала мне</button>
+          <button type="button" class="btn" id="bc-go">Отправить</button>
+        </form>
       </div>
     </div>
   </section>
