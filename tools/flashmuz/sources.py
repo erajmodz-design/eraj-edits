@@ -193,18 +193,31 @@ async def download(t: Track) -> tuple[str, Track]:
 VIDEO_HOSTS = ("tiktok.com", "instagram.com")   # owner 2026-12-03: video download only from TikTok and Instagram
 def video_ok(url: str) -> bool:
     return any(h in (url or "").lower() for h in VIDEO_HOSTS)
+YT_HOSTS = ("youtube.com", "youtu.be")   # owner 2026-12-03: YouTube video only for the owner himself
+def is_yt(url: str) -> bool:
+    return any(h in (url or "").lower() for h in YT_HOSTS)
 
 async def download_video(url: str, max_mb: int = 48) -> str:
     """TikTok / Instagram video as mp4 (Telegram bots can send up to 50 MB). Returns the path; caller deletes its folder."""
     import yt_dlp
     d = tempfile.mkdtemp(prefix="fv_")
     def run():
+        if is_yt(url):   # YouTube keeps video and sound apart: take the best quality that still fits 50 MB (720p, then lower)
+            for h in (720, 480, 360, 240):
+                for f in os.listdir(d): os.remove(os.path.join(d, f))
+                o = _yt_opts({"format": f"bv*[height<={h}][ext=mp4]+ba[ext=m4a]/b[height<={h}][ext=mp4]/b[height<={h}]",
+                              "outtmpl": os.path.join(d, "v.%(ext)s"), "max_filesize": max_mb << 20, "merge_output_format": "mp4"})
+                with yt_dlp.YoutubeDL(o) as y: y.extract_info(url, download=True)
+                done = [f for f in os.listdir(d) if f.endswith(".mp4") and not f.endswith(".part")]
+                if done and os.path.getsize(os.path.join(d, done[0])) <= max_mb << 20: return
+            for f in os.listdir(d): os.remove(os.path.join(d, f))
+            return
         o = _yt_opts({"format": f"best[ext=mp4][filesize<{max_mb}M]/best[ext=mp4]/best", "outtmpl": os.path.join(d, "v.%(ext)s"),
                       "max_filesize": max_mb << 20, "merge_output_format": "mp4"})
         with yt_dlp.YoutubeDL(o) as y: y.extract_info(url, download=True)
     try:
         await asyncio.to_thread(run)
-        files = [os.path.join(d, f) for f in os.listdir(d) if not f.endswith(".part")]
+        files = [os.path.join(d, f) for f in os.listdir(d) if not f.endswith(".part") and (f.endswith(".mp4") or not is_yt(url))]
         if not files: raise RuntimeError("video too big or not available")
         return files[0]
     except Exception:

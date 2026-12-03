@@ -530,7 +530,7 @@ async def link_flow(m: Message, t: S.Track):
         await note.delete()
         if not res:   # say it plainly instead of silently sending the sound (owner 2026-12-02)
             await send_track(m, uid, t)
-            rows = [[B(text="🎥 Скачать видео", callback_data=f"vid:{t.key}")]] if S.video_ok(t.url) else []
+            rows = [[B(text="🎥 Скачать видео", callback_data=f"vid:{t.key}")]] if can_video(uid, t.url) else []
             if t.artist and t.artist.lower() not in (t.title or "").lower():   # Instagram/TikTok name the sound's author
                 q = S.music_query(t.artist)[:40]
                 if q: rows.append([B(text=f"▶️ «{q}» на YouTube", callback_data=cut64(f"yt:{q}")), B(text="☁️ SoundCloud", callback_data=cut64(f"sc:{q}"))])
@@ -544,7 +544,7 @@ async def link_flow(m: Message, t: S.Track):
             else: tr += r
         seen = set(); tr = [x for x in S.song_match(tr, artist, title) if x.key != t.key and not (x.key in seen or seen.add(x.key))][:5]
         remember(t)
-        rows = [[B(text="🎬 Звук из видео", callback_data=f"dl:{t.key}")] + ([B(text="🎥 Видео", callback_data=f"vid:{t.key}")] if S.video_ok(t.url) else [])] \
+        rows = [[B(text="🎬 Звук из видео", callback_data=f"dl:{t.key}")] + ([B(text="🎥 Видео", callback_data=f"vid:{t.key}")] if can_video(uid, t.url) else [])] \
                + kb(tr).inline_keyboard
         song = f"{S.main_artist(artist)}~{S.music_query(title)}"
         rows += [[B(text=label, callback_data=cut64(f"ver:{v}|{song}")) for v, label in VERSIONS]]
@@ -556,11 +556,15 @@ async def link_flow(m: Message, t: S.Track):
         shutil.rmtree(keep, ignore_errors=True)
         await send_track(m, uid, t)   # fall back to the plain behaviour
 
+def can_video(uid: int, url: str) -> bool:
+    """TikTok / Instagram for everyone; YouTube only for the owner (owner 2026-12-03, checked here on the server)."""
+    return S.video_ok(url) or (bool(ADMIN) and uid == ADMIN and S.is_yt(url))
+
 @dp.callback_query(F.data.startswith("vid:"))
 async def video(c: CallbackQuery):
     """The video itself from TikTok / Instagram (owner 2026-12-03): Free 4 a day, PRO without a limit."""
     uid = c.from_user.id; t = track(c.data[4:])
-    if not t or not S.video_ok(t.url): return await c.answer("Видео можно скачать только из TikTok и Instagram", show_alert=True)
+    if not t or not can_video(uid, t.url): return await c.answer("Видео можно скачать только из TikTok и Instagram", show_alert=True)
     row = DB.execute("SELECT file_id FROM files WHERE key=?", ("vid:" + t.key,)).fetchone()
     if not row and not allowed(uid, "vid"):
         await c.answer()
