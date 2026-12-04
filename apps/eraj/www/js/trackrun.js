@@ -13,14 +13,14 @@ const SIDE = 480, MAX_BACK = 300;   // backward: 10 s of frames at most (kept as
 /* Two ways to read frames. Fast: WebCodecs (mediabunny). Some phone videos play in the preview but WebCodecs cannot
    decode them (owner 2026-12-04: anime rips, often HEVC 10-bit) - then the frames come from a hidden <video> seeked
    frame by frame, the same decoder as the preview (slower, but it reads whatever the preview can play). */
-async function fastFrames(mediaId, a, b) {
+export async function fastFrames(mediaId, a, b, side = SIDE) {
   const blob = await editMedia(mediaId);
   if (!blob) throw new Error("нет файла видео");
   const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
   const vt = await input.getPrimaryVideoTrack();
   if (!vt || !(await vt.canDecode())) throw new Error("кодек не читается");
   const first = await vt.getFirstTimestamp();
-  const k = Math.min(1, SIDE / Math.max(vt.displayWidth, vt.displayHeight));
+  const k = Math.min(1, side / Math.max(vt.displayWidth, vt.displayHeight));
   const w = Math.max(16, Math.round(vt.displayWidth * k)), h = Math.max(16, Math.round(vt.displayHeight * k));
   const sink = new CanvasSink(vt, { width: w, height: h, fit: "fill", poolSize: 2 });
   const it = sink.canvases(first + a, first + b + 1e-3)[Symbol.asyncIterator]();
@@ -31,7 +31,7 @@ async function fastFrames(mediaId, a, b) {
   }
   return { w, h, frames };
 }
-async function slowFrames(mediaId, a, b, fps) {
+export async function slowFrames(mediaId, a, b, fps, side = SIDE) {
   const url = await mediaUrl(mediaId);
   if (!url) throw new Error("нет файла видео");
   const v = document.createElement("video");
@@ -39,7 +39,7 @@ async function slowFrames(mediaId, a, b, fps) {
   const once = (ev, ms = 8000) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error("видео не отвечает")), ms);
     v.addEventListener(ev, () => { clearTimeout(t); res(); }, { once: true }); v.addEventListener("error", () => { clearTimeout(t); rej(new Error("плеер не открыл видео")); }, { once: true }); });
   if (v.readyState < 2) await once("loadeddata");
-  const k = Math.min(1, SIDE / Math.max(v.videoWidth, v.videoHeight));
+  const k = Math.min(1, side / Math.max(v.videoWidth, v.videoHeight));
   const w = Math.max(16, Math.round(v.videoWidth * k)), h = Math.max(16, Math.round(v.videoHeight * k));
   const end = Math.min(b, (v.duration || b) - 0.5 / fps);
   async function* frames() {

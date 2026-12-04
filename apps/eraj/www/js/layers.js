@@ -3,7 +3,8 @@ import { render3D } from "./three3d.js";
 import { drawShape } from "./shapes.js";
 import { animState } from "./anim.js";
 import { drawFit } from "./timeline.js";
-import { transformAt, layerAt, maskList, getProp, scaleKey } from "./keyframes.js";
+import { transformAt, layerAt, maskList, getProp, scaleKey, srcTime } from "./keyframes.js";
+import { applyCut } from "./segment.js";
 import { drawRigged } from "./rig.js";
 import { renderModel } from "./model3d.js";
 import { applyGL, needsGL } from "./glfx.js";
@@ -390,8 +391,10 @@ export function drawLayer(ctx, l, W, H, t, source) {
     else if (l.type === "model3d") { const cv = renderModel(l, t - l.start, box.w * st.scale); if (cv) c.drawImage(cv, -box.w / 2, -box.h / 2, box.w, box.h); }
     else {
       c.filter = filterOf(l.adjust, W);
-      const pic = graded(source.img, Math.min(box.w, W * 1.5), Math.min(box.h, H * 1.5), l.adjust, seedOf(t), l.id);
-      if (l.rig) drawRigged(c, pic, box.w, box.h, l, t - l.start);   // Кости: the picture bends with its skeleton
+      let pic = graded(source.img, Math.min(box.w, W * 1.5), Math.min(box.h, H * 1.5), l.adjust, seedOf(t), l.id);
+      if (l.cut?.on && l.cut.n) pic = applyCut(pic, l.cut, l.cut.fps ? srcTime(l, t - l.start) : 0, Math.min(box.w, W * 1.5), Math.min(box.h, H * 1.5));   // Вырезать героя
+      if (!pic) { /* mask still loading */ }
+      else if (l.rig) drawRigged(c, pic, box.w, box.h, l, t - l.start);   // Кости: the picture bends with its skeleton
       else c.drawImage(pic, -box.w / 2, -box.h / 2, box.w, box.h);
     }
     c.filter = "none";

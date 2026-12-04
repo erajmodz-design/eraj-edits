@@ -35,6 +35,7 @@ function bfxScratch(c) {
 }
 const mbOpts = (l) => ({ max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, smooth: l.mblur.smooth ?? 2, protect: l.mblur.protect, thr: l.mblur.thr, rgb: l.mblur.rgb, edge: l.mblur.edge });
 const mbShow = { id: null, arrows: false, brush: false, hold: false };
+import { runCut, deleteCut, freeCutEngine, setCutRedraw } from "./segment.js";
 import { lutLibrary, importCube, loadCube, forgetCube, setCubeReady } from "./luts.js";
 
 const $ = (s) => document.querySelector(s);
@@ -157,6 +158,7 @@ export function initEditor(api) {
   ui = api;
   window.__ef = { get t() { return t; }, els: layerEls, get layers() { return project?.layers || []; } };   // read-only hook for the playback tests
   setCubeReady(() => { if (!playing) draw(); });
+  setCutRedraw(() => { if (!playing) draw(); });   // Вырезать героя: a mask came from storage
   $("#file-input").addEventListener("change", onFilesPicked);
   { let lp = 0; const pb = $("#play-btn");
     pb.addEventListener("pointerdown", () => { clearTimeout(lp); lp = setTimeout(() => { lpPlay = true; navigator.vibrate?.(15); copyReport(); }, 700); });
@@ -1241,7 +1243,7 @@ function updateSelBar() {
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
       ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"],
-      SOON("bgcut", "bgcut", "Удалить фон"), ["chroma", "chroma", "Хромакей", layer.efx?.some((e) => e.id === "ckey") ? "on" : ""], ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
+      ["bgcut", "bgcut", "Вырезать героя", layer.cut?.n ? "on" : ""], ["chroma", "chroma", "Хромакей", layer.efx?.some((e) => e.id === "ckey") ? "on" : ""], ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
       SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), v ? ["track", "track", "Захват объекта", layer.trk?.s?.length ? "on" : ""] : ["track", "track", "Захват объекта"],
       ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
       SOON("autosubs", "autosubs", "Автосубтитры")];
@@ -3969,6 +3971,7 @@ async function onSelTool(e) {
   if (tool === "mblur" && getLayer()) return openMBlurWin(getLayer());
   if (tool === "track" && getLayer()) { const L = getLayer(); return L.type === "media" && L.kind === "video" ? openTrackWin(L) : openPinWin(L); }
   if (tool === "grid" && getLayer()) return openGridWin(getLayer());
+  if (tool === "bgcut" && getLayer()?.type === "media") return openCutWin(getLayer());
   const qt = getLayer();
   if (qt && ["trimL", "trimR", "mute", "speed"].includes(tool)) return quickTool(tool, qt);
   if (qt && tool === "magnet") {   // owner 2026-12-04: a switch. On = cuts stay on one row (CapCut) + gathers scattered pieces; off = new row per cut (Alight Motion)
@@ -6544,6 +6547,86 @@ function openGridWin(it) {
     },
     reset: () => { gridOff(it); gap = 0; },
   });
+}
+
+/* ---------- Вырезать героя (owner 2026-12-04, «теперь ИИ»): anime-seg finds the character in every frame (segment.js);
+   the layer shows only the hero (or only the background), soft edge, and «Текст за героем» puts a cut copy on top. ---------- */
+const CUT_FPS = [[12, "12 к/с · быстро"], [24, "24 к/с"], [0, "Все кадры"]];
+function cutRange(l) { const a = srcTime(l, 0), b = srcTime(l, l.duration); return [Math.min(a, b), Math.max(a, b)]; }
+function openCutWin(l) {
+  const v = l.kind === "video";
+  let fpsSel = 12, run = null;
+  const fpsOf = () => fpsSel || project.fps || 30;
+  const estimate = () => { if (!v) return "≈ 2 сек"; const [a, b] = cutRange(l), n = Math.ceil((b - a) * fpsOf()); return `${n} кадр${n % 10 === 1 && n % 100 !== 11 ? "" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "а" : "ов"} · ≈ ${n > 90 ? Math.ceil(n * 0.8 / 60) + " мин" : Math.ceil(n * 0.8) + " сек"}`; };
+  const html = () => {
+    if (run) return `<div class="trk"><div class="trk-run"><b id="cut-pc">Ищу героя… 0 %</b><div class="trk-bar"><i id="cut-bar"></i></div>
+      <div class="trk-meta"><span id="cut-fr">Кадр 0</span><span id="cut-eta"></span></div></div><button class="trk-stop" data-cu="stop">■ Стоп</button></div>`;
+    if (!l.cut?.n) return `<div class="mw-body cut">
+      <p class="cut-h">ИИ найдёт персонажа в каждом кадре и уберёт фон. Работает без интернета.</p>
+      ${v ? `<div class="mw-ch">${CUT_FPS.map(([f, n]) => `<button data-cf="${f}">${n}</button>`).join("")}</div>` : ""}
+      <button class="cut-go" data-cu="go"><b>Вырезать героя</b><em id="cut-est">${estimate()}</em></button></div>`;
+    return `<div class="mw-body cut">
+      <div class="mw-ch"><button data-ci="0">Герой</button><button data-ci="1">Фон</button><button data-cu="off" class="cut-off">${l.cut.on ? "Выкл" : "Вкл"}</button></div>
+      <div class="cut-soft"><span>Мягкость края</span><input type="range" class="range" id="cut-soft" min="0" max="6" step="0.5"><em id="cut-soft-v"></em></div>
+      <div class="mw-ch"><button data-cu="hero">Текст за героем</button><button data-cu="redo">Заново</button><button data-cu="del">Убрать</button></div></div>`;
+  };
+  const rebuild = () => { const b = $("#pick-body"), h = b.querySelector(".fx-head"); b.querySelectorAll(":scope > :not(.fx-head)").forEach((n) => n.remove()); h.insertAdjacentHTML("afterend", html()); paint(b);
+    requestAnimationFrame(() => { const h2 = $("#sheet-pick .sheet")?.offsetHeight; if (h2) { $("#screen-editor").style.setProperty("--mk-h", `${h2}px`); fitStage(); renderTimeline(); } }); };
+  const paint = (b) => {
+    b.querySelectorAll("[data-cf]").forEach((x) => x.classList.toggle("on", Number(x.dataset.cf) === fpsSel));
+    const est = b.querySelector("#cut-est"); if (est) est.textContent = estimate();
+    b.querySelectorAll("[data-ci]").forEach((x) => x.classList.toggle("on", !!l.cut?.on && Number(x.dataset.ci) === (l.cut.inv ? 1 : 0)));
+    const off = b.querySelector(".cut-off"); if (off) { off.textContent = l.cut.on ? "Выкл" : "Вкл"; off.classList.toggle("on", !l.cut.on); }
+    const r = b.querySelector("#cut-soft"); if (r && document.activeElement !== r) r.value = l.cut.soft || 0;
+    const sv = b.querySelector("#cut-soft-v"); if (sv) sv.textContent = (l.cut?.soft || 0) ? `${l.cut.soft}` : "резко";
+  };
+  const shared = (id) => project.layers.some((x) => x !== l && x.cut?.id === id);
+  const go = async () => {
+    const [a, b] = cutRange(l);
+    run = { stop: false }; rebuild();
+    const old = l.cut;
+    try {
+      const cut = await runCut(l, { a, b, fps: fpsOf(), stop: () => run?.stop,
+        onStep: ({ p, i, eta }) => { const pc = Math.round(p * 100), el = $("#cut-pc"); if (!el) return;
+          el.textContent = `Ищу героя… ${pc} %`; $("#cut-bar").style.width = `${pc}%`; $("#cut-fr").textContent = `Кадр ${i + 1}`; $("#cut-eta").textContent = eta ? `≈ ${Math.ceil(eta)} сек` : ""; } });
+      if (cut) {
+        if (old?.id && !shared(old.id)) deleteCut(old.id);
+        l.cut = { ...cut, inv: old?.inv || false, soft: old?.soft ?? 1 };
+        commit(); ui.toast(cut.reused ? `Готово. Повторы кадров пропущены: ${cut.reused}` : "Герой вырезан");
+      }
+    } catch (err) { console.error(err); ui.toast(String(err?.message || err).slice(0, 80)); }
+    freeCutEngine();
+    run = null; if (sheetIs()) rebuild(); draw();
+  };
+  const sheetIs = () => $("#sheet-pick")?._target === l && !$("#sheet-pick").classList.contains("hidden");
+  openMkWindow(l, {
+    title: "Вырезать героя",
+    html: html(),
+    paint,
+    click: (e) => {
+      const f = e.target.closest("[data-cf]")?.dataset.cf;
+      if (f != null) { fpsSel = Number(f); return true; }
+      const ci = e.target.closest("[data-ci]")?.dataset.ci;
+      if (ci != null) { l.cut.inv = ci === "1"; l.cut.on = true; draw(); return true; }
+      const a = e.target.closest("[data-cu]")?.dataset.cu;
+      if (a === "go" || a === "redo") { if (run) return false; go(); return false; }
+      if (a === "stop") { if (run) run.stop = true; return false; }
+      if (a === "off") { l.cut.on = !l.cut.on; draw(); return true; }
+      if (a === "del") { if (!shared(l.cut.id)) deleteCut(l.cut.id); delete l.cut; commit(); rebuild(); draw(); ui.toast("Вырез убран"); return false; }
+      if (a === "hero") {
+        const copy = structuredClone(l); copy.id = ui.uid(); delete copy.fam; delete copy.lane;
+        copy.cut = { ...l.cut, on: true, inv: false };
+        project.layers.push(copy);   // on top of everything: the text already added stays behind the hero
+        commit(); renderTimeline(); draw();
+        ui.toast(project.layers.some((x) => x.type === "text") ? "Герой поверх текста" : "Копия героя сверху: текст ставь под неё");
+        return false;
+      }
+      return false;
+    },
+    input: (e) => { if (e.target.id === "cut-soft") { l.cut.soft = Number(e.target.value); draw(); return true; } return false; },
+    reset: () => { if (l.cut) { l.cut.inv = false; l.cut.soft = 1; l.cut.on = true; } },
+  });
+  paint($("#pick-body"));
 }
 
 /* ---------- Захват объекта (owner 2026-12-04, mock v2 approved): Точка (move/size/turn) or Плоскость (4 corners with

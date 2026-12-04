@@ -28,6 +28,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(GalleryPlugin.class);
+        registerPlugin(SegmentPlugin.class);   // «Вырезать героя» (anime-seg on the phone)
         registerPlugin(ProxyPlugin.class);     // «Лёгкая копия» for long videos (smooth seeking)   // phone's recent media in the + panel (correction 2)
         super.onCreate(savedInstanceState);
         getWindow().setBackgroundDrawableResource(R.color.eframe_home_bg);

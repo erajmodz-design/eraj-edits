@@ -1,4 +1,5 @@
 /* Export: settings sheet (resolution, fps, bitrate, sound) and the renderer that encodes an MP4 on the phone. */
+import { cutReady } from "./segment.js";
 import {
   Input, BlobSource, ALL_FORMATS, CanvasSink, AudioBufferSink,
   Output, Mp4OutputFormat, BufferTarget, CanvasSource, AudioBufferSource,
@@ -454,6 +455,7 @@ async function render(p, o, onProgress) {
       for (const l of layers) {
         if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
         if (l.type === "fx") { if (l.fx?.kind === "beat") applyBeatLayer(ctx, l, t, projectBeats(p.layers), p.fps || fps, p.background, getProp, false); else if (l.fx?.kind === "efx") applyEfxLayer(ctx, l, t - l.start, getProp, p.background, false); else applyFx(ctx, l, t - l.start, (k) => getProp(l, "fx." + k, t - l.start), fps, p.background, false); continue; }   // Эффект-слой
+        if (l.cut?.on && l.cut.n) await cutReady(l.cut, l.cut.fps ? srcTime(l, t - l.start) : 0);   // Вырезать героя: this frame's mask in memory first
         const m = l.matte?.id && layers.find((x) => x.id === l.matte.id && x.id !== l.id);
         const sv = srcs.get(l.id);
         const fxA = bfxOn(l) ? getProp(l, "bfx.amt", t - l.start) : 0;   // Блюр-эффект: layer into its own picture, then one GPU pass
