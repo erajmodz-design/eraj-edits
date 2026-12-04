@@ -45,11 +45,37 @@ export function mediaUrl(id) {
   return urlLoading.get(id);
 }
 async function mediaUrlLoad(id) {
+  const px = proxyOf(id);
+  if (px) { urlCache.set(id, px); return px; }   // «Лёгкая копия»: the editor plays and seeks the light 540p copy
   const blob = await getMedia(id);
   if (!blob) return null;
   const url = URL.createObjectURL(blob);
   urlCache.set(id, url);
   return url;
+}
+
+/* «Лёгкая копия» (proxy, owner 2026-12-04): long videos get a 540p copy with a key frame every 0.5 s made by the phone
+   (ProxyPlugin.java). The preview, Захват объекта and the pause blur read it; the EXPORT always reads the original
+   (getMedia). Map mediaId -> file URL, kept in localStorage. */
+const PX_KEY = "eframe.proxy";
+const pxMap = () => { try { return JSON.parse(localStorage.getItem(PX_KEY) || "{}"); } catch { return {}; } };
+export const proxyOf = (id) => pxMap()[id]?.url || null;
+export const proxyFailed = (id) => !!pxMap()[id]?.failed;
+export function setProxy(id, val) {   // val = { url } or { failed: true }
+  const m = pxMap(); m[id] = val; localStorage.setItem(PX_KEY, JSON.stringify(m));
+  const old = urlCache.get(id);
+  if (old?.startsWith("blob:")) URL.revokeObjectURL(old);
+  urlCache.delete(id); pxBlobs.delete(id);
+}
+const pxBlobs = new Map();
+/** The picture source for editing (proxy when there is one). Never use this for the export. */
+export async function editMedia(id) {
+  const px = proxyOf(id);
+  if (px) {
+    try { if (!pxBlobs.has(id)) pxBlobs.set(id, await (await fetch(px)).blob()); return pxBlobs.get(id); }
+    catch (err) { console.warn("proxy missing, using the original", err); }
+  }
+  return getMedia(id);
 }
 
 export function forgetMedia(id) {

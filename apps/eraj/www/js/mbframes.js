@@ -2,7 +2,7 @@
    frames inside the shutter window are decoded in the background (WebCodecs via mediabunny) and the exact export-like
    smear appears ~0.2-0.5 s after the line stops. A few windows stay cached, so scrubbing back is instant. */
 import { Input, BlobSource, ALL_FORMATS, CanvasSink } from "mediabunny";
-import { getMedia, mediaUrl } from "./media.js";
+import { editMedia, mediaUrl } from "./media.js";
 
 const inputs = new Map(), cache = new Map();
 let busy = null;
@@ -10,7 +10,7 @@ const MAX_SIDE = 960, KEEP = 3;
 
 async function trackOf(mediaId) {
   if (!inputs.has(mediaId)) inputs.set(mediaId, (async () => {
-    const blob = await getMedia(mediaId);
+    const blob = await editMedia(mediaId);
     if (!blob) return null;
     const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
     const vt = await input.getPrimaryVideoTrack();
@@ -79,3 +79,5 @@ async function playerFrames(mediaId, times) {
   }
   return out;
 }
+/** A media got its light copy: decoders opened on the original are dropped. */
+export function forgetVelMedia(id) { inputs.delete(id); players.get(id)?.removeAttribute("src"); players.delete(id); cache.clear(); }

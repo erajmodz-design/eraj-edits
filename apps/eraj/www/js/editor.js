@@ -1,6 +1,6 @@
 /* Editor: gallery import (with permission), preview player, timeline (main track + layer rows),
    clip and layer tools, + menu, 3D objects, text/subtitles, adjustments, project settings. */
-import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
+import { importFile, importAudio, putDrawing, mediaUrl, getMedia, proxyOf, proxyFailed, setProxy } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
 import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask, matteIds, drawMatted, penToBezier, MASK_FONTS, mbOn, drawLayerMB, mbTrail, mbWindow, mbK, TEXT_FONTS, fontCss } from "./layers.js";
 import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } from "./glfx.js";
@@ -13,9 +13,9 @@ import { loadModel, modelInfo, modelParts, modelBones, modelClips, partPoints, o
 import { putMedia } from "./media.js";
 import { soundVol, volChanges, setElVol, peaksOf, peakAt, VOL_MAX } from "./volume.js";
 import { makeRig, resetTemplate, rigParts, rigProps, isHair, drawRigOverlay, jointNear, partNear, pullTo, paintAt, frameToBox, boxToFrame, setRigRest } from "./rig.js";
-import { isNative, Media, Gallery, App } from "./native.js";
+import { isNative, Media, Gallery, App, Proxy } from "./native.js";
 import { reverseMedia } from "./reverse.js";
-import { velFrames } from "./mbframes.js";
+import { velFrames, forgetVelMedia } from "./mbframes.js";
 import { flowBlur, flowLive } from "./flowblur.js";
 const mbOpts = (l) => ({ max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, smooth: l.mblur.smooth ?? 2, protect: l.mblur.protect, thr: l.mblur.thr, rgb: l.mblur.rgb, edge: l.mblur.edge });
 const mbShow = { id: null, arrows: false, brush: false, hold: false };
@@ -164,6 +164,58 @@ export function openEditor(p) {
   gal.visual = gal.audio = null;
   refreshHeader();
   requestAnimationFrame(() => { fitStage(); renderTimeline(); seek(0); });
+  setTimeout(ensureProxies, 800);
+}
+
+/* «Лёгкая копия» (owner 2026-12-04: everything lagged on his 10-min 1080p anime - a key frame only every 2-10 s).
+   Every video of 20 s or longer gets a 540p copy made by the phone (ProxyPlugin); one at a time, a small pill shows the
+   progress over the picture. The editor switches to the copy when it is ready; the export keeps the original. */
+const PX_MIN = 20;
+let pxBusy = false;
+async function ensureProxies() {
+  if (!isNative || !Proxy || pxBusy || !project) return;
+  const seen = new Set();
+  const all = [...project.clips, ...project.layers].filter((x) => x.kind === "video" && x.mediaId && (x.srcDuration || 0) >= PX_MIN);
+  const todo = all.filter((x) => !seen.has(x.mediaId) && seen.add(x.mediaId) && !proxyOf(x.mediaId) && !proxyFailed(x.mediaId));
+  if (!todo.length) return;
+  pxBusy = true;
+  const pill = document.createElement("div");
+  pill.id = "px-pill"; pill.innerHTML = '<span>Лёгкая копия</span><b>0%</b><i><em></em></i>';
+  document.querySelector("#screen-editor .stage-wrap")?.appendChild(pill);
+  const sub = await Proxy.addListener("progress", (e) => {
+    const p = Math.round((e.p || 0) * 100);
+    pill.querySelector("b").textContent = `${p}%`; pill.querySelector("em").style.width = `${p}%`;
+  });
+  try {
+    for (const x of todo) {
+      pill.querySelector("b").textContent = "0%"; pill.querySelector("em").style.width = "0%";
+      try {
+        const blob = await getMedia(x.mediaId);
+        const { path } = await Proxy.make({ id: x.mediaId, name: x.name || "", size: blob?.size || 0, height: 540 });
+        setProxy(x.mediaId, { url: fileUrl(path) });
+        swapToProxy(x.mediaId);
+        ui.toast("Лёгкая копия готова: перемотка без лагов");
+      } catch (err) {
+        console.warn("proxy failed", err);
+        setProxy(x.mediaId, { failed: true });   // not asked again for this video
+        ui.toast(String(err.message || err).slice(0, 90));
+      }
+    }
+  } finally {
+    sub?.remove?.(); pill.classList.add("out"); setTimeout(() => pill.remove(), 300); pxBusy = false;
+  }
+}
+/** Players already open on the original switch to the light copy at the same moment. */
+async function swapToProxy(mediaId) {
+  forgetVelMedia(mediaId);
+  const url = await mediaUrl(mediaId);
+  const els = [elements.get(mediaId), ...project.layers.filter((l) => l.mediaId === mediaId).map((l) => layerEls.get(l.id))];
+  for (const el of els) {
+    if (!el || el.tagName !== "VIDEO") continue;
+    const at = el.currentTime, was = !el.paused;
+    el.src = url;
+    el.addEventListener("loadeddata", () => { el.currentTime = at; if (was) el.play().catch(() => {}); else el.addEventListener("seeked", () => draw(), { once: true }); }, { once: true });
+  }
 }
 
 export function closeEditor() {
@@ -268,6 +320,7 @@ async function addFiles(files) {
   }
   if (errors.length) await ui.dialog({ title: "Не всё добавилось", text: errors.join("\n"), ok: "Понятно" });
   else if (added.length) ui.toast(`Добавлено: ${added.length}`);
+  if (added.some((a) => a.info.kind === "video" && a.info.srcDuration >= PX_MIN)) setTimeout(ensureProxies, 600);
 }
 
 /* ---------- layers ---------- */

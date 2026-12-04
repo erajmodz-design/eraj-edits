@@ -3,7 +3,15 @@
   `git fetch origin` → `git branch -r --sort=-committerdate | head` → взять САМУЮ СВЕЖУЮ ветку Eframe
   (сейчас `claude/eframe-continuation-08e5dj`, если нет новее) → `git checkout -B <ветка сессии> origin/<эта ветка>` →
   проверить VERSION в apps/eraj/www/js/app.js = последнему APK ниже. Никогда не начинать работу с main.
-- Последний APK: **0.21.8 (versionCode 79, 2026-12-04)**. Подпись: signing/eraj-debug.keystore (SHA-256 239803dd...).
+- Последний APK: **0.21.9 (versionCode 80, 2026-12-04)**. В 0.21.9: ЛЁГКАЯ КОПИЯ (прокси) — `ProxyPlugin.java` (Media3
+  Transformer 1.8.0: 540p, H.264, ключевой кадр 0.5 с, звук сохранён), файл в filesDir/proxy/<mediaId>.mp4, карта mediaId→URL в
+  localStorage `eframe.proxy` (media.js proxyOf/setProxy/editMedia). Делается сам для видео ≥20 с при открытии проекта и после
+  добавления (ensureProxies в editor.js, плашка «Лёгкая копия N%» на картинке), исходник ищется в галерее по имени+размеру.
+  Превью, захват, блюр на паузе берут копию; ЭКСПОРТ, реверс — оригинал (getMedia). Нативная часть на телефоне НЕ проверена.
+  Причина (его Gojo.mp4 с Drive): H.264 High 1080p, 10 мин, ключевой кадр в среднем раз в 2.4 с, макс 9.9 с → каждая перемотка
+  декодирует до 300 кадров. Также в 0.21.9: блюр в ЭКСПОРТЕ был нулевым на запасном пути (плеер = одна картинка, окно из 4 кадров
+  держало один кадр + сдвиг на 3 кадра) — export.js elementStream копирует кадры в кольцо; блюр на паузе через плеер (mbframes).
+  Если копия не получится — тост с причиной, для этого видео больше не пробует (eframe.proxy[id].failed). Подпись: signing/eraj-debug.keystore (SHA-256 239803dd...).
   Сборка: поднять VERSION (www/js/app.js, android/app/build.gradle, package.json) → скопировать ключ в ~/.android/debug.keystore →
   `npx cap sync android` → `cd android && ./gradlew assembleDebug --no-daemon --max-workers=1`. Если www/vendor пустой: `npm install && node scripts/copy-vendor.mjs`.
 - Что в 0.21.6–0.21.7: Захват объекта (см. раздел ниже), кривые скорости как в CapCut (готовые + своя, белая линия, +/− точка),

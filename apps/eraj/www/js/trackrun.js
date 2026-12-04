@@ -1,7 +1,7 @@
 /* Захват объекта: decodes the video's frames small (WebCodecs via mediabunny) and runs the tracker over them, forward or
    back from the line. The UI gets every frame's quad at once (the frame rides the object, the trail grows). */
 import { Input, BlobSource, ALL_FORMATS, CanvasSink } from "mediabunny";
-import { getMedia, mediaUrl } from "./media.js";
+import { editMedia, mediaUrl } from "./media.js";
 import { toGray, pyramid, makeTracker } from "./track.js";
 
 const SIDE = 480, MAX_BACK = 300;   // backward: 10 s of frames at most (kept as 1-byte grey, ~40 MB)   // tracking size; frames kept in memory for a backward run
@@ -14,7 +14,7 @@ const SIDE = 480, MAX_BACK = 300;   // backward: 10 s of frames at most (kept as
    decode them (owner 2026-12-04: anime rips, often HEVC 10-bit) - then the frames come from a hidden <video> seeked
    frame by frame, the same decoder as the preview (slower, but it reads whatever the preview can play). */
 async function fastFrames(mediaId, a, b) {
-  const blob = await getMedia(mediaId);
+  const blob = await editMedia(mediaId);
   if (!blob) throw new Error("нет файла видео");
   const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
   const vt = await input.getPrimaryVideoTrack();

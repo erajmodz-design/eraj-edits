@@ -27,7 +27,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
-        registerPlugin(GalleryPlugin.class);   // phone's recent media in the + panel (correction 2)
+        registerPlugin(GalleryPlugin.class);
+        registerPlugin(ProxyPlugin.class);     // «Лёгкая копия» for long videos (smooth seeking)   // phone's recent media in the + panel (correction 2)
         super.onCreate(savedInstanceState);
         getWindow().setBackgroundDrawableResource(R.color.eframe_home_bg);
         final View content = findViewById(android.R.id.content);
