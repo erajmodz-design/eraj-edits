@@ -28,14 +28,28 @@ export async function runTrack(mediaId, { from, to, quad, plane, onStep, stop })
   const tr = makeTracker(plane), samples = [];
   const pause = () => new Promise((r) => setTimeout(r, 0));   // let the screen draw between frames
   let started = false, lost = false, at = from;
+  const GIVE_UP = 2.5;   // seconds the object may stay hidden (owner: a hand often covers it in anime)
+  let gap = [];   // frames while the object is hidden: filled smoothly once it is found again
   const feed = async (ts, g) => {
     if (!started) {
       if (!tr.start(pyramid(g), toPx(quad))) return "flat";
       started = true; samples.push([ts, ...quad]); onStep?.({ t: ts, quad, p: 0 }); return "";
     }
-    const q = tr.step(pyramid(g));
-    if (!q) { lost = true; at = ts; return "lost"; }
-    const uv = toUv(q);
+    const r = tr.step(pyramid(g));
+    const uv = toUv(r.quad);
+    if (!r.ok) {
+      if (!gap.length) at = ts;   // where it went out of sight
+      gap.push(ts);
+      if (Math.abs(ts - gap[0]) > GIVE_UP) { lost = true; return "lost"; }
+      onStep?.({ t: ts, quad: null, guess: uv, hidden: true, p: Math.min(1, Math.abs(ts - from) / span) });
+      await pause();
+      return "";
+    }
+    if (gap.length) {   // back in sight: the hidden frames glide from the last seen place to this one
+      const a0 = samples[samples.length - 1], t0 = a0[0];
+      for (const gt of gap) { const f = (gt - t0) / (ts - t0 || 1); const q = a0.slice(1).map((v, i) => v + (uv[i] - v) * f); samples.push([gt, ...q]); onStep?.({ t: gt, quad: q, p: Math.min(1, Math.abs(gt - from) / span) }); }
+      gap = [];
+    }
     samples.push([ts, ...uv]); at = ts;
     onStep?.({ t: ts, quad: uv, p: Math.min(1, Math.abs(ts - from) / span) });
     await pause();

@@ -2132,3 +2132,4 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .trk-layers.hidden { display: none; }
 .trk-edit { height: 36px; border-radius: 18px; color: #b5ad9f; font: 500 13px Roboto, system-ui, sans-serif; }
 .mw-row .trk-band, .trk-band { position: absolute; bottom: 3px; height: 3px; border-radius: 2px; background: #d8bd8a; }
+#trk-ov.trk-hidden .trk-q { stroke-dasharray: 5 4; fill: none; }

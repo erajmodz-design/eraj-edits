@@ -5394,14 +5394,16 @@ async function openTrackWin(V) {
     try {
       const { runTrack } = await import("./trackrun.js");
       const res = await runTrack(V.mediaId, { from: s0, to: end, quad: st.quad, plane: st.mode === "plane", stop: () => st.run?.stop,
-        onStep: ({ t: ts, quad, p }) => {
+        onStep: ({ t: ts, quad, guess, p }) => {
           if (!st.run) return;
           if (quad) { st.run.quad = quad; st.run.samples.push([ts, ...quad]); }
+          else if (guess) st.run.quad = guess;   // hidden behind something: the frame glides on while it is looked for
+          ov.classList.toggle("trk-hidden", !quad && !!guess);
           const pc = Math.round(p * 100), el = $("#trk-pc");
           if (el) { el.textContent = `Захват… ${pc} %`; $("#trk-bar").style.width = `${pc}%`; $("#trk-fr").textContent = `Кадр ${st.run.samples.length}`;
             const left = p > 0.05 ? ((performance.now() - started) / p) * (1 - p) / 1000 : 0; $("#trk-eta").textContent = left ? `≈ ${Math.ceil(left)} сек` : ""; }
           const now = performance.now();
-          if (quad && now - lastSeek > 140) { lastSeek = now; seek(V.start + invSrc(V, ts), { scroll: true }); }
+          if ((quad || guess) && now - lastSeek > 140) { lastSeek = now; seek(V.start + invSrc(V, ts), { scroll: true }); }
           paintOv();
         } });
       if (res.flat) { st.phase = "pick"; shown = ""; paintBody($("#pick-body")); return ui.toast("Мало деталей в рамке: возьми место с узором, буквами или краями"); }

@@ -204,34 +204,107 @@ function ransac(A, B, plane, thr = 2) {
   return { M, inliers: bestIn };
 }
 
+/* ---------- finding the object again (owner 2026-12-04: «в аниме часто рука прикрывает объект») ----------
+   Small pictures (templates) of the corner points are cut from the last good frame; while the object is hidden the
+   frame keeps gliding with its last speed, and every frame each template is looked for around where it should be
+   (normalised cross-correlation, coarse on the half-size picture, then exact). Enough matching templates that agree
+   on one move = the object is back. */
+const TR = 5;   // template radius (11x11)
+function cutTemplate(im, x, y) {
+  const t = new Float32Array((2 * TR + 1) ** 2); let k = 0, m = 0;
+  for (let j = -TR; j <= TR; j++) for (let i = -TR; i <= TR; i++) { const v = at(im, x + i, y + j); t[k++] = v; m += v; }
+  m /= t.length; let d = 0;
+  for (let i = 0; i < t.length; i++) { t[i] -= m; d += t[i] * t[i]; }
+  return d > 1e-3 ? { t, n: Math.sqrt(d) } : null;
+}
+function ncc(im, T, x, y, step) {   // template T against picture im at (x, y); step 2 = every other pixel (half picture)
+  let k = 0, m = 0, sxy = 0, sxx = 0;
+  const vals = new Float32Array(T.t.length);
+  for (let j = -TR; j <= TR; j++) for (let i = -TR; i <= TR; i++) { const v = at(im, x + i * step, y + j * step); vals[k++] = v; m += v; }
+  m /= vals.length;
+  for (let i = 0; i < vals.length; i++) { const v = vals[i] - m; sxy += v * T.t[i]; sxx += v * v; }
+  return sxx > 1e-3 ? sxy / (Math.sqrt(sxx) * T.n) : -1;
+}
+function findTemplate(im, T, px, py, R) {
+  let best = -2, bx = px, by = py;
+  for (let y = py - R; y <= py + R; y += 2) for (let x = px - R; x <= px + R; x += 2) {   // coarse: every 2 px
+    const c = ncc(im, T, x, y, 1); if (c > best) { best = c; bx = x; by = y; }
+  }
+  const cx = bx, cy = by;
+  for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) { const c = ncc(im, T, x, y, 1); if (c > best) { best = c; bx = x; by = y; } }
+  return [bx, by, best];
+}
+
 /**
  * One tracker: start(pyr, quad) then step(pyr) for every next frame (either direction).
- * Returns the new quad [8 numbers, picture px] or null when the object is lost.
+ * step returns { quad, ok: true } while the object is seen, { quad: guess, ok: false } while it is hidden and being
+ * looked for (the runner gives up after a while and fills found gaps smoothly).
  */
 export function makeTracker(plane) {
-  let prev = null, pts = [], quad = null, n0 = 0;
+  let prev = null, pts = [], quad = null, n0 = 0, vel = null, last = null, lostN = 0, guess = null;
+  const ap = plane ? homApply : simApply;
+  const minIn = () => Math.max(plane ? 5 : 3, n0 * 0.15);
+  const fitOf = (A, B) => {
+    let fit = A.length / 2 >= (plane ? 6 : 3) ? ransac(A, B, plane) : null;
+    if (!fit && plane && A.length / 2 >= 3) fit = ((r) => r && { M: simToHom(r.M), inliers: r.inliers })(ransac(A, B, false));   // too few for perspective: move/size/turn
+    return fit;
+  };
+  const cent = (q) => [(q[0] + q[2] + q[4] + q[6]) / 4, (q[1] + q[3] + q[5] + q[7]) / 4];
+  const remember = (P) => {   // templates of the points from this good frame
+    const T = [];
+    for (let i = 0; i < pts.length && T.length < 50; i += 2) { const t = cutTemplate(P[0], pts[i], pts[i + 1]); if (t) T.push([pts[i], pts[i + 1], t]); }
+    last = { quad: quad.slice(), T };
+  };
   return {
     start(P, q) {
-      prev = P; quad = q.slice();
+      prev = P; quad = q.slice(); lostN = 0; vel = [0, 0];
       pts = goodPoints(P[0], quad, 60, Math.max(5, Math.min(P[0].w, P[0].h) / 60));
       n0 = pts.length / 2;
+      remember(P);
       return n0 >= (plane ? 6 : 3);
     },
     step(P) {
-      const moved = lkTrack(prev, P, pts);
-      const A = [], B = [];
-      moved.forEach((p, i) => { if (p) { A.push(pts[2 * i], pts[2 * i + 1]); B.push(p[0], p[1]); } });
-      let fit = A.length / 2 >= (plane ? 6 : 3) ? ransac(A, B, plane) : null;
-      if (!fit && plane && A.length / 2 >= 3) fit = ((r) => r && { M: simToHom(r.M), inliers: r.inliers })(ransac(A, B, false));   // too few for perspective: move/size/turn
-      if (!fit || fit.inliers.length < Math.max(plane ? 5 : 3, n0 * 0.15)) { prev = P; return null; }
-      const M = fit.M, ap = plane ? homApply : simApply;
-      quad = Array.from({ length: 4 }, (_, i) => ap(M, quad[2 * i], quad[2 * i + 1])).flat();
-      pts = fit.inliers.flatMap((i) => [B[2 * i], B[2 * i + 1]]);
-      if (pts.length / 2 < n0 * 0.6) pts = pts.concat(goodPoints(P[0], quad, Math.max(0, 60 - pts.length / 2), Math.max(5, Math.min(P[0].w, P[0].h) / 60), pts));   // fresh points inside the frame
+      if (lostN === 0) {
+        const moved = lkTrack(prev, P, pts);
+        const A = [], B = [];
+        moved.forEach((p, i) => { if (p) { A.push(pts[2 * i], pts[2 * i + 1]); B.push(p[0], p[1]); } });
+        const fit = fitOf(A, B);
+        if (fit && fit.inliers.length >= minIn()) {
+          const c0 = cent(quad);
+          quad = Array.from({ length: 4 }, (_, i) => ap(fit.M, quad[2 * i], quad[2 * i + 1])).flat();
+          const c1 = cent(quad); vel = [c1[0] - c0[0], c1[1] - c0[1]];
+          pts = fit.inliers.flatMap((i) => [B[2 * i], B[2 * i + 1]]);
+          // fresh points only while the fit is clean: a hand coming over the object must not lend its own corners
+          if (pts.length / 2 < n0 * 0.6 && fit.inliers.length / (A.length / 2) > 0.7) pts = pts.concat(goodPoints(P[0], quad, Math.max(0, 60 - pts.length / 2), Math.max(5, Math.min(P[0].w, P[0].h) / 60), pts));
+          prev = P;
+          if (fit.inliers.length / (A.length / 2) > 0.6) remember(P);   // keep the look of the object up to date
+          return { quad: quad.slice(), ok: true };
+        }
+        lostN = 0; guess = last.quad.slice();
+      }
+      // hidden: glide on with the last speed (slowing down), look for the remembered pieces around the guess
+      lostN++;
+      const k = Math.pow(0.92, lostN), dx = vel[0] * k, dy = vel[1] * k;
+      guess = guess.map((v, i) => v + (i % 2 ? dy : dx));
+      const [gx, gy] = cent(guess), [lx, ly] = cent(last.quad), sx = gx - lx, sy = gy - ly;
+      const R = Math.min(60, 10 + lostN * 3), A = [], B = [];
+      for (const [x, y, T] of last.T) {
+        const [fx, fy, c] = findTemplate(P[0], T, Math.round(x + sx), Math.round(y + sy), R);
+        if (c > 0.82) { A.push(x, y); B.push(fx, fy); }
+      }
+      const fit = A.length / 2 >= Math.max(plane ? 6 : 3, last.T.length * 0.35) ? ransac(A, B, plane, 2.5) : null;
+      if (fit && fit.inliers.length >= Math.max(plane ? 6 : 3, last.T.length * 0.3)) {   // found again
+        quad = Array.from({ length: 4 }, (_, i) => ap(fit.M, last.quad[2 * i], last.quad[2 * i + 1])).flat();
+        pts = fit.inliers.flatMap((i) => [B[2 * i], B[2 * i + 1]]);
+        if (pts.length / 2 < n0 * 0.6) pts = pts.concat(goodPoints(P[0], quad, Math.max(0, 60 - pts.length / 2), Math.max(5, Math.min(P[0].w, P[0].h) / 60), pts));
+        prev = P; lostN = 0; vel = [0, 0]; remember(P);
+        return { quad: quad.slice(), ok: true, found: true };
+      }
       prev = P;
-      return quad.slice();
+      return { quad: guess.slice(), ok: false };
     },
     get points() { return pts; },
+    get hidden() { return lostN; },
   };
 }
 const simToHom = (S) => [S.a, -S.b, S.tx, S.b, S.a, S.ty, 0, 0, 1];

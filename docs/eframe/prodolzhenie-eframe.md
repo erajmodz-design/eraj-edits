@@ -30,6 +30,10 @@ clip 105 frames), `www/js/trackrun.js` (frames via mediabunny at 480 px, forward
 plane = drawn into the 4 corners (drawTransformed t.quad, mesh 10x10); mask.trk = the video's own mask rides it; trk.stab =
 Стабилизация with zoom 1.1), `editor.js` openTrackWin / openPinWin (tile on video rows; on text/photo/shape = pin to a tracked
 video). Browser test: 120 frames tracked, text pinned in the grid, mask follows, stab keeps the centre within ~1 % of the frame.
+Occlusion (owner: «в аниме рука прикрывает»): partly covered = RANSAC drops the hand's points, no fresh points while the
+fit is unclean; fully covered = the frame glides on with its last speed and 11x11 templates from the last good frame are
+looked for (NCC) every frame, found again = the hidden frames are filled smoothly; gives up after 2.5 s. Tests: 11 frames
+fully covered -> found 3 frames after the hand left, 1.2 px; half covered -> never lost; guitar clip with a fake hand 0.5 s -> all 120 frames.
 No neural net needed (owner asked). Next: owner's «собрать APK?», then the EFFECTS screen.
 
 ## REFERENCE REELS Eframe must be able to make (owner 2026-12-04, «запомни эти ролики, их тоже нужно добавить»)
