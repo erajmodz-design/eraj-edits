@@ -25,7 +25,7 @@ const zoomIO = (ka, kb, extra = {}) => (u, side) => side === "out"
 const whip = (dx, dy) => (u, side) => side === "out"
   ? { tx: dx * 0.9 * acc(u), ty: dy * 0.9 * acc(u), exp: 0.25 * Math.pow(u, 4) }
   : { tx: -dx * 0.9 * land(u), ty: -dy * 0.9 * land(u), exp: 0.3 * dec(u), sh: 0.01 };
-export const TR_CATS = [["all", "Все"], ["frames", "Кадры"], ["zoom", "Зум"], ["whip", "Хлыст"], ["rot", "Вращение"], ["light", "Свет"], ["hit", "Удар"], ["glitch", "Глитч"]];
+export const TR_CATS = [["all", "Все"], ["frames", "Кадры"], ["zoom", "Зум"], ["whip", "Хлыст"], ["rot", "Вращение"], ["light", "Свет"], ["hit", "Удар"], ["glitch", "Глитч"], ["mask", "Маска"], ["3d", "3D"]];
 export const TRANSITIONS = [
   // Кадры-вспышки (owner's 4 reference reels): 1-3 frames of another look right at the cut. fr = frames from the cut.
   { id: "manga", cat: "frames", name: "Манга", why: "На стыке кадр на миг становится чёрно-белой мангой", f: (u, side, fr) => side === "out"
@@ -75,11 +75,42 @@ export const TRANSITIONS = [
     ? { glitch: u * u, rgb: 90 * u * u } : { glitch: dec(u), rgb: 90 * dec(u), sh: 0.01 } },
   { id: "rgbtear", cat: "glitch", name: "RGB-разрыв", why: "Цвет разъезжается на стыке и собирается", f: (u, side) => side === "out"
     ? { rgb: 100 * u * u, sc: 1 + 0.08 * u } : { rgb: 100 * dec(u), sh: 0.012 } },
+  // the earlier set, back by the owner's wish (2026-12-04), redone with the pro recipe: short, accelerating into the cut,
+  // landing with a settle, blur from the real speed, exposure instead of white boxes, mirrored edges
+  { id: "hyper", cat: "zoom", name: "Гиперпрыжок", why: "Очень сильный зум с копиями: прыжок в новую сцену", f: (u, side) => side === "out"
+    ? { sc: 1 + 2.4 * acc(u), echo: u * u, exp: 0.8 * Math.pow(u, 4), rgbK: 0.4 } : { sc: 1 + 1.4 * pos(land(u)), echo: dec(u), exp: 0.8 * dec(u), sh: 0.014 } },
+  { id: "zback", cat: "zoom", name: "Отдаление", why: "Камера отъезжает, новый кадр приезжает из глубины", f: (u, side) => side === "out"
+    ? { sc: 1 + 0.3 * acc(u), exp: 0.3 * Math.pow(u, 4) } : { sc: 1 + 1.4 * pos(land(u)), exp: 0.5 * dec(u), sh: 0.01 } },
+  { id: "dash", cat: "whip", name: "Рывок", why: "Короткий резкий сдвиг с толчком зума", f: (u, side) => side === "out"
+    ? { tx: -0.35 * acc(u), sc: 1 + 0.2 * acc(u) } : { tx: 0.35 * land(u), sc: 1 + 0.15 * pos(land(u)), sh: 0.012 } },
+  { id: "turn", cat: "rot", name: "Поворот", why: "Кадр поворачивается на четверть и встаёт", f: (u, side) => side === "out"
+    ? { rot: 90 * acc(u), sc: 1 + 0.3 * acc(u) } : { rot: -90 * land(u), sc: 1 + 0.25 * pos(land(u)), exp: 0.25 * dec(u), sh: 0.01 } },
+  { id: "whirl", cat: "rot", name: "Вихрь", why: "Сильный вихрь с цветом: магия, удар", f: (u, side) => side === "out"
+    ? { rot: 180 * acc(u), sc: 1 + 0.5 * acc(u), rgbK: 0.4 } : { rot: -180 * land(u), sc: 1 + 0.4 * pos(land(u)), rgbK: 0.4, exp: 0.3 * dec(u), sh: 0.012 } },
+  { id: "roll", cat: "rot", name: "Кувырок", why: "Полный оборот с зумом: переход на дроп", f: (u, side) => side === "out"
+    ? { rot: 360 * acc(u), sc: 1 + 0.8 * acc(u) } : { rot: -360 * land(u), sc: 1 + 0.6 * pos(land(u)), exp: 0.3 * dec(u), sh: 0.012 } },
+  { id: "flzoom", cat: "light", name: "Вспышка-зум", why: "Засвет и толчок зума: самый сильный акцент", f: (u, side) => side === "out"
+    ? { exp: 1.5 * u * u, sc: 1 + 0.35 * acc(u) } : { exp: 1.5 * dec(u), sc: 1 + 0.3 * pos(land(u)), sh: 0.015 } },
+  { id: "white", cat: "light", name: "В белое", why: "Уходит в белый и выходит из него", f: (u, side) => side === "out"
+    ? { white: u * u, exp: 0.6 * u } : { white: dec(u), exp: 0.6 * dec(u) } },
+  { id: "noise", cat: "glitch", name: "Помехи", why: "Помехи ТВ и дрожь: старый экран, крипота", f: (u, side) => side === "out"
+    ? { glitch: 0.6 * u, rgb: 40 * u, tv: u, sh: 0.01 } : { glitch: 0.6 * dec(u), rgb: 40 * dec(u), tv: dec(u), sh: 0.01 } },
+  { id: "iris", cat: "mask", name: "Круг", why: "Кадр быстро сжимается в круг, новый раскрывается из него", f: (u, side) => side === "out"
+    ? { iris: 1 - acc(u), sc: 1 + 0.15 * acc(u) } : { iris: 1 - dec(u), sc: 1 + 0.2 * pos(land(u)), exp: 0.3 * dec(u) } },
+  { id: "wipe", cat: "mask", name: "Шторка", why: "Чёрная шторка закрывает кадр и открывает новый", f: (u, side) => side === "out"
+    ? { wipe: acc(u), wang: 0 } : { wipe: dec(u), wang: 180, sh: 0.008 } },
+  { id: "wdiag", cat: "mask", name: "Разрез", why: "Шторка по диагонали: резче и современнее", f: (u, side) => side === "out"
+    ? { wipe: acc(u), wang: 35 } : { wipe: dec(u), wang: 215, sh: 0.008 } },
+  { id: "flip", cat: "3d", name: "Переворот", why: "Кадр переворачивается как карточка", f: (u, side) => side === "out"
+    ? { sx: Math.max(0.02, 1 - acc(u)), dark: 0.4 * acc(u) } : { sx: Math.max(0.02, 1 - dec(u)), dark: 0.4 * dec(u) } },
+  { id: "cube", cat: "3d", name: "Куб", why: "Кадры поворачиваются гранями куба", f: (u, side) => side === "out"
+    ? { sx: Math.max(0.02, 1 - 0.98 * acc(u)), tx: -0.5 * acc(u), dark: 0.5 * acc(u), noWrap: 1 }
+    : { sx: Math.max(0.02, 1 - 0.98 * dec(u)), tx: 0.5 * dec(u), dark: 0.5 * dec(u), noWrap: 1 } },
+  { id: "tunnel", cat: "3d", name: "Туннель", why: "Пролёт сквозь кадр: копии уходят в глубину", f: (u, side) => side === "out"
+    ? { sc: 1 + 2.2 * acc(u), echo: u, exp: 0.5 * Math.pow(u, 4) } : { sc: 1 + 1.2 * pos(land(u)), echo: dec(u), exp: 0.5 * dec(u), sh: 0.01 } },
 ];
 // old projects: the removed «детские» ones fall back to the closest pro one (owner: убрать нахрен)
-const OLD = { hyper: "zhit", zrot: "zspin", zback: "zhit", swl: "whl", swr: "whr", swu: "whu", swd: "whd", dash: "whl", diag: "smear",
-  turn: "spin", whirl: "spin", roll: "spin", flzoom: "flash", white: "flash", blocks: "glitch", noise: "glitch",
-  iris: "zhit", wipe: "whl", wdiag: "smear", flip: "spin", cube: "whl", tunnel: "zhit" };
+const OLD = { zrot: "zspin", swl: "whl", swr: "whr", swu: "whu", swd: "whd", diag: "smear", blocks: "glitch" };
 export const trById = (id) => TRANSITIONS.find((x) => x.id === id) || TRANSITIONS.find((x) => x.id === OLD[id]);
 const A_PART = 0.35;   // of the length: 0.4 s = 0.14 s leaving + 0.26 s landing
 
