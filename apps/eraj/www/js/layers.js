@@ -276,7 +276,7 @@ export function drawMain(ctx, clip, src, local, W, H) {
  * ({ img, w, h }), ignored for text, shapes and 3D.
  */
 export function drawLayer(ctx, l, W, H, t, source) {
-  if (l.type === "audio" || l.hidden) return null;   // eye off: not drawn, not exported
+  if (l.type === "audio" || l.type === "fx" || l.hidden) return null;   // eye off: not drawn, not exported
   l = layerAt(l, t - l.start);
   const box = layerBox(ctx, l, W, H);
   const st = animState(l.anim, t - l.start);

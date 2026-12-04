@@ -17,6 +17,8 @@ import { isNative, Media, Gallery, App, Proxy } from "./native.js";
 import { reverseMedia } from "./reverse.js";
 import { velFrames, forgetVelMedia } from "./mbframes.js";
 import { flowBlur, flowLive } from "./flowblur.js";
+import { TRANSITIONS, TR_CATS, trById, trStateOf, drawTr } from "./transitions.js";
+import { FX_KINDS, FX_ORDER, FX_SOON, newFxLayer, applyFx, fxDefaults } from "./fxlayers.js";
 import { bfxOn, bfxRender, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset } from "./blurfx.js";
 let bfxCv = null;
 /** A cleared frame-size picture to draw one layer into (for the blur effect). */
@@ -50,6 +52,17 @@ const getClip = () => (sel?.type === "clip" ? project.clips.find((c) => c.id ===
 const getLayer = () => (sel?.type === "layer" ? project.layers.find((l) => l.id === sel.id) : null);
 
 const ICON = {
+  trjoint: '<path d="M4 8h12l-3-3M20 16H8l3 3"/>',
+  fxlayer: '<path d="M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4z"/><path d="M4 19h16"/><path d="M7 16v6M17 16v6" stroke-dasharray="2 2"/>',
+  shake: '<rect x="7" y="6" width="10" height="12" rx="2"/><path d="M3 9v6M21 9v6M5 7l-1 2M19 17l1-2"/>',
+  rgb: '<circle cx="9" cy="10" r="5"/><circle cx="15" cy="10" r="5" stroke-dasharray="2.5 2"/><circle cx="12" cy="15" r="5" stroke-dasharray="1 2"/>',
+  zoomblur: '<circle cx="12" cy="12" r="2.5"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/>',
+  echo: '<rect x="8" y="8" width="8" height="8" rx="1.5"/><rect x="5" y="5" width="14" height="14" rx="2.5" stroke-dasharray="2 2.5"/><rect x="2" y="2" width="20" height="20" rx="3.5" stroke-dasharray="1 3"/>',
+  zap: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  glitch: '<path d="M3 6h12M7 10h14M3 14h9M9 18h12"/>',
+  wave: '<path d="M2 12c3-5 5-5 7 0s4 5 7 0 4-5 6 0"/>',
+  vignette: '<rect x="3" y="5" width="18" height="14" rx="3"/><ellipse cx="12" cy="12" rx="5" ry="3.5"/>',
+  tv: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M8 2l4 4 4-4M6 11h12M6 14h12"/>',
   grid: '<rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M12 3v18M3 12h9" />',
   mblur: '<circle cx="15" cy="12" r="5" /> <path d="M3 9h6M2 12h6M3 15h6" />',
   done: '<path d="M20 6 9 17l-5-5" />',
@@ -457,11 +470,14 @@ function draw() {
   };
   for (const l of project.layers) {
     if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
+    if (l.type === "fx") { applyFx(ctx, l, t - l.start, (k) => getProp(l, "fx." + k, t - l.start), project.fps, project.background, playing); continue; }   // Эффект-слой
     const src = srcOf(l);
     if (l.type === "media" && !src) continue;
     // Блюр-эффект (blurfx.js): the layer is drawn into a frame-size picture first, then smeared in one GPU pass
     const fxA = bfxOn(l) && !(mbShow.hold && mbShow.id === l.id) ? getProp(l, "bfx.amt", t - l.start) : 0;
-    const dc = fxA > 0.5 || (fxA > 0 && l.bfx.type === "rgb") ? bfxScratch(ctx.canvas) : ctx;
+    const trS = trStateOf(l, t, project.layers, project.fps);   // Переход на стыке: this piece's half of it
+    const useFx = fxA > 0.5 || (fxA > 0 && l.bfx.type === "rgb");
+    const dc = useFx || trS ? bfxScratch(ctx.canvas) : ctx;
     const m = l.matte?.id && project.layers.find((x) => x.id === l.matte.id && x.id !== l.id);
     if (m) drawMatted(dc, l, m, W, H, t, src, m.type === "media" ? srcOf(m) : null);
     else if (mbOn(l) && mbShow.hold && mbShow.id === l.id) drawLayer(dc, l, W, H, t, src);   // finger held on the picture: before (no blur)
@@ -484,7 +500,11 @@ function draw() {
       drawLayerMB(dc, l, W, H, t, srcs, { fps: project.fps, max: 12 });
     }
     else drawLayer(dc, l, W, H, t, src);
-    if (dc !== ctx) ctx.drawImage(bfxRender(dc.canvas, l.bfx, fxA, playing || performance.now() < mbQuietUntil), 0, 0, ctx.canvas.width, ctx.canvas.height);
+    if (dc !== ctx) {
+      const lite = playing || performance.now() < mbQuietUntil;
+      const pic = useFx ? bfxRender(dc.canvas, l.bfx, fxA, lite) : dc.canvas;
+      if (trS) drawTr(ctx, pic, trS, lite); else ctx.drawImage(pic, 0, 0, ctx.canvas.width, ctx.canvas.height);
+    }
   }
   if (snapGuides && (snapGuides.v || snapGuides.h)) {
     ctx.save(); ctx.strokeStyle = SNAP_RED; ctx.lineWidth = Math.max(1.5, W / 400);
@@ -727,10 +747,11 @@ function renderTimeline() {
   for (const l of [...project.layers].reverse()) { const k = laneOf(l), r = rows.find((x) => x.key === k); if (r) r.items.push(l); else rows.push({ key: k, items: [l] }); }
   const fresh = new Set(rows.filter((r) => knownRows && !knownRows.has(r.key)).map((r) => r.key));
   knownRows = new Set(rows.map((r) => r.key));
-  const ICO = { text: "text", shape: "spark", shape3d: "cube", model3d: "bones", audio: "audio", media: "media" };
+  const ICO = { text: "text", shape: "spark", shape3d: "cube", model3d: "bones", audio: "audio", media: "media", fx: "fxlayer" };
   const barOf = (l) => {
     const on = sel?.type === "layer" && sel.id === l.id;
-    const label = l.type === "text" ? escapeHtml(l.text.split("\n")[0]).slice(0, 24)
+    const label = l.type === "fx" ? `<i class="fx-ic">${svg("fxlayer")}</i>${FX_KINDS[l.fx?.kind]?.name || "Эффект"}`
+      : l.type === "text" ? escapeHtml(l.text.split("\n")[0]).slice(0, 24)
       : l.type === "shape3d" ? `3D ${SHAPES.find((s) => s.id === l.obj.shape)?.name || ""}`
       : l.type === "model3d" ? "3D-модель"
       : l.type === "shape" ? (SHAPES_2D.find((s) => s.id === l.shape)?.name || "Фигура")
@@ -738,14 +759,14 @@ function renderTimeline() {
       : l.drawing ? "Рисунок" : l.fit ? (l.kind === "video" ? "Видео" : "Фото") : "Наложение";
     const bg = l.type === "media" ? `background-image:url(${l.thumb})` : "";
     const thumb = l.type === "media" && l.thumb ? `<i class="lthumb" style="background-image:url(${l.thumb})"></i>` : `<i class="lthumb ico">${svg(ICO[l.type] || "media")}</i>`;
-    return { thumb, html: `<div class="lbar ${l.type} ${on ? "sel" : ""} ${on && l.id !== lastSelDrawn ? "fresh-sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${l.rev ? `<i class="rev-mark">${svg("reverse")}</i>` : ""}${label}</span>${revJob?.lid === l.id && revJob.hidden ? revBadge() : ""}${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>` };
+    return { thumb, html: `<div class="lbar ${l.type} ${on ? "sel" : ""} ${on && l.id !== lastSelDrawn ? "fresh-sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${l.rev ? `<i class="rev-mark">${svg("reverse")}</i>` : ""}${label}</span>${revJob?.lid === l.id && revJob.hidden ? revBadge() : ""}${on && l.id !== trEditId ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>` };
   };
   $("#layer-rows").innerHTML = rows.map(({ key, items }) => {
     const first = items[0], on = items.some((l) => sel?.type === "layer" && sel.id === l.id), bars = items.map(barOf);
     const byTime = [...items].sort((a, b) => a.start - b.start);   // joints between pieces end to end (CapCut's transition marks)
     const isSel = (x) => sel?.type === "layer" && sel.id === x.id;   // the selected piece shows its trim handles there instead
-    const joints = byTime.slice(1).filter((l, i) => Math.abs(byTime[i].start + byTime[i].duration - l.start) < 1.5 / project.fps && !isSel(l) && !isSel(byTime[i]))
-      .map((l) => `<button class="ljoint" data-joint="${l.id}" style="left:${half + l.start * pxPerSec}px" aria-label="Переход"><i></i></button>`).join("");
+    const joints = byTime.slice(1).filter((l, i) => Math.abs(byTime[i].start + byTime[i].duration - l.start) < 1.5 / project.fps && ((!isSel(l) && !isSel(byTime[i])) || l.id === trEditId))
+      .map((l) => `<button class="ljoint ${l.tr && trById(l.tr.id) ? "has-tr" : ""}" data-joint="${l.id}" style="left:${half + l.start * pxPerSec}px" aria-label="Переход">${l.tr && trById(l.tr.id) ? svg("trjoint") : "<i></i>"}</button>`).join("");
     return `<div class="lrow ${on ? "cur" : ""} ${items.every((l) => l.hidden) ? "off" : ""} ${fresh.has(key) ? "row-in" : ""}" data-row="${key}">
       <div class="lhead"><button class="leye" data-eye="${first.id}" aria-label="Показать или скрыть">${svg(first.hidden ? "eyeoff" : "eye")}</button>${bars[0].thumb}</div>
       ${bars.map((b) => b.html).join("")}${joints}
@@ -918,7 +939,8 @@ function onTrackClick(e) {
 
 function onLayerRowClick(e) {
   if (Date.now() - trimEndAt < 300 || e.target.closest("[data-trim]") || e.target.closest("[data-grip]")) return;
-  if (e.target.closest("[data-joint]")) { ui.buzz(); return ui.toast("Переходы между кусками — скоро"); }
+  const jt = e.target.closest("[data-joint]");
+  if (jt) { ui.buzz(); const b = project.layers.find((x) => x.id === jt.dataset.joint); return b && openTrWin(b); }
   const eye = e.target.closest("[data-eye]");
   if (eye) {   // eye off: stays on its row, but not drawn, not exported, muted (correction 6)
     ui.buzz();
@@ -1018,6 +1040,9 @@ function updateSelBar() {
     $("#obj-name").textContent = "Звук";
     tools = [["split", "split", "Разрезать"], ["volume", "volume", "Громкость"],
       SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")];
+  } else if (layer.type === "fx") {   // Эффект-слой: changes everything under it
+    $("#obj-name").textContent = FX_KINDS[layer.fx?.kind]?.name || "Эффект";
+    tools = [["fxedit", "adjust", "Настройки"], ["fxswap", "fxlayer", "Другой эффект"], ["up", "up", "Выше"], ["down", "down", "Ниже"]];
   } else if (layer.type === "media" && !layer.drawing) {   // video/photo rows: everything the old main track had
     const v = layer.kind === "video";
     $("#obj-name").textContent = layer.fit ? (v ? "Видео" : "Фото") : "Наложение";
@@ -1048,7 +1073,7 @@ function updateSelBar() {
   const it = clip || layer, isVid = it.kind === "video" || it.type === "audio";
   // owner 2026-11-30: the short Перемещение pill takes the cut buttons' place; the cut + glue buttons get the pill's row
   const q = [...(isVid ? [["speed", "speedo", "Скорость"]] : []), ...(isVid ? [["mute", "mute", it.muted ? "Включить звук" : "Без звука"]] : [])];
-  const pill = layer?.type === "audio" ? "" : `<button class="move-pill short" data-tool="transform">${svg("size")}<span>Перемещение</span></button>`;
+  const pill = layer?.type === "audio" || layer?.type === "fx" ? "" : `<button class="move-pill short" data-tool="transform">${svg("size")}<span>Перемещение</span></button>`;
   const btn = ([id, ic, name]) => `<button data-tool="${id}" class="${id === "mute" && it.muted ? "on" : ""}${id === "magnet" && project.magnet ? " mag-on" : ""}" aria-label="${name}">${svg(ic)}</button>`;
   $("#obj-quick").innerHTML = pill;   // top row: only Перемещение (owner); speed, sound and the key went down to the cut row
   const keyBtn = it.type === "audio" ? "" : `<button data-tool="key" id="kf-btn" class="kf-btn star-btn" aria-label="Ключ на всё">${STAR_SVG}</button>`;
@@ -1108,7 +1133,7 @@ function setupStageGestures() {
       const p = toFrame(e), ctx = canvas().getContext("2d");
       const W = canvas().width, H = canvas().height;
       const inside = p.x >= 0 && p.y >= 0 && p.x <= W && p.y <= H;   // beside the picture nothing is picked, only a pinch or a deselect
-      const hit = (l) => inside && l.type !== "audio" && layerActive(l, t) && hitLayer(ctx, layerAt(l, t - l.start), W, H, p.x, p.y);
+      const hit = (l) => inside && l.type !== "audio" && l.type !== "fx" && layerActive(l, t) && hitLayer(ctx, layerAt(l, t - l.start), W, H, p.x, p.y);
       let target = getLayer();
       if (!(target && hit(target))) target = [...project.layers].reverse().find(hit) || null;
       if (target && getLayer() && getLayer() !== target) {
@@ -2464,7 +2489,7 @@ function stagger(el) {
 function targetItem() {
   const sel_ = getLayer() || getClip();
   if (sel_) return sel_;
-  const hit = [...project.layers].reverse().find((l) => l.type !== "audio" && !l.hidden && layerActive(l, t));
+  const hit = [...project.layers].reverse().find((l) => l.type !== "audio" && l.type !== "fx" && !l.hidden && layerActive(l, t));
   if (!hit) return null;
   select({ type: "layer", id: hit.id });
   return hit;
@@ -2600,6 +2625,11 @@ function renderAddTab(force = false) {
       ...SHAPES.map((x) => `<button class="obj3" data-obj="${x.id}"><img src="${thumb3D(x.id, ap3DMat)}" alt="">${x.name}</button>`)];
     body.innerHTML = `<div class="mat-row">${mats}</div>` + pagesHtml(chunk(objs, 10).map((p) => p.join("")), "cols5");
   }
+  if (apTab === "fx") {   // Эффект-слой (owner 2026-12-04, like Blurrr): a bar over the video from the line
+    body.innerHTML = `<div class="fx-add">${FX_ORDER.map((k) => `<button data-fxk="${k}"><i>${svg(FX_KINDS[k].ic)}</i>${FX_KINDS[k].name}</button>`).join("")}
+      ${FX_SOON.map(([n, ic]) => `<button class="soon" data-fxsoon="${n}"><i>${svg(ic)}</i>${n}</button>`).join("")}</div>
+      <p class="fx-add-note">Эффект действует на всё, что под полоской</p>`;
+  }
   if (apTab === "tpl") {
     const anims = ANIMS.filter((x) => x.id !== "none").map((x) => `<button data-tpl="${x.id}"><i class="tpl-${x.id}"></i>${x.name}</button>`);
     body.innerHTML = pagesHtml(chunk(anims, 8).map((p) => `<div class="tpl-row">${p.join("")}</div>`), "block");
@@ -2640,6 +2670,15 @@ async function onAddPanel(e) {
     if (ap.dataset.ap === "music") return pickAudio();
     return pickMedia(ap.dataset.ap);
   }
+  const fxk = e.target.closest("[data-fxk]");
+  if (fxk) {
+    ui.buzz(); closeAddPanel();
+    const kind = fxk.dataset.fxk, tl = total();
+    const start = Math.max(0, Math.min(t, tl - 0.2)), dur = Math.max(0.3, Math.min(kind === "shake" ? 1.5 : 2, (tl || 2) - start));
+    addLayer(Object.assign(newFxLayer(kind, start, dur), {}));
+    return openFxWin(getLayer());
+  }
+  if (e.target.closest("[data-fxsoon]")) { ui.buzz(); return ui.toast("Скоро: делаем по порядку"); }
   const mat = e.target.closest("[data-mat]");
   if (mat) { ui.buzz(); ap3DMat = mat.dataset.mat; return renderAddTab(true); }
   if (e.target.closest("[data-model3d]")) { ui.buzz(); closeAddPanel(); return pickModel(); }
@@ -3245,7 +3284,7 @@ function openMask(item) {
   };
   ov.onpointerup = ov.onpointercancel = (e) => { pts.delete(e.pointerId); if (!pts.size) { if (drag) commit(); drag = null; } };
   const pickLayer = () => {   // «Слой»: which layer cuts this object
-    const opts = project.layers.filter((l) => l.id !== item.id && l.type !== "audio");
+    const opts = project.layers.filter((l) => l.id !== item.id && l.type !== "audio" && l.type !== "fx");
     layersEl.innerHTML = opts.length ? `<button data-mlayer="">Нет</button>` + opts.map((l, i) => `<button data-mlayer="${i + 1}" class="${item.matte?.id === l.id ? "on" : ""}"></button>`).join("")
       : `<p class="mk-hint">Добавь сверху текст или фигуру — видео будет видно только внутри неё</p>`;
     opts.forEach((l, i) => { layersEl.querySelectorAll("[data-mlayer]")[i + 1].textContent = layerName(l); });   // user text only as textContent
@@ -3604,6 +3643,13 @@ function onPick(e) {
   ui.buzz();
   const [kind, v] = b.dataset.pick.split(/:(.*)/s);
   const target = $("#sheet-pick")._target;
+  if (kind === "fxk" && target?.type === "fx") {   // Другой эффект: same bar, new kind with its first template
+    const K = FX_KINDS[v]; if (!K) return;
+    for (const box of [target.kf, target.bk]) if (box) for (const k of Object.keys(box)) if (k.startsWith("fx.")) delete box[k];
+    target.fx = { kind: v, preset: K.presets[0][0], ...fxDefaults(v), ...K.presets[0][2] };
+    commit(); closePick(); renderTimeline(); updateSelBar?.();
+    return openFxWin(target);
+  }
   if (kind === "mirror" && target) { const k = v === "x" ? "flipX" : "flipY"; target[k] = !target[k]; commit(); draw(); return lookTool("mirror", target); }
   if (kind === "blend" && target) { target.blend = v === "source-over" ? undefined : v; commit(); draw(); return lookTool("blend", target); }
   if (kind === "filter" && target) {
@@ -4086,6 +4132,8 @@ async function layerTool(tool, l) {
     l.start = to; commit(); renderTimeline?.(); seek(l.start + 0.01);
     return ui.toast(`Прилеплено к ${to.toFixed(2)} с`);
   }
+  if (tool === "fxedit") return openFxWin(l);
+  if (tool === "fxswap") return openFxSwap(l);
   if (tool === "adjust") return openAdjust(l);
   if (tool === "filters") return openFilters(l);
   if (tool === "mask") return openMask(l);
@@ -4356,7 +4404,7 @@ let rowPaint = null;
    or apply it to every object that has this section. Each section = some fields + its keys (kf/bk). */
 const ADJ_LOOK = ["look", "lookAmt", "cube", "cubeAmt"];
 const filtKeys = (x) => [...ADJ_LOOK, ...Object.keys(FILTERS.find((f) => f.id === x?.filter)?.a || {})];
-const visual = (x) => x.type !== "audio";
+const visual = (x) => x.type !== "audio" && x.type !== "fx";
 const SEC = {
   fx: { name: "Фильтры", kf: (k) => k === "adj.lookAmt" || k === "adj.cubeAmt", open: (x) => openFilters(x),
     get: (x) => ({ filter: x.filter, adjust: Object.fromEntries(filtKeys(x).filter((k) => x.adjust?.[k] != null).map((k) => [k, x.adjust[k]])) }),
@@ -5248,6 +5296,199 @@ function mbOwn() {   // strict: only known keys with numbers / known words survi
     phase: ["back", "center", "fwd"].includes(p?.phase) ? p.phase : "center", q: ["auto", "4", "8", "16"].includes(String(p?.q)) ? String(p.q) : "auto",
     thr: num(p?.thr, 0, 100, 0), rgb: num(p?.rgb, 0, 100, 0), edge: p?.edge === "mirror" ? "mirror" : "clamp" }));
 }
+/* ---------- Эффект-слой window (owner 2026-12-04: easy on top - templates + 3 main sliders; full control under «Ещё»).
+   Every slider writes "fx.<p>" through setProp, so the star keys it and the curves work like everywhere else. ---------- */
+let fxAdv = false;
+function fxThumbBase(l) {   // the frame under the effect, without it
+  const was = l.hidden; l.hidden = true; draw(); l.hidden = was;
+  const c = $("#stage canvas") || document.querySelector(".stage-wrap canvas");
+  const tw = 160, th = Math.max(1, Math.round(tw * project.height / project.width));
+  const b = document.createElement("canvas"); b.width = tw; b.height = th;
+  if (c) b.getContext("2d").drawImage(c, 0, 0, tw, th);
+  draw();
+  return b;
+}
+function openFxWin(l) {
+  const K = FX_KINDS[l.fx?.kind]; if (!K) return;
+  const local = () => localOf(l), fps = project.fps;
+  const val = (k) => getProp(l, "fx." + k, local());
+  const P = Object.fromEntries(K.params.map((x) => [x[0], x]));
+  const stepOf = (k) => (P[k][3] - P[k][2] <= 3 ? 0.05 : P[k][3] - P[k][2] <= 12 ? 0.1 : 1);
+  const perOf = (k) => Math.max(3, Math.min(14, 560 / ((P[k][3] - P[k][2]) / stepOf(k))));
+  const fmt = (k) => { const v = val(k), st = stepOf(k); return `${st < 1 ? v.toFixed(st < 0.1 ? 2 : 1).replace(".", ",") : Math.round(v)}${P[k][5]}`; };
+  let pick = K.params[0][0];
+  const base = fxThumbBase(l);
+  const thumb = (pr) => {
+    const c = document.createElement("canvas"); c.width = base.width; c.height = base.height;
+    const x = c.getContext("2d"); x.drawImage(base, 0, 0);
+    const p = { ...fxDefaults(l.fx.kind), ...pr[2] };
+    applyFx(x, { fx: { kind: l.fx.kind } }, l.fx.kind === "shake" ? 0.05 : 0.2, (k) => p[k], fps, project.background, false);
+    return c.toDataURL("image/jpeg", 0.7);
+  };
+  const imgs = K.presets.map(thumb);
+  const main = K.params.filter((x) => x[6]), rest = K.params.filter((x) => !x[6]);
+  const chip = (x) => `<button data-fxp="${x[0]}">${x[1]}<b></b></button>`;
+  openMkWindow(l, {
+    title: K.name,
+    html: `<div class="mw-body fxw">
+      <div class="bfx-tiles fx-tiles">${K.presets.map((pr, i) => `<button data-fxpre="${pr[0]}"><img src="${imgs[i]}" alt=""><span>${escapeHtml(pr[1])}</span></button>`).join("")}</div>
+      <div class="mk-chips fx-main">${main.map(chip).join("")}</div>
+      <div class="mk-dialbox"><div class="mk-dial" id="fx-dial"><div class="mk-strip" id="fx-strip"></div></div><i class="mk-needle"></i></div>
+      ${rest.length ? `<button class="fx-more" data-fxmore="1"><span>${fxAdv ? "Скрыть" : "Ещё настройки"}</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="fx-adv ${fxAdv ? "" : "hidden"}">${rest.map(chip).join("")}</div>` : ""}
+      <p class="mk-hint" id="fx-hint"></p></div>`,
+    paint: (body) => {
+      body.querySelectorAll("[data-fxpre]").forEach((b) => b.classList.toggle("on", b.dataset.fxpre === l.fx.preset));
+      body.querySelectorAll("[data-fxp]").forEach((b) => { b.classList.toggle("on", b.dataset.fxp === pick); b.querySelector("b").textContent = fmt(b.dataset.fxp); });
+      body.querySelector(".fx-more")?.classList.toggle("open", fxAdv);
+      const dial = body.querySelector("#fx-dial"), strip = body.querySelector("#fx-strip");
+      const [, , mn, mx] = P[pick], st = stepOf(pick), per = perOf(pick), w = ((mx - mn) / st) * per;
+      if (strip.dataset.k !== pick) {
+        strip.dataset.k = pick;
+        const cw = dial.clientWidth || 360; strip.style.width = `${cw + w}px`;
+        const n = Math.round((mx - mn) / st), every = Math.max(1, Math.round(n / 40)), long = every * 5;
+        let html = "";
+        for (let i = 0; i <= n; i += every) html += `<i style="left:${cw / 2 + i * per}px" class="${i % long === 0 ? "l" : ""}"></i>`;
+        strip.innerHTML = html;
+      }
+      const want = ((Math.min(mx, Math.max(mn, val(pick))) - mn) / st) * per;
+      if (!dial._touch && Math.abs(dial.scrollLeft - want) > 1) { dial._prog = true; dial.scrollLeft = want; }
+      const pr = K.presets.find((x) => x[0] === l.fx.preset);
+      body.querySelector("#fx-hint").textContent = pr ? pr[3] : "Свои настройки. Звезда ставит ключ на все ползунки.";
+    },
+    click: (e) => {
+      const pre = e.target.closest("[data-fxpre]");
+      if (pre) {
+        const pr = K.presets.find((x) => x[0] === pre.dataset.fxpre);
+        for (const box of [l.kf, l.bk]) if (box) for (const k of Object.keys(box)) if (k.startsWith("fx.")) delete box[k];
+        l.fx = { kind: l.fx.kind, preset: pr[0], ...fxDefaults(l.fx.kind), ...pr[2] };
+        return true;
+      }
+      const c = e.target.closest("[data-fxp]");
+      if (c) { pick = c.dataset.fxp; return true; }
+      if (e.target.closest("[data-fxmore]")) {
+        fxAdv = !fxAdv;
+        const adv = document.querySelector("#pick-body .fx-adv"), lab = document.querySelector("#pick-body .fx-more span");
+        adv?.classList.toggle("hidden", !fxAdv); if (lab) lab.textContent = fxAdv ? "Скрыть" : "Ещё настройки";
+        requestAnimationFrame(() => { const h = $("#sheet-pick .sheet")?.offsetHeight || 300; $("#screen-editor").style.setProperty("--mk-h", `${h}px`); fitStage(); });
+        return true;
+      }
+      return false;
+    },
+    reset: () => {
+      for (const box of [l.kf, l.bk]) if (box) for (const k of Object.keys(box)) if (k.startsWith("fx.")) delete box[k];
+      l.fx = { kind: l.fx.kind, preset: K.presets[0][0], ...fxDefaults(l.fx.kind), ...K.presets[0][2] };
+    },
+  });
+  const dial = document.querySelector("#fx-dial");
+  dial.addEventListener("scroll", () => {
+    if (dial._prog) { dial._prog = false; return; }
+    const [, , mn, mx] = P[pick], st = stepOf(pick), per = perOf(pick);
+    const v = Math.min(mx, Math.max(mn, Math.round((mn + (dial.scrollLeft / per) * st) / st) * st));
+    if (Math.abs(val(pick) - v) > st / 2) {
+      setProp(l, "fx." + pick, +v.toFixed(3), local(), fps); l.fx.preset = null;
+      const b = document.querySelector(`#pick-body [data-fxp="${pick}"] b`); if (b) b.textContent = fmt(pick);
+      document.querySelectorAll("#pick-body [data-fxpre]").forEach((x) => x.classList.remove("on"));
+      $("#fx-hint").textContent = "Свои настройки. Звезда ставит ключ на все ползунки.";
+      draw();
+    }
+  }, { passive: true });
+  dial.addEventListener("pointerdown", () => { dial._touch = true; });
+  dial.addEventListener("pointerup", () => { dial._touch = false; commit(); renderKeyMarks(); });
+  dial.addEventListener("touchend", () => { dial._touch = false; setTimeout(() => { commit(); renderKeyMarks(); }, 300); }, { passive: true });
+}
+function openFxSwap(l) {
+  openPick("Другой эффект", `<div class="fx-add">${FX_ORDER.map((k) => `<button data-pick="fxk:${k}" class="${k === l.fx.kind ? "on" : ""}"><i>${svg(FX_KINDS[k].ic)}</i>${FX_KINDS[k].name}</button>`).join("")}</div>`);
+  $("#sheet-pick")._target = l;
+}
+
+/* ---------- Переходы (owner 2026-12-04): tap the joint mark between two pieces on one row. Tiles show the
+   transition between HIS two pieces (A's last frame leaving, B's first arriving); the picture plays it once. ---------- */
+let trCat = "all", trPlayTimer = 0, trEditId = null;
+const prevPiece = (b) => project.layers.find((x) => x !== b && Math.abs(x.start + x.duration - b.start) < 1.5 / project.fps && laneOf(x) === laneOf(b));
+async function grabFrame(at) {
+  await seek(at, { scroll: false });
+  await new Promise((r) => setTimeout(r, 380));
+  draw();
+  const c = $("#stage canvas") || document.querySelector(".stage-wrap canvas");
+  const w = 192, h = Math.max(1, Math.round(w * project.height / project.width));
+  const o = document.createElement("canvas"); o.width = w; o.height = h;
+  if (c) o.getContext("2d").drawImage(c, 0, 0, w, h);
+  return o;
+}
+function trTile(fa, fb, tr) {
+  const w = fa.width, h = fa.height, o = document.createElement("canvas"); o.width = w; o.height = h;
+  const x = o.getContext("2d");
+  drawTr(x, fa, { tr, side: "out", s: 0.55 }, false);
+  x.save(); x.beginPath(); x.rect(w / 2, 0, w / 2, h); x.clip();
+  drawTr(x, fb, { tr, side: "in", s: 0.55 }, false);
+  x.restore();
+  x.fillStyle = "#0E0F12"; x.fillRect(w / 2 - 1, 0, 2, h);
+  return o.toDataURL("image/jpeg", 0.72);
+}
+async function openTrWin(b) {
+  pause();
+  const a = prevPiece(b);
+  if (!a) return ui.toast("Переход ставится между кусками, которые стоят вплотную");
+  trEditId = b.id;
+  select({ type: "layer", id: b.id });   // its row (both pieces) stays above the window
+  const keep = b.tr; b.tr = null;   // frames without the transition itself
+  const fa = await grabFrame(b.start - 1 / project.fps), fb = await grabFrame(b.start + 0.02);
+  b.tr = keep;
+  const park = () => seek(Math.max(0, b.start - (b.tr?.dur ?? 0.4) / 2 - 0.05), { scroll: true });   // just before the transition: a clean frame
+  await park();
+  const DURS = [0.2, 0.4, 0.6, 1];
+  const tiles = () => TRANSITIONS.filter((x) => trCat === "all" || x.cat === trCat);
+  const imgs = new Map();
+  const imgOf = (x) => { if (!imgs.has(x.id)) imgs.set(x.id, trTile(fa, fb, x)); return imgs.get(x.id); };
+  const stripHtml = () => tiles().map((x) => `<button data-trp="${x.id}"><img src="${imgOf(x)}" alt=""><span>${escapeHtml(x.name)}</span></button>`).join("");
+  const playIt = () => {   // the picture plays the transition once, then the line comes back to the cut
+    if (!b.tr) return;
+    clearTimeout(trPlayTimer);
+    const half = b.tr.dur / 2 + 0.35;
+    seek(b.start - half, { scroll: true }).then(() => {
+      play();
+      trPlayTimer = setTimeout(() => { pause(); park(); }, half * 2000);
+    });
+  };
+  openMkWindow(b, {
+    title: "Переход",
+    html: `<div class="mw-body trw">
+      <div class="fx-tags tr-cats">${TR_CATS.map(([k, n]) => `<button data-trc="${k}">${n}</button>`).join("")}</div>
+      <div class="bfx-tiles fx-tiles tr-tiles">${stripHtml()}</div>
+      <div class="tr-row"><div class="mw-ch tr-durs">${DURS.map((d) => `<button data-trd="${d}">${String(d).replace(".", ",")} с</button>`).join("")}</div>
+        <button class="tr-all" data-trall="1">Ко всем стыкам</button></div>
+      <p class="mk-hint" id="tr-hint"></p></div>`,
+    paint: (body) => {
+      body.querySelectorAll("[data-trc]").forEach((x) => x.classList.toggle("on", x.dataset.trc === trCat));
+      body.querySelectorAll("[data-trp]").forEach((x) => x.classList.toggle("on", x.dataset.trp === b.tr?.id));
+      body.querySelectorAll("[data-trd]").forEach((x) => x.classList.toggle("on", Math.abs(+x.dataset.trd - (b.tr?.dur ?? 0.4)) < 1e-6));
+      body.querySelector(".tr-all").disabled = !b.tr;
+      const tr = b.tr && trById(b.tr.id);
+      body.querySelector("#tr-hint").textContent = tr ? tr.why : "Выбери переход: он проиграется на картинке";
+    },
+    click: (e) => {
+      const c = e.target.closest("[data-trc]");
+      if (c) { trCat = c.dataset.trc; const st = document.querySelector("#pick-body .tr-tiles"); st.innerHTML = stripHtml(); st.scrollLeft = 0; return true; }
+      const p = e.target.closest("[data-trp]");
+      if (p) { b.tr = { id: p.dataset.trp, dur: b.tr?.dur ?? 0.4 }; renderTimeline(); playIt(); return true; }
+      const d = e.target.closest("[data-trd]");
+      if (d) { if (!b.tr) b.tr = { id: "zhit", dur: 0.4 }; b.tr.dur = +d.dataset.trd; playIt(); return true; }
+      if (e.target.closest("[data-trall]") && b.tr) {
+        let n = 0;
+        for (const x of project.layers) if (x !== b && prevPiece(x)) { x.tr = { ...b.tr }; n++; }
+        renderTimeline(); ui.toast(n ? `Переход на ещё ${n} стыков` : "Других стыков нет");
+        return true;
+      }
+      return false;
+    },
+    reset: () => { delete b.tr; renderTimeline(); },
+  });
+  const hide0 = $("#sheet-pick")._onHide;
+  $("#sheet-pick")._onHide = () => { trEditId = null; clearTimeout(trPlayTimer); hide0?.(); renderTimeline(); };
+  requestAnimationFrame(() => document.querySelector("#pick-body .tr-tiles [data-trp].on")?.scrollIntoView({ inline: "center", block: "nearest" }));
+}
+
 function openMBlurWin(it) {
   moreLater("mblur", it);
   const isVid = it.type === "media" && it.kind === "video";
@@ -5665,7 +5906,7 @@ async function openTrackWin(V) {
   };
   ov.onpointerup = ov.onpointercancel = () => { drag = null; };
   const layerName = (l) => l.type === "text" ? `Текст «${String(l.text || "").slice(0, 14)}»` : { media: l.kind === "video" ? "Видео" : "Фото", shape: "Фигура", shape3d: "3D-объект", model3d: "3D-модель" }[l.type] || "Слой";
-  const others = () => project.layers.filter((l) => l.id !== V.id && l.type !== "audio");
+  const others = () => project.layers.filter((l) => l.id !== V.id && l.type !== "audio" && l.type !== "fx");
   const trkMask = () => maskList(V).findIndex((m) => m.trk);
   const ICS = (k) => `<svg viewBox="0 0 24 24">${TRK_SHAPE_IC[k]}</svg>`;
   const html = () => {

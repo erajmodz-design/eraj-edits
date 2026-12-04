@@ -2187,3 +2187,42 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .more-menu svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; flex: none; }
 @keyframes mmIn { from { opacity: 0; transform: scale(.92) translateY(6px); } }
 @keyframes mmOut { to { opacity: 0; transform: scale(.96); } }
+
+/* ---------- Эффект-слой (owner 2026-12-04) ---------- */
+.lbar.fx { background-color: #3a3048 !important; box-shadow: inset 0 0 0 1px #8f7bb033; }   /* приглушённый фиолетовый: эффект, не объект */
+.lbar.fx .fx-ic svg { width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; }
+.fx-add { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 6px; padding: 4px 2px; }
+.fx-add button { display: flex; flex-direction: column; align-items: center; gap: 5px; font: 400 11.5px Roboto, system-ui, sans-serif; color: #d9d3c7; background: none; }
+.fx-add button i { width: 54px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: #22232a; box-shadow: inset 0 0 0 1px #ffffff0d; transition: background .2s, box-shadow .2s; }
+.fx-add button svg { width: 24px; height: 24px; }
+.fx-add button.on i { box-shadow: inset 0 0 0 1.5px #e6cfa2; }
+.fx-add button.soon { opacity: .42; }
+.fx-add-note { text-align: center; font: 400 11.5px Roboto, system-ui, sans-serif; color: #928a7d; margin-top: 8px; }
+.fxw .fx-tiles { padding: 0 16px 10px; }
+.fx-tiles button { display: flex; flex-direction: column; gap: 5px; align-items: center; flex: 0 0 80px; font: 400 11.5px Roboto, system-ui, sans-serif; color: #b5ad9f; background: none; }
+.fx-tiles img { width: 80px; height: 48px; object-fit: cover; border-radius: 10px; transition: box-shadow .2s; }
+.fx-tiles button.on { color: #f3efe4; }
+.fx-tiles button.on img { box-shadow: 0 0 0 2px #e6cfa2; }
+.fx-more { display: flex; align-items: center; gap: 4px; margin: 8px auto 0; padding: 4px 10px; font: 500 12.5px Roboto, system-ui, sans-serif; color: #d8bd8a; background: none; }
+.fx-more svg { width: 16px; height: 16px; transition: transform .25s cubic-bezier(.2,.9,.3,1); }
+.fx-more.open svg { transform: rotate(180deg); }
+.fx-adv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 8px 16px 0; }
+.fx-adv button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px; border-radius: 12px; font: 400 11px Roboto, system-ui, sans-serif; color: #928a7d; background: #1f2026; transition: box-shadow .2s, background .2s; }
+.fx-adv button b { color: #f3efe4; font-weight: 600; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.fx-adv button.on { background: #2a2b31; color: #f3efe4; box-shadow: inset 0 0 0 1px #d8bd8a80; }
+.fxw .mk-hint { text-wrap: balance; }
+
+/* ---------- Переходы (owner 2026-12-04) ---------- */
+.ljoint.has-tr { width: 26px !important; height: 26px !important; margin-left: -13px !important; border-radius: 8px !important; background: #d8bd8a !important; color: #1b1813; display: grid; place-items: center; }
+.ljoint.has-tr svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.trw .tr-cats { padding: 0 16px; margin-bottom: 8px; }
+.trw .tr-tiles { padding: 0 16px 8px; }
+.tr-tiles img { width: 92px; height: 52px; }
+.tr-tiles button { flex: 0 0 92px; }
+.tr-row { display: flex; align-items: center; gap: 8px; padding: 2px 16px 0; }
+.tr-row .tr-durs { flex: 1; }
+.tr-row .tr-durs button { flex: 1; }
+.tr-all { flex: 0 0 auto; height: 32px; padding: 0 12px; border-radius: 16px; background: #24252b; color: #d9d3c7; font: 500 12.5px Roboto, system-ui, sans-serif; box-shadow: inset 0 0 0 1px #ffffff12; transition: opacity .2s; }
+.tr-all:disabled { opacity: .4; }
+#pick-body[data-title="Переход"] .mk-star { display: none; }
+.trw .mk-hint { text-wrap: balance; }
