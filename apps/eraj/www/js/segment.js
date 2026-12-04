@@ -183,3 +183,172 @@ export function cutThumb(cut, s, c) {
   x.drawImage(m, (c.width - w) / 2, (c.height - h) / 2, w, h);
   return true;
 }
+
+/* ================= «Тап по герою» (owner 2026-12-05): MobileSAM (MIT). Tap the hero once (more taps add/remove parts);
+   on video the hero is then followed frame by frame: each frame is asked with the last mask's box + a point deep inside it
+   + the last mask itself. A big jump in size (scene cut, hero gone) stops the run: tap again there. ================= */
+const SAM = 1024;
+let sam = null;
+const b64u8 = (s) => { const bin = atob(s), m = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) m[i] = bin.charCodeAt(i); return m; };
+async function samEngine() {
+  if (sam) return sam;
+  const P = plugin();
+  if (P) {
+    sam = {
+      embed: (cv) => P.samEmbed({ jpg: cv.toDataURL("image/jpeg", 0.9).split(",")[1] }),
+      async mask(pts, w, h, prev) { const r = await P.samMask({ pts, outW: w, outH: h, prev }); return { w: r.w, h: r.h, m: b64u8(r.mask), score: r.score }; },
+      free: () => P.free().catch(() => {}),
+    };
+    return sam;
+  }
+  let ort;
+  try { ort = await import("../dev/ort/ort.wasm.min.mjs"); } catch { throw new Error("Тап по герою работает в приложении на телефоне"); }
+  ort.env.wasm.wasmPaths = new URL("../dev/ort/", import.meta.url).href;
+  const enc = await ort.InferenceSession.create(new URL("../dev/sam_enc.onnx", import.meta.url).href);
+  const dec = await ort.InferenceSession.create(new URL("../dev/sam_dec.onnx", import.meta.url).href);
+  let emb = null, low = null;
+  sam = {
+    async embed(cv) {
+      const { width: w, height: h } = cv, d = cv.getContext("2d").getImageData(0, 0, w, h).data, x = new Float32Array(w * h * 3);
+      for (let i = 0; i < w * h; i++) { x[3 * i] = d[4 * i]; x[3 * i + 1] = d[4 * i + 1]; x[3 * i + 2] = d[4 * i + 2]; }
+      emb = (await enc.run({ [enc.inputNames[0]]: new ort.Tensor("float32", x, [h, w, 3]) }))[enc.outputNames[0]]; low = null;
+    },
+    async mask(pts, w, h, prev) {
+      const box = pts.some((p) => p[2] >= 2), all = box ? pts : [...pts, [0, 0, -1]];
+      const use = prev && low;
+      const r = await dec.run({ image_embeddings: emb, point_coords: new ort.Tensor("float32", Float32Array.from(all.flatMap((p) => [p[0], p[1]])), [1, all.length, 2]),
+        point_labels: new ort.Tensor("float32", Float32Array.from(all.map((p) => p[2])), [1, all.length]),
+        mask_input: use ? low : new ort.Tensor("float32", new Float32Array(256 * 256), [1, 1, 256, 256]),
+        has_mask_input: new ort.Tensor("float32", [use ? 1 : 0], [1]), orig_im_size: new ort.Tensor("float32", [h, w], [2]) });
+      low = r.low_res_masks;
+      const mk = r.masks.data, m = new Uint8Array(w * h);
+      for (let i = 0; i < m.length; i++) m[i] = Math.round(255 / (1 + Math.exp(-mk[i] * 2)));
+      return { w, h, m, score: r.iou_predictions.data[0] };
+    },
+    free() {},
+  };
+  return sam;
+}
+export function freeSam() { sam?.free(); sam = null; }
+
+const fit = (w, h, side) => { const k = Math.min(1, side / Math.max(w, h)); return [Math.max(16, Math.round(w * k)), Math.max(16, Math.round(h * k))]; };
+/** one frame of the layer's media at source second s, longest side `side` (a canvas) */
+async function frameAt(l, s, side) {
+  const c = document.createElement("canvas");
+  if (l.kind !== "video") {
+    const bm = await createImageBitmap(await getMedia(l.mediaId)); [c.width, c.height] = fit(bm.width, bm.height, side);
+    c.getContext("2d").drawImage(bm, 0, 0, c.width, c.height); bm.close?.(); return c;
+  }
+  let src;
+  try { src = await fastFrames(l.mediaId, Math.max(0, s - 0.02), s + 0.06, side); } catch { src = await slowFrames(l.mediaId, s, s + 0.01, 30, side); }
+  for await (const [, f] of src.frames()) { c.width = src.w; c.height = src.h; c.getContext("2d").drawImage(f, 0, 0, c.width, c.height); break; }
+  if (!c.width) throw new Error("кадр не прочитался");
+  return c;
+}
+
+/* tap screen: the frame under the line is looked at once, every tap asks only the fast decoder */
+let tapFrame = null;   // { key, cv, ow, oh }
+export async function tapPrepare(l, s) {
+  const key = `${l.mediaId}@${l.kind === "video" ? s.toFixed(3) : 0}`;
+  if (tapFrame?.key === key) return tapFrame;
+  const e = await samEngine(), cv = await frameAt(l, s, SAM);
+  await e.embed(cv);
+  const [ow, oh] = fit(cv.width, cv.height, S);
+  tapFrame = { key, cv, ow, oh };
+  return tapFrame;
+}
+/** taps [[u,v,label]] in parts of the frame (0..1) -> mask { w, h, m } at the 512 size */
+export async function tapMask(taps) {
+  const f = tapFrame; if (!f) throw new Error("нет кадра");
+  return (await samEngine()).mask(taps.map(([u, v, lb]) => [u * f.cv.width, v * f.cv.height, lb]), f.ow, f.oh, false);
+}
+export function tapForget() { tapFrame = null; }
+
+/* prompts from the last mask: its box and the point farthest from its edge (chamfer distance on a 64-wide grid) */
+function promptsOf(r, W, H) {
+  const gw = 64, gh = Math.max(4, Math.round((64 * r.h) / r.w)), d = new Float32Array(gw * gh);
+  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1, area = 0;
+  for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) if (r.m[y * r.w + x] > 127) { area++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (!area) return null;
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) d[gy * gw + gx] = r.m[Math.min(r.h - 1, Math.floor(((gy + 0.5) * r.h) / gh)) * r.w + Math.min(r.w - 1, Math.floor(((gx + 0.5) * r.w) / gw))] > 127 ? 1e6 : 0;
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) { const i = gy * gw + gx; if (!d[i]) continue; d[i] = Math.min(d[i], gx ? d[i - 1] + 1 : 1, gy ? d[i - gw] + 1 : 1); }
+  let bi = 0;
+  for (let gy = gh - 1; gy >= 0; gy--) for (let gx = gw - 1; gx >= 0; gx--) { const i = gy * gw + gx; if (!d[i]) continue; d[i] = Math.min(d[i], gx < gw - 1 ? d[i + 1] + 1 : 1, gy < gh - 1 ? d[i + gw] + 1 : 1); if (d[i] > d[bi]) bi = i; }
+  const kx = W / r.w, ky = H / r.h, px = (x1 - x0) * 0.08, py = (y1 - y0) * 0.08;
+  return { area, pts: [[((bi % gw) + 0.5) * (W / gw), (Math.floor(bi / gw) + 0.5) * (H / gh), 1],
+    [Math.max(0, x0 - px) * kx, Math.max(0, y0 - py) * ky, 2], [Math.min(r.w, x1 + px) * kx, Math.min(r.h, y1 + py) * ky, 3]] };
+}
+
+/**
+ * Follows the hero picked by `taps` at source second t0 over a..b (video) at fps; writes into `cut` (made if null).
+ * Resolves { cut, lostAt (source second or null), stopped }.
+ */
+export async function runTap(l, { a, b, t0, taps, fps = 12, cut = null, onStep, stop }) {
+  const e = await samEngine();
+  const id = cut?.id || `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const tc = document.createElement("canvas"); tc.width = 48; tc.height = 27;
+  const video = l.kind === "video";
+  cut = cut ? { ...cut } : { id, fps: video ? fps : 0, s0: video ? a : 0, n: video ? Math.round((b - a) * fps) + 1 : 1, on: true, tap: true };
+  const idx = (t) => Math.max(0, Math.min(cut.n - 1, Math.round((t - cut.s0) * cut.fps)));
+  let done = 0, lostAt = null;
+  const total = video ? Math.max(1, Math.round((b - a) * fps) + 1) : 1, started = performance.now();
+  const step = (t, pic) => { done++; const p = Math.min(1, done / total); onStep?.({ p, i: done - 1, pic, eta: p > 0.03 ? ((performance.now() - started) / p) * (1 - p) / 1000 : 0, t }); };
+  /* one pass: frames in order; first one uses the taps, the rest follow */
+  const pass = async (frames) => {
+    let last = null, prevTh = null, prevBlob = null;
+    for await (const [t, cv] of frames) {
+      if (stop?.()) return "stop";
+      const th = thumb(cv, tc);
+      let blob;
+      if (prevTh && last && diff(prevTh, th) < 1.2) blob = prevBlob;
+      else {
+        await e.embed(cv);
+        const [ow, oh] = fit(cv.width, cv.height, S);
+        let r;
+        if (!last) r = await e.mask(taps.map(([u, v, lb]) => [u * cv.width, v * cv.height, lb]), ow, oh, false);
+        else {
+          const pr = promptsOf(last, cv.width, cv.height);
+          r = pr ? await e.mask(pr.pts, ow, oh, true) : null;
+          const na = r ? promptsOf(r, cv.width, cv.height)?.area || 0 : 0, oa = pr?.area || 0;
+          if (!r || !na || na < oa * 0.35 || na > oa * 2.8) { lostAt = t; return "lost"; }   // scene cut or the hero left
+        }
+        cut.w = r.w; cut.h = r.h; last = r; blob = await maskPng(r);
+      }
+      prevTh = th; prevBlob = blob;
+      await putMask(`${id}:${video ? idx(t) : 0}`, blob);
+      cache.delete(`${id}:${video ? idx(t) : 0}`);
+      step(t, cv);
+    }
+    return "ok";
+  };
+  async function* fwd() {
+    if (!video) { yield [0, await frameAt(l, 0, SAM)]; return; }
+    let src; try { src = await fastFrames(l.mediaId, t0, b, SAM); } catch { src = await slowFrames(l.mediaId, t0, b, fps, SAM); }
+    let next = -1; const c = document.createElement("canvas"); c.width = src.w; c.height = src.h;
+    for await (const [t, f] of src.frames()) { const i = idx(t); if (i <= next) continue; next = i; c.getContext("2d").drawImage(f, 0, 0, c.width, c.height); yield [t, c]; }
+  }
+  let res = await pass(fwd());
+  if (res === "stop") return { cut: null, stopped: true };
+  const fwdLost = lostAt;
+  if (video && t0 - a > 0.5 / fps) {   // back from the tap to the start: frames kept small (JPEG) while read forward, then asked in reverse
+    lostAt = null;
+    const kept = [];
+    let src; try { src = await fastFrames(l.mediaId, a, t0, SAM); } catch { src = await slowFrames(l.mediaId, a, t0, fps, SAM); }
+    let next = -1; const c = document.createElement("canvas"); c.width = src.w; c.height = src.h;
+    for await (const [t, f] of src.frames()) {
+      if (stop?.()) return { cut: null, stopped: true };
+      const i = idx(t); if (i <= next || t >= t0 - 0.25 / fps) continue; next = i;
+      c.getContext("2d").drawImage(f, 0, 0, c.width, c.height);
+      kept.push([t, await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9))]);
+    }
+    async function* back() {
+      // the first frame of this pass is the tap frame again, so the hero is picked by the taps, then followed backwards
+      yield [t0, await frameAt(l, t0, SAM)];
+      for (let k = kept.length - 1; k >= 0; k--) { const bm = await createImageBitmap(kept[k][1]); c.getContext("2d").drawImage(bm, 0, 0, c.width, c.height); bm.close?.(); yield [kept[k][0], c]; }
+    }
+    done--;   // the tap frame is counted twice
+    res = await pass(back());
+    if (res === "stop") return { cut: null, stopped: true };
+  }
+  return { cut, lostAt: fwdLost ?? lostAt };
+}

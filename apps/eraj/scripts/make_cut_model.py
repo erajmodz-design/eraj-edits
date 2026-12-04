@@ -2,6 +2,7 @@
 
 skytnt/anime-seg ISNet (Apache-2.0, 176 MB, fixed 1024 px) -> any size (Resize nodes use scales, not baked sizes)
 -> int8 weights (44 MB, same cut). Output: android/app/src/main/assets/models/isnet_q8.onnx
+Also «Тап по герою»: MobileSAM (MIT, Acly/MobileSAM ONNX) -> assets/models/sam_enc.onnx (28 MB) + sam_dec.onnx (16 MB).
 Run:  pip install onnx onnxruntime huggingface_hub && python3 scripts/make_cut_model.py
 """
 import os, sys, numpy as np, onnx
@@ -34,3 +35,8 @@ onnx.save(m, tmp)
 quantize_dynamic(tmp, out, weight_type=QuantType.QUInt8)
 os.remove(tmp)
 print("resize nodes:", n, "->", out, os.path.getsize(out) // 1e6, "MB")
+
+import shutil
+for name, dst in (("mobile_sam_image_encoder.onnx", "sam_enc.onnx"), ("sam_mask_decoder_single.onnx", "sam_dec.onnx")):
+    shutil.copy(hf_hub_download("Acly/MobileSAM", name), os.path.join(os.path.dirname(out), dst))
+    print("->", dst)

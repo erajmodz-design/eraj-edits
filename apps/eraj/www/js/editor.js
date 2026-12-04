@@ -35,7 +35,7 @@ function bfxScratch(c) {
 }
 const mbOpts = (l) => ({ max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, smooth: l.mblur.smooth ?? 2, protect: l.mblur.protect, thr: l.mblur.thr, rgb: l.mblur.rgb, edge: l.mblur.edge });
 const mbShow = { id: null, arrows: false, brush: false, hold: false };
-import { runCut, deleteCut, freeCutEngine, setCutRedraw, cutThumb } from "./segment.js";
+import { runCut, deleteCut, freeCutEngine, setCutRedraw, cutThumb, runTap, tapPrepare, tapMask, tapForget, freeSam } from "./segment.js";
 import { lutLibrary, importCube, loadCube, forgetCube, setCubeReady } from "./luts.js";
 
 const $ = (s) => document.querySelector(s);
@@ -4743,7 +4743,7 @@ function moreMenu(btn, id, item) {
   };
 }
 
-function openMkWindow(item, { title, html, paint, click, input, row, reset }) {
+function openMkWindow(item, { title, html, paint, click, input, row, reset, onClose }) {
   const sheet = $("#sheet-pick"), body = $("#pick-body"), fps = project.fps, local = () => localOf(item);
   const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   body.dataset.title = title; body.classList.remove("efx-page");
@@ -4772,7 +4772,7 @@ function openMkWindow(item, { title, html, paint, click, input, row, reset }) {
   requestAnimationFrame(() => requestAnimationFrame(() => { const h = sheet.querySelector(".sheet")?.offsetHeight || 300; scr.style.setProperty("--mk-h", `${h}px`); fitStage(); renderTimeline(); }));
   sheet._target = item;
   sheet._onHide = () => {
-    rowPaint = null; document.querySelectorAll(".mw-row").forEach((n) => n.remove());
+    rowPaint = null; document.querySelectorAll(".mw-row").forEach((n) => n.remove()); onClose?.();
     sheet.classList.remove("vol-mode"); body.oninput = body.onchange = null; commit();
     if (!tfItem) scr.classList.remove("tf-layer"); scr.classList.remove("mk-mode");
     requestAnimationFrame(() => { if (project) { fitStage(); renderTimeline(); } });
@@ -6555,66 +6555,173 @@ const CUT_FPS = [[12, "12 к/с · быстро"], [24, "24 к/с"], [0, "Все
 function cutRange(l) { const a = srcTime(l, 0), b = srcTime(l, l.duration); return [Math.min(a, b), Math.max(a, b)]; }
 function openCutWin(l) {
   const v = l.kind === "video";
-  let fpsSel = 12, run = null;
+  let fpsSel = l.cut?.fps || 12, run = null, tap = null;   // tap: { taps: [[u,v,label]], mode 1|0, mask, busy, s }
+  if (![12, 24].includes(fpsSel)) fpsSel = l.cut?.fps ? 0 : 12;
   const fpsOf = () => fpsSel || project.fps || 30;
-  const estimate = () => { if (!v) return "≈ 2 сек"; const [a, b] = cutRange(l), n = Math.ceil((b - a) * fpsOf()); return `${n} кадр${n % 10 === 1 && n % 100 !== 11 ? "" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "а" : "ов"} · ≈ ${n > 90 ? Math.ceil(n * 0.8 / 60) + " мин" : Math.ceil(n * 0.8) + " сек"}`; };
+  const plural = (n) => (n % 10 === 1 && n % 100 !== 11 ? "" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "а" : "ов");
+  const frames = () => { const [a, b] = cutRange(l); return Math.ceil((b - a) * fpsOf()); };
+  const estimate = (per) => { if (!v) return "≈ 2 сек"; const n = frames(), sec = Math.ceil(n * per); return `${n} кадр${plural(n)} · ≈ ${sec > 90 ? Math.ceil(sec / 60) + " мин" : sec + " сек"}`; };
   const html = () => {
-    if (run) return `<div class="trk"><div class="trk-run"><b id="cut-pc">Ищу героя… 0 %</b><div class="trk-bar"><i id="cut-bar"></i></div>
+    if (run) return `<div class="trk"><div class="trk-run"><b id="cut-pc">${run.tap ? "Веду героя" : "Ищу героя"}… 0 %</b><div class="trk-bar"><i id="cut-bar"></i></div>
       <div class="trk-meta"><span id="cut-fr">Кадр 0</span><span id="cut-eta"></span></div></div><button class="trk-stop" data-cu="stop">■ Стоп</button></div>`;
+    if (tap) return `<div class="mw-body cut">
+      <p class="cut-h" id="cut-st">Тапни по герою на картинке. Ещё тап — добавить часть</p>
+      <div class="mw-ch"><button data-tm="1">+ Герой</button><button data-tm="0">− Не герой</button><button data-cu="undo">Отменить</button></div>
+      <button class="cut-go" data-cu="follow"><b>${v ? "Вести по видео" : "Готово"}</b><em id="cut-est">${v ? estimate(1.6) : ""}</em></button></div>`;
     if (!l.cut?.n) return `<div class="mw-body cut">
-      <p class="cut-h">ИИ найдёт персонажа в каждом кадре и уберёт фон. Работает без интернета.</p>
+      <p class="cut-h">ИИ уберёт фон и оставит героя. Работает без интернета.</p>
       ${v ? `<div class="mw-ch">${CUT_FPS.map(([f, n]) => `<button data-cf="${f}">${n}</button>`).join("")}</div>` : ""}
-      <button class="cut-go" data-cu="go"><b>Вырезать героя</b><em id="cut-est">${estimate()}</em></button></div>`;
+      <div class="cut-two"><button class="cut-go" data-cu="tap"><b>Тапнуть по герою</b><em>любой</em></button><button class="cut-alt" data-cu="go"><b>Авто</b><em>аниме</em></button></div></div>`;
+    const lost = l.cut.lostAt != null;
     return `<div class="mw-body cut">
       <div class="cut-top"><canvas id="cut-th" width="160" height="90"></canvas><p id="cut-info"></p></div>
       <div class="mw-ch"><button data-ci="0">Герой</button><button data-ci="1">Фон</button><button data-cu="off" class="cut-off">${l.cut.on ? "Выкл" : "Вкл"}</button></div>
       <div class="cut-soft"><span>Мягкость края</span><input type="range" class="range" id="cut-soft" min="0" max="6" step="0.5"><em id="cut-soft-v"></em></div>
-      <div class="mw-ch"><button data-cu="hero">Текст за героем</button><button data-cu="redo">Заново</button><button data-cu="del">Убрать</button></div></div>`;
+      <div class="mw-ch">${lost ? '<button data-cu="retap" class="on">Тапнуть тут</button>' : '<button data-cu="hero">Текст за героем</button>'}<button data-cu="redo">Заново</button><button data-cu="del">Убрать</button></div></div>`;
   };
+  const sheetIs = () => $("#sheet-pick")?._target === l && !$("#sheet-pick").classList.contains("hidden");
   const rebuild = () => { const b = $("#pick-body"), h = b.querySelector(".fx-head"); b.querySelectorAll(":scope > :not(.fx-head)").forEach((n) => n.remove()); h.insertAdjacentHTML("afterend", html()); paint(b);
-    requestAnimationFrame(() => { const h2 = $("#sheet-pick .sheet")?.offsetHeight; if (h2) { $("#screen-editor").style.setProperty("--mk-h", `${h2}px`); fitStage(); renderTimeline(); } }); };
+    requestAnimationFrame(() => { const h2 = $("#sheet-pick .sheet")?.offsetHeight; if (h2) { $("#screen-editor").style.setProperty("--mk-h", `${h2}px`); fitStage(); renderTimeline(); paintOv(); } }); };
+  /* the picture on screen <-> parts of the video frame (same maths as Захват объекта) */
+  const geo = () => {
+    const c = canvas(), r = c.getBoundingClientRect(), wr = $(".stage-wrap").getBoundingClientRect();
+    const L = layerAt(l, localOf(l)), box = mediaBox(L, c.width, c.height), k = r.width / c.width;
+    return { cx: r.left - wr.left + L.x * c.width * k, cy: r.top - wr.top + L.y * c.height * k, rot: (L.rotation || 0) * Math.PI / 180,
+      kx: (L.sx ?? 1) * k * box.w, ky: (L.sy ?? 1) * k * box.h, flip: L.flipX };
+  };
+  let ov = $("#cut-ov");
+  if (!ov) { ov = document.createElement("canvas"); ov.id = "cut-ov"; $(".stage-wrap").appendChild(ov); }
+  const paintOv = () => {
+    if (!tap) { ov.classList.add("hidden"); return; }
+    ov.classList.remove("hidden");
+    const wr = $(".stage-wrap").getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (ov.width !== Math.round(wr.width * dpr) || ov.height !== Math.round(wr.height * dpr)) { ov.width = Math.round(wr.width * dpr); ov.height = Math.round(wr.height * dpr); }
+    const x = ov.getContext("2d"), g = geo();
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, ov.width, ov.height);
+    x.setTransform(dpr, 0, 0, dpr, 0, 0); x.translate(g.cx, g.cy); x.rotate(g.rot);
+    if (tap.maskCv) {   // the hero glows sand, the rest dims
+      x.fillStyle = "#0e0f12a6"; x.fillRect(-g.kx / 2, -g.ky / 2, g.kx, g.ky);
+      x.globalCompositeOperation = "destination-out"; x.drawImage(tap.maskCv, -g.kx / 2, -g.ky / 2, g.kx, g.ky);
+      x.globalCompositeOperation = "source-over";
+      if (!tap.tint || tap.tint.src !== tap.maskCv || tap.tint.v !== tap.seq) {   // the hero itself: a light sand veil, seen on dark scenes too
+        const c = tap.tint?.c || document.createElement("canvas"); c.width = tap.maskCv.width; c.height = tap.maskCv.height;
+        const cx = c.getContext("2d"); cx.drawImage(tap.maskCv, 0, 0); cx.globalCompositeOperation = "source-in"; cx.fillStyle = "#e2c99c55"; cx.fillRect(0, 0, c.width, c.height);
+        tap.tint = { c, src: tap.maskCv, v: tap.seq };
+      }
+      x.drawImage(tap.tint.c, -g.kx / 2, -g.ky / 2, g.kx, g.ky);
+    }
+    for (const [u, vv, lb] of tap.taps) {
+      const px = (u - 0.5) * g.kx, py = (vv - 0.5) * g.ky;
+      x.beginPath(); x.arc(px, py, 9, 0, Math.PI * 2); x.fillStyle = lb ? "#e6cfa2" : "#e0675a"; x.fill(); x.lineWidth = 2.5; x.strokeStyle = "#0e0f12"; x.stroke();
+      x.beginPath(); x.moveTo(px - 4, py); x.lineTo(px + 4, py); if (lb) { x.moveTo(px, py - 4); x.lineTo(px, py + 4); } x.strokeStyle = "#1b1813"; x.lineWidth = 2; x.stroke();
+    }
+  };
+  const status = (t) => { const el = $("#cut-st"); if (el) el.textContent = t; };
+  const ask = async () => {
+    if (!tap) return;
+    if (!tap.taps.length) { tap.maskCv = null; paintOv(); status("Тапни по герою на картинке. Ещё тап — добавить часть"); return; }
+    const my = ++tap.seq;
+    try {
+      if (!tap.ready) { status("ИИ смотрит кадр…"); await tapPrepare(l, tap.s); tap.ready = true; }
+      const r = await tapMask(tap.taps);
+      if (!tap || my !== tap.seq) return;
+      const c = tap.maskCv && tap.maskCv.width === r.w && tap.maskCv.height === r.h ? tap.maskCv : Object.assign(document.createElement("canvas"), { width: r.w, height: r.h });
+      const cx = c.getContext("2d"), im = cx.createImageData(r.w, r.h);
+      for (let i = 0; i < r.m.length; i++) { const j = i * 4; im.data[j] = im.data[j + 1] = im.data[j + 2] = 255; im.data[j + 3] = r.m[i]; }
+      cx.putImageData(im, 0, 0); tap.maskCv = c; tap.mask = r;
+      status(tap.taps.length < 2 ? "Есть. Не весь герой? Тапни по недостающей части" : "Тапни ещё, если что-то не так, или «−», чтобы убрать лишнее");
+      paintOv();
+    } catch (err) { console.error(err); status(String(err?.message || err).slice(0, 90)); }
+  };
+  ov.onpointerdown = (e) => {
+    if (!tap || run) return;
+    e.stopPropagation(); e.preventDefault();
+    const wr = $(".stage-wrap").getBoundingClientRect(), g = geo(), dx = e.clientX - wr.left - g.cx, dy = e.clientY - wr.top - g.cy;
+    const xx = dx * Math.cos(-g.rot) - dy * Math.sin(-g.rot), yy = dx * Math.sin(-g.rot) + dy * Math.cos(-g.rot);
+    let u = xx / g.kx + 0.5; const vv = yy / g.ky + 0.5;
+    if (u < 0 || u > 1 || vv < 0 || vv > 1) return;
+    if (g.flip) u = 1 - u;
+    ui.buzz(); tap.taps.push([u, vv, tap.mode]); paintOv(); ask();
+  };
+  const startTap = () => {
+    pause?.();
+    const [a, b] = cutRange(l);
+    const sNow = v ? Math.max(a, Math.min(b, srcTime(l, Math.max(0, Math.min(l.duration, t - l.start))))) : 0;
+    tap = { taps: [], mode: 1, maskCv: null, s: sNow, seq: 0, ready: false };
+    tapForget(); rebuild();
+    ask();
+    // look at the frame right away, so the first tap answers fast
+    status("ИИ смотрит кадр…"); tapPrepare(l, sNow).then(() => { if (tap && !tap.taps.length) { tap.ready = true; status("Тапни по герою на картинке. Ещё тап — добавить часть"); } }).catch((err) => status(String(err?.message || err).slice(0, 90)));
+  };
   const paint = (b) => {
     b.querySelectorAll("[data-cf]").forEach((x) => x.classList.toggle("on", Number(x.dataset.cf) === fpsSel));
-    const est = b.querySelector("#cut-est"); if (est) est.textContent = estimate();
+    b.querySelectorAll("[data-tm]").forEach((x) => x.classList.toggle("on", tap && Number(x.dataset.tm) === tap.mode));
     b.querySelectorAll("[data-ci]").forEach((x) => x.classList.toggle("on", !!l.cut?.on && Number(x.dataset.ci) === (l.cut.inv ? 1 : 0)));
-    const off = b.querySelector(".cut-off"); if (off) { off.textContent = l.cut.on ? "Выкл" : "Вкл"; off.classList.toggle("on", !l.cut.on); }
-    const r = b.querySelector("#cut-soft"); if (r && document.activeElement !== r) r.value = l.cut.soft || 0;
+    const off = b.querySelector(".cut-off"); if (off && l.cut) { off.textContent = l.cut.on ? "Выкл" : "Вкл"; off.classList.toggle("on", !l.cut.on); }
+    const r = b.querySelector("#cut-soft"); if (r && l.cut && document.activeElement !== r) r.value = l.cut.soft || 0;
     const th = b.querySelector("#cut-th");
     if (th && l.cut?.n) { const s0 = l.cut.fps ? srcTime(l, Math.max(0, Math.min(l.duration, t - l.start))) : 0; if (!cutThumb(l.cut, s0, th)) setTimeout(() => sheetIs() && paint(b), 300); }
     const inf = b.querySelector("#cut-info");
-    if (inf && l.cut) inf.textContent = l.cut.ran ? (l.cut.found ? `Что увидел ИИ (белое = герой). Герой найден в ${l.cut.found} из ${l.cut.ran} кадров` : "ИИ не нашёл персонажа: тёмная сцена или толпа. Возьми кадр, где герой крупно") : "Что увидел ИИ (белое = герой)";
+    if (inf && l.cut) inf.textContent = l.cut.lostAt != null ? `Потерял героя на ${fmtTime(l.start + invSrc(l, l.cut.lostAt))}: смена кадра? Нажми «Тапнуть тут»`
+      : l.cut.tap ? "Что видит ИИ (белое = герой)" : l.cut.ran ? (l.cut.found ? `Что увидел ИИ (белое = герой). Герой найден в ${l.cut.found} из ${l.cut.ran} кадров` : "ИИ не нашёл персонажа: попробуй «Тапнуть по герою»") : "Что увидел ИИ (белое = герой)";
     const sv = b.querySelector("#cut-soft-v"); if (sv) sv.textContent = (l.cut?.soft || 0) ? `${l.cut.soft}` : "резко";
   };
   const shared = (id) => project.layers.some((x) => x !== l && x.cut?.id === id);
-  const go = async () => {
+  const progress = ({ p, i, eta }) => { const pc = Math.round(p * 100), el = $("#cut-pc"); if (!el) return;
+    el.textContent = `${run?.tap ? "Веду героя" : "Ищу героя"}… ${pc} %`; $("#cut-bar").style.width = `${pc}%`; $("#cut-fr").textContent = `Кадр ${i + 1}`; $("#cut-eta").textContent = eta ? `≈ ${Math.ceil(eta)} сек` : ""; };
+  const go = async () => {   // Авто: the anime model, every frame
     const [a, b] = cutRange(l);
     run = { stop: false }; rebuild();
     const old = l.cut;
     try {
-      const cut = await runCut(l, { a, b, fps: fpsOf(), stop: () => run?.stop,
-        onStep: ({ p, i, eta }) => { const pc = Math.round(p * 100), el = $("#cut-pc"); if (!el) return;
-          el.textContent = `Ищу героя… ${pc} %`; $("#cut-bar").style.width = `${pc}%`; $("#cut-fr").textContent = `Кадр ${i + 1}`; $("#cut-eta").textContent = eta ? `≈ ${Math.ceil(eta)} сек` : ""; } });
+      const cut = await runCut(l, { a, b, fps: fpsOf(), stop: () => run?.stop, onStep: progress });
       if (cut) {
         if (old?.id && !shared(old.id)) deleteCut(old.id);
         l.cut = { ...cut, inv: old?.inv || false, soft: old?.soft ?? 1 };
-        commit(); ui.toast(!cut.found ? "ИИ не нашёл персонажа на этой сцене" : cut.reused ? `Готово. Повторы кадров пропущены: ${cut.reused}` : "Герой вырезан");
+        commit(); ui.toast(!cut.found ? "ИИ не нашёл персонажа: попробуй «Тапнуть по герою»" : cut.reused ? `Готово. Повторы кадров пропущены: ${cut.reused}` : "Герой вырезан");
       }
     } catch (err) { console.error(err); ui.toast(String(err?.message || err).slice(0, 80)); }
     freeCutEngine();
     run = null; if (sheetIs()) rebuild(); draw();
   };
-  const sheetIs = () => $("#sheet-pick")?._target === l && !$("#sheet-pick").classList.contains("hidden");
+  const follow = async () => {   // Тап: the picked hero, followed through the video
+    if (!tap?.mask) { ui.toast("Сначала тапни по герою"); return; }
+    const [a, b] = cutRange(l), taps = tap.taps, t0 = tap.s;
+    const keep = tap.extend ? l.cut : null;
+    run = { stop: false, tap: true }; const tp = tap; tap = null; paintOv(); rebuild();
+    const old = l.cut;
+    try {
+      const res = await runTap(l, { a: keep ? keep.s0 : a, b, t0: v ? t0 : 0, taps, fps: keep ? keep.fps : fpsOf(), cut: keep, stop: () => run?.stop, onStep: progress, ...(keep ? { a: t0 } : {}) });
+      if (res.cut) {
+        if (old?.id && old.id !== res.cut.id && !shared(old.id)) deleteCut(old.id);
+        l.cut = { ...res.cut, inv: old?.inv || false, soft: old?.soft ?? 1, lostAt: res.lostAt ?? null };
+        if (l.cut.lostAt == null) delete l.cut.lostAt;
+        commit();
+        ui.toast(res.lostAt != null ? "Герой потерян на смене кадра: тапни там ещё раз" : "Герой вырезан");
+      } else if (!res.stopped) ui.toast("Не получилось");
+    } catch (err) { console.error(err); ui.toast(String(err?.message || err).slice(0, 80)); tap = tp; }
+    freeSam();
+    run = null; if (sheetIs()) rebuild(); draw();
+  };
   openMkWindow(l, {
     title: "Вырезать героя",
     html: html(),
     paint,
+    onClose: () => { tap = null; tapForget(); ov.classList.add("hidden"); if (run) run.stop = true; },
     click: (e) => {
       const f = e.target.closest("[data-cf]")?.dataset.cf;
       if (f != null) { fpsSel = Number(f); return true; }
+      const tm = e.target.closest("[data-tm]")?.dataset.tm;
+      if (tm != null) { tap.mode = Number(tm); return true; }
       const ci = e.target.closest("[data-ci]")?.dataset.ci;
       if (ci != null) { l.cut.inv = ci === "1"; l.cut.on = true; draw(); return true; }
       const a = e.target.closest("[data-cu]")?.dataset.cu;
-      if (a === "go" || a === "redo") { if (run) return false; go(); return false; }
+      if (a === "go") { if (run) return false; go(); return false; }
+      if (a === "tap") { startTap(); return false; }
+      if (a === "redo") { if (run) return false; if (l.cut?.tap) startTap(); else go(); return false; }
+      if (a === "retap") { seek(l.start + invSrc(l, l.cut.lostAt)).then(() => { startTap(); tap.extend = true; }); return false; }
+      if (a === "undo") { if (tap?.taps.length) { tap.taps.pop(); paintOv(); ask(); } return false; }
+      if (a === "follow") { if (run) return false; follow(); return false; }
       if (a === "stop") { if (run) run.stop = true; return false; }
       if (a === "off") { l.cut.on = !l.cut.on; draw(); return true; }
       if (a === "del") { if (!shared(l.cut.id)) deleteCut(l.cut.id); delete l.cut; commit(); rebuild(); draw(); ui.toast("Вырез убран"); return false; }
