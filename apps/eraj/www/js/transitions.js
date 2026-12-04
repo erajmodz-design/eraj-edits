@@ -111,7 +111,7 @@ const canv = (c, w, h) => { if (!c || c.width !== w || c.height !== h) { c = doc
 export function drawTr(ctx, pic, st, lite) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   const u = Math.max(0, Math.min(1, st.u)), du = st.du || 0.2;
-  const L = st.tr.f(u, st.side), P = st.tr.f(Math.max(0, u - du), st.side);
+  const L = st.tr.f(u, st.side), P = st.tr.f(st.side === "out" ? Math.max(0, u - du) : Math.min(1, u + du), st.side);   // B: compare with the next frame (its first frame had no "before")
   L.blur = speedBlur(L, P);
   if (L.sh) {   // shake: strongest at the cut, dies away from it
     const w = st.side === "out" ? 1 - u : u;
