@@ -678,7 +678,10 @@ function syncLayerVideos(isPlaying) {
     if (!layerActive(l, t)) {
       if (!el.paused) el.pause();
       // far from the line: free the player (phones have few video decoders; 10 pieces = 10 players of one 1080p file)
-      if (!isAudio && isPlaying && (t > l.start + l.duration + 1 || l.start - t > 4) && layerEls.size > 3) { el.removeAttribute("src"); el.load(); layerEls.delete(l.id); }
+      // owner 2026-12-04: the screen recorder failed ONLY inside Eframe - every idle player still holds one of the phone's
+      // few hardware video codecs, and the recorder needs one too. Now any piece away from the line lets its player go
+      // (playing or paused, however few there are); a piece about to start keeps it (pre-roll / hand-over).
+      if (!isAudio && (t > l.start + l.duration + 0.5 || l.start - t > 2)) { el.removeAttribute("src"); el.load(); layerEls.delete(l.id); }
       continue;
     }
     const vol = soundVol(l, t - l.start, l.duration);   // up to 200 %, fades of the sound (owner 2026-12-03)

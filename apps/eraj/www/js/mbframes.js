@@ -77,6 +77,8 @@ async function playerFrames(mediaId, times) {
     c.getContext("2d").drawImage(v, 0, 0, w, h);
     out.push({ img: c, w, h });
   }
+  clearTimeout(v._idle);   // a hidden player holds a hardware codec (the screen recorder failed in Eframe): let it go when idle
+  v._idle = setTimeout(() => { if (players.get(mediaId) === v) { v.removeAttribute("src"); v.load(); players.delete(mediaId); } }, 5000);
   return out;
 }
 /** A media got its light copy: decoders opened on the original are dropped. */
