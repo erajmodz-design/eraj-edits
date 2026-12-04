@@ -1769,7 +1769,7 @@ function applySpeedMode(l, b) {
 /* ---------- Кривая скорости like CapCut (owner 2026-12-04): points on a 0.1×-10× graph over the whole clip, ready curves,
    length before -> after. Stored as l.scurve = { pts: [[u 0..1, speed]], span (source seconds), name }; turned into speed
    keys at u × length, the length chosen so the whole source piece plays (length = span / mean speed). ---------- */
-const SPC_PRESETS = [["own", "Своя", [[0, 1], [0.25, 1], [0.5, 1], [0.75, 1], [1, 1]]],
+const SPC_PRESETS = [["own", "Своя", [[0, 1], [1, 1]]],
   ["montage", "Монтаж", [[0, 0.6], [0.2, 0.6], [0.35, 3], [0.65, 3], [0.8, 0.6], [1, 0.6]]],
   ["hero", "Герой", [[0, 2.5], [0.35, 2.5], [0.5, 0.3], [0.65, 2.5], [1, 2.5]]],
   ["bullet", "Пуля", [[0, 2], [0.35, 2], [0.45, 0.2], [0.6, 0.2], [0.7, 2], [1, 2]]],
@@ -1790,7 +1790,7 @@ function applySpc(l) {
 }
 function spcHtml() {
   const c = tfItem.scurve;
-  return `<div class="spc"><div class="spc-top"><span id="spc-len"></span><button class="spc-del" data-spcx="del">Удалить точку</button></div>
+  return `<div class="spc"><div class="spc-top"><span id="spc-len"></span><button class="spc-play" data-spcx="play" aria-label="Смотреть"></button><button class="spc-tog" data-spcx="tog"></button></div>
     <svg id="spc-g" class="spc-g"></svg>
     <div class="mw-ch mw-scroll spc-pre">${SPC_PRESETS.map(([id, n]) => `<button data-spcp="${id}" class="${c.name === id ? "on" : ""}">${n}</button>`).join("")}</div></div>`;
 }
@@ -1808,7 +1808,15 @@ function paintSpc() {
     <path d="${d}" class="spc-c"/>${c.pts.map(([u, v], i) => `<circle cx="${X(u)}" cy="${Y(v)}" r="7" class="spc-p ${i === spcSel ? "sel" : ""}" data-sp="${i}"/>`).join("")}`;
   const len = $("#spc-len");
   if (len) len.innerHTML = `Длина ${(c.span).toFixed(1)} с → <b>${tfItem.duration.toFixed(1)} с</b>${spcSel >= 0 ? ` · ${c.pts[spcSel][1].toFixed(2)}×` : ""}`;
-  $(".spc-del")?.classList.toggle("off", !(spcSel > 0 && spcSel < c.pts.length - 1));
+  const ti = spcAtLine(), tog = $(".spc-tog");   // like CapCut: «+ / − точка» right where the white line stands
+  if (tog) { tog.textContent = ti >= 0 ? "− Точка" : "+ Точка"; tog.classList.toggle("del", ti >= 0); }
+  const pl = $(".spc-play"); if (pl) pl.innerHTML = playing ? '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>';
+}
+/** Index of the inner point under the white line (the ends cannot be removed), or -1. */
+function spcAtLine() {
+  const c = tfItem?.scurve; if (!c) return -1;
+  const u = clampN(localOf(tfItem) / (tfItem.duration || 1), 0, 1);
+  return c.pts.findIndex(([a], i) => i > 0 && i < c.pts.length - 1 && Math.abs(a - u) < 0.03);
 }
 function bindSpc() {
   const g = $("#spc-g"); if (!g) return;
@@ -1817,9 +1825,9 @@ function bindSpc() {
   g.addEventListener("pointerdown", (e) => {
     const c = tfItem.scurve, [u, y] = at(e); g.setPointerCapture(e.pointerId); pause();
     let i = e.target.dataset?.sp != null ? Number(e.target.dataset.sp) : -1;
-    if (i < 0) {   // a tap on the line adds a point there
+    if (i < 0) {   // a tap on the line adds a point there; anywhere else the finger drags the white line (like CapCut)
       const keys = c.pts.map(([a, v]) => ({ t: a, v })), v = getProp({ kf: { speed: keys } }, "speed", u);
-      if (Math.abs(spcY(v) - y) > 0.18) { spcSel = -1; paintSpc(); return; }
+      if (Math.abs(spcY(v) - y) > 0.18) { spcSel = -1; drag = { scrub: true }; seek(tfItem.start + u * tfItem.duration); paintSpc(); return; }
       i = c.pts.findIndex(([a]) => a > u); if (i < 0) i = c.pts.length;
       c.pts.splice(i, 0, [u, v]); c.name = "own"; ui.buzz();
     }
@@ -1827,13 +1835,14 @@ function bindSpc() {
   });
   g.addEventListener("pointermove", (e) => {
     if (!drag) return;
+    if (drag.scrub) { const [u] = at(e); seek(tfItem.start + Math.min(u, 0.999) * tfItem.duration); paintSpc(); return; }
     const c = tfItem.scurve, [u, y] = at(e), i = drag.i, n = c.pts.length;
     const lo = i === 0 ? 0 : c.pts[i - 1][0] + 0.02, hi = i === n - 1 ? 1 : c.pts[i + 1][0] - 0.02;
     let v = spcV(y); if (Math.abs(v - 1) < 0.06) v = 1;   // sticks to 1×
     c.pts[i] = [i === 0 ? 0 : i === n - 1 ? 1 : clampN(u, lo, hi), v]; c.name = "own";
     applySpc(tfItem); paintSpc(); draw();
   });
-  const up = () => { if (!drag) return; drag = null; applySpc(tfItem); commit(); renderTimeline(); renderKeyMarks(); paintSpc(); draw(); };
+  const up = () => { if (!drag) return; if (drag.scrub) { drag = null; return; } drag = null; applySpc(tfItem); commit(); renderTimeline(); renderKeyMarks(); paintSpc(); draw(); };
   g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up);
   paintSpc();
 }
@@ -2083,8 +2092,18 @@ function setupTransformPanel() {
         const span = it.scurve.span; delete it.scurve; if (it.kf) delete it.kf.speed; delete it.speed; it.duration = Math.max(MIN_CLIP, span);
       } else if (spc.dataset.spcp) {
         const pr = SPC_PRESETS.find((x) => x[0] === spc.dataset.spcp); it.scurve.pts = structuredClone(pr[2]); it.scurve.name = pr[0]; spcSel = -1; applySpc(it);
-      } else if (spc.dataset.spcx === "del" && it.scurve && spcSel > 0 && spcSel < it.scurve.pts.length - 1) {
-        it.scurve.pts.splice(spcSel, 1); it.scurve.name = "own"; spcSel = -1; applySpc(it);
+      } else if (spc.dataset.spcx === "play" && it.scurve) {   // ▶ plays this clip from the start
+        if (playing) pause(); else { const lc = localOf(it); if (lc < 0 || lc >= it.duration - 0.05) seek(it.start); play(); }
+        return paintSpc();
+      } else if (spc.dataset.spcx === "tog" && it.scurve) {
+        const c = it.scurve, ti = spcAtLine(), u = clampN(localOf(it) / (it.duration || 1), 0, 1);
+        if (ti >= 0) { c.pts.splice(ti, 1); spcSel = -1; }
+        else if (u > 0.01 && u < 0.99) {
+          const keys = c.pts.map(([a, v]) => ({ t: a, v })), v = Math.round(getProp({ kf: { speed: keys } }, "speed", u) * 100) / 100;
+          let i = c.pts.findIndex(([a]) => a > u); if (i < 0) i = c.pts.length;
+          c.pts.splice(i, 0, [u, v]); spcSel = i;
+        } else return ui.toast("Края — уже точки");
+        c.name = "own"; applySpc(it);
       } else return;
       commit(); renderTimeline(); renderKeyMarks(); draw(); return renderTransform();
     }
