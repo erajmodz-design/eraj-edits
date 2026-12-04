@@ -1835,16 +1835,24 @@ function bindSpc() {
     }
     spcSel = i; drag = { i }; paintSpc();
   });
-  g.addEventListener("pointermove", (e) => {
-    if (!drag) return;
+  /* owner 2026-12-04 «много лагов»: the finger sends up to 120 moves a second on his phone; only the newest one is used,
+     once per screen frame (the curve, the clip length and the picture), the save + timeline only on release */
+  let pend = null, raf = 0;
+  const flush = () => {
+    raf = 0; const e = pend; pend = null; if (!e || !drag) return;
     if (drag.scrub) { const [u] = at(e); seek(tfItem.start + Math.min(u, 0.999) * tfItem.duration); paintSpc(); return; }
     const c = tfItem.scurve, [u, y] = at(e), i = drag.i, n = c.pts.length;
     const lo = i === 0 ? 0 : c.pts[i - 1][0] + 0.02, hi = i === n - 1 ? 1 : c.pts[i + 1][0] - 0.02;
     let v = spcV(y); if (Math.abs(v - 1) < 0.06) v = 1;   // sticks to 1×
     c.pts[i] = [i === 0 ? 0 : i === n - 1 ? 1 : clampN(u, lo, hi), v]; c.name = "own";
     applySpc(tfItem); paintSpc(); draw();
+  };
+  g.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    pend = { clientX: e.clientX, clientY: e.clientY };
+    if (!raf) raf = requestAnimationFrame(flush);
   });
-  const up = () => { if (!drag) return; if (drag.scrub) { drag = null; return; } drag = null; applySpc(tfItem); commit(); renderTimeline(); renderKeyMarks(); paintSpc(); draw(); };
+  const up = () => { if (!drag) return; if (raf) { cancelAnimationFrame(raf); flush(); } if (drag.scrub) { drag = null; return; } drag = null; applySpc(tfItem); commit(); renderTimeline(); renderKeyMarks(); paintSpc(); draw(); };
   g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up);
   paintSpc();
 }
@@ -5403,7 +5411,7 @@ async function openTrackWin(V) {
           if (el) { el.textContent = `Захват… ${pc} %`; $("#trk-bar").style.width = `${pc}%`; $("#trk-fr").textContent = `Кадр ${st.run.samples.length}`;
             const left = p > 0.05 ? ((performance.now() - started) / p) * (1 - p) / 1000 : 0; $("#trk-eta").textContent = left ? `≈ ${Math.ceil(left)} сек` : ""; }
           const now = performance.now();
-          if ((quad || guess) && now - lastSeek > 140) { lastSeek = now; seek(V.start + invSrc(V, ts), { scroll: true }); }
+          if ((quad || guess) && now - lastSeek > 350)   // seeking the preview is heavy on the phone: ~3 times a second is enough { lastSeek = now; seek(V.start + invSrc(V, ts), { scroll: true }); }
           paintOv();
         } });
       if (res.flat) { st.phase = "pick"; shown = ""; paintBody($("#pick-body")); return ui.toast("Мало деталей в рамке: возьми место с узором, буквами или краями"); }
@@ -5413,6 +5421,7 @@ async function openTrackWin(V) {
       }
       const lostAt = res.lost ? res.at : null;
       st.run = null;
+      if (lostAt == null && res.samples.length) await seek(V.start + invSrc(V, res.samples[res.samples.length - 1][0]));   // the line ends where the track ends
       if (lostAt != null) {
         await seek(V.start + invSrc(V, lostAt)); st.quad = curQuad(); st.phase = "pick";
         ui.toast(`Потерял объект на ${fmtTime(V.start + invSrc(V, lostAt))}: поправь рамку и нажми «Захватить»`);

@@ -4,7 +4,7 @@ import { Input, BlobSource, ALL_FORMATS, CanvasSink } from "mediabunny";
 import { getMedia, mediaUrl } from "./media.js";
 import { toGray, pyramid, makeTracker } from "./track.js";
 
-const SIDE = 480, MAX_BACK = 900;   // tracking size; frames kept in memory for a backward run
+const SIDE = 480, MAX_BACK = 300;   // backward: 10 s of frames at most (kept as 1-byte grey, ~40 MB)   // tracking size; frames kept in memory for a backward run
 
 /**
  * Follows `quad` (8 parts of the picture at source second `from`) to source second `to` (earlier = backward).
@@ -65,20 +65,22 @@ export async function runTrack(mediaId, { from, to, quad, plane, onStep, stop, f
   const { w, h } = src;
   const cv = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
   const cx = cv.getContext("2d", { willReadFrequently: true });
-  const gray = (c) => { cx.drawImage(c, 0, 0, w, h); return toGray(cx.getImageData(0, 0, w, h).data, w, h); };
+  const g8 = (rgba) => { const o = new Uint8Array(w * h); for (let i = 0, j = 0; i < o.length; i++, j += 4) o[i] = (rgba[j] * 77 + rgba[j + 1] * 150 + rgba[j + 2] * 29) >> 8; return o; };
+  const gray = (c) => { cx.drawImage(c, 0, 0, w, h); return cx.getImageData(0, 0, w, h).data; };   // RGBA bytes; grey is made where the tracker runs
   const toPx = (q) => q.map((v, i) => v * (i % 2 ? h : w)), toUv = (q) => q.map((v, i) => v / (i % 2 ? h : w));
   const back = to < from, span = Math.max(1e-3, b - a);
-  const tr = makeTracker(plane), samples = [];
+  const tr = trackerThread(plane, w, h), samples = [];
+  try {
   const pause = () => new Promise((r) => setTimeout(r, 0));   // let the screen draw between frames
   let started = false, lost = false, at = from;
   const GIVE_UP = 2.5;   // seconds the object may stay hidden (owner: a hand often covers it in anime)
   let gap = [];   // frames while the object is hidden: filled smoothly once it is found again
   const feed = async (ts, g) => {
     if (!started) {
-      if (!tr.start(pyramid(g), toPx(quad))) return "flat";
+      if (!(await tr.start(g, toPx(quad)))) return "flat";
       started = true; samples.push([ts, ...quad]); onStep?.({ t: ts, quad, p: 0 }); return "";
     }
-    const r = tr.step(pyramid(g));
+    const r = await tr.step(g);
     const uv = toUv(r.quad);
     if (!r.ok) {
       if (!gap.length) at = ts;   // where it went out of sight
@@ -111,7 +113,7 @@ export async function runTrack(mediaId, { from, to, quad, plane, onStep, stop, f
     for await (const [ts, img] of src.frames()) {
       if (stop?.()) return { samples, lost: false, at, slow };
       if (ts > b + 1e-3) break;
-      frames.push([ts, gray(img)]);
+      frames.push([ts, g8(gray(img))]);
       if (frames.length > MAX_BACK) frames.shift();
       onStep?.({ t: ts, quad: null, p: 0.3 * Math.min(1, (ts - a) / span) });   // reading the frames: the first third of the bar
     }
@@ -124,4 +126,33 @@ export async function runTrack(mediaId, { from, to, quad, plane, onStep, stop, f
     samples.reverse();
   }
   return { samples, lost, at, slow };
+  } finally { tr.close(); }
+}
+
+/** The tracker in a worker thread; if workers are not possible here, the same tracker on this thread. */
+function trackerThread(plane, w, h) {
+  const local = () => {
+    const t = makeTracker(plane), P = (px) => pyramid(px.length === w * h ? { d: Float32Array.from(px), w, h } : toGray(px, w, h));
+    return { start: async (px, q) => t.start(P(px), q), step: async (px) => t.step(P(px)), close() {} };
+  };
+  let wk = null;
+  try { wk = new Worker(new URL("./trackworker.js", import.meta.url), { type: "module" }); } catch { wk = null; }
+  if (!wk) return local();
+  let n = 0, fallback = null;
+  const wait = new Map();
+  wk.onmessage = (e) => { const f = wait.get(e.data.id); wait.delete(e.data.id); f?.(e.data); };
+  wk.onerror = (e) => { e.preventDefault?.(); for (const f of wait.values()) f({ error: "worker" }); wait.clear(); };
+  const ask = (msg, px) => new Promise((res, rej) => {
+    const id = ++n; wait.set(id, (d) => (d.error ? rej(new Error(d.error)) : res(d)));
+    const buf = px.buffer.slice(0);   // own copy: the canvas buffer is reused for the next frame
+    wk.postMessage({ ...msg, id, rgba: buf, w, h }, [buf]);
+  });
+  return {
+    async start(px, quad) {   // the thread could not start (old WebView): the same tracker on the page instead
+      try { return (await ask({ type: "start", quad, plane }, px)).ok; }
+      catch (err) { console.warn("track worker failed, tracking on the page", err); wk.terminate(); fallback = local(); return fallback.start(px, quad); }
+    },
+    step: async (px) => (fallback ? fallback.step(px) : (await ask({ type: "step" }, px)).r),
+    close: () => wk.terminate(),
+  };
 }
