@@ -750,7 +750,7 @@ function play() {
 }
 
 export function pause() {
-  playing = false;
+  playing = false; playStopAt = null;
   for (const el of [...elements.values(), ...layerEls.values()]) if ((el.tagName === "VIDEO" || el.tagName === "AUDIO") && !el.paused) el.pause();
   activeClipId = null;
   if (project) { setPlayIcon(); requestAnimationFrame(() => { if (project && !playing) draw(); }); }   // full motion blur on the still frame
@@ -761,8 +761,20 @@ function setPlayIcon() {
   $("#play-btn .i-pause").classList.toggle("hidden", !playing);
 }
 
+/* A frame that throws must never stop playback (owner 2026-12-04: the picture froze at a transition while the sound went
+   on). The error is shown once so a screenshot tells what broke on the phone. */
+let tickErr = "";
 async function tick(now) {
   if (!playing || !project) return;
+  try { await tickBody(now); }
+  catch (err) {
+    console.error(err);
+    const m = String(err?.message || err).slice(0, 160);
+    if (m !== tickErr) { tickErr = m; ui.toast("Ошибка кадра: " + m); }
+    if (playing) requestAnimationFrame(tick);
+  }
+}
+async function tickBody(now) {
   const dt = Math.min(0.1, (now - lastFrameTs) / 1000);
   lastFrameTs = now;
   const end = total();
@@ -796,6 +808,7 @@ async function tick(now) {
   }
 
   if (t >= end) { t = end; pause(); updateClock(true); draw(); return; }
+  if (playStopAt && t >= playStopAt.t) { const f = playStopAt.then; playStopAt = null; clearTimeout(trPlayTimer); pause(); f?.(); return; }
   syncLayerVideos(true);
   updateClock(true);
   draw();
@@ -5845,7 +5858,7 @@ function openEfxWin(it, start) {
 
 /* ---------- Переходы (owner 2026-12-04): tap the joint mark between two pieces on one row. Tiles show the
    transition between HIS two pieces (A's last frame leaving, B's first arriving); the picture plays it once. ---------- */
-let trCat = "all", trPlayTimer = 0, trEditId = null;
+let trCat = "all", trPlayTimer = 0, trEditId = null, playStopAt = null;
 const prevPiece = (b) => project.layers.find((x) => x !== b && Math.abs(x.start + x.duration - b.start) < 1.5 / project.fps && laneOf(x) === laneOf(b));
 async function grabFrame(at) {
   await seek(at, { scroll: false });
@@ -5882,9 +5895,12 @@ async function openTrWin(b) {
     if (!b.tr) return;
     clearTimeout(trPlayTimer);
     const half = b.tr.dur / 2 + 0.5;
+    // stops by the LINE, not by a clock (owner 2026-12-04, 0.21.13: «нажму эффект и видео остановится перед ним» - the
+    // phone needs up to ~0.9 s to start a player, and a 1.4 s timer paused it before the cut was ever reached)
     seek(b.start - half, { scroll: true }).then(() => {
+      playStopAt = { t: b.start + half, then: park };
       play();
-      trPlayTimer = setTimeout(() => { pause(); park(); }, half * 2000);
+      trPlayTimer = setTimeout(() => { if (playStopAt) { playStopAt = null; pause(); park(); } }, 8000);   // safety only
     });
   };
   openMkWindow(b, {
@@ -5921,7 +5937,7 @@ async function openTrWin(b) {
     reset: () => { delete b.tr; renderTimeline(); },
   });
   const hide0 = $("#sheet-pick")._onHide;
-  $("#sheet-pick")._onHide = () => { trEditId = null; clearTimeout(trPlayTimer); hide0?.(); renderTimeline(); };
+  $("#sheet-pick")._onHide = () => { trEditId = null; playStopAt = null; clearTimeout(trPlayTimer); hide0?.(); renderTimeline(); };
   requestAnimationFrame(() => document.querySelector("#pick-body .tr-tiles [data-trp].on")?.scrollIntoView({ inline: "center", block: "nearest" }));
 }
 
