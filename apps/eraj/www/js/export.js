@@ -12,6 +12,7 @@ import { drawLayer, drawMain, layerActive, mbOn, mbWindow, mbK, drawLayerMB, mat
 import { flowBlur } from "./flowblur.js";
 import { bfxOn, bfxRender } from "./blurfx.js";
 import { applyFx } from "./fxlayers.js";
+import { efxActive, efxRender, efxGetter, applyEfxLayer } from "./effects.js";
 import { trStateOf, drawTr } from "./transitions.js";
 let fxCv = null;
 import { srcTime, getProp, setTrackCtx } from "./keyframes.js";
@@ -424,13 +425,13 @@ async function render(p, o, onProgress) {
       setTrackCtx(layers, width, height);   // Захват объекта: pinned layers find their video
       for (const l of layers) {
         if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
-        if (l.type === "fx") { applyFx(ctx, l, t - l.start, (k) => getProp(l, "fx." + k, t - l.start), fps, p.background, false); continue; }   // Эффект-слой
+        if (l.type === "fx") { if (l.fx?.kind === "efx") applyEfxLayer(ctx, l, t - l.start, getProp, p.background, false); else applyFx(ctx, l, t - l.start, (k) => getProp(l, "fx." + k, t - l.start), fps, p.background, false); continue; }   // Эффект-слой
         const m = l.matte?.id && layers.find((x) => x.id === l.matte.id && x.id !== l.id);
         const sv = srcs.get(l.id);
         const fxA = bfxOn(l) ? getProp(l, "bfx.amt", t - l.start) : 0;   // Блюр-эффект: layer into its own picture, then one GPU pass
         let dc = ctx;
-        const trS = trStateOf(l, t, layers, fps), useFx = fxA > 0.5 || (fxA > 0 && l.bfx.type === "rgb");
-        if (useFx || trS) {
+        const trS = trStateOf(l, t, layers, fps), useFx = fxA > 0.5 || (fxA > 0 && l.bfx.type === "rgb"), useE = efxActive(l);
+        if (useFx || trS || useE) {
           fxCv ??= new OffscreenCanvas(width, height);
           if (fxCv.width !== width || fxCv.height !== height) { fxCv.width = width; fxCv.height = height; }
           dc = fxCv.getContext("2d"); dc.clearRect(0, 0, width, height);
@@ -439,7 +440,8 @@ async function render(p, o, onProgress) {
         else if (mbOn(l)) drawLayerMB(dc, l, width, height, t, sv, { fps, max: 16 });
         else drawLayer(dc, l, width, height, t, Array.isArray(sv) ? sv[sv.length >> 1] : sv);
         if (dc !== ctx) {
-          const pic = useFx ? bfxRender(fxCv, l.bfx, fxA, false) : fxCv;
+          let pic = useFx ? bfxRender(fxCv, l.bfx, fxA, false) : fxCv;
+          if (useE) pic = efxRender(pic, l.efx, t - l.start, efxGetter(l, t - l.start, getProp), false);   // Эффекты stack
           if (trS) drawTr(ctx, pic, trS, false); else ctx.drawImage(pic, 0, 0, width, height);
         }
       }

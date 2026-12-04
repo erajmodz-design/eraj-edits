@@ -113,6 +113,7 @@ export function getProp(item, prop, local) {
   if (prop === "mb.amt") return item.mblur?.amt ?? 100;   // Моушн-блюр: strength 0-100, keyable
   if (prop === "bfx.amt") return item.bfx?.amt ?? 60;     // Блюр-эффект: strength 0-100, keyable (templates = keys)
   if (prop.startsWith("fx.")) return item.fx?.[prop.slice(3)] ?? 0;   // Эффект-слой (fxlayers.js)
+  if (prop.startsWith("e.")) { const [, u, k] = prop.split("."); return item.efx?.find((e) => e.uid === u)?.p?.[k] ?? 0; }   // Эффекты (effects.js)
   const mp = maskProp(prop);
   if (mp) return cloneV(maskOf(item, mp[0])?.[mp[1]] ?? MASK_DEF[mp[1]] ?? 0);
   if (prop.startsWith("bone.")) return item.rig?.ang?.[prop.slice(5)] ?? 0;   // Кости: joint angle in degrees
@@ -125,6 +126,7 @@ const writePlain = (item, prop, value) => {
   else if (prop === "mb.amt") { item.mblur ??= {}; item.mblur.amt = value; }
   else if (prop === "bfx.amt") { item.bfx ??= {}; item.bfx.amt = value; }
   else if (prop.startsWith("fx.")) { item.fx ??= {}; item.fx[prop.slice(3)] = value; }
+  else if (prop.startsWith("e.")) { const [, u, k] = prop.split("."); const e = item.efx?.find((x) => x.uid === u); if (e) (e.p ??= {})[k] = value; }
   else if (maskProp(prop)) { const [i, k] = maskProp(prop), m = maskOf(item, i); if (m) m[k] = cloneV(value); }
   else if (prop.startsWith("bone.")) { if (item.rig) (item.rig.ang ??= {})[prop.slice(5)] = value; }
   else holder(item)[prop] = value;
@@ -141,11 +143,13 @@ export const maskOf = (item, i) => (i === 0 ? item?.mask : item?.masks?.[i - 1])
 export const maskPre = (i) => (i ? `mask${i}.` : "mask.");
 export function maskProp(prop) { const r = /^mask(\d*)\.(\w+)$/.exec(prop); return r ? [r[1] ? Number(r[1]) : 0, r[2]] : null; }
 const maskKeyNames = (m) => (m.type === "pen" ? ["x", "y", "rot", "feather", "op", "exp", "pts"] : m.type === "layer" ? [] : MASK_KEYS);
-const baseKeyProps = (item) => item.type === "fx" ? Object.keys(item.fx || {}).filter((k) => typeof item.fx[k] === "number").map((k) => "fx." + k) : [...ALL_PROPS(item), ...(item.type !== "audio" ? ADJ_KEYS.map((k) => "adj." + k) : []),
+const efxKeyProps = (item) => (item.efx || []).flatMap((e) => Object.keys(e.p || {}).filter((k) => typeof e.p[k] === "number").map((k) => `e.${e.uid}.${k}`));
+const baseKeyProps = (item) => item.type === "fx" ? [...Object.keys(item.fx || {}).filter((k) => typeof item.fx[k] === "number").map((k) => "fx." + k), ...efxKeyProps(item)] : [...ALL_PROPS(item), ...(item.type !== "audio" ? ADJ_KEYS.map((k) => "adj." + k) : []),
   ...maskList(item).flatMap((m, i) => maskKeyNames(m).map((k) => maskPre(i) + k)),   // the star = every section (owner 2026-12-01)
   ...((item.type === "media" && item.kind === "video") || item.type === "audio" ? ["volume"] : []),
   ...(item.mblur?.on ? ["mb.amt"] : []),
   ...(item.bfx?.on ? ["bfx.amt"] : []),
+  ...efxKeyProps(item),   // Эффекты stack
   ...(item.rig ? item.rig.j.filter((j) => j.name).map((j) => "bone." + j.id) : []),
   ...(item.type === "model3d" ? [...new Set([...Object.keys(item), ...Object.keys(item.kf || {})].filter((k) => /^(b3|cam)\./.test(k)))] : [])];   // the star keeps the pose too
 

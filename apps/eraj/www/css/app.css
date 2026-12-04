@@ -2226,3 +2226,71 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .tr-all:disabled { opacity: .4; }
 #pick-body[data-title="Переход"] .mk-star { display: none; }
 .trw .mk-hint { text-wrap: balance; }
+
+/* ---------- Эффекты (stack / catalog / settings), owner 2026-12-04 mock ---------- */
+#pick-body.efx-page > .fx-head { display: none; }
+.efx-root { padding: 0 14px 12px; }
+.efx-root.efx-fwd { animation: efxFwd .28s cubic-bezier(.2, .8, .2, 1); }
+.efx-root.efx-back { animation: efxBack .28s cubic-bezier(.2, .8, .2, 1); }
+@keyframes efxFwd { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes efxBack { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+.efx-h { display: flex; align-items: center; gap: 8px; padding: 2px 0 10px; }
+.efx-h b { flex: 1; text-align: center; font: 500 16px Roboto, system-ui, sans-serif; color: #f3efe4; }
+.efx-ib { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #202127; color: #b5ad9f; font: 600 12px Roboto, system-ui, sans-serif; letter-spacing: 1px; }
+.efx-ib svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.efx-h .adj-ok { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: #e6cfa2; }
+.efx-h .adj-ok svg { width: 20px; height: 20px; fill: none; stroke: #1b1813; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.efx-h .mk-ib { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #d9d3c7; box-shadow: inset 0 0 0 1.5px #ffffff26; }
+.efx-h .mk-ib svg { width: 18px; height: 18px; }
+.efx-menu { display: flex; flex-direction: column; background: #202127; border-radius: 14px; margin: -2px 0 10px; overflow: hidden; animation: efxFwd .2s ease-out; }
+.efx-menu button { text-align: left; padding: 12px 14px; font: 400 14px Roboto, system-ui, sans-serif; color: #f3efe4; }
+.efx-menu button + button { border-top: 1px solid #ffffff0d; }
+.efx-menu button.danger { color: #e0675a; }
+.efx-menu button:disabled { opacity: .35; }
+.efx-list { display: flex; flex-direction: column; gap: 7px; max-height: 34vh; overflow-y: auto; }
+.efx-row { display: flex; align-items: center; gap: 10px; background: #1f2025; border-radius: 14px; padding: 8px 10px; transition: transform .18s, opacity .2s; touch-action: pan-y; }
+.efx-row.drag { transition: none; z-index: 2; position: relative; box-shadow: 0 8px 24px #0009; background: #26272d; }
+.efx-row.off { opacity: .45; }
+.efx-grip { color: #5d574e; font-size: 15px; letter-spacing: -2px; padding: 8px 4px; touch-action: none; cursor: grab; }
+.efx-ic { width: 34px; height: 34px; border-radius: 10px; object-fit: cover; }
+.efx-nm { flex: 1; min-width: 0; }
+.efx-nm b { display: block; font: 500 14px Roboto, system-ui, sans-serif; color: #f3efe4; }
+.efx-nm span { display: block; font: 400 12px Roboto, system-ui, sans-serif; color: #928a7d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.efx-eye { width: 32px; height: 32px; display: grid; place-items: center; color: #d8bd8a; }
+.efx-eye svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.efx-go { color: #5d574e; font-size: 18px; }
+.efx-empty { color: #928a7d; font: 400 12.5px Roboto, system-ui, sans-serif; text-align: center; padding: 6px 10px 10px; text-wrap: balance; }
+.efx-add { width: 100%; height: 44px; margin-top: 8px; border-radius: 14px; border: 1.5px dashed #4a443a; color: #e2c99c; font: 500 14px Roboto, system-ui, sans-serif; }
+.efx-chips { display: flex; gap: 7px; overflow-x: auto; scrollbar-width: none; padding-bottom: 10px; }
+.efx-chips::-webkit-scrollbar { display: none; }
+.efx-chips button { flex: 0 0 auto; padding: 7px 12px; border-radius: 99px; background: #202127; color: #b5ad9f; font: 400 13px Roboto, system-ui, sans-serif; transition: background-color .2s, color .2s; }
+.efx-chips button.on { background: #e6cfa2; color: #1b1813; font-weight: 500; }
+.efx-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; max-height: 36vh; overflow-y: auto; padding-bottom: 2px; }
+.efx-grid button { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 400 11px Roboto, system-ui, sans-serif; color: #b5ad9f; animation: efxTile .3s backwards; animation-delay: calc(var(--i, 0) * 18ms); }
+.efx-grid button img { width: 100%; aspect-ratio: 1; border-radius: 12px; display: block; }
+.efx-grid button span { text-align: center; line-height: 1.15; }
+.efx-grid.ap { padding: 0 14px; max-height: none; overflow: visible; }
+.efx-grid button span { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.15px; }
+.efx-grid.ap button { font-size: 10px; }
+.ap-pane[data-pane="fx"] > * { flex-shrink: 0; }
+.ap-pane[data-pane="fx"] { overflow-y: auto !important; overscroll-behavior: contain; padding-bottom: 6px; }
+.ap-pane[data-pane="fx"] .fx-add { gap: 6px 6px; }
+.ap-pane[data-pane="fx"] .fx-add button i { height: 38px; }
+.ap-pane[data-pane="fx"] > .efx-chips { padding: 4px 14px 10px; }
+.efx-sub { font: 500 12px Roboto, system-ui, sans-serif; color: #928a7d; padding: 14px 16px 6px; }
+@keyframes efxTile { from { opacity: 0; transform: translateY(6px) scale(.96); } }
+.efx-pc { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 10px; }
+.efx-pc.hidden { display: none; }
+.efx-pc button { padding: 7px 11px; border-radius: 12px; background: #202127; color: #b5ad9f; font: 400 12.5px Roboto, system-ui, sans-serif; transition: background-color .2s, color .2s; }
+.efx-pc button b { color: #f3efe4; font-weight: 500; margin-left: 5px; }
+.efx-pc button.on { background: #e6cfa2; color: #1b1813; }
+.efx-pc button.on b { color: #1b1813; }
+.efx-opts { display: flex; gap: 7px; margin-bottom: 10px; }
+.efx-opts button { flex: 1; height: 38px; border-radius: 12px; background: #202127; color: #b5ad9f; font: 500 13px Roboto, system-ui, sans-serif; }
+.efx-opts button.on { background: #e6cfa2; color: #1b1813; }
+.efx-cols { display: flex; align-items: center; gap: 8px; margin: 2px 0 10px; overflow-x: auto; scrollbar-width: none; }
+.efx-cols span { font: 400 12px Roboto, system-ui, sans-serif; color: #928a7d; margin-right: 2px; white-space: nowrap; }
+.efx-cols button { flex: 0 0 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 1px #ffffff26; }
+.efx-cols button.on { outline: 2px solid #e6cfa2; outline-offset: 2px; }
+.efx-root .mk-dialbox { margin: 0 -14px 8px; }
+.efx-root .fx-more { margin: 0 auto 8px; }
