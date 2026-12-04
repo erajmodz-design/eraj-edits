@@ -403,6 +403,7 @@ function makeVideo(url) {
  *  recording 2026-12-04: 0.86 s black after ▶). A still of the current frame is shown until the first new frame arrives. */
 function startVid(el) {
   if (!el.paused) return Promise.resolve();
+  el._moved = false; el._lastMove = null; el._lastCT = null;   // the stall watch starts afresh
   if (el.readyState >= 2 && el.videoWidth) {
     const k = Math.min(1, 720 / Math.max(el.videoWidth, el.videoHeight));
     const c = el._still ?? document.createElement("canvas");
@@ -597,8 +598,56 @@ export async function seek(to, { scroll = true } = {}) {
   } else draw();
 }
 
+/** The piece right before `l` that plays the same file without a gap (a plain cut): `l` can simply keep its player.
+ *  Owner 2026-12-04 (0.21.12, Redmi): with transitions on every joint playback stopped at the first joint and the music
+ *  stuttered; even the screen recorder failed. Every piece had its own <video> of the same file (2-3 decoders at once,
+ *  pre-rolled), and a phone that runs out of decoders freezes one of them - the frozen one held the clock forever. */
+const plainVid = (l) => l.type === "media" && l.kind === "video" && !l.freeze && !(l.kf?.speed?.length);
+let chainMemo = new Map();   // cleared every sync: 50 pieces x their chains every frame would cost the phone ~1-2 ms
+function chainPrev(l) {
+  if (chainMemo.has(l)) return chainMemo.get(l);
+  const r = chainPrevFind(l); chainMemo.set(l, r); return r;
+}
+function chainPrevFind(l) {
+  if (!plainVid(l)) return null;
+  for (const o of project.layers) {
+    if (o === l || o.mediaId !== l.mediaId || !plainVid(o) || (o.speed || 1) !== (l.speed || 1)) continue;
+    if (Math.abs(o.start + o.duration - l.start) < 0.02 && Math.abs(srcTime(o, o.duration) - srcTime(l, 0)) < 0.06) return o;
+  }
+  return null;
+}
+/** Some earlier piece of the same unbroken run already has a player (it will be handed on, piece by piece). */
+function chainHasPlayer(l) {
+  for (let p = chainPrev(l), n = 0; p && n < 64; p = chainPrev(p), n++) if (layerEls.get(p.id) || loadingEl.has("l" + p.id)) return true;
+  return false;
+}
+/** Hands the player of a finished piece to the piece that continues it: no new decoder, no seek, no start at the cut. */
+function handOverPlayers() {
+  for (const l of project.layers) {
+    if (!layerActive(l, t) || !plainVid(l)) continue;
+    const prev = chainPrev(l), pe = prev && layerEls.get(prev.id);
+    if (!pe || layerActive(prev, t) || pe === layerEls.get(l.id)) {
+      // after a jump back (or any jump) the piece has no player but another piece of the same file holds an idle one:
+      // borrow it and seek, instead of opening one more decoder
+      if (layerEls.get(l.id) || loadingEl.has("l" + l.id)) continue;
+      const o = project.layers.find((o) => o !== l && o.mediaId === l.mediaId && plainVid(o) && layerEls.get(o.id)?.tagName === "VIDEO"
+        && !layerActive(o, t) && !(o.start > t && o.start - t < 1.5));
+      if (!o) continue;
+      const el = layerEls.get(o.id); layerEls.delete(o.id); layerEls.set(l.id, el);
+      const want = Math.min(srcTime(l, t - l.start), l.srcDuration - 0.001);
+      if (Math.abs(el.currentTime - want) > 0.05) { if (el.seeking) el._pendingSeek = want; else el.currentTime = want; }
+      continue;
+    }
+    const own = layerEls.get(l.id);
+    if (own && own.tagName === "VIDEO") { own.pause(); own.removeAttribute("src"); own.load(); }
+    layerEls.set(l.id, pe); layerEls.delete(prev.id);
+  }
+}
+
 /** Keeps overlay videos at the right frame: seeks when paused, plays muted while the timeline plays. */
 function syncLayerVideos(isPlaying) {
+  chainMemo = new Map();
+  handOverPlayers();
   for (const l of project.layers) {
     const isAudio = l.type === "audio";
     if (!isAudio && (l.type !== "media" || l.kind !== "video")) continue;
@@ -606,7 +655,7 @@ function syncLayerVideos(isPlaying) {
     // PRE-ROLL (owner 2026-12-04 screen recording: playback stalled ~0.5 s at every cut). Each piece after a cut has its own
     // player, and it was created and seeked only when the line reached it. Now the next piece (starting within 1.5 s) gets
     // its player early, parked on its first frame, so the cut only has to press play.
-    const soon = !isAudio && l.start > t && l.start - t < 1.5;
+    const soon = !isAudio && l.start > t && l.start - t < 1.5 && !chainHasPlayer(l);   // a plain cut: it takes over the running player, no pre-roll
     if (!el) { if (layerActive(l, t) || soon) layerElement(l); continue; }
     if (soon && !layerActive(l, t)) {
       const first = l.freeze ? l.in : Math.min(srcTime(l, 0), l.srcDuration - 0.001);
@@ -758,9 +807,17 @@ function videoMaster() {
     const isVid = l.type === "media" && l.kind === "video";
     if ((!isVid && l.type !== "audio") || l.hidden || l.freeze || l.kf?.speed?.length || !layerActive(l, t)) continue;
     const el = layerEls.get(l.id);
-    if (el && !el.paused && !el.seeking && el.readyState >= 2) return { l, el };
+    if (el && !el.paused && !el.seeking && el.readyState >= 2 && !stalled(el)) return { l, el };
   }
   return null;
+}
+/** A player that says "playing" but whose time has not moved for 0.3 s (a phone short of decoders): it must not hold
+ *  the clock - the line runs on, and syncLayerVideos re-seeks / restarts it. */
+function stalled(el) {
+  const now = performance.now();
+  if (el._lastMove == null) el._lastMove = now;
+  if (el.currentTime !== el._lastCT) { if (el._lastCT != null) el._moved = true; el._lastCT = el.currentTime; el._lastMove = now; return false; }
+  return now - el._lastMove > (el._moved ? 300 : 1500);   // a player still starting gets 1.5 s (Android needs up to ~0.9 s)
 }
 
 /* ---------- timeline ---------- */
