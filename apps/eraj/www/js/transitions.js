@@ -23,8 +23,8 @@ const zoomIO = (ka, kb, extra = {}) => (u, side) => side === "out"
   ? { sc: 1 + ka * acc(u), exp: 0.7 * Math.pow(u, 4), ...extra }
   : { sc: 1 + kb * pos(land(u)), exp: 0.8 * dec(u), sh: 0.014, ...extra };
 const whip = (dx, dy) => (u, side) => side === "out"
-  ? { tx: dx * 0.9 * acc(u), ty: dy * 0.9 * acc(u), exp: 0.25 * Math.pow(u, 4) }
-  : { tx: -dx * 0.9 * land(u), ty: -dy * 0.9 * land(u), exp: 0.3 * dec(u), sh: 0.01 };
+  ? { tx: dx * 0.5 * acc(u), ty: dy * 0.5 * acc(u), exp: 0.25 * Math.pow(u, 4) }
+  : { tx: -dx * 0.5 * land(u), ty: -dy * 0.5 * land(u), exp: 0.3 * dec(u), sh: 0.01 };
 export const TR_CATS = [["all", "Все"], ["frames", "Кадры"], ["zoom", "Зум"], ["whip", "Хлыст"], ["rot", "Вращение"], ["light", "Свет"], ["hit", "Удар"], ["glitch", "Глитч"], ["mask", "Маска"], ["3d", "3D"]];
 export const TRANSITIONS = [
   // Кадры-вспышки (owner's 4 reference reels): 1-3 frames of another look right at the cut. fr = frames from the cut.
@@ -34,9 +34,9 @@ export const TRANSITIONS = [
     ? (fr < 1 ? { white: 1 } : { exp: 0.6 * u * u }) : fr < 1 ? { style: 2 } : fr < 2 ? { style: 1 } : fr < 3 ? { white: 0.85 } : { exp: 0.6 * dec(u), sh: 0.02 } },
   { id: "contour", cat: "frames", name: "Контур", why: "Только линии героя на белом, светятся цветом кадра, и кадр проявляется", f: (u, side, fr) => side === "out"
     ? (fr < 1 ? { style: 3 } : { exp: 0.5 * u * u }) : fr < 3 ? { style: 3 } : { style: 3, styleAmt: Math.max(0, 1 - (fr - 3) / 3), exp: 0.3 * dec(u) } },
-  { id: "halftone", cat: "frames", name: "Полутон-смаз", why: "Свайп со смазом, кадр рассыпается на точки как в комиксе", f: (u, side) => side === "out"
-    ? { tx: -0.9 * acc(u), style: 4, styleAmt: Math.min(1, u * 1.6), exp: 0.2 * Math.pow(u, 4) }
-    : { tx: 0.9 * land(u), style: 4, styleAmt: dec(u), sh: 0.01 } },
+  { id: "halftone", cat: "frames", name: "Полутон-смаз", why: "Смаз по диагонали, кадр как печать комикса: мелкие точки тают за 3-4 кадра", f: (u, side, fr) => side === "out"
+    ? { tx: -0.35 * acc(u), ty: -0.2 * acc(u), rot: 6 * acc(u), sc: 1 + 0.25 * acc(u), ...(fr < 3 ? { style: 4, styleAmt: 1 - fr / 3 } : {}) }
+    : { tx: 0.35 * land(u), ty: 0.2 * land(u), rot: -6 * land(u), sc: 1 + 0.2 * pos(land(u)), style: 4, styleAmt: Math.max(0, 1 - fr / 4), sh: 0.012 } },
   { id: "drop", cat: "frames", name: "Чёрный провал", why: "Пара чёрных кадров и резкое появление с толчком", f: (u, side, fr) => side === "out"
     ? (fr < 2 ? { dark: 1 } : {}) : fr < 1.5 ? { dark: 1 } : { sc: 1 + 0.3 * pos(land(u)), exp: 0.5 * dec(u), sh: 0.02 } },
   { id: "negative", cat: "frames", name: "Негатив", why: "Кадр на миг выворачивается в негатив: удар, сила", f: (u, side, fr) => side === "out"
@@ -53,8 +53,8 @@ export const TRANSITIONS = [
   { id: "whu", cat: "whip", name: "Хлыст ↑", why: "Взлёт, прыжок, взгляд вверх", f: whip(0, -1) },
   { id: "whd", cat: "whip", name: "Хлыст ↓", why: "Падение, удар сверху, приземление", f: whip(0, 1) },
   { id: "smear", cat: "whip", name: "Смаз", why: "Свайп по диагонали с зумом: самый динамичный", f: (u, side) => side === "out"
-    ? { tx: -0.7 * acc(u), ty: -0.35 * acc(u), sc: 1 + 0.5 * acc(u), exp: 0.3 * Math.pow(u, 4) }
-    : { tx: 0.7 * land(u), ty: 0.35 * land(u), sc: 1 + 0.4 * pos(land(u)), exp: 0.35 * dec(u), sh: 0.012 } },
+    ? { tx: -0.45 * acc(u), ty: -0.22 * acc(u), sc: 1 + 0.5 * acc(u), exp: 0.3 * Math.pow(u, 4) }
+    : { tx: 0.45 * land(u), ty: 0.22 * land(u), sc: 1 + 0.4 * pos(land(u)), exp: 0.35 * dec(u), sh: 0.012 } },
   { id: "spin", cat: "rot", name: "Спин", why: "Кадр раскручивается в смаз, новый докручивается и встаёт", f: (u, side) => side === "out"
     ? { rot: 120 * acc(u), sc: 1 + 0.35 * acc(u) } : { rot: -120 * land(u), sc: 1 + 0.3 * pos(land(u)), exp: 0.3 * dec(u), sh: 0.01 } },
   { id: "spinr", cat: "rot", name: "Спин ←", why: "То же в другую сторону", f: (u, side) => side === "out"
@@ -92,7 +92,7 @@ export const TRANSITIONS = [
   { id: "flzoom", cat: "light", name: "Вспышка-зум", why: "Засвет и толчок зума: самый сильный акцент", f: (u, side) => side === "out"
     ? { exp: 1.5 * u * u, sc: 1 + 0.35 * acc(u) } : { exp: 1.5 * dec(u), sc: 1 + 0.3 * pos(land(u)), sh: 0.015 } },
   { id: "white", cat: "light", name: "В белое", why: "Уходит в белый и выходит из него", f: (u, side) => side === "out"
-    ? { white: u * u, exp: 0.6 * u } : { white: dec(u), exp: 0.6 * dec(u) } },
+    ? { white: u * u, exp: 0.6 * u, pure: 1 } : { white: dec(u), exp: 0.6 * dec(u), pure: 1 } },
   { id: "noise", cat: "glitch", name: "Помехи", why: "Помехи ТВ и дрожь: старый экран, крипота", f: (u, side) => side === "out"
     ? { glitch: 0.6 * u, rgb: 40 * u, tv: u, sh: 0.01 } : { glitch: 0.6 * dec(u), rgb: 40 * dec(u), tv: dec(u), sh: 0.01 } },
   { id: "iris", cat: "mask", name: "Круг", why: "Кадр быстро сжимается в круг, новый раскрывается из него", f: (u, side) => side === "out"
@@ -157,6 +157,19 @@ export function trWarm(w = 4, h = 4) {
   const d = document.createElement("canvas"); d.width = d.height = 2; const dx = d.getContext("2d");
   const o = styleRender(c, 1, 1); dx.drawImage(o, 0, 0, 2, 2);
   dx.drawImage(bfxRender(o, { type: "dir", ang: 0 }, 50, true, true), 0, 0, 2, 2);   // style -> smear chain (Полутон-смаз) froze 40 ms once
+  dx.drawImage(styleRender(bfxRender(c, { type: "zoom", ang: 0 }, 50, true, true), 4, 1), 0, 0, 2, 2);   // smear -> dots (halftone is drawn after the blur)
+}
+// Flashes in the colour of the scene (all 4 reels + Blurrr, watched whole by Gemini 2026-12-04: orange, cyan, purple
+// flashes, never a flat white box): the frame's average colour, saturated and lifted towards white.
+let tintC = null, tintV = "#fff", tintT = 0;
+function sceneTint(pic) {   // one 1-pixel read per 120 ms at most (a GPU read-back on every frame could stall the phone)
+  const now = performance.now(); if (now - tintT < 120) return tintV; tintT = now;
+  tintC = tintC || Object.assign(document.createElement("canvas"), { width: 1, height: 1 });
+  const x = tintC.getContext("2d", { willReadFrequently: true });
+  x.clearRect(0, 0, 1, 1); x.drawImage(pic, 0, 0, 1, 1);
+  const [r, g, b] = x.getImageData(0, 0, 1, 1).data, m = (r + g + b) / 3;
+  const v = (c) => Math.round(255 - (255 - Math.max(0, Math.min(255, m + (c - m) * 2.2))) * 0.3);
+  return (tintV = `rgb(${v(r)},${v(g)},${v(b)})`);
 }
 const canv = (c, w, h) => { if (!c || c.width !== w || c.height !== h) { c = document.createElement("canvas"); c.width = w; c.height = h; } return c; };
 
@@ -201,27 +214,34 @@ export function drawTr(ctx, pic, st, lite) {
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
     ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.max(0.001, L.iris) * Math.hypot(W, H) / 2, 0, Math.PI * 2); ctx.clip();
   }
-  const draw1 = (ox, oy, fx = 1, fy = 1) => {   // fx/fy -1 = mirrored copy: its edge continues the picture, no seam
-    ctx.save();
-    ctx.translate(W / 2 + ox, H / 2 + oy); ctx.rotate(rot); ctx.scale(sc * cover * sx * fx, sc * cover * fy);
+  const kx = sc * cover * sx, ky = sc * cover;
+  const draw1 = (ox, oy) => {   // the frame + mirrored copies around it, laid out in the frame's own (moved, turned, zoomed)
+    ctx.save();                 // space: whatever the shift or turn, the screen is covered and the copies meet seamlessly
+    ctx.translate(W / 2 + ox, H / 2 + oy); ctx.rotate(rot); ctx.scale(kx, ky);
     ctx.drawImage(img, -W / 2, -H / 2, W, H);
+    if (!L.noWrap) {
+      const c = Math.cos(rot), s = Math.sin(rot);
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const [px, py] of [[0, 0], [W, 0], [0, H], [W, H]]) {   // screen corners in the frame's space
+        const dx = px - W / 2 - ox, dy = py - H / 2 - oy, lx = (c * dx + s * dy) / kx, ly = (-s * dx + c * dy) / ky;
+        x0 = Math.min(x0, lx); x1 = Math.max(x1, lx); y0 = Math.min(y0, ly); y1 = Math.max(y1, ly);
+      }
+      const f = (v, S) => Math.max(-2, Math.min(2, Math.floor((v + S / 2) / S)));
+      for (let j = f(y0, H); j <= f(y1, H); j++) for (let i = f(x0, W); i <= f(x1, W); i++) {
+        if (!i && !j) continue;
+        ctx.save(); ctx.translate(i * W, j * H); ctx.scale(i % 2 ? -1 : 1, j % 2 ? -1 : 1);
+        ctx.drawImage(img, -W / 2, -H / 2, W, H); ctx.restore();
+      }
+    }
     ctx.restore();
   };
   const ox = (L.tx || 0) * W, oy = (L.ty || 0) * H;
-  const drawAll = () => {   // the frame + copies a whole zoomed frame away where a slide would leave an empty edge
-    draw1(ox, oy);
-    if (L.noWrap) return;
-    const SW = W * sc * cover * Math.abs(sx), SH = H * sc * cover;
-    const nx = Math.abs(ox) > (SW - W) / 2 + 0.5 ? -Math.sign(ox) * SW : 0, ny = Math.abs(oy) > (SH - H) / 2 + 0.5 ? -Math.sign(oy) * SH : 0;
-    if (nx) draw1(ox + nx, oy, -1, 1);
-    if (ny) draw1(ox, oy + ny, 1, -1);
-    if (nx && ny) draw1(ox + nx, oy + ny, -1, -1);
-  };
+  const drawAll = () => draw1(ox, oy);
   if (L.glitch > 0.02) {   // horizontal strips shifted sideways
     const n = 9, seed = Math.floor(performance.now() / 70);
     for (let i = 0; i < n; i++) {
       const y0 = (i / n) * H, hh = H / n + 1, r = Math.sin((i + 1) * 12.9898 + seed * 78.233) * 43758.5453, off = ((r - Math.floor(r)) - 0.5) * 0.35 * W * L.glitch;
-      ctx.save(); ctx.beginPath(); ctx.rect(0, y0, W, hh); ctx.clip(); draw1(ox + off, oy); if (!L.noWrap) { draw1(ox + off - W, oy); draw1(ox + off + W, oy); } ctx.restore();
+      ctx.save(); ctx.beginPath(); ctx.rect(0, y0, W, hh); ctx.clip(); draw1(ox + off, oy); ctx.restore();
     }
   } else {
     drawAll();
@@ -231,7 +251,7 @@ export function drawTr(ctx, pic, st, lite) {
     for (let e = L.exp; e > 0.01; e -= 1) { ctx.globalAlpha = Math.min(1, e); drawAll(); }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
   }
-  if (L.white > 0) { ctx.globalAlpha = Math.min(1, L.white); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+  if (L.white > 0) { ctx.globalAlpha = Math.min(1, L.white); ctx.fillStyle = L.pure ? "#fff" : sceneTint(pic); ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
   if (L.echo > 0.02) {   // copies flying out of the frame
     ctx.globalCompositeOperation = "screen";
     for (let k = 1; k <= 3; k++) {
@@ -246,7 +266,7 @@ export function drawTr(ctx, pic, st, lite) {
     ctx.restore();
   }
   if (L.dark > 0) { ctx.globalAlpha = Math.min(1, L.dark); ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
-  if (L.flash > 0) { ctx.globalAlpha = Math.min(1, L.flash); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+  if (L.flash > 0) { ctx.globalAlpha = Math.min(1, L.flash); ctx.fillStyle = L.pure ? "#fff" : sceneTint(pic); ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
   if (L.burn > 0) {
     ctx.globalCompositeOperation = "screen"; ctx.globalAlpha = Math.min(1, L.burn);
     const g = ctx.createRadialGradient(W * 0.7, H * 0.3, 0, W * 0.7, H * 0.3, Math.max(W, H));

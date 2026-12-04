@@ -27,12 +27,13 @@ void main() {
     vec3 vivid = clamp((c - L) * 1.8 + L * 1.1, 0.0, 1.0);
     o = mix(vec3(1.0), vivid, e2 * 0.55);
     o = mix(o, vec3(0.05), e1);
-  } else if (mode < 4.5) {                                                     // halftone dots, 45 degrees
+  } else if (mode < 4.5) {                                                     // print screentone (reels: fine black dots over a muted frame)
     vec2 g = gl_FragCoord.xy / cell; g = vec2(g.x + g.y, g.y - g.x) * 0.7071;
     vec2 f = fract(g) - 0.5;
-    float r = sqrt(1.0 - L) * 0.62;
-    float dot1 = 1.0 - smoothstep(r - 0.06, r + 0.06, length(f));
-    o = mix(clamp(c * 1.35 + 0.1, 0.0, 1.0), c * 0.08, dot1);
+    vec3 m = mix(vec3(L), c, 0.5) * 0.95 + 0.08;                               // colour kept but muted, like newsprint
+    float r = 0.18 + 0.42 * (1.0 - L);                                          // dots everywhere, bigger in the shadows
+    float dot1 = 1.0 - smoothstep(r - 0.08, r + 0.08, length(f));
+    o = m * (1.0 - 0.7 * dot1);
   } else o = 1.0 - c;                                                          // negative
   gl_FragColor = vec4(mix(c, o, amt) * src.a, src.a);
 }`;
@@ -67,7 +68,7 @@ export function styleRender(pic, mode, amt = 1) {
     gl.viewport(0, 0, w, h);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
     gl.uniform1f(U.mode, mode); gl.uniform1f(U.amt, Math.min(1, amt));
-    gl.uniform1f(U.cell, Math.max(4, Math.round(Math.min(w, h) / 45)));   // ~45 dots across the short side, any size
+    gl.uniform1f(U.cell, Math.max(3, Math.round(Math.min(w, h) / 110)));   // ~110 fine dots across the short side, any size
     gl.uniform2f(U.px, 1 / w, 1 / h);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return cv;
