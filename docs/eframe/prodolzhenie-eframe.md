@@ -22,6 +22,18 @@ video: in the shader), Края Тянуть/Отразить (video mode, То�
 NOTE: a session on 2026-12-04 first worked from stale main (0.20.9) and redid the mask; that duplicate is kept only in
 history (merged with -s ours), the tree is 0.21.4 + this.
 
+## REFERENCE REELS Eframe must be able to make (owner 2026-12-04, «запомни эти ролики, их тоже нужно добавить»)
+1. instagram.com/reel/DfaIlIUufq4 (car meet, UFX): beat cuts, speed ramps, punch zooms with blur, whip moves, shake.
+2. instagram.com/reel/DZpQ_T9tmRV (Lamborghini Temerario): speed ramps, white flashes, zoom blur, whip pans, wheel close-ups.
+3. instagram.com/reel/DgPVAVlBo-D (10 sports effects): contrast motion overlay, hyperlapse merge, crowd masking (masks +
+   exposure keys), stadium reveal wipe, court reveal (masks), masked frame build, logo match cut, colour flip frame by
+   frame, logo replace (content-aware fill + 3D place), warp reveal (rotoscope + shake + bulge).
+4. instagram.com/reel/DgZH_BWufyp (DaVinci: cherry-blossom world on a guitar fretboard): PLANAR TRACKING + corner pin +
+   mask + texture.
+Have now: speed curves, key zooms + motion blur, masks on keys, filters/LUT, flashes via shape+opacity keys, reverse.
+Missing (my order of use): Шейк, zoom/radial blur + flash effect, beat marks, TRACKING (owner asked first, 2026-12-04),
+bulge/warp, neural cut-out of a person, content-aware fill.
+
 # Продолжение Eframe (handoff, 2026-11-30)
 
 ## NEXT CHAT = РЕВЕРС (owner 2026-12-03 evening: «после этих функций в новом чате реверс»)
