@@ -13,6 +13,7 @@ import { flowBlur } from "./flowblur.js";
 import { bfxOn, bfxRender } from "./blurfx.js";
 import { applyFx } from "./fxlayers.js";
 import { efxActive, efxRender, efxGetter, applyEfxLayer } from "./effects.js";
+import { projectBeats, applyBeatLayer } from "./beats.js";
 import { trStateOf, drawTr } from "./transitions.js";
 let fxCv = null;
 import { srcTime, getProp, setTrackCtx } from "./keyframes.js";
@@ -425,7 +426,7 @@ async function render(p, o, onProgress) {
       setTrackCtx(layers, width, height);   // Захват объекта: pinned layers find their video
       for (const l of layers) {
         if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
-        if (l.type === "fx") { if (l.fx?.kind === "efx") applyEfxLayer(ctx, l, t - l.start, getProp, p.background, false); else applyFx(ctx, l, t - l.start, (k) => getProp(l, "fx." + k, t - l.start), fps, p.background, false); continue; }   // Эффект-слой
+        if (l.type === "fx") { if (l.fx?.kind === "beat") applyBeatLayer(ctx, l, t, projectBeats(p.layers), p.fps || fps, p.background, getProp, false); else if (l.fx?.kind === "efx") applyEfxLayer(ctx, l, t - l.start, getProp, p.background, false); else applyFx(ctx, l, t - l.start, (k) => getProp(l, "fx." + k, t - l.start), fps, p.background, false); continue; }   // Эффект-слой
         const m = l.matte?.id && layers.find((x) => x.id === l.matte.id && x.id !== l.id);
         const sv = srcs.get(l.id);
         const fxA = bfxOn(l) ? getProp(l, "bfx.amt", t - l.start) : 0;   // Блюр-эффект: layer into its own picture, then one GPU pass

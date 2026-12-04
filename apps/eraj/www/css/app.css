@@ -2294,3 +2294,39 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .efx-cols button.on { outline: 2px solid #e6cfa2; outline-offset: 2px; }
 .efx-root .mk-dialbox { margin: 0 -14px 8px; }
 .efx-root .fx-more { margin: 0 auto 8px; }
+
+/* ---------- Метки бита (owner 2026-12-04) ---------- */
+#pick-body[data-title="Метки бита"] .mk-star, #pick-body[data-title="Биты"] .mk-star { display: none; }
+.bt { padding: 0 16px 6px; }
+.bt-row { display: flex; gap: 8px; margin-bottom: 10px; }
+.bt-find, .bt-tap { height: 38px; border-radius: 19px; display: flex; align-items: center; justify-content: center; gap: 6px; font: 500 14px Roboto, system-ui, sans-serif; transition: background-color .2s, color .2s, transform .15s; }
+.bt-find { flex: 1; background: #e6cfa2; color: #1b1813; }
+.bt-find.busy { background: #2a2b31; color: #d9d3c7; }
+.bt-tap { width: 124px; background: #22232a; color: #f3efe4; box-shadow: inset 0 0 0 1px #ffffff12; }
+.bt-tap.live { width: 150px; background: #e0675a; color: #fff; font-weight: 700; font-size: 16px; }
+.bt-tap.live:active { transform: scale(.9); }
+.bt-find svg, .bt-tap svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bt-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #d9d3c766; border-top-color: #e6cfa2; animation: btspin .8s linear infinite; }
+@keyframes btspin { to { transform: rotate(360deg); } }
+.bt-chips { display: flex; gap: 7px; overflow-x: auto; scrollbar-width: none; margin-bottom: 10px; }
+.bt-chips::-webkit-scrollbar { display: none; }
+.bt-chips button { flex: 0 0 auto; white-space: nowrap; padding: 7px 12px; border-radius: 99px; background: #202127; color: #b5ad9f; font: 400 13px Roboto, system-ui, sans-serif; transition: background-color .2s, color .2s; }
+.bt-chips button.on { background: #e6cfa2; color: #1b1813; font-weight: 500; }
+.bt-g { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; transition: opacity .2s; }
+.bt-g.off { opacity: .4; }
+.bt-g button { display: flex; flex-direction: column; align-items: center; gap: 5px; font: 400 11px Roboto, system-ui, sans-serif; color: #d9d3c7; white-space: nowrap; }
+.bt-g i { width: 52px; height: 42px; border-radius: 13px; background: #22232a; display: grid; place-items: center; box-shadow: inset 0 0 0 1px #ffffff0d; color: #e2c99c; }
+.bt-g svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.bt-n { font: 400 11.5px Roboto, system-ui, sans-serif; color: #928a7d; text-align: center; margin-top: 8px; text-wrap: balance; }
+.bt .mw-card { margin: 0 0 8px; }
+.bt-efx { width: 100%; height: 40px; border-radius: 20px; background: #22232a; color: #f3efe4; display: flex; align-items: center; justify-content: center; gap: 6px; font: 500 14px Roboto, system-ui, sans-serif; }
+.bt-efx svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.ruler .beat-dot { position: absolute; top: 15px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: #6d675d; z-index: 2; transition: transform .16s, opacity .16s; }
+.ruler .beat-dot.on { background: #e2c99c; }
+.ruler .beat-dot.pop { animation: btpop .32s cubic-bezier(.2,1.6,.4,1) backwards; }
+.ruler .beat-dot.gone { transform: scale(0); opacity: 0; }
+@keyframes btpop { from { transform: scale(0); } }
+.mk-mode .ruler .beat-dot::after { content: ""; position: absolute; inset: -10px; }
+.bt-efx[hidden], .bf-col[hidden] { display: none !important; }
+.mw-row .bt-tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #928a7d88; pointer-events: none; }
+.mw-row .bt-tick.on { background: #e2c99c; }

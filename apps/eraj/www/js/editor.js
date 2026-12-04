@@ -20,6 +20,7 @@ import { flowBlur, flowLive } from "./flowblur.js";
 import { TRANSITIONS, TR_CATS, trById, trStateOf, drawTr, trWarm } from "./transitions.js";
 import { FX_KINDS, FX_ORDER, FX_SOON, newFxLayer, applyFx, fxDefaults } from "./fxlayers.js";
 import { bfxOn, bfxRender, bfxWarm, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset } from "./blurfx.js";
+import { BEAT_MODES, BEAT_ACTS, beatsFromUrl, pickBeats, projectBeats, rulerBeats, applyBeatLayer } from "./beats.js";
 import { EFFECTS, EFX_CATS, EFX_ORDER, newEfx, efxDefaults, efxRender, efxWarm, efxActive, efxGetter, applyEfxLayer } from "./effects.js";
 let bfxCv = null;
 /** A cleared frame-size picture to draw one layer into (for the blur effect). */
@@ -56,6 +57,7 @@ const getClip = () => (sel?.type === "clip" ? project.clips.find((c) => c.id ===
 const getLayer = () => (sel?.type === "layer" ? project.layers.find((l) => l.id === sel.id) : null);
 
 const ICON = {
+  beat: '<path d="M2 12h3l2.5-7 4 14 3.5-10 2 5 1.5-2H22"/>',
   trjoint: '<path d="M4 8h12l-3-3M20 16H8l3 3"/>',
   fxlayer: '<path d="M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4z"/><path d="M4 19h16"/><path d="M7 16v6M17 16v6" stroke-dasharray="2 2"/>',
   shake: '<rect x="7" y="6" width="10" height="12" rx="2"/><path d="M3 9v6M21 9v6M5 7l-1 2M19 17l1-2"/>',
@@ -494,7 +496,7 @@ function draw() {
   };
   for (const l of project.layers) {
     if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
-    if (l.type === "fx") { if (l.fx?.kind === "efx") applyEfxLayer(ctx, l, t - l.start, getProp, project.background, playing || performance.now() < mbQuietUntil); else applyFx(ctx, l, t - l.start, (k) => getProp(l, "fx." + k, t - l.start), project.fps, project.background, playing); continue; }   // Эффект-слой
+    if (l.type === "fx") { if (l.fx?.kind === "beat") applyBeatLayer(ctx, l, t, projectBeats(project.layers), project.fps, project.background, getProp, playing); else if (l.fx?.kind === "efx") applyEfxLayer(ctx, l, t - l.start, getProp, project.background, playing || performance.now() < mbQuietUntil); else applyFx(ctx, l, t - l.start, (k) => getProp(l, "fx." + k, t - l.start), project.fps, project.background, playing); continue; }   // Эффект-слой
     const src = srcOf(l);
     if (l.type === "media" && !src) continue;
     // Блюр-эффект (blurfx.js): the layer is drawn into a frame-size picture first, then smeared in one GPU pass
@@ -893,6 +895,8 @@ function drawRuler(half, end) {
     html += `<i class="major" style="left:${x}px"></i><em style="left:${x}px">${Number.isInteger(s) ? s : s.toFixed(1)}s</em>`;
     html += `<i style="left:${x + (every * pxPerSec) / 2}px"></i>`;
   }
+  // Метки бита: sand dots = picked by the mode, grey = skipped; tap one in the Биты window to remove it
+  for (const b of rulerBeats(project.layers)) html += `<b class="beat-dot${b.on ? " on" : ""}" data-bdot="${b.id}:${b.s}" style="left:${half + b.t * pxPerSec}px"></b>`;
   ruler.innerHTML = html;
 }
 
@@ -946,7 +950,7 @@ function updateBarGeom(it) {
 }
 /** Snaps a time to the line and to the edges of other rows (8 px), with a light tick. */
 function snapTime(v, it, state) {
-  const pts = [0, t, ...project.layers.filter((x) => x !== it).flatMap((x) => [x.start, x.start + x.duration])];
+  const pts = [0, t, ...project.layers.filter((x) => x !== it).flatMap((x) => [x.start, x.start + x.duration]), ...projectBeats(project.layers)];
   let hit = null;
   for (const p of pts) if (Math.abs(v - p) * pxPerSec < 6) { hit = p; break; }
   if (hit !== null && state.snap !== hit && navigator.vibrate && ui.settings().haptics) navigator.vibrate(6);
@@ -1132,11 +1136,12 @@ function updateSelBar() {
       SOON("autosubs", "autosubs", "Автосубтитры")];
   } else if (layer.type === "audio") {
     $("#obj-name").textContent = "Звук";
-    tools = [["split", "split", "Разрезать"], ["volume", "volume", "Громкость"],
+    tools = [["split", "split", "Разрезать"], ["beats", "beat", "Биты", layer.beats?.list?.length ? "on" : ""], ["volume", "volume", "Громкость"],
       SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")];
   } else if (layer.type === "fx") {   // Эффект-слой: changes everything under it
     $("#obj-name").textContent = fxName(layer);
-    tools = layer.fx?.kind === "efx" ? [["efx", "fxlayer", "Эффекты"], ["up", "up", "Выше"], ["down", "down", "Ниже"]]
+    tools = layer.fx?.kind === "beat" ? [["beatedit", "beat", "Настройки"], ...(layer.fx.act === "efx" ? [["efx", "fxlayer", "Эффект"]] : []), ["up", "up", "Выше"], ["down", "down", "Ниже"]]
+      : layer.fx?.kind === "efx" ? [["efx", "fxlayer", "Эффекты"], ["up", "up", "Выше"], ["down", "down", "Ниже"]]
       : [["fxedit", "adjust", "Настройки"], ["fxswap", "fxlayer", "Другой эффект"], ["up", "up", "Выше"], ["down", "down", "Ниже"]];
   } else if (layer.type === "media" && !layer.drawing) {   // video/photo rows: everything the old main track had
     const v = layer.kind === "video";
@@ -4241,6 +4246,8 @@ async function layerTool(tool, l) {
   }
   if (tool === "fxedit") return openFxWin(l);
   if (tool === "efx") return openEfxWin(l);
+  if (tool === "beats") return openBeatsWin(l);
+  if (tool === "beatedit") return openBeatFxWin(l);
   if (tool === "fxswap") return openFxSwap(l);
   if (tool === "adjust") return openAdjust(l);
   if (tool === "filters") return openFilters(l);
@@ -4628,6 +4635,155 @@ function openMkWindow(item, { title, html, paint, click, input, row, reset }) {
   refresh();
 }
 const rangeP = (el) => el.style.setProperty("--p", `${((el.value - el.min) / (el.max - el.min || 1)) * 100}%`);
+
+/* ---------- Метки бита (owner 2026-12-04, approved mock beat_mock.png): «Биты» on a music row ---------- */
+let beatWin = null;   // { l, tapping } while the window is open: ruler dots can be tapped away
+function beatSrc(l, tt) { return (l.in || 0) + (tt - l.start) * (l.speed || 1); }
+function openBeatsWin(l) {
+  pause();
+  const B = () => (l.beats ??= { list: [], mode: "2" });
+  let busy = false;
+  beatWin = { l, tapping: false };
+  const IC = (k) => svg(k);
+  const paintB = (b) => {
+    const n = rulerBeats(project.layers).filter((x) => x.id === l.id).length, on = projectBeats(project.layers).filter((x) => x >= l.start && x <= l.start + l.duration).length;
+    b.querySelector(".bt-find").innerHTML = beatWin?.tapping ? `${IC("done")}Стоп` : busy ? `<i class="bt-spin"></i>Слушаю музыку…` : `${IC("beat")}${n ? "Найти заново" : "Найти биты"}`;
+    b.querySelector(".bt-find").classList.toggle("busy", busy);
+    const tap = b.querySelector(".bt-tap");
+    tap.classList.toggle("live", !!beatWin?.tapping); tap.innerHTML = beatWin?.tapping ? "Тап!" : `${IC("plus")}Тап в ритм`;
+    b.querySelectorAll("[data-btm]").forEach((x) => x.classList.toggle("on", x.dataset.btm === (l.beats?.mode || "2")));
+    b.querySelector(".bt-n").textContent = n ? `${on} из ${n} меток · тап по точке на линейке убирает её` : "Найди биты или тапай в ритм музыки";
+    b.querySelector(".bt-g").classList.toggle("off", !on);
+  };
+  const ruler = () => { renderTimeline(); };
+  openBeatsWin._repaint = () => { const b = $("#pick-body"); if (beatWin?.l === l && b?.querySelector(".bt-find")) paintB(b); };
+  const stopTap = () => { if (beatWin?.tapping) { beatWin.tapping = false; pause(); } };
+  openMkWindow(l, {
+    title: "Метки бита",
+    html: `<div class="bt">
+      <div class="bt-row"><button class="bt-find" data-bt="find"></button><button class="bt-tap" data-bt="tap"></button></div>
+      <div class="bt-chips">${BEAT_MODES.map(([k, n]) => `<button data-btm="${k}">${n}</button>`).join("")}</div>
+      <div class="bt-g">${BEAT_ACTS.map(([k, n, ic]) => `<button data-bta="${k}"><i>${svg(ic)}</i>${n}</button>`).join("")}</div>
+      <p class="bt-n"></p></div>`,
+    paint: paintB,
+    click: (e) => {
+      const a = e.target.closest("[data-bt]")?.dataset.bt, m = e.target.closest("[data-btm]")?.dataset.btm, act = e.target.closest("[data-bta]")?.dataset.bta;
+      if (a === "find") {
+        if (beatWin?.tapping) { stopTap(); return true; }
+        if (busy) return false;
+        busy = true; paintB($("#pick-body"));
+        (async () => {
+          try {
+            const url = await mediaUrl(l.mediaId);
+            const list = await beatsFromUrl(url);
+            B().list = list; B().v = (B().v || 0) + 1;
+            commit(); ruler();
+            document.querySelectorAll(".beat-dot").forEach((d, i) => { d.style.animationDelay = `${Math.min(i, 60) * 12}ms`; d.classList.add("pop"); });
+            ui.toast(list.length ? `Найдено меток: ${list.length}` : "Битов не нашлось: тапай в ритм");
+          } catch (err) { console.error(err); ui.toast("Не получилось прочитать музыку"); }
+          busy = false; if (beatWin?.l === l) paintB($("#pick-body"));
+        })();
+        return false;
+      }
+      if (a === "tap") {
+        if (!beatWin.tapping) { beatWin.tapping = true; if (t < l.start || t >= l.start + l.duration) seek(l.start); play(); return true; }
+        if (t < l.start || t > l.start + l.duration) return false;
+        const sNow = beatSrc(l, t), list = B().list;
+        list.push([Math.round(sNow * 1000) / 1000, 1]); list.sort((p, q) => p[0] - q[0]); B().v = (B().v || 0) + 1;
+        ruler(); const d = [...document.querySelectorAll(".beat-dot")].find((x) => Math.abs(Number(x.dataset.bdot.split(":")[1]) - sNow) < 0.002); d?.classList.add("pop");
+        return true;
+      }
+      if (m) { B().mode = m; B().v = (B().v || 0) + 1; ruler(); return true; }
+      if (act) {
+        stopTap();
+        const marks = projectBeats(project.layers).filter((x) => x >= l.start && x <= l.start + l.duration);
+        if (!marks.length) { ui.toast("Сначала найди биты"); return false; }
+        if (act === "cuts") { const n = cutAtBeats(marks); ui.toast(n ? `Разрезано по меткам: +${n} кусков` : "Под метками нет видео"); ruler(); return true; }
+        closePick();
+        addLayer({ type: "fx", fx: { kind: "beat", act, c: "#ffffff", amt: 80, len: 3 }, ...(act === "efx" ? { efx: [] } : {}), start: l.start, duration: l.duration, x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1 });
+        const bar = getLayer();
+        if (act === "efx") openEfxWin(bar, { page: "cat" }); else openBeatFxWin(bar);
+        return false;
+      }
+      return false;
+    },
+    reset: () => { stopTap(); delete l.beats; ruler(); },
+    row: (bar) => { const w = bar.clientWidth, on = new Set(projectBeats(project.layers).map((x) => Math.round(x * 100)));   // marks on the music row itself
+      return (l.beats?.list || []).map(([s0]) => { const tt = l.start + (s0 - (l.in || 0)) / (l.speed || 1); if (tt < l.start || tt > l.start + l.duration) return "";
+        return `<i class="bt-tick${on.has(Math.round(tt * 100)) ? " on" : ""}" style="left:${((tt - l.start) / l.duration) * w}px"></i>`; }).join(""); },
+  });
+  const sheet = $("#sheet-pick"), prevHide = sheet._onHide;
+  sheet._onHide = () => { stopTap(); beatWin = null; prevHide?.(); };
+}
+/** Splits every video/picture piece under the marks (same row, like Магнит), keys split too. Returns new pieces. */
+function cutAtBeats(marks) {
+  let n = 0;
+  for (const tt of marks) {
+    for (const l of [...project.layers]) {
+      if (l.type !== "media" || l.hidden) continue;
+      const local = tt - l.start;
+      if (local < MIN_CLIP || local > l.duration - MIN_CLIP) continue;
+      const second = structuredClone(l);
+      second.id = ui.uid(); second.fam = l.fam ??= l.id;
+      second.start = l.start + local; second.duration = l.duration - local;
+      if (l.in != null) second.in = l.freeze ? l.in : srcTime(l, local);
+      l.duration = local; splitKeys(l, second, local);
+      l.lane = laneOf(l); second.lane = l.lane;
+      project.layers.splice(project.layers.indexOf(l) + 1, 0, second); n++;
+    }
+  }
+  if (n) commit();
+  return n;
+}
+document.addEventListener("click", (e) => {   // tap a dot on the ruler while «Метки бита» is open = remove that mark
+  const d = e.target.closest?.("[data-bdot]");
+  if (!d || !beatWin || !project) return;
+  const [id, s0] = d.dataset.bdot.split(":"), l = project.layers.find((x) => x.id === id), s = Number(s0);
+  if (!l?.beats?.list) return;
+  ui.buzz();
+  d.classList.add("gone");
+  setTimeout(() => { l.beats.list = l.beats.list.filter((b) => Math.abs(b[0] - s) > 0.0005); l.beats.v = (l.beats.v || 0) + 1; commit(); renderTimeline(); draw(); const b = $("#pick-body"); if (beatWin && b) b.querySelector(".bt-n") && openBeatsWin._repaint?.(); }, 160);
+}, true);
+
+/** Settings of a «Биты» bar: what fires on every mark, how strong, how long, colour. */
+const BEAT_COLORS = ["#ffffff", "#000000", "#ff1f3d", "#e2c99c", "#38bdf8", "#a855f7", "#ffd21f"];
+function openBeatFxWin(bar) {
+  const F = () => bar.fx;
+  openMkWindow(bar, {
+    title: "Биты",
+    html: `<div class="bt">
+      <div class="bt-chips">${BEAT_ACTS.filter((a) => a[0] !== "cuts").map(([k, n]) => `<button data-bfa="${k}">${n}</button>`).join("")}</div>
+      <div class="mw-card"><span class="mw-l">Сила</span><input type="range" class="range" data-bfk="amt" min="5" max="100" step="1"><em id="bf-amt"></em>
+        <div class="mw-ch">${[30, 50, 80, 100].map((q) => `<button data-bfq="amt:${q}">${q}</button>`).join("")}</div></div>
+      <div class="mw-card"><span class="mw-l">Кадров</span><div class="mw-ch">${[1, 2, 3, 4, 6, 8].map((q) => `<button data-bfq="len:${q}">${q}</button>`).join("")}</div></div>
+      <div class="mw-card mw-colors bf-col"><span class="mw-l">Цвет</span><div class="mw-sw">${BEAT_COLORS.map((c) => `<button data-bfc="${c}" style="background:${c}" aria-label="Цвет"></button>`).join("")}<label class="mw-pick" aria-label="Свой цвет"><input type="color" data-bfcc></label></div></div>
+      <button class="bt-efx" data-bfe="1">${svg("fxlayer")}Выбрать эффект</button></div>`,
+    paint: (b) => {
+      const f = F();
+      b.querySelectorAll("[data-bfa]").forEach((x) => x.classList.toggle("on", x.dataset.bfa === f.act));
+      const r = b.querySelector('[data-bfk="amt"]'); r.value = f.amt ?? 80; rangeP(r); b.querySelector("#bf-amt").textContent = `${f.amt ?? 80}`;
+      b.querySelectorAll("[data-bfq]").forEach((x) => { const [k, v] = x.dataset.bfq.split(":"); x.classList.toggle("on", Number(v) === Number(f[k] ?? (k === "len" ? 3 : 80))); });
+      b.querySelector(".bf-col").hidden = f.act !== "flash";
+      b.querySelector(".bt-efx").hidden = f.act !== "efx";
+      const c = (f.c || "#ffffff").toLowerCase();
+      b.querySelectorAll("[data-bfc]").forEach((x) => x.classList.toggle("on", x.dataset.bfc === c));
+    },
+    input: (e) => {
+      if (e.target.dataset.bfk) { F().amt = Number(e.target.value); return true; }
+      if ("bfcc" in e.target.dataset) { F().c = e.target.value; return true; }
+      return false;
+    },
+    click: (e) => {
+      const a = e.target.closest("[data-bfa]")?.dataset.bfa, q = e.target.closest("[data-bfq]")?.dataset.bfq, c = e.target.closest("[data-bfc]")?.dataset.bfc;
+      if (e.target.closest("[data-bfe]")) { closePick(); openEfxWin(bar, { page: bar.efx?.length ? undefined : "cat" }); return false; }
+      if (a) { F().act = a; if (a === "efx") bar.efx ??= []; updateSelBar(); renderTimeline(); return true; }
+      if (q) { const [k, v] = q.split(":"); F()[k] = Number(v); return true; }
+      if (c) { F().c = c; return true; }
+      return false;
+    },
+    reset: () => { Object.assign(F(), { amt: 80, len: 3, c: "#ffffff" }); },
+  });
+}
 
 /* Затемнение: in from black / out to black, quick seconds, the dark ends drawn on the row */
 function openFadeWin(it) {
@@ -5109,7 +5265,7 @@ function setupRowDrag() {
     if (rowDrag.kind === "time") {
       let st = Math.max(0, rowDrag.start0 + dx / pxPerSec);
       // snap to 0, the line and the ends of other rows (8 px)
-      const snaps = [0, t, ...project.layers.filter((x) => x !== l).flatMap((x) => [x.start, x.start + x.duration])];
+      const snaps = [0, t, ...project.layers.filter((x) => x !== l).flatMap((x) => [x.start, x.start + x.duration]), ...projectBeats(project.layers)];   // pieces stick to beat marks too
       for (const sp of snaps) {
         if (Math.abs(st - sp) * pxPerSec < 8) { st = sp; break; }
         if (Math.abs(st + l.duration - sp) * pxPerSec < 8) { st = sp - l.duration; break; }
@@ -5513,7 +5669,7 @@ function openFxSwap(l) {
 /* ---------- Эффекты (owner 2026-12-04: «как у Alight Motion», mock approved): a stack on any layer and on the effect
    bar. One window, three pages that slide like Telegram screens: stack → «Добавить эффект» (ball tiles, categories)
    → one effect's settings (chips + dial, colours, «Ещё настройки»). The key row stays visible above (mk window). ---------- */
-const fxName = (l) => l.fx?.kind === "efx" ? (l.efx?.length === 1 ? EFFECTS[l.efx[0].id]?.name : "Эффекты") || "Эффекты" : FX_KINDS[l.fx?.kind]?.name || "Эффект";
+const fxName = (l) => l.fx?.kind === "beat" ? "Биты: " + (BEAT_ACTS.find((a) => a[0] === l.fx.act)?.[1] || "Вспышка") : l.fx?.kind === "efx" ? (l.efx?.length === 1 ? EFFECTS[l.efx[0].id]?.name : "Эффекты") || "Эффекты" : FX_KINDS[l.fx?.kind]?.name || "Эффект";
 let efxCat = "all", efxClip = null;
 const efxTiles = new Map();
 function efxBall(transparent, ball = true) {
