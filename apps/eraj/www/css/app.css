@@ -2059,3 +2059,14 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .mw-ch.mw-scroll { overflow-x: auto; scrollbar-width: none; min-width: 0; flex-wrap: nowrap; }
 .mw-ch.mw-scroll::-webkit-scrollbar { display: none; }
 .mw-ch.mw-scroll button { flex: 0 0 auto; white-space: nowrap; }
+/* Моушн-блюр one function at a time (owner 2026-12-04: too tall) */
+.mb-one { padding-top: 4px; }
+.mb-one .mk-chips { padding: 2px 16px 10px; }
+.mk-chips button.dim { opacity: .45; }
+.mb-ctl { min-height: 44px; padding: 0 16px; display: flex; flex-direction: column; justify-content: center; gap: 8px; transition: opacity .2s; }
+.mb-ctl.mb-off { opacity: .4; }
+.mb-ctl .mb-sl { display: grid; grid-template-columns: 1fr 52px; align-items: center; gap: 12px; }
+.mb-ctl .mb-sl em { font-style: normal; text-align: right; color: #f3efe4; font-variant-numeric: tabular-nums; }
+.mb-ctl .mw-ch button { flex: 1 0 auto; }
+.mb-one .mk-hint { margin: 6px 16px 2px; min-height: 14px; text-wrap: balance; }
+.mw-ch.mw-scroll button { padding: 0 12px; flex: 1 0 auto; }

@@ -4940,53 +4940,63 @@ function openMBlurWin(it) {
   const chip = (k, n, on, dis) => `<button data-mb="${k}" class="${on ? "on" : ""}" ${dis ? "disabled" : ""}>${n}</button>`;
   if (!it.mblur) { M(); commit(); }   // opening the window switches it on with good defaults (120°)
   if (it.mblur.vel) { it.mblur.inner = true; delete it.mblur.vel; }   // old «Скорость» = the video mode now (frame blending made ghosts)
-  let tab = "main";
+  let fsel = "amt", ctlSig = "";   // one function at a time (owner 2026-12-04: the window was too tall)
   mbShow.id = it.id; mbShow.arrows = false; mbShow.brush = false;
   const vid = () => isVid && it.mblur?.on && it.mblur.inner;
-  const slide = (k, name, min, max, step) => `<div class="mw-card"><span class="mw-l">${name}</span><input type="range" class="range" data-mbr="${k}" min="${min}" max="${max}" step="${step}"><em id="mb-${k}"></em></div>`;
+  const PH = { back: "Назад", center: "Центр", fwd: "Вперёд" };
+  const SLD = { amt: [0, 100, 1, "%"], shutter: [0, 360, 5, "°"], thr: [0, 100, 1, ""], rgb: [0, 100, 1, "%"], max: [1, 30, 1, "%"], detail: [0, 100, 5, ""] };
+  const valOf = (k) => { const m = it.mblur || {}; return k === "amt" ? Math.round(getProp(it, "mb.amt", localOf(it))) : k === "shutter" ? m.shutter ?? 120
+    : k === "thr" ? m.thr || 0 : k === "rgb" ? m.rgb || 0 : k === "max" ? m.max ?? 8 : k === "detail" ? m.detail ?? 50 : 0; };
+  const funcs = () => {   // [key, name, shown value]
+    const m = it.mblur || {}, on = !!m.on;
+    const what = !on ? "Выкл" : [m.keys !== false && "Ключи", isVid && m.inner && "Видео"].filter(Boolean).join("+") || "Выкл";
+    const own = mbOwn(), same = (p) => MB_KEYS.every((k) => (p[k] ?? MB_DEF[k]) === (k === "amt" ? valOf("amt") : m[k] ?? MB_DEF[k]));
+    const pi = MB_PRESETS.findIndex(([, p]) => same(p)), oi = own.findIndex(same);
+    const list = [["what", "Смазывать", what], ["pre", "Пресет", !on ? "—" : pi >= 0 ? MB_PRESETS[pi][0] : oi >= 0 ? `Мой ${oi + 1}` : "—"],
+      ["amt", "Сила", `${valOf("amt")}%`], ["shutter", "Затвор", `${valOf("shutter")}°`], ["phase", "Сдвиг", PH[m.phase || "center"]],
+      ["thr", "Порог", `${valOf("thr")}`], ["rgb", "RGB", `${valOf("rgb")}%`], ["q", "Качество", m.q && m.q !== "auto" ? m.q : "Авто"]];
+    if (isVid) list.push(["max", "Макс. смаз", `${valOf("max")}%`], ["detail", "Детали", `${valOf("detail")}`], ["smooth", "Сглаживание", (m.smooth ?? 2) ? String(m.smooth ?? 2) : "Нет"],
+      ["edge", "Края", m.edge === "mirror" ? "Отразить" : "Тянуть"], ["show", "Стрелки", mbShow.arrows ? "Вкл" : "Выкл"], ["brush", "Не смазывать", m.protect?.length ? `${m.protect.length}` : "—"]);
+    return list;
+  };
+  const VIDONLY = ["max", "detail", "smooth", "edge", "show", "brush"];
+  const chipsOf = (arr, attr, cur) => `<div class="mw-ch mw-scroll">${arr.map(([k, n, dis]) => `<button data-${attr}="${k}" class="${cur(k) ? "on" : ""}" ${dis ? "disabled" : ""}>${n}</button>`).join("")}</div>`;
+  const ctlHtml = (k) => {
+    const m = it.mblur || {};
+    if (SLD[k]) { const [mn, mx, st] = SLD[k];
+      return `<div class="mb-sl"><input type="range" class="range" data-mbr="${k}" min="${mn}" max="${mx}" step="${st}"><em id="mb-v"></em></div>`
+        + (k === "shutter" ? chipsOf([90, 120, 180, 270, 360].map((v) => [v, `${v}°`]), "mbs", (v) => Number(v) === (m.shutter ?? 120)) : ""); }
+    if (k === "what") return chipsOf([["keys", "Ключи"], ...(isVid ? [["inner", "Видео"]] : [])], "mb", (w) => m.on && (w === "keys" ? m.keys !== false : m[w]));
+    if (k === "pre") { const own = mbOwn(), fl = funcs().find((f) => f[0] === "pre")[2];
+      return chipsOf([...MB_PRESETS.map(([n], i) => [`b${i}`, n]), ...own.map((_, i) => [`o${i}`, `Мой ${i + 1}`]), ...(own.length < 6 ? [["save", "+ Свой"]] : [])], "mbpre",
+        (x) => x[0] === "b" ? MB_PRESETS[Number(x.slice(1))][0] === fl : x[0] === "o" && `Мой ${Number(x.slice(1)) + 1}` === fl); }
+    if (k === "phase") return chipsOf(Object.entries(PH), "mbp", (x) => (m.phase || "center") === x);
+    if (k === "q") return chipsOf([["auto", "Авто"], ["4", "4"], ["8", "8"], ["16", "16"]], "mbq", (x) => String(m.q || "auto") === x);
+    if (k === "smooth") return chipsOf([0, 1, 2, 3, 4].map((v) => [v, v ? String(v) : "Нет"]), "mbsm", (v) => Number(v) === (m.smooth ?? 2));
+    if (k === "edge") return chipsOf([["clamp", "Тянуть"], ["mirror", "Отразить"]], "mbe", (x) => (m.edge || "clamp") === x);
+    if (k === "show") return chipsOf([["arrows", "Стрелки"]], "mbx", () => mbShow.arrows);
+    if (k === "brush") return chipsOf([["brush", "Кисть"], ["erase", "Ластик"], ["clear", "Очистить", !m.protect?.length]], "mbx", (x) => mbShow.brush === (x === "brush" ? "paint" : x));
+    return "";
+  };
   openMkWindow(it, {
     title: "Моушн-блюр",
-    html: `<div class="mw-body">
-      ${isVid ? `<div class="mb-tabs"><button data-mbt="main">Смаз</button><button data-mbt="fine">Точность</button></div>` : ""}
-      <div class="mb-pane" data-pane="main">
-      <div class="mw-card mb-pre"><span class="mw-l">Пресеты</span><div class="mw-ch mw-scroll" id="mb-pre"></div></div>
-      <div class="mw-card mb-what"><span class="mw-l">Смазывать</span><div class="mw-ch" id="mb-what"></div></div>
-      ${slide("amt", "Сила", 0, 100, 1)}
-      <div class="mw-card"><span class="mw-l">Затвор</span><input type="range" class="range" data-mbr="shutter" min="0" max="360" step="5"><em id="mb-shutter"></em>
-        <div class="mw-ch">${[90, 120, 180, 270, 360].map((v) => `<button data-mbs="${v}">${v}°</button>`).join("")}</div></div>
-      <div class="mw-card"><span class="mw-l">Сдвиг</span><div class="mw-ch" id="mb-phase"></div></div>
-      ${slide("thr", "Порог", 0, 100, 1)}
-      ${slide("rgb", "RGB-смаз", 0, 100, 1)}
-      <div class="mw-card"><span class="mw-l">Качество</span><div class="mw-ch" id="mb-q"></div></div></div>
-      <div class="mb-pane" data-pane="fine">
-      ${slide("max", "Макс. смаз", 1, 30, 1)}
-      ${slide("detail", "Детали", 0, 100, 5)}
-      <div class="mw-card"><span class="mw-l">Сглаживание</span><div class="mw-ch" id="mb-smooth"></div></div>
-      <div class="mw-card"><span class="mw-l">Края</span><div class="mw-ch" id="mb-edge"></div></div>
-      <div class="mw-card"><span class="mw-l">Показать</span><div class="mw-ch" id="mb-show"></div></div>
-      <div class="mw-card"><span class="mw-l">Не смазывать</span><div class="mw-ch" id="mb-brush"></div></div></div></div>`,
+    html: `<div class="mw-body mb-one"><div class="mk-chips" id="mb-funcs"></div><div class="mb-ctl" id="mb-ctl"></div><p class="mk-hint" id="mb-hint"></p></div>`,
     paint: (b) => {
-      const m = it.mblur || {}, on = !!m.on;
-      b.querySelectorAll("[data-mbt]").forEach((x) => x.classList.toggle("on", x.dataset.mbt === tab));
-      b.querySelectorAll("[data-pane]").forEach((x) => { x.hidden = isVid && x.dataset.pane !== tab; if (!isVid && x.dataset.pane === "fine") x.hidden = true; });
-      b.querySelector("#mb-what").innerHTML = chip("keys", "Ключи", on && m.keys !== false) + (isVid ? chip("inner", "Видео", on && m.inner) : "");
-      const amt = getProp(it, "mb.amt", localOf(it)), set = (k, v, txt) => { const r = b.querySelector(`[data-mbr="${k}"]`); r.value = v; rangeP(r); b.querySelector(`#mb-${k}`).textContent = txt; };
-      set("amt", amt, `${Math.round(amt)}%`); set("shutter", m.shutter ?? 120, `${m.shutter ?? 120}°`);
-      set("max", m.max ?? 8, `${m.max ?? 8}%`); set("detail", m.detail ?? 50, `${m.detail ?? 50}`);
-      set("thr", m.thr || 0, `${m.thr || 0}`); set("rgb", m.rgb || 0, `${m.rgb || 0}%`);
-      const own = mbOwn(), same = (p) => MB_KEYS.every((k) => (p[k] ?? MB_DEF[k]) === (k === "amt" ? Math.round(amt) : m[k] ?? MB_DEF[k]));
-      b.querySelector("#mb-pre").innerHTML = MB_PRESETS.map(([n, p], i) => `<button data-mbpre="b${i}" class="${on && same(p) ? "on" : ""}">${n}</button>`).join("")
-        + own.map((p, i) => `<button data-mbpre="o${i}" class="${on && same(p) ? "on" : ""}">Мой ${i + 1}</button>`).join("")
-        + (own.length < 6 ? `<button data-mbpre="save" aria-label="Сохранить свой пресет">+ Свой</button>` : "");
-      b.querySelector("#mb-edge").innerHTML = [["clamp", "Тянуть"], ["mirror", "Отразить"]].map(([k, n]) => `<button data-mbe="${k}" class="${(m.edge || "clamp") === k ? "on" : ""}">${n}</button>`).join("");
-      b.querySelectorAll("[data-mbs]").forEach((x) => x.classList.toggle("on", Number(x.dataset.mbs) === (m.shutter ?? 120)));
-      b.querySelector("#mb-phase").innerHTML = [["back", "Назад"], ["center", "Центр"], ["fwd", "Вперёд"]].map(([k, n]) => `<button data-mbp="${k}" class="${(m.phase || "center") === k ? "on" : ""}">${n}</button>`).join("");
-      b.querySelector("#mb-q").innerHTML = [["auto", "Авто"], ["4", "4"], ["8", "8"], ["16", "16"]].map(([k, n]) => `<button data-mbq="${k}" class="${String(m.q || "auto") === k ? "on" : ""}">${n}</button>`).join("");
-      b.querySelector("#mb-smooth").innerHTML = [0, 1, 2, 3, 4].map((v) => `<button data-mbsm="${v}" class="${(m.smooth ?? 2) === v ? "on" : ""}">${v ? v : "Нет"}</button>`).join("");
-      b.querySelector("#mb-show").innerHTML = `<button data-mbx="arrows" class="${mbShow.arrows ? "on" : ""}">Стрелки</button>`;
-      b.querySelector("#mb-brush").innerHTML = `<button data-mbx="brush" class="${mbShow.brush === "paint" ? "on" : ""}">Кисть</button><button data-mbx="erase" class="${mbShow.brush === "erase" ? "on" : ""}">Ластик</button><button data-mbx="clear" ${m.protect?.length ? "" : "disabled"}>Очистить</button>`;
-      b.querySelectorAll(".mw-card:not(.mb-what):not(.mb-pre)").forEach((c) => c.classList.toggle("mb-off", !on));
-      b.querySelector('[data-pane="fine"]')?.classList.toggle("mb-off", !vid());
+      const m = it.mblur || {}, on = !!m.on, list = funcs();
+      if (!list.some((f) => f[0] === fsel)) fsel = "amt";
+      const fc = b.querySelector("#mb-funcs");
+      const sig = list.map((f) => f[0]).join();
+      if (fc.dataset.sig !== sig) { fc.dataset.sig = sig; fc.innerHTML = list.map(([k, n]) => `<button data-mbf="${k}">${n}<b></b></button>`).join(""); }
+      for (const [k, , v] of list) { const x = fc.querySelector(`[data-mbf="${k}"]`); x.classList.toggle("on", k === fsel); x.querySelector("b").textContent = v;
+        x.classList.toggle("dim", k !== "what" && k !== "pre" && (!on || (VIDONLY.includes(k) && !vid()))); }
+      const ctl = b.querySelector("#mb-ctl"), csig = fsel + "|" + JSON.stringify([m.on, m.keys, m.inner, m.phase, m.q, m.smooth, m.edge, m.shutter, mbShow.arrows, mbShow.brush, !!m.protect?.length, mbOwn().length, list.find((f) => f[0] === "pre")[2]]);
+      if (ctlSig !== csig) { ctlSig = csig; ctl.innerHTML = ctlHtml(fsel); }
+      const r = ctl.querySelector("[data-mbr]");
+      if (r) { if (document.activeElement !== r) r.value = valOf(fsel); rangeP(r); ctl.querySelector("#mb-v").textContent = `${valOf(fsel)}${SLD[fsel][3]}`; }
+      ctl.classList.toggle("mb-off", fsel !== "what" && fsel !== "pre" && (!on || (VIDONLY.includes(fsel) && !vid())));
+      b.querySelector("#mb-hint").textContent = { thr: "Медленное движение остаётся чётким, смаз только на рывках", rgb: "Красный уходит вперёд, синий тянется сзади",
+        shutter: "Сколько от кадра длится смаз: 180° — как в кино", pre: mbOwn().length ? "Долгое нажатие на «Мой» — удалить" : "«+ Свой» запомнит твои настройки", brush: "Води пальцем по картинке",
+        edge: "Что брать за краем кадра при сильном смазе" }[fsel] || (VIDONLY.includes(fsel) && !vid() ? "Работает в режиме «Видео»" : "");
     },
     input: (e) => {
       const k = e.target.dataset.mbr; if (!k) return false;
@@ -4996,12 +5006,14 @@ function openMBlurWin(it) {
     },
     click: (e) => {
       const d = (k) => e.target.closest(`[data-${k}]`)?.dataset;
+      const f = d("mbf")?.mbf;
+      if (f) { fsel = f; return true; }
       const pre = d("mbpre")?.mbpre, ed = d("mbe")?.mbe;
       if (ed) { M().edge = ed; return true; }
       if (pre === "save") {
         const m = M(), list = mbOwn();
-        list.push(Object.fromEntries(MB_KEYS.map((k) => [k, k === "amt" ? Math.round(getProp(it, "mb.amt", localOf(it))) : m[k] ?? MB_DEF[k]])));
-        localStorage.setItem("eframe.mbPresets", JSON.stringify(list)); ui.toast(`Сохранено: Мой ${list.length}. Долгое нажатие — удалить`); return true;
+        list.push(Object.fromEntries(MB_KEYS.map((k) => [k, k === "amt" ? valOf("amt") : m[k] ?? MB_DEF[k]])));
+        localStorage.setItem("eframe.mbPresets", JSON.stringify(list)); ui.toast(`Сохранено: Мой ${list.length}`); return true;
       }
       if (pre) {
         const p = pre[0] === "b" ? MB_PRESETS[Number(pre.slice(1))]?.[1] : mbOwn()[Number(pre.slice(1))];
@@ -5011,8 +5023,7 @@ function openMBlurWin(it) {
         setProp(it, "mb.amt", p.amt ?? 100, localOf(it), project.fps);
         return true;
       }
-      const w = d("mb")?.mb, s = d("mbs")?.mbs, ph = d("mbp")?.mbp, q = d("mbq")?.mbq, tb = d("mbt")?.mbt, sm = d("mbsm")?.mbsm, x = d("mbx")?.mbx;
-      if (tb) { tab = tb; return true; }
+      const w = d("mb")?.mb, s = d("mbs")?.mbs, ph = d("mbp")?.mbp, q = d("mbq")?.mbq, sm = d("mbsm")?.mbsm, x = d("mbx")?.mbx;
       if (w) {
         const m = M();
         if (!m.on) { m.on = true; m.keys = false; m.inner = false; }
@@ -5026,17 +5037,17 @@ function openMBlurWin(it) {
       if (q) { M().q = q; return true; }
       if (sm != null) { M().smooth = Number(sm); return true; }
       if (x === "arrows") { mbShow.arrows = !mbShow.arrows; return true; }
-      if (x === "brush" || x === "erase") { const md = x === "brush" ? "paint" : "erase"; mbShow.brush = mbShow.brush === md ? false : md; if (mbShow.brush) { pause(); ui.toast("Води пальцем по картинке"); } return true; }
+      if (x === "brush" || x === "erase") { const md = x === "brush" ? "paint" : "erase"; mbShow.brush = mbShow.brush === md ? false : md; if (mbShow.brush) pause(); return true; }
       if (x === "clear") { M().protect = []; return true; }
       return false;
     },
     reset: () => { it.mblur = { on: false, keys: true, inner: isVid, amt: 100, shutter: 120, phase: "center", q: "auto" }; if (it.kf?.["mb.amt"]) delete it.kf["mb.amt"]; if (it.bk?.["mb.amt"]) delete it.bk["mb.amt"]; },
   });
   const sheet = $("#sheet-pick"), prevHide = sheet._onHide;
-  sheet.querySelector("#mb-pre")?.addEventListener("contextmenu", (e) => {   // long press on «Мой N» = delete it
+  sheet.querySelector("#mb-ctl")?.addEventListener("contextmenu", (e) => {   // long press on «Мой N» = delete it
     const o = e.target.closest('[data-mbpre^="o"]'); if (!o) return;
     e.preventDefault(); const list = mbOwn(); list.splice(Number(o.dataset.mbpre.slice(1)), 1);
-    localStorage.setItem("eframe.mbPresets", JSON.stringify(list)); ui.buzz(); ui.toast("Пресет удалён"); o.remove();
+    localStorage.setItem("eframe.mbPresets", JSON.stringify(list)); ui.buzz(); ui.toast("Пресет удалён"); o.remove(); ctlSig = "";
   });
   sheet._onHide = () => { mbShow.id = null; mbShow.arrows = false; mbShow.brush = false; prevHide?.(); if (project) draw(); };
   setupMbBrush();
