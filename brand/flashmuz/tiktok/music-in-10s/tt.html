@@ -1,0 +1,116 @@
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;font-family:Inter,sans-serif}
+.s{width:1080px;height:1920px;position:relative;overflow:hidden;background:#f4f1ea;margin-bottom:20px}
+.dots{position:absolute;inset:0;background-image:radial-gradient(#0000001f 2.6px,transparent 3px);background-size:22px 22px}
+.speed{position:absolute;inset:0}
+.bub{position:absolute;background:#fff;border:7px solid #111;border-radius:60px;padding:42px 48px;font:900 60px/1.12 Inter;color:#111;text-wrap:balance;text-align:center;letter-spacing:-1px;z-index:5}
+.bub:after{content:"";position:absolute;width:70px;height:70px;background:#fff;border-right:7px solid #111;border-bottom:7px solid #111;transform:rotate(45deg) skew(12deg,12deg)}
+.bub.t-bl:after{left:150px;bottom:-40px}.bub.t-br:after{right:150px;bottom:-40px}
+.bub.t-l:after{left:-40px;top:60%;transform:rotate(135deg) skew(12deg,12deg)}
+.bub em{font-style:normal;color:#0ea5e9}
+.cap{position:absolute;left:60px;right:60px;background:#ffd21f;border:7px solid #111;padding:34px 40px;font:900 74px/1.05 Inter;color:#111;text-align:center;text-wrap:balance;transform:rotate(-2deg);box-shadow:14px 14px 0 #111;z-index:6;letter-spacing:-1.5px}
+.cap b{background:#111;color:#ffd21f;padding:0 14px;white-space:nowrap}
+.mas{position:absolute;filter:drop-shadow(0 0 0 #fff) drop-shadow(7px 0 0 #fff) drop-shadow(-7px 0 0 #fff) drop-shadow(0 7px 0 #fff) drop-shadow(0 -7px 0 #fff) drop-shadow(0 0 2px #111) drop-shadow(5px 0 0 #111) drop-shadow(-5px 0 0 #111) drop-shadow(0 -5px 0 #111);z-index:4}
+.step{position:absolute;top:70px;left:60px;width:150px;height:150px;border-radius:50%;background:#111;color:#ffd21f;font:900 96px Inter;display:grid;place-items:center;z-index:6;transform:rotate(-6deg)}
+.brand{position:absolute;top:96px;right:60px;display:flex;align-items:center;gap:14px;font:800 40px Inter;color:#111;z-index:6}
+.brand i{width:80px;height:80px;border-radius:22px;background:#000;display:grid;place-items:center}
+.hand{position:absolute;width:380px;z-index:7;filter:drop-shadow(8px 8px 0 #111)}
+.mark{position:absolute;font:900 120px Inter;color:#e11d2e;-webkit-text-stroke:5px #111;z-index:6;transform:rotate(12deg)}
+.phone{position:absolute;border:12px solid #111;border-radius:70px;overflow:hidden;background:#000;box-shadow:16px 16px 0 #111;z-index:3}
+.phone img{display:block;width:100%}
+.ring{position:absolute;border:12px solid #e11d2e;border-radius:50%;z-index:6;box-shadow:0 0 0 6px #fff}
+/* telegram mock */
+.tg{position:absolute;left:100px;right:100px;top:560px;height:1500px;background:#0e1621;border:12px solid #111;border-radius:70px;box-shadow:16px 16px 0 #111;padding:40px 34px;display:flex;flex-direction:column;gap:26px;z-index:3;font-family:Inter}
+.bar{display:flex;align-items:center;gap:20px;padding-bottom:24px;border-bottom:2px solid #1c2733;color:#f5f7fa}
+.bar i{width:84px;height:84px;border-radius:50%;background:#000;display:grid;place-items:center}
+.bar b{font:700 36px Inter;display:block}.bar small{font:400 27px Inter;color:#6b7a8c}
+.msg{align-self:flex-end;background:#2b5278;border-radius:30px 30px 8px 30px;padding:24px 30px;font:500 32px/1.35 Inter;color:#e8f3ff;max-width:640px}
+.msg u{color:#7cc4ff}
+.bot{align-self:flex-start;background:#182533;border-radius:30px 30px 30px 8px;padding:24px 30px;font:500 32px/1.4 Inter;color:#f5f7fa;max-width:700px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:100%;max-width:760px}
+.btn{border-radius:22px;padding:26px 10px;text-align:center;font:700 32px Inter;background:#22313f;color:#e6edf3}
+.btn.sky{background:#38bdf8;color:#04212f}.btn.gr{background:#22c55e;color:#04210f}.btn.w{grid-column:span 2}
+.cover{position:absolute;inset:0;background:url(bg1.jpg) center/cover}
+.cover:after{content:"";position:absolute;inset:0;background:linear-gradient(#0000 40%,#000a)}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="hand" viewBox="0 0 300 200">
+ <rect x="-40" y="52" width="160" height="96" rx="20" fill="#141414" stroke="#111" stroke-width="7"/>
+ <rect x="92" y="48" width="30" height="104" rx="10" fill="#c9a24a" stroke="#111" stroke-width="7"/>
+ <rect x="112" y="62" width="96" height="88" rx="34" fill="#f7d9c4" stroke="#111" stroke-width="7"/>
+ <rect x="170" y="64" width="118" height="36" rx="18" fill="#f7d9c4" stroke="#111" stroke-width="7"/>
+ <path d="M178 99 h22" stroke="#f7d9c4" stroke-width="9"/>
+ <path d="M200 104 q14 8 0 22 M196 126 q14 8 0 20" fill="none" stroke="#111" stroke-width="6" stroke-linecap="round"/>
+ <path d="M126 70 q30 -26 62 4" fill="#f7d9c4" stroke="#111" stroke-width="7" stroke-linecap="round"/>
+ <path d="M150 118 q14 4 26 0" fill="none" stroke="#e3a98e" stroke-width="5" stroke-linecap="round"/>
+</symbol>
+<symbol id="logo" viewBox="0 0 256 256"><g transform="translate(128 128) scale(.56) translate(-127 -128)"><defs><mask id="mm"><rect width="256" height="256" fill="#fff"/><path d="M150 20 L92 134 H130 L100 236 L176 112 H138 L178 20 Z" fill="#000" transform="translate(-6 0)" stroke="#000" stroke-width="12"/></mask></defs><path d="M56 24 L226 128 L56 232 Z" fill="#ffd21f" mask="url(#mm)" stroke="#ffd21f" stroke-width="14" stroke-linejoin="round"/></g></symbol>
+</defs></svg>
+
+<!-- 1 -->
+<div class="s" id="s0">
+ <div class="cover"></div>
+ <svg class="speed" viewBox="0 0 1080 1920" id="sp0"></svg>
+ <div class="bub t-bl" style="top:110px;left:60px;right:60px">А ты до сих пор пишешь в комментах <em>«что за музыка?»</em></div>
+ <img class="mas" src="m_shout.png" style="width:900px;left:90px;top:560px">
+ <div class="mark" style="top:640px;right:70px">!!</div>
+ <div class="cap" style="bottom:140px">Не делай так! Покажу, как найти любую музыку за <b>10 секунд</b></div>
+</div>
+
+<!-- 2 -->
+<div class="s" id="s1"><div class="dots"></div>
+ <div class="step">1</div><div class="brand"><i><svg width="60" height="60"><use href="#logo"/></svg></i>FlashMuz</div>
+ <div class="phone" style="left:430px;top:300px;width:600px"><img src="share.jpg"></div>
+ <div class="ring" style="left:520px;top:1250px;width:180px;height:180px"></div>
+ <div class="bub t-bl" style="top:260px;left:50px;width:520px;font-size:54px">Жмём «Поделиться» → <em>«Ссылка»</em></div>
+ <div class="cap" style="bottom:120px;left:50px;right:50px">Копируем ссылку на понравившуюся музыку!</div>
+ <img class="mas" src="m_talk.png" style="width:560px;left:-40px;top:900px">
+ <svg class="hand" style="left:300px;top:1220px;transform:rotate(-4deg)"><use href="#hand"/></svg>
+</div>
+
+<!-- 3 -->
+<div class="s" id="s2"><div class="dots"></div>
+ <div class="step">2</div><div class="brand"><i><svg width="60" height="60"><use href="#logo"/></svg></i>FlashMuz</div>
+ <div class="bub t-br" style="top:280px;left:60px;right:60px;font-size:56px">Открываем в Telegram <em>@FlashMuz_bot</em> и вставляем ссылку</div>
+ <div class="tg">
+  <div class="bar"><i><svg width="64" height="64"><use href="#logo"/></svg></i><div><b>FlashMuz</b><small>бот</small></div></div>
+  <div class="msg">https://<u>vt.tiktok.com/ZSx9kQ2m/</u></div>
+ </div>
+ <img class="mas" src="m_talk.png" style="width:520px;left:-30px;top:1190px">
+ <svg class="hand" style="left:0px;top:688px;transform:rotate(0deg)"><use href="#hand"/></svg>
+ <div class="cap" style="bottom:110px;left:430px;right:50px;font-size:58px">Вставь ссылку и отправь</div>
+</div>
+
+<!-- 4 -->
+<div class="s" id="s3"><div class="dots"></div>
+ <div class="step">3</div><div class="brand"><i><svg width="60" height="60"><use href="#logo"/></svg></i>FlashMuz</div>
+ <div class="bub t-br" style="top:280px;left:60px;right:60px;font-size:56px">Бот сам узнаёт трек. Жми <em>«Скачать»</em> — mp3 твой!</div>
+ <div class="tg">
+  <div class="bar"><i><svg width="64" height="64"><use href="#logo"/></svg></i><div><b>FlashMuz</b><small>бот</small></div></div>
+  <div class="msg">https://<u>vt.tiktok.com/ZSx9kQ2m/</u></div>
+  <div class="bot">🎵 Нашёл песню из видео:<br><b>Hardx &amp; NXZE — ELECTROSOULS</b></div>
+  <div class="btns"><div class="btn sky">▶ Слушать</div><div class="btn gr">⬇ Скачать</div></div>
+ </div>
+ <img class="mas" src="m_shout.png" style="width:520px;left:-30px;top:1290px">
+ <svg class="hand" style="left:555px;top:1160px;transform:rotate(-90deg)"><use href="#hand"/></svg>
+</div>
+
+<!-- 5 -->
+<div class="s" id="s4"><div class="dots"></div>
+ <svg class="speed" viewBox="0 0 1080 1920" id="sp4"></svg>
+ <div class="bub t-bl" style="top:130px;left:60px;right:60px">Всё! Любая музыка за <em>10 секунд</em></div>
+ <img class="mas" src="m_talk.png" style="width:760px;left:160px;top:560px">
+ <div class="cap" style="bottom:300px">Ищи в Telegram <b>@FlashMuz_bot</b></div>
+ <div style="position:absolute;bottom:150px;left:0;right:0;text-align:center;font:800 46px Inter;color:#111;z-index:6">Сохрани, чтобы не потерять 📌</div>
+</div>
+<script>
+for (const [id, cx, cy, col] of [["sp0", 540, 1150, "#ffffff"], ["sp4", 540, 1100, "#111111"]]) {
+  const s = document.getElementById(id); let h = "";
+  for (let i = 0; i < 90; i++) { const a = i / 90 * Math.PI * 2 + Math.sin(i * 7.3) * 0.03, r0 = 560 + (i * 97 % 180), w = 4 + (i * 13 % 9);
+    const x0 = cx + Math.cos(a) * r0, y0 = cy + Math.sin(a) * r0, x1 = cx + Math.cos(a) * 1500, y1 = cy + Math.sin(a) * 1500;
+    const nx = -Math.sin(a) * w, ny = Math.cos(a) * w;
+    h += `<path d="M${x0} ${y0} L${x1 + nx} ${y1 + ny} L${x1 - nx} ${y1 - ny}Z" fill="${col}" opacity="${id === "sp0" ? .35 : .5}"/>`; }
+  s.innerHTML = h;
+}
+</script></body></html>
