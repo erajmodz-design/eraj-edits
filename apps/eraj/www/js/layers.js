@@ -5,6 +5,7 @@ import { animState } from "./anim.js";
 import { drawFit } from "./timeline.js";
 import { transformAt, layerAt, maskList, getProp, scaleKey, srcTime } from "./keyframes.js";
 import { applyCut } from "./segment.js";
+import { drawMagic } from "./magic.js";
 import { drawRigged } from "./rig.js";
 import { renderModel } from "./model3d.js";
 import { applyGL, needsGL } from "./glfx.js";
@@ -396,6 +397,7 @@ export function drawLayer(ctx, l, W, H, t, source) {
       if (!pic) { /* mask still loading */ }
       else if (l.rig) drawRigged(c, pic, box.w, box.h, l, t - l.start);   // Кости: the picture bends with its skeleton
       else c.drawImage(pic, -box.w / 2, -box.h / 2, box.w, box.h);
+      if (l.magic?.n) { c.filter = "none"; drawMagic(c, l.magic, l.magic.fps ? srcTime(l, t - l.start) : 0, t - l.start, box.w, box.h); }   // Колдовать
     }
     c.filter = "none";
    };

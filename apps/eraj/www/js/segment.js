@@ -263,6 +263,9 @@ export async function tapMask(taps) {
   return (await samEngine()).mask(taps.map(([u, v, lb]) => [u * f.cv.width, v * f.cv.height, lb]), f.ow, f.oh, false);
 }
 export function tapForget() { tapFrame = null; }
+const union = (a, b) => { if (!a) return b; for (let i = 0; i < a.m.length; i++) if (b.m[i] > a.m[i]) a.m[i] = b.m[i]; return a; };
+/** several zones (each its own taps, e.g. two eyes) -> one mask */
+export async function tapMaskMulti(objs) { let u = null; for (const o of objs) if (o.length) u = union(u, await tapMask(o)); return u; }
 
 /* prompts from the last mask: its box and the point farthest from its edge (chamfer distance on a 64-wide grid) */
 function promptsOf(r, W, H) {
@@ -283,9 +286,11 @@ function promptsOf(r, W, H) {
  * Follows the hero picked by `taps` at source second t0 over a..b (video) at fps; writes into `cut` (made if null).
  * Resolves { cut, lostAt (source second or null), stopped }.
  */
-export async function runTap(l, { a, b, t0, taps, fps = 12, cut = null, onStep, stop }) {
+export async function runTap(l, { a, b, t0, taps, objs = null, fps = 12, cut = null, onStep, stop, prefix = "t" }) {
+  objs = (objs || [taps]).filter((o) => o?.length);
+  const multi = objs.length > 1;
   const e = await samEngine();
-  const id = cut?.id || `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const id = cut?.id || `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const tc = document.createElement("canvas"); tc.width = 48; tc.height = 27;
   const video = l.kind === "video";
   cut = cut ? { ...cut } : { id, fps: video ? fps : 0, s0: video ? a : 0, n: video ? Math.round((b - a) * fps) + 1 : 1, on: true, tap: true };
@@ -295,24 +300,30 @@ export async function runTap(l, { a, b, t0, taps, fps = 12, cut = null, onStep, 
   const step = (t, pic) => { done++; const p = Math.min(1, done / total); onStep?.({ p, i: done - 1, pic, eta: p > 0.03 ? ((performance.now() - started) / p) * (1 - p) / 1000 : 0, t }); };
   /* one pass: frames in order; first one uses the taps, the rest follow */
   const pass = async (frames) => {
-    let last = null, prevTh = null, prevBlob = null;
+    let lasts = null, prevTh = null, prevBlob = null;
     for await (const [t, cv] of frames) {
       if (stop?.()) return "stop";
       const th = thumb(cv, tc);
       let blob;
-      if (prevTh && last && diff(prevTh, th) < 1.2) blob = prevBlob;
+      if (prevTh && lasts && diff(prevTh, th) < 1.2) blob = prevBlob;
       else {
         await e.embed(cv);
         const [ow, oh] = fit(cv.width, cv.height, S);
-        let r;
-        if (!last) r = await e.mask(taps.map(([u, v, lb]) => [u * cv.width, v * cv.height, lb]), ow, oh, false);
-        else {
-          const pr = promptsOf(last, cv.width, cv.height);
-          r = pr ? await e.mask(pr.pts, ow, oh, true) : null;
-          const na = r ? promptsOf(r, cv.width, cv.height)?.area || 0 : 0, oa = pr?.area || 0;
-          if (!r || !na || na < oa * 0.35 || na > oa * 2.8) { lostAt = t; return "lost"; }   // scene cut or the hero left
+        const now = [];
+        let u = null;
+        for (let k = 0; k < objs.length; k++) {
+          let r;
+          if (!lasts) r = await e.mask(objs[k].map(([uu, vv, lb]) => [uu * cv.width, vv * cv.height, lb]), ow, oh, false);
+          else {
+            const pr = promptsOf(lasts[k], cv.width, cv.height);
+            r = pr ? await e.mask(pr.pts, ow, oh, !multi) : null;
+            const na = r ? promptsOf(r, cv.width, cv.height)?.area || 0 : 0, oa = pr?.area || 0;
+            if (!r || !na || na < oa * 0.35 || na > oa * 2.8) { lostAt = t; return "lost"; }   // scene cut or the hero left
+          }
+          now.push({ w: r.w, h: r.h, m: r.m.slice() });
+          u = union(u, r);
         }
-        cut.w = r.w; cut.h = r.h; last = r; blob = await maskPng(r);
+        cut.w = u.w; cut.h = u.h; lasts = now; blob = await maskPng(u);
       }
       prevTh = th; prevBlob = blob;
       await putMask(`${id}:${video ? idx(t) : 0}`, blob);
