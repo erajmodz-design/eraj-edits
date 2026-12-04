@@ -4,6 +4,7 @@
    (A, side "out", s goes 0 -> 1 up to the cut) and the next one arrives (B, side "in", s goes 1 -> 0 after it).
    Hard ease: slow at the ends, fastest at the cut, and the blur follows that speed, so the cut hides in the motion. */
 import { bfxRender, isBfxCanvas } from "./blurfx.js";
+import { styleRender } from "./stylefx.js";
 
 /* PRO recipe (owner 2026-12-04: «переходы на детском уровне», measured on the Blurrr AMV frame by frame):
    - short: the piece before the cut moves only ~4 frames, the next one lands in ~8;
@@ -24,8 +25,22 @@ const zoomIO = (ka, kb, extra = {}) => (u, side) => side === "out"
 const whip = (dx, dy) => (u, side) => side === "out"
   ? { tx: dx * 0.9 * acc(u), ty: dy * 0.9 * acc(u), exp: 0.25 * Math.pow(u, 4) }
   : { tx: -dx * 0.9 * land(u), ty: -dy * 0.9 * land(u), exp: 0.3 * dec(u), sh: 0.01 };
-export const TR_CATS = [["all", "Все"], ["zoom", "Зум"], ["whip", "Хлыст"], ["rot", "Вращение"], ["light", "Свет"], ["hit", "Удар"], ["glitch", "Глитч"]];
+export const TR_CATS = [["all", "Все"], ["frames", "Кадры"], ["zoom", "Зум"], ["whip", "Хлыст"], ["rot", "Вращение"], ["light", "Свет"], ["hit", "Удар"], ["glitch", "Глитч"]];
 export const TRANSITIONS = [
+  // Кадры-вспышки (owner's 4 reference reels): 1-3 frames of another look right at the cut. fr = frames from the cut.
+  { id: "manga", cat: "frames", name: "Манга", why: "На стыке кадр на миг становится чёрно-белой мангой", f: (u, side, fr) => side === "out"
+    ? (fr < 2 ? { style: 1 } : {}) : fr < 1 ? { style: 2 } : fr < 2.5 ? { style: 1 } : { exp: 0.4 * dec(u), sh: 0.015 } },
+  { id: "mstrobe", cat: "frames", name: "Манга-строб", why: "Белый кадр, негатив манги, манга: жёсткий удар на дроп", f: (u, side, fr) => side === "out"
+    ? (fr < 1 ? { white: 1 } : { exp: 0.6 * u * u }) : fr < 1 ? { style: 2 } : fr < 2 ? { style: 1 } : fr < 3 ? { white: 0.85 } : { exp: 0.6 * dec(u), sh: 0.02 } },
+  { id: "contour", cat: "frames", name: "Контур", why: "Только линии героя на белом, светятся цветом кадра, и кадр проявляется", f: (u, side, fr) => side === "out"
+    ? (fr < 1 ? { style: 3 } : { exp: 0.5 * u * u }) : fr < 3 ? { style: 3 } : { style: 3, styleAmt: Math.max(0, 1 - (fr - 3) / 3), exp: 0.3 * dec(u) } },
+  { id: "halftone", cat: "frames", name: "Полутон-смаз", why: "Свайп со смазом, кадр рассыпается на точки как в комиксе", f: (u, side) => side === "out"
+    ? { tx: -0.9 * acc(u), style: 4, styleAmt: Math.min(1, u * 1.6), exp: 0.2 * Math.pow(u, 4) }
+    : { tx: 0.9 * land(u), style: 4, styleAmt: dec(u), sh: 0.01 } },
+  { id: "drop", cat: "frames", name: "Чёрный провал", why: "Пара чёрных кадров и резкое появление с толчком", f: (u, side, fr) => side === "out"
+    ? (fr < 2 ? { dark: 1 } : {}) : fr < 1.5 ? { dark: 1 } : { sc: 1 + 0.3 * pos(land(u)), exp: 0.5 * dec(u), sh: 0.02 } },
+  { id: "negative", cat: "frames", name: "Негатив", why: "Кадр на миг выворачивается в негатив: удар, сила", f: (u, side, fr) => side === "out"
+    ? (fr < 1 ? { style: 5 } : {}) : fr < 1 ? { style: 5 } : fr < 2 ? { white: 0.7 } : { exp: 0.5 * dec(u), sh: 0.015 } },
   { id: "zhit", cat: "zoom", name: "Зум-удар", why: "Влетает в кадр и выходит из него со смазом по скорости и засветом", f: zoomIO(1.5, 1) },
   { id: "zrgb", cat: "zoom", name: "Зум RGB", why: "Зум-удар, цвет рвётся там, где движение быстрее всего", f: zoomIO(1.5, 1, { rgbK: 0.8 }) },
   { id: "zspin", cat: "zoom", name: "Зум-спин", why: "Зум с поворотом в одну сторону: новый кадр докручивается и встаёт", f: (u, side) => side === "out"
@@ -105,13 +120,22 @@ function speedBlur(L, P) {
 const shake = (u, size, k) => size ? size * Math.exp(-4 * u) * Math.sin(u * 61 + k * 2.1) : 0;
 
 let tc = null, tc2 = null;
+/** Compiles the frame-style shader before the first joint (its first use froze a frame, like the blur one did). */
+export function trWarm(w = 4, h = 4) {
+  const c = document.createElement("canvas"); c.width = Math.max(2, w >> 1); c.height = Math.max(2, h >> 1);
+  const d = document.createElement("canvas"); d.width = d.height = 2; const dx = d.getContext("2d");
+  const o = styleRender(c, 1, 1); dx.drawImage(o, 0, 0, 2, 2);
+  dx.drawImage(bfxRender(o, { type: "dir", ang: 0 }, 50, true, true), 0, 0, 2, 2);   // style -> smear chain (Полутон-смаз) froze 40 ms once
+}
 const canv = (c, w, h) => { if (!c || c.width !== w || c.height !== h) { c = document.createElement("canvas"); c.width = w; c.height = h; } return c; };
 
 /** Draws `pic` (the layer drawn alone on a frame-size transparent canvas) into ctx with the transition's look. */
 export function drawTr(ctx, pic, st, lite) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   const u = Math.max(0, Math.min(1, st.u)), du = st.du || 0.2;
-  const L = st.tr.f(u, st.side), P = st.tr.f(st.side === "out" ? Math.max(0, u - du) : Math.min(1, u + du), st.side);   // B: compare with the next frame (its first frame had no "before")
+  const frOf = (x) => (st.side === "out" ? 1 - x : x) / du;   // frames from the cut
+  const uP = st.side === "out" ? Math.max(0, u - du) : Math.min(1, u + du);
+  const L = st.tr.f(u, st.side, frOf(u)), P = st.tr.f(uP, st.side, frOf(uP));   // B: compare with the next frame (its first frame had no "before")
   L.blur = speedBlur(L, P);
   if (L.sh) {   // shake: strongest at the cut, dies away from it
     const w = st.side === "out" ? 1 - u : u;
@@ -121,21 +145,22 @@ export function drawTr(ctx, pic, st, lite) {
   // Lag at joints (owner 2026-12-04): every frame copied the whole picture and sent it to the GPU at full size.
   // While playing the copy is half size (4x less to upload; the GL pass is half size anyway); when nothing goes to the
   // GPU, or the picture is not the GL canvas itself, the layer picture is used as it is.
-  const needGl = !!blur || L.rgb > 0.5;
-  let img = pic;
+  const needGl = !!blur || L.rgb > 0.5 || !!L.style;
+  let img = pic, halfK = false;
   if (lite && needGl) {
     tc = canv(tc, Math.max(2, W >> 1), Math.max(2, H >> 1));
     const tx = tc.getContext("2d");
     tx.globalCompositeOperation = "copy"; tx.drawImage(pic, 0, 0, tc.width, tc.height); tx.globalCompositeOperation = "source-over";
-    img = tc;
+    img = tc; halfK = true;
   } else if (needGl && isBfxCanvas(pic)) {
     tc = canv(tc, W, H);
     const tx = tc.getContext("2d");
     tx.globalCompositeOperation = "copy"; tx.drawImage(pic, 0, 0, W, H); tx.globalCompositeOperation = "source-over";
     img = tc;
   }
-  if (blur) img = bfxRender(img, { type: blur.type, ang: blur.ang || 0, rgb: blur.rgb || 0, cx: 0.5, cy: 0.5 }, blur.amt, lite, img === tc);
-  else if (L.rgb > 0.5) img = bfxRender(img, { type: "rgb", ang: 0 }, L.rgb, lite, img === tc);
+  if (L.style) img = styleRender(img, L.style, L.styleAmt ?? 1);   // manga / contour / halftone / negative, before the smear
+  if (blur) img = bfxRender(img, { type: blur.type, ang: blur.ang || 0, rgb: blur.rgb || 0, cx: 0.5, cy: 0.5 }, blur.amt, lite, halfK);
+  else if (L.rgb > 0.5) img = bfxRender(img, { type: "rgb", ang: 0 }, L.rgb, lite, halfK);
   if (blur && L.rgb > 0.5) { tc2 = canv(tc2, img.width, img.height); const t2 = tc2.getContext("2d"); t2.globalCompositeOperation = "copy"; t2.drawImage(img, 0, 0); img = bfxRender(tc2, { type: "rgb", ang: 0 }, L.rgb, lite, true); }
   const sc = Math.max(1, L.sc || 1), rot = ((L.rot || 0) * Math.PI) / 180, sx = L.sx ?? 1;
   const cover = Math.abs(Math.cos(rot)) + Math.abs(Math.sin(rot)) * Math.max(W / H, H / W);

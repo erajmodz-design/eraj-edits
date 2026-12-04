@@ -17,7 +17,7 @@ import { isNative, Media, Gallery, App, Proxy } from "./native.js";
 import { reverseMedia } from "./reverse.js";
 import { velFrames, forgetVelMedia } from "./mbframes.js";
 import { flowBlur, flowLive } from "./flowblur.js";
-import { TRANSITIONS, TR_CATS, trById, trStateOf, drawTr } from "./transitions.js";
+import { TRANSITIONS, TR_CATS, trById, trStateOf, drawTr, trWarm } from "./transitions.js";
 import { FX_KINDS, FX_ORDER, FX_SOON, newFxLayer, applyFx, fxDefaults } from "./fxlayers.js";
 import { bfxOn, bfxRender, bfxWarm, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset } from "./blurfx.js";
 let bfxCv = null;
@@ -468,7 +468,7 @@ function twinSource(l) {
 
 let snapGuides = null;
 function draw() {
-  if (!playing && !bfxWarmQ && project?.layers.some(needsGl)) { bfxWarmQ = true; setTimeout(bfxWarm, 300); }   // compile the GL part while the user looks, not at the first joint
+  if (!playing && !bfxWarmQ && project?.layers.some(needsGl)) { bfxWarmQ = true; setTimeout(() => { bfxWarm(); if (project?.layers.some((l) => l.tr)) trWarm(); }, 300); }   // compile the GL part while the user looks, not at the first joint
   if (!project) return;
   const c = canvas(), ctx = c.getContext("2d");
   const W = c.width, H = c.height;
@@ -686,6 +686,7 @@ function play() {
   if (t >= total() - 0.01) t = 0;
   for (const el of layerEls.values()) el._noSound = false;   // every ▶ gives the sound a fresh chance
   if (project.layers.some(needsGl)) bfxWarm(canvas().width, canvas().height);   // GL canvas at the playback size now, not at the first joint
+  if (project.layers.some((l) => l.tr)) trWarm(canvas().width, canvas().height);
   playing = true;
   activeClipId = null;
   lastFrameTs = performance.now();
