@@ -15,6 +15,13 @@
   нейросети (хромакей, фон, стабилизация, трекинг, Twixtor, автосубтитры) — в конце.
 - Правила: сначала вопросы (AskUserQuestion) и картинка, APK только после «да»; коротко, по-русски, без лести.
 
+## 2026-12-04 (in code, not built): Моушн-блюр from Google's review the owner forwarded
+Presets row (Лёгкий / Кино 180° / Экшн / Удар RGB + «+ Свой» saved on the phone as numbers only, long press deletes),
+Порог (slow motion stays sharp: keys mode px/frame, video mode per block), RGB-смаз (keys: channel split along the path;
+video: in the shader), Края Тянуть/Отразить (video mode, Точность tab). Keys on Сила already existed (star).
+NOTE: a session on 2026-12-04 first worked from stale main (0.20.9) and redid the mask; that duplicate is kept only in
+history (merged with -s ours), the tree is 0.21.4 + this.
+
 # Продолжение Eframe (handoff, 2026-11-30)
 
 ## NEXT CHAT = РЕВЕРС (owner 2026-12-03 evening: «после этих функций в новом чате реверс»)

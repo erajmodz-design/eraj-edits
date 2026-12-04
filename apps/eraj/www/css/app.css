@@ -2055,3 +2055,7 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .mw-pick input { position: absolute; inset: -6px; opacity: 0; width: 44px; height: 44px; }
 .mw-row { position: absolute; inset: 0; pointer-events: none; z-index: 2; border-radius: inherit; overflow: hidden; }
 .mw-fade { position: absolute; top: 0; bottom: 0; }
+/* Моушн-блюр presets row scrolls sideways (2026-12-04) */
+.mw-ch.mw-scroll { overflow-x: auto; scrollbar-width: none; min-width: 0; flex-wrap: nowrap; }
+.mw-ch.mw-scroll::-webkit-scrollbar { display: none; }
+.mw-ch.mw-scroll button { flex: 0 0 auto; white-space: nowrap; }

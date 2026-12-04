@@ -491,7 +491,8 @@ export function drawLayerMB(ctx, l, W, H, t, sources, { fps = 30, max = 12, draw
   const list = Array.isArray(sources) ? sources.filter(Boolean) : null;
   const travel = b - a > 1e-5 && l.mblur.keys !== false ? mbTravel(ctx, l, W, H, a, b) : 0;
   const q = l.mblur.q && l.mblur.q !== "auto" ? Number(l.mblur.q) : null;
-  let n = travel < 1.5 ? 1 : q || Math.max(3, Math.min(max, Math.ceil(travel / 4)));
+  const perFrame = travel / Math.max(1e-6, (b - a) * fps), thr = ((l.mblur.thr || 0) / 100) * 0.03 * W;   // Порог: px per frame
+  let n = travel < 1.5 || perFrame < thr ? 1 : q || Math.max(3, Math.min(max, Math.ceil(travel / 4)));
   if (list && list.length > 1) n = Math.max(n, list.length);
   if (n <= 1) return draw(ctx, l, W, H, t, list ? list[Math.floor(list.length / 2)] : sources);
   const acc = mbScratch(0, ctx.canvas.width, ctx.canvas.height), ax = acc.getContext("2d");
@@ -505,7 +506,28 @@ export function drawLayerMB(ctx, l, W, H, t, sources, { fps = 30, max = 12, draw
     ax.drawImage(one, 0, 0);
   }
   ax.globalAlpha = 1; ax.globalCompositeOperation = "source-over";
+  const rgb = ((l.mblur.rgb || 0) / 100) * 0.5;
+  if (rgb > 0.005) {   // RGB-смаз: red ahead, blue behind along the way the layer moves
+    const A = layerAt(l, a - l.start), B = layerAt(l, b - l.start);
+    const dx = (B.x - A.x) * W * rgb, dy = (B.y - A.y) * H * rgb;
+    if (Math.hypot(dx, dy) > 0.5) return ctx.drawImage(rgbSplit(acc, dx, dy), 0, 0);
+  }
   ctx.drawImage(acc, 0, 0);
+}
+let rgbScr = null, chScr = null;
+function rgbSplit(src, dx, dy) {
+  const w = src.width, h = src.height, mk = () => typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
+  if (!rgbScr || rgbScr.width !== w || rgbScr.height !== h) { rgbScr = mk(); chScr = mk(); }
+  const o = rgbScr.getContext("2d"), c = chScr.getContext("2d");
+  o.clearRect(0, 0, w, h); o.globalCompositeOperation = "lighter";
+  for (const [col, k] of [["#f00", 1], ["#0f0", 0], ["#00f", -1]]) {
+    c.globalCompositeOperation = "source-over"; c.clearRect(0, 0, w, h); c.drawImage(src, 0, 0);
+    c.globalCompositeOperation = "multiply"; c.fillStyle = col; c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = "destination-in"; c.drawImage(src, 0, 0);
+    o.drawImage(chScr, dx * k, dy * k);
+  }
+  o.globalCompositeOperation = "source-over";
+  return rgbScr;
 }
 /* preview trail for the velocity smear: the layer's own picture fades over the last frames while playing */
 const trails = new Map();

@@ -17,7 +17,7 @@ import { isNative, Media, Gallery, App } from "./native.js";
 import { reverseMedia } from "./reverse.js";
 import { velFrames } from "./mbframes.js";
 import { flowBlur } from "./flowblur.js";
-const mbOpts = (l) => ({ max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, smooth: l.mblur.smooth ?? 2, protect: l.mblur.protect });
+const mbOpts = (l) => ({ max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, smooth: l.mblur.smooth ?? 2, protect: l.mblur.protect, thr: l.mblur.thr, rgb: l.mblur.rgb, edge: l.mblur.edge });
 const mbShow = { id: null, arrows: false, brush: false };
 import { lutLibrary, importCube, loadCube, forgetCube, setCubeReady } from "./luts.js";
 
@@ -4922,6 +4922,18 @@ async function reverseTool(l) {
 
 /* ---------- Моушн-блюр window (owner 2026-12-03): what smears (keys / speed / inside the video - later), Сила on the star,
    Затвор with quick 90/120/180/270/360, Сдвиг back/centre/forward, Качество (copies). Compact rows like Граница. ---------- */
+/* presets (Google's review the owner forwarded 2026-12-04): built-in + own ones kept on the phone (numbers only, no text) */
+const MB_KEYS = ["amt", "shutter", "phase", "q", "thr", "rgb", "edge"];
+const MB_DEF = { amt: 100, shutter: 120, phase: "center", q: "auto", thr: 0, rgb: 0, edge: "clamp" };
+const MB_PRESETS = [["Лёгкий", { amt: 60, shutter: 90, thr: 20 }], ["Кино 180°", { amt: 100, shutter: 180 }],
+  ["Экшн", { amt: 100, shutter: 300, phase: "fwd", thr: 35 }], ["Удар RGB", { amt: 100, shutter: 360, rgb: 45, thr: 40 }]];
+function mbOwn() {   // strict: only known keys with numbers / known words survive (presets are data, never code)
+  let raw; try { raw = JSON.parse(localStorage.getItem("eframe.mbPresets") || "[]"); } catch { raw = []; }
+  const num = (v, a, b, d) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
+  return (Array.isArray(raw) ? raw : []).slice(0, 6).map((p) => ({ amt: num(p?.amt, 0, 100, 100), shutter: num(p?.shutter, 0, 360, 120),
+    phase: ["back", "center", "fwd"].includes(p?.phase) ? p.phase : "center", q: ["auto", "4", "8", "16"].includes(String(p?.q)) ? String(p.q) : "auto",
+    thr: num(p?.thr, 0, 100, 0), rgb: num(p?.rgb, 0, 100, 0), edge: p?.edge === "mirror" ? "mirror" : "clamp" }));
+}
 function openMBlurWin(it) {
   const isVid = it.type === "media" && it.kind === "video";
   const M = () => (it.mblur ??= { on: true, keys: true, inner: isVid, amt: 100, shutter: 120, phase: "center", q: "auto" });
@@ -4937,16 +4949,20 @@ function openMBlurWin(it) {
     html: `<div class="mw-body">
       ${isVid ? `<div class="mb-tabs"><button data-mbt="main">Смаз</button><button data-mbt="fine">Точность</button></div>` : ""}
       <div class="mb-pane" data-pane="main">
+      <div class="mw-card mb-pre"><span class="mw-l">Пресеты</span><div class="mw-ch mw-scroll" id="mb-pre"></div></div>
       <div class="mw-card mb-what"><span class="mw-l">Смазывать</span><div class="mw-ch" id="mb-what"></div></div>
       ${slide("amt", "Сила", 0, 100, 1)}
       <div class="mw-card"><span class="mw-l">Затвор</span><input type="range" class="range" data-mbr="shutter" min="0" max="360" step="5"><em id="mb-shutter"></em>
         <div class="mw-ch">${[90, 120, 180, 270, 360].map((v) => `<button data-mbs="${v}">${v}°</button>`).join("")}</div></div>
       <div class="mw-card"><span class="mw-l">Сдвиг</span><div class="mw-ch" id="mb-phase"></div></div>
+      ${slide("thr", "Порог", 0, 100, 1)}
+      ${slide("rgb", "RGB-смаз", 0, 100, 1)}
       <div class="mw-card"><span class="mw-l">Качество</span><div class="mw-ch" id="mb-q"></div></div></div>
       <div class="mb-pane" data-pane="fine">
       ${slide("max", "Макс. смаз", 1, 30, 1)}
       ${slide("detail", "Детали", 0, 100, 5)}
       <div class="mw-card"><span class="mw-l">Сглаживание</span><div class="mw-ch" id="mb-smooth"></div></div>
+      <div class="mw-card"><span class="mw-l">Края</span><div class="mw-ch" id="mb-edge"></div></div>
       <div class="mw-card"><span class="mw-l">Показать</span><div class="mw-ch" id="mb-show"></div></div>
       <div class="mw-card"><span class="mw-l">Не смазывать</span><div class="mw-ch" id="mb-brush"></div></div></div></div>`,
     paint: (b) => {
@@ -4957,13 +4973,19 @@ function openMBlurWin(it) {
       const amt = getProp(it, "mb.amt", localOf(it)), set = (k, v, txt) => { const r = b.querySelector(`[data-mbr="${k}"]`); r.value = v; rangeP(r); b.querySelector(`#mb-${k}`).textContent = txt; };
       set("amt", amt, `${Math.round(amt)}%`); set("shutter", m.shutter ?? 120, `${m.shutter ?? 120}°`);
       set("max", m.max ?? 8, `${m.max ?? 8}%`); set("detail", m.detail ?? 50, `${m.detail ?? 50}`);
+      set("thr", m.thr || 0, `${m.thr || 0}`); set("rgb", m.rgb || 0, `${m.rgb || 0}%`);
+      const own = mbOwn(), same = (p) => MB_KEYS.every((k) => (p[k] ?? MB_DEF[k]) === (k === "amt" ? Math.round(amt) : m[k] ?? MB_DEF[k]));
+      b.querySelector("#mb-pre").innerHTML = MB_PRESETS.map(([n, p], i) => `<button data-mbpre="b${i}" class="${on && same(p) ? "on" : ""}">${n}</button>`).join("")
+        + own.map((p, i) => `<button data-mbpre="o${i}" class="${on && same(p) ? "on" : ""}">Мой ${i + 1}</button>`).join("")
+        + (own.length < 6 ? `<button data-mbpre="save" aria-label="Сохранить свой пресет">+ Свой</button>` : "");
+      b.querySelector("#mb-edge").innerHTML = [["clamp", "Тянуть"], ["mirror", "Отразить"]].map(([k, n]) => `<button data-mbe="${k}" class="${(m.edge || "clamp") === k ? "on" : ""}">${n}</button>`).join("");
       b.querySelectorAll("[data-mbs]").forEach((x) => x.classList.toggle("on", Number(x.dataset.mbs) === (m.shutter ?? 120)));
       b.querySelector("#mb-phase").innerHTML = [["back", "Назад"], ["center", "Центр"], ["fwd", "Вперёд"]].map(([k, n]) => `<button data-mbp="${k}" class="${(m.phase || "center") === k ? "on" : ""}">${n}</button>`).join("");
       b.querySelector("#mb-q").innerHTML = [["auto", "Авто"], ["4", "4"], ["8", "8"], ["16", "16"]].map(([k, n]) => `<button data-mbq="${k}" class="${String(m.q || "auto") === k ? "on" : ""}">${n}</button>`).join("");
       b.querySelector("#mb-smooth").innerHTML = [0, 1, 2, 3, 4].map((v) => `<button data-mbsm="${v}" class="${(m.smooth ?? 2) === v ? "on" : ""}">${v ? v : "Нет"}</button>`).join("");
       b.querySelector("#mb-show").innerHTML = `<button data-mbx="arrows" class="${mbShow.arrows ? "on" : ""}">Стрелки</button>`;
       b.querySelector("#mb-brush").innerHTML = `<button data-mbx="brush" class="${mbShow.brush === "paint" ? "on" : ""}">Кисть</button><button data-mbx="erase" class="${mbShow.brush === "erase" ? "on" : ""}">Ластик</button><button data-mbx="clear" ${m.protect?.length ? "" : "disabled"}>Очистить</button>`;
-      b.querySelectorAll(".mw-card:not(.mb-what)").forEach((c) => c.classList.toggle("mb-off", !on));
+      b.querySelectorAll(".mw-card:not(.mb-what):not(.mb-pre)").forEach((c) => c.classList.toggle("mb-off", !on));
       b.querySelector('[data-pane="fine"]')?.classList.toggle("mb-off", !vid());
     },
     input: (e) => {
@@ -4974,6 +4996,21 @@ function openMBlurWin(it) {
     },
     click: (e) => {
       const d = (k) => e.target.closest(`[data-${k}]`)?.dataset;
+      const pre = d("mbpre")?.mbpre, ed = d("mbe")?.mbe;
+      if (ed) { M().edge = ed; return true; }
+      if (pre === "save") {
+        const m = M(), list = mbOwn();
+        list.push(Object.fromEntries(MB_KEYS.map((k) => [k, k === "amt" ? Math.round(getProp(it, "mb.amt", localOf(it))) : m[k] ?? MB_DEF[k]])));
+        localStorage.setItem("eframe.mbPresets", JSON.stringify(list)); ui.toast(`Сохранено: Мой ${list.length}. Долгое нажатие — удалить`); return true;
+      }
+      if (pre) {
+        const p = pre[0] === "b" ? MB_PRESETS[Number(pre.slice(1))]?.[1] : mbOwn()[Number(pre.slice(1))];
+        if (!p) return false;
+        const m = M(); m.on = true; if (m.keys === false && !m.inner) m.keys = true;
+        for (const k of MB_KEYS) if (k !== "amt") m[k] = p[k] ?? MB_DEF[k];
+        setProp(it, "mb.amt", p.amt ?? 100, localOf(it), project.fps);
+        return true;
+      }
       const w = d("mb")?.mb, s = d("mbs")?.mbs, ph = d("mbp")?.mbp, q = d("mbq")?.mbq, tb = d("mbt")?.mbt, sm = d("mbsm")?.mbsm, x = d("mbx")?.mbx;
       if (tb) { tab = tb; return true; }
       if (w) {
@@ -4996,6 +5033,11 @@ function openMBlurWin(it) {
     reset: () => { it.mblur = { on: false, keys: true, inner: isVid, amt: 100, shutter: 120, phase: "center", q: "auto" }; if (it.kf?.["mb.amt"]) delete it.kf["mb.amt"]; if (it.bk?.["mb.amt"]) delete it.bk["mb.amt"]; },
   });
   const sheet = $("#sheet-pick"), prevHide = sheet._onHide;
+  sheet.querySelector("#mb-pre")?.addEventListener("contextmenu", (e) => {   // long press on «Мой N» = delete it
+    const o = e.target.closest('[data-mbpre^="o"]'); if (!o) return;
+    e.preventDefault(); const list = mbOwn(); list.splice(Number(o.dataset.mbpre.slice(1)), 1);
+    localStorage.setItem("eframe.mbPresets", JSON.stringify(list)); ui.buzz(); ui.toast("Пресет удалён"); o.remove();
+  });
   sheet._onHide = () => { mbShow.id = null; mbShow.arrows = false; mbShow.brush = false; prevHide?.(); if (project) draw(); };
   setupMbBrush();
 }

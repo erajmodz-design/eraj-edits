@@ -71,11 +71,18 @@ function flowField(a, b, gw, gh, B, passes) {
 
 const VS = `attribute vec2 p; varying vec2 uv; void main() { uv = p * 0.5 + 0.5; gl_Position = vec4(p.x, -p.y, 0.0, 1.0); }`;
 const FS = `precision mediump float;
-varying vec2 uv; uniform sampler2D img; uniform sampler2D flow; uniform sampler2D keep; uniform vec2 scale; uniform float a0, a1;
+varying vec2 uv; uniform sampler2D img; uniform sampler2D flow; uniform sampler2D keep; uniform vec2 scale; uniform float a0, a1, rgb, mir;
 void main() {
   vec2 v = (texture2D(flow, uv).rg - 0.5) * scale * (1.0 - texture2D(keep, uv).r);
   vec4 acc = vec4(0.0);
-  for (int i = 0; i < 14; i++) { float s = mix(a0, a1, (float(i) + 0.5) / 14.0); acc += texture2D(img, clamp(uv - v * s, 0.0, 1.0)); }
+  for (int i = 0; i < 14; i++) {
+    float s = mix(a0, a1, (float(i) + 0.5) / 14.0);
+    vec2 p0 = uv - v * s, pr = uv - v * s * (1.0 + rgb), pb = uv - v * s * (1.0 - rgb);
+    if (mir > 0.5) { p0 = 1.0 - abs(1.0 - abs(p0)); pr = 1.0 - abs(1.0 - abs(pr)); pb = 1.0 - abs(1.0 - abs(pb)); }   // Края: отразить
+    vec4 c = texture2D(img, clamp(p0, 0.0, 1.0));
+    c.r = texture2D(img, clamp(pr, 0.0, 1.0)).r; c.b = texture2D(img, clamp(pb, 0.0, 1.0)).b;   // RGB-смаз: red and blue trail apart
+    acc += c;
+  }
   gl_FragColor = acc / 14.0;
 }`;
 const RANGE = 24;   // the flow texture stores -24..24 grey px
@@ -95,7 +102,7 @@ function init() {
   }
   gl.activeTexture(gl.TEXTURE0);
   gl.uniform1i(gl.getUniformLocation(prog, "img"), 0); gl.uniform1i(gl.getUniformLocation(prog, "flow"), 1); gl.uniform1i(gl.getUniformLocation(prog, "keep"), 2);
-  for (const n of ["scale", "a0", "a1"]) U[n] = gl.getUniformLocation(prog, n);
+  for (const n of ["scale", "a0", "a1", "rgb", "mir"]) U[n] = gl.getUniformLocation(prog, n);
 }
 
 let keepCv = null;
@@ -138,10 +145,11 @@ export function flowBlur(frames, k, phase = "center", opts = {}) {
     const B = Math.round(10 - (Math.max(0, Math.min(100, opts.detail ?? 50)) / 100) * 6);   // Детали: blocks 10..4 px
     const f = flowField(g0, gj, gw, gh, B, Math.max(0, Math.min(4, opts.smooth ?? 2)));
     const maxG = (Math.max(0.5, Math.min(40, opts.max ?? 8)) / 100) * gw;   // Макс. смаз (% of the width)
-    const px = new Uint8Array(f.bw * f.bh * 4);
+    const px = new Uint8Array(f.bw * f.bh * 4), thr = (Math.max(0, Math.min(100, opts.thr || 0)) / 100) * 4;   // grey px per frame
     let moving = 0;
     for (let i = 0; i < f.bw * f.bh; i++) {
       let vx = f.v[i * 2] / gap, vy = f.v[i * 2 + 1] / gap;
+      if (Math.hypot(vx, vy) < thr) { vx = 0; vy = 0; }   // Порог: slow motion (blinks, sway) stays sharp
       const len = Math.hypot(vx, vy) * k;
       if (len > maxG) { vx *= maxG / len; vy *= maxG / len; }
       f.v[i * 2] = vx; f.v[i * 2 + 1] = vy;
@@ -162,6 +170,7 @@ export function flowBlur(frames, k, phase = "center", opts = {}) {
       gl.uniform2f(U.scale, (2 * RANGE) / gw, (2 * RANGE) / gh);
       const [s0, s1] = phase === "back" ? [-k, 0] : phase === "fwd" ? [0, k] : [-k / 2, k / 2];   // uv - v*s: s<0 = where it was before
       gl.uniform1f(U.a0, s0); gl.uniform1f(U.a1, s1);
+      gl.uniform1f(U.rgb, (Math.max(0, Math.min(100, opts.rgb || 0)) / 100) * 0.6); gl.uniform1f(U.mir, opts.edge === "mirror" ? 1 : 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       out = { img: cv, w: ow, h: oh };
     }

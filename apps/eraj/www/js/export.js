@@ -402,7 +402,7 @@ async function render(p, o, onProgress) {
             const st = layerStreams.get(l.id);
             let q = flowQ.get(l.id);
             if (!q) { q = []; for (let j = 0; j < 4; j++) q.push(await st.next()); flowQ.set(l.id, q); }
-            src = flowBlur(q, mbK(l, t), l.mblur.phase, { max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, smooth: l.mblur.smooth ?? 2, protect: l.mblur.protect });
+            src = flowBlur(q, mbK(l, t), l.mblur.phase, { max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, smooth: l.mblur.smooth ?? 2, protect: l.mblur.protect, thr: l.mblur.thr, rgb: l.mblur.rgb, edge: l.mblur.edge });
             q.shift(); q.push(await st.next());
           }
           else if (nv > 1 && !l.freeze) { src = []; for (let i = 0; i < nv; i++) src.push(await layerStreams.get(l.id).next()); }
