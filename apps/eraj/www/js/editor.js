@@ -16,9 +16,9 @@ import { makeRig, resetTemplate, rigParts, rigProps, isHair, drawRigOverlay, joi
 import { isNative, Media, Gallery, App } from "./native.js";
 import { reverseMedia } from "./reverse.js";
 import { velFrames } from "./mbframes.js";
-import { flowBlur } from "./flowblur.js";
+import { flowBlur, flowLive } from "./flowblur.js";
 const mbOpts = (l) => ({ max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, smooth: l.mblur.smooth ?? 2, protect: l.mblur.protect, thr: l.mblur.thr, rgb: l.mblur.rgb, edge: l.mblur.edge });
-const mbShow = { id: null, arrows: false, brush: false };
+const mbShow = { id: null, arrows: false, brush: false, hold: false };
 import { lutLibrary, importCube, loadCube, forgetCube, setCubeReady } from "./luts.js";
 
 const $ = (s) => document.querySelector(s);
@@ -398,7 +398,13 @@ function draw() {
     if (l.type === "media" && !src) continue;
     const m = l.matte?.id && project.layers.find((x) => x.id === l.matte.id && x.id !== l.id);
     if (m) drawMatted(ctx, l, m, W, H, t, src, m.type === "media" ? srcOf(m) : null);
-    else if (mbOn(l) && (playing || performance.now() < mbQuietUntil)) drawLayer(ctx, l, W, H, t, src);   // owner 2026-12-03: blur lagged while playing/scrubbing - plain then, full blur when the picture stops
+    else if (mbOn(l) && mbShow.hold && mbShow.id === l.id) drawLayer(ctx, l, W, H, t, src);   // finger held on the picture: before (no blur)
+    else if (mbOn(l) && (playing || performance.now() < mbQuietUntil)) {   // owner 2026-12-04: LIGHT blur while playing/scrubbing (half size, 6 samples), full on pause
+      let srcs = src;
+      if (l.mblur.inner && l.type === "media" && l.kind === "video" && !l.freeze)
+        srcs = flowLive(l.id, src, srcTime(l, t - l.start), project.fps, mbK(l, t), l.mblur.phase, mbOpts(l));
+      drawLayerMB(ctx, l, W, H, t, srcs, { fps: project.fps, max: 6 });
+    }
     else if (mbOn(l)) {   // Моушн-блюр: full on pause and in the export
       let srcs = src;
       if ((l.mblur.inner || l.mblur.vel) && l.type === "media" && l.kind === "video" && !l.freeze) {   // «Видео»: motion inside the video (flowblur.js)
@@ -5066,7 +5072,9 @@ function openMBlurWin(it) {
   if (!it.mblur) { M(); commit(); }   // opening the window switches it on with good defaults (120°)
   if (it.mblur.vel) { it.mblur.inner = true; delete it.mblur.vel; }   // old «Скорость» = the video mode now (frame blending made ghosts)
   let fsel = "amt", ctlSig = "";   // one function at a time (owner 2026-12-04: the window was too tall)
-  mbShow.id = it.id; mbShow.arrows = false; mbShow.brush = false;
+  mbShow.id = it.id; mbShow.brush = false; mbShow.hold = false;
+  mbShow.arrows = isVid && !localStorage.getItem("eframe.mbArrowsSeen");   // first time: the arrows show where it smears
+  if (mbShow.arrows) localStorage.setItem("eframe.mbArrowsSeen", "1");
   const vid = () => isVid && it.mblur?.on && it.mblur.inner;
   const PH = { back: "Назад", center: "Центр", fwd: "Вперёд" };
   const SLD = { amt: [0, 100, 1, "%"], shutter: [0, 360, 5, "°"], thr: [0, 100, 1, ""], rgb: [0, 100, 1, "%"], max: [1, 30, 1, "%"], detail: [0, 100, 5, ""] };
@@ -5120,7 +5128,7 @@ function openMBlurWin(it) {
       if (r) { if (document.activeElement !== r) r.value = valOf(fsel); rangeP(r); ctl.querySelector("#mb-v").textContent = `${valOf(fsel)}${SLD[fsel][3]}`; }
       ctl.classList.toggle("mb-off", fsel !== "what" && fsel !== "pre" && (!on || (VIDONLY.includes(fsel) && !vid())));
       b.querySelector("#mb-hint").textContent = { thr: "Медленное движение остаётся чётким, смаз только на рывках", rgb: "Красный уходит вперёд, синий тянется сзади",
-        shutter: "Сколько от кадра длится смаз: 180° — как в кино", pre: mbOwn().length ? "Долгое нажатие на «Мой» — удалить" : "«+ Свой» запомнит твои настройки", brush: "Води пальцем по картинке",
+        shutter: "Сколько от кадра длится смаз: 180° — как в кино", pre: mbOwn().length ? "Долгое нажатие на «Мой» — удалить" : "«+ Свой» запомнит твои настройки", brush: "Води пальцем по картинке", show: "Держи палец на картинке — кадр без блюра",
         edge: "Что брать за краем кадра при сильном смазе" }[fsel] || (VIDONLY.includes(fsel) && !vid() ? "Работает в режиме «Видео»" : "");
     },
     input: (e) => {
@@ -5153,7 +5161,7 @@ function openMBlurWin(it) {
         const m = M();
         if (!m.on) { m.on = true; m.keys = false; m.inner = false; }
         m[w] = !(w === "keys" ? m.keys !== false : m[w]);
-        if (w === "inner" && m.inner) ui.toast("Смаз видео видно на паузе и в экспорте");
+        if (w === "inner" && m.inner) ui.toast("На ходу смаз лёгкий, на паузе полный");
         if (!m.keys && !m.inner) m.on = false;
         return true;
       }
@@ -5174,7 +5182,7 @@ function openMBlurWin(it) {
     e.preventDefault(); const list = mbOwn(); list.splice(Number(o.dataset.mbpre.slice(1)), 1);
     localStorage.setItem("eframe.mbPresets", JSON.stringify(list)); ui.buzz(); ui.toast("Пресет удалён"); o.remove(); ctlSig = "";
   });
-  sheet._onHide = () => { mbShow.id = null; mbShow.arrows = false; mbShow.brush = false; prevHide?.(); if (project) draw(); };
+  sheet._onHide = () => { mbShow.id = null; mbShow.arrows = false; mbShow.brush = false; mbShow.hold = false; prevHide?.(); if (project) draw(); };
   setupMbBrush();
 }
 /* «Не смазывать» brush: the finger on the picture paints soft circles in the video's own coordinates (u, v of the frame). */
@@ -5202,13 +5210,20 @@ function setupMbBrush() {
     }
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); });
   };
+  let hold = null;   // До / после: a finger held on the picture (no brush) shows the frame without blur
   scr.addEventListener("pointerdown", (e) => {
+    if (mbShow.id && !mbShow.brush && e.target.closest?.(".stage-wrap") && project?.layers?.some((x) => x.id === mbShow.id && x.mblur?.on)) {
+      e.stopPropagation(); e.preventDefault(); hold = e.pointerId; mbShow.hold = true; ui.buzz?.(); draw(); return;
+    }
     if (!item() || !e.target.closest?.(".stage-wrap")) return;
     e.stopPropagation(); e.preventDefault();
     g = e.pointerId; paint(e);
   }, true);
   scr.addEventListener("pointermove", (e) => { if (g !== e.pointerId || !item()) return; e.stopPropagation(); paint(e); }, true);
-  const up = (e) => { if (g !== e.pointerId) return; g = null; e.stopPropagation(); commit(); };
+  const up = (e) => {
+    if (hold === e.pointerId) { hold = null; mbShow.hold = false; e.stopPropagation(); draw(); return; }
+    if (g !== e.pointerId) return; g = null; e.stopPropagation(); commit();
+  };
   scr.addEventListener("pointerup", up, true); scr.addEventListener("pointercancel", up, true);
 }
 
