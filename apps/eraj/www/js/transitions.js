@@ -28,9 +28,13 @@ const iF = (fr, r) => r ** Math.max(0, Math.round(fr));          // after the cu
 const zoomIO = (ka, kb, extra = {}) => (u, side) => side === "out"
   ? { sc: 1 + ka * acc(u), exp: 0.7 * Math.pow(u, 4), ...extra }
   : { sc: 1 + kb * pos(land(u)), exp: 0.8 * dec(u), sh: 0.014, ...extra };
-const whip = (dx, dy) => (u, side) => side === "out"
-  ? { tx: dx * 0.5 * acc(u), ty: dy * 0.5 * acc(u), exp: 0.25 * Math.pow(u, 4) }
-  : { tx: -dx * 0.5 * land(u), ty: -dy * 0.5 * land(u), exp: 0.3 * dec(u), sh: 0.01 };
+// whips (owner 2026-12-05: «не те»): like the edits - the move speeds up into the cut and the next frame comes in
+// already flying and SLOWS DOWN smoothly (no spring); the smear follows the speed, so the cut frames are pure streaks
+const whip = (dx, dy) => (u, side, fr) => {   // by FRAMES (measured on the JJK edit): ~4 streak frames out, 3 in
+  const p = side === "out" ? 0.7 * 0.5 ** (Math.max(1, Math.round(fr)) - 1) : 0.7 * 0.3 ** Math.max(0, Math.round(fr));
+  const k = side === "out" ? 1 : -1;
+  return { tx: k * dx * p, ty: k * dy * p, exp: side === "out" ? 0.2 * Math.pow(u, 4) : 0.25 * dec(u) };
+};
 export const TR_CATS = [["all", "Все"], ["amv", "Эдиты"], ["frames", "Кадры"], ["zoom", "Зум"], ["whip", "Хлыст"], ["rot", "Вращение"], ["light", "Свет"], ["hit", "Удар"], ["glitch", "Глитч"], ["mask", "Маска"], ["3d", "3D"]];
 export const TRANSITIONS = [
   // Кадры-вспышки (owner's 4 reference reels): 1-3 frames of another look right at the cut. fr = frames from the cut.
@@ -54,7 +58,7 @@ export const TRANSITIONS = [
     : { sc: 1 + 0.8 * pos(land(u)), rot: -28 * land(u), exp: 0.6 * dec(u), sh: 0.012 } },
   { id: "zpunch", cat: "zoom", name: "Толчок", why: "Короткий толчок зума без ухода: акцент на бит внутри сцены", f: (u, side) => side === "out"
     ? { sc: 1 + 0.25 * acc(u) } : { sc: 1 + 0.35 * pos(land(u)), exp: 0.35 * dec(u), sh: 0.02 } },
-  { id: "whl", cat: "whip", name: "Хлыст ←", why: "Резкий свайп влево, новый кадр влетает и пружинит", f: whip(-1, 0) },
+  { id: "whl", cat: "whip", name: "Хлыст ←", why: "Камера резко уходит влево, новый кадр влетает смазанным и плавно встаёт", f: whip(-1, 0) },
   { id: "whr", cat: "whip", name: "Хлыст →", why: "Резкий свайп вправо: по движению в кадре", f: whip(1, 0) },
   { id: "whu", cat: "whip", name: "Хлыст ↑", why: "Взлёт, прыжок, взгляд вверх", f: whip(0, -1) },
   { id: "whd", cat: "whip", name: "Хлыст ↓", why: "Падение, удар сверху, приземление", f: whip(0, 1) },
@@ -186,13 +190,13 @@ function speedBlur(L, P) {
   if (best < 1) return null;
   const amt = Math.min(100, best);
   const rgb = Math.min(100, amt * (L.rgbK || 0));
-  if (best === m) return { type: "dir", amt, ang: (Math.atan2(dy, dx) * 180) / Math.PI, rgb };
+  if (best === m) return { type: "dir", amt, ang: (Math.atan2(dy, dx) * 180) / Math.PI, rgb, dist: Math.hypot(dx, dy) };
   if (best === r) return { type: "spin", amt, rgb };
   return { type: "zoom", amt, rgb };
 }
 const shake = (u, size, k) => size ? size * Math.exp(-4 * u) * Math.sin(u * 61 + k * 2.1) : 0;
 
-let tc = null, tc2 = null;
+let tc = null, tc2 = null, tw = null;
 /** Compiles the frame-style shader before the first joint (its first use froze a frame, like the blur one did). */
 export function trWarm(w = 4, h = 4) {
   const c = document.createElement("canvas"); c.width = Math.max(2, w >> 1); c.height = Math.max(2, h >> 1);
@@ -236,6 +240,10 @@ export function drawTr(ctx, pic, st, lite) {
     L.tx = (L.tx || 0) + shake(w, L.sh, 1); L.ty = (L.ty || 0) + shake(w, L.sh, 2); L.rot = (L.rot || 0) + shake(w, L.sh * 60, 3);
   }
   const blur = L.blur && L.blur.amt > 0.5 ? L.blur : null;
+  // Хлысты (owner 2026-12-05, phone video: «вообще не те»): a real whip pan smears the WHOLE moved picture as long as
+  // the move of one frame (the edits: streaks 30-50 % of the width). The old way blurred the frame before moving it,
+  // max 14 % of the width, so the mirrored copies showed their seams. Now: move first, then smear the composite.
+  const post = !!blur && blur.type === "dir" && !(L.glitch > 0.02);
   // Lag at joints (owner 2026-12-04): every frame copied the whole picture and sent it to the GPU at full size.
   // While playing the copy is half size (4x less to upload; the GL pass is half size anyway); when nothing goes to the
   // GPU, or the picture is not the GL canvas itself, the layer picture is used as it is.
@@ -254,7 +262,7 @@ export function drawTr(ctx, pic, st, lite) {
   }
   if (st.tr.mix && st.side === "out" && st.key) snapPrev(st.key, pic);   // dissolves: keep the last look of the piece before
   if (L.style && L.style !== 4) img = styleRender(img, L.style, L.styleAmt ?? 1);   // manga / contour / negative: before the smear
-  if (blur) img = bfxRender(img, { type: blur.type, ang: blur.ang || 0, rgb: blur.rgb || 0, cx: 0.5, cy: 0.5 }, blur.amt, lite, halfK);
+  if (blur && !post) img = bfxRender(img, { type: blur.type, ang: blur.ang || 0, rgb: blur.rgb || 0, cx: 0.5, cy: 0.5 }, blur.amt, lite, halfK);
   else if (L.gauss > 0.5) img = bfxRender(img, { type: "gauss", ang: 0 }, L.gauss, lite, halfK);
   else if (L.rgb > 0.5) img = bfxRender(img, { type: "rgb", ang: 0 }, L.rgb, lite, halfK);
   if (L.style === 4) img = styleRender(img, 4, L.styleAmt ?? 1);
@@ -288,8 +296,8 @@ export function drawTr(ctx, pic, st, lite) {
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
     ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.max(0.001, L.iris) * Math.hypot(W, H) / 2, 0, Math.PI * 2); ctx.clip();
   }
-  const kx = sc * cover * sx, ky = sc * cover;
-  const draw1 = (ox, oy) => {   // the frame + mirrored copies around it, laid out in the frame's own (moved, turned, zoomed)
+  const kx = sc * cover * sx, ky = sc * cover, C0 = ctx;
+  const draw1 = (ox, oy, ctx = C0) => {   // the frame + mirrored copies around it, laid out in the frame's own (moved, turned, zoomed)
     ctx.save();                 // space: whatever the shift or turn, the screen is covered and the copies meet seamlessly
     ctx.translate(W / 2 + ox, H / 2 + oy); ctx.rotate(rot); ctx.scale(kx, ky);
     ctx.drawImage(img, -W / 2, -H / 2, W, H);
@@ -310,7 +318,23 @@ export function drawTr(ctx, pic, st, lite) {
     ctx.restore();
   };
   const ox = (L.tx || 0) * W, oy = (L.ty || 0) * H;
-  const drawAll = () => draw1(ox, oy);
+  let drawAll = () => draw1(ox, oy);
+  if (post) {
+    const k = lite ? 0.5 : 1;
+    tw = canv(tw, Math.max(2, Math.round(W * k)), Math.max(2, Math.round(H * k)));
+    const wx = tw.getContext("2d");
+    wx.setTransform(k, 0, 0, k, 0, 0); wx.clearRect(0, 0, W, H);
+    draw1(ox, oy, wx);
+    wx.setTransform(1, 0, 0, 1, 0, 0);
+    // shader length = amt/100 * 0.14 of the width; the smear = the move of this frame (shutter 360°)
+    const a = Math.min(450, Math.max(blur.amt, (blur.dist * 100) / 0.14));
+    let r = bfxRender(tw, { type: "dir", ang: blur.ang || 0, rgb: blur.rgb || 0, cx: 0.5, cy: 0.5, big: 1 }, a, false, true);
+    if (a > 120) {   // 12-16 taps over a long smear leave copies: a second short pass fills the gaps between them
+      tc2 = canv(tc2, r.width, r.height); const t2 = tc2.getContext("2d"); t2.globalCompositeOperation = "copy"; t2.drawImage(r, 0, 0); t2.globalCompositeOperation = "source-over";
+      r = bfxRender(tc2, { type: "dir", ang: blur.ang || 0, cx: 0.5, cy: 0.5, big: 1 }, a / 10, false, true);
+    }
+    drawAll = () => ctx.drawImage(r, 0, 0, W, H);
+  }
   if (L.glitch > 0.02) {   // horizontal strips shifted sideways
     const n = 9, seed = Math.floor(performance.now() / 70);
     for (let i = 0; i < n; i++) {

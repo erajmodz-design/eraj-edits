@@ -79,7 +79,7 @@ export const bfxOn = (l) => !!(l.bfx?.on && l.bfx.type);
  * lite = half size + noise instead of steps (while playing). Returns a canvas to draw over the frame, or pic itself.
  */
 export function bfxRender(pic, fx, amt, lite = false, keep = false) {   // keep: pic is already half size, do not halve again
-  const a = Math.max(0, Math.min(100, amt)) / 100, r = fx.type === "rgb" ? a : Math.max(0, Math.min(100, fx.rgb || 0)) / 100 * Math.min(1, a * 3);   // RGB-сдвиг: the strength IS the split
+  const a = Math.max(0, Math.min(fx.big ? 450 : 100, amt)) / 100, r = fx.type === "rgb" ? a : Math.max(0, Math.min(100, fx.rgb || 0)) / 100 * Math.min(1, a * 3);   // RGB-сдвиг: the strength IS the split
   if (broken || (a < 0.01 && r < 0.01)) return pic;
   try {
     if (!gl) init();
