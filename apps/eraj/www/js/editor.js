@@ -397,6 +397,23 @@ function makeVideo(url) {
   return el;
 }
 
+/** play() that never shows black: Android WebView draws a starting video as black/stale for up to ~0.9 s (owner's
+ *  recording 2026-12-04: 0.86 s black after ▶). A still of the current frame is shown until the first new frame arrives. */
+function startVid(el) {
+  if (!el.paused) return Promise.resolve();
+  if (el.readyState >= 2 && el.videoWidth) {
+    const k = Math.min(1, 720 / Math.max(el.videoWidth, el.videoHeight));
+    const c = el._still ?? document.createElement("canvas");
+    c.width = Math.round(el.videoWidth * k); c.height = Math.round(el.videoHeight * k);
+    try { c.getContext("2d").drawImage(el, 0, 0, c.width, c.height); el._still = c; el._holdStill = true; } catch { el._holdStill = false; }
+  }
+  const release = () => { el._holdStill = false; draw(); };
+  if (el.requestVideoFrameCallback) el.requestVideoFrameCallback(release);
+  else el.addEventListener("playing", () => setTimeout(release, 120), { once: true });
+  setTimeout(() => { if (el._holdStill) release(); }, 1500);   // never hold forever
+  return el.play();
+}
+
 const loadingEl = new Map();   // one <video> per media even while IndexedDB is still reading (bug hunt #4)
 function elementFor(clip) {
   const el = elements.get(clip.mediaId);
@@ -434,6 +451,7 @@ async function layerElementLoad(l) {
 function mediaSource(el) {
   if (!el) return null;
   if (el.tagName === "IMG") return el.complete && el.naturalWidth ? { img: el, w: el.naturalWidth, h: el.naturalHeight } : null;
+  if (el._holdStill && el._still) return { img: el._still, w: el.videoWidth, h: el.videoHeight };   // starting: last still, not black
   if (el.readyState >= 2) { el._seen = true; return { img: el, w: el.videoWidth, h: el.videoHeight }; }
   return el._seen && el.videoWidth ? { img: el, w: el.videoWidth, h: el.videoHeight } : null;   // seeking: keep the last picture, no black flash
 }
@@ -588,8 +606,18 @@ function syncLayerVideos(isPlaying) {
     const soon = !isAudio && l.start > t && l.start - t < 1.5;
     if (!el) { if (layerActive(l, t) || soon) layerElement(l); continue; }
     if (soon && !layerActive(l, t)) {
-      if (!el.paused) el.pause();
       const first = l.freeze ? l.in : Math.min(srcTime(l, 0), l.srcDuration - 0.001);
+      // Owner's recording 2026-12-04: after every joint the new piece stood still 0.3-0.6 s - the phone needs that long
+      // to start a paused video. Now it already plays (muted, unseen) 0.6 s before its cut, from the frame that lands
+      // exactly on the cut, so at the cut it is running. Only when the file has those frames before its start.
+      const lead = l.start - t, sp = Math.max(0.1, Math.min(10, speedAt(l, 0))), want = first - lead * sp;
+      if (isPlaying && !l.freeze && lead < 0.6 && want >= 0 && !(l.kf?.speed?.length)) {
+        el.muted = true; el.playbackRate = sp;
+        if (el.paused) { if (Math.abs(el.currentTime - want) > 0.08) el.currentTime = want; startVid(el).catch(() => {}); }
+        else if (!el.seeking && Math.abs(el.currentTime - want) > 0.25) el.currentTime = want;
+        continue;
+      }
+      if (!el.paused) el.pause();
       if (!el.seeking && Math.abs(el.currentTime - first) > 0.5 / project.fps) el.currentTime = first;
       continue;
     }
@@ -612,7 +640,7 @@ function syncLayerVideos(isPlaying) {
         // the phone may refuse to start a video with sound: then play it muted rather than leave it frozen
         // only a real "sound not allowed" mutes it; any other refusal (a seek or pause racing the start, common after the end
         // on Android) is retried with sound - it used to mute the row forever (owner 2026-12-01: sound gone on replay)
-        el.play().catch((err) => {
+        startVid(el).catch((err) => {
           if (err?.name === "NotAllowedError" && !el.muted) { el.muted = true; el._noSound = true; el.play().catch(() => {}); }
           else if (playing) setTimeout(() => { if (playing && el.paused && layerActive(l, t)) el.play().catch(() => {}); }, 60);
         });
