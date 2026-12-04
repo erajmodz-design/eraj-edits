@@ -2166,3 +2166,10 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .bfx-graph polyline { fill: none; stroke: #e2c99c; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .bfx-graph circle { fill: #f3efe4; }
 .bfx-graph line { stroke: #f3efe4; stroke-opacity: .5; stroke-width: 1; vector-effect: non-scaling-stroke; }
+
+/* owner 2026-12-04: magnet switch glows softly in the brand sand when on; star key calmer (was too bright) */
+.cut-row button.mag-on { color: #e6cfa2; background: #d8bd8a1f; box-shadow: 0 0 10px #d8bd8a33, inset 0 0 0 1px #d8bd8a40; }
+.star-btn.on, #tf-star.on { color: #d8bd8a !important; }
+.star-btn.on .star-ico path, #tf-star.on .star-ico path { fill: #d8bd8a !important; stroke: #d8bd8a !important; }
+.star-btn.on .star-ico, #tf-star.on .star-ico { filter: drop-shadow(0 0 3px #d8bd8a55); }
+.mk-star.on { color: #d8bd8a; }

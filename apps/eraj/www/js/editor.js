@@ -1049,12 +1049,12 @@ function updateSelBar() {
   // owner 2026-11-30: the short Перемещение pill takes the cut buttons' place; the cut + glue buttons get the pill's row
   const q = [...(isVid ? [["speed", "speedo", "Скорость"]] : []), ...(isVid ? [["mute", "mute", it.muted ? "Включить звук" : "Без звука"]] : [])];
   const pill = layer?.type === "audio" ? "" : `<button class="move-pill short" data-tool="transform">${svg("size")}<span>Перемещение</span></button>`;
-  const btn = ([id, ic, name]) => `<button data-tool="${id}" class="${id === "mute" && it.muted ? "on" : ""}" aria-label="${name}">${svg(ic)}</button>`;
+  const btn = ([id, ic, name]) => `<button data-tool="${id}" class="${id === "mute" && it.muted ? "on" : ""}${id === "magnet" && project.magnet ? " mag-on" : ""}" aria-label="${name}">${svg(ic)}</button>`;
   $("#obj-quick").innerHTML = pill;   // top row: only Перемещение (owner); speed, sound and the key went down to the cut row
   const keyBtn = it.type === "audio" ? "" : `<button data-tool="key" id="kf-btn" class="kf-btn star-btn" aria-label="Ключ на всё">${STAR_SVG}</button>`;
   const cuts = [["trimL", "trimL", "Убрать до линии"], ["split", "cut", "Разрезать"], ["trimR", "trimR", "Убрать после линии"]];
   // owner 2026-12-01: ← and → became one «по линии» button (side = where the line is) + a magnet that gathers split pieces
-  const glues = [["magnet", "magnet", "Магнит: собрать куски"], ["glueN", "glueN", "Склеить по линии"], ["glueU", "glueU", "Склеить сверху"], ["glueD", "glueD", "Склеить снизу"]];
+  const glues = [["magnet", "magnet", "Магнит: куски в одной строке"], ["glueN", "glueN", "Склеить по линии"], ["glueU", "glueU", "Склеить сверху"], ["glueD", "glueD", "Склеить снизу"]];
   tools = tools.filter((x) => x[0] !== "split" && x[0] !== "curves");   // Разрезать is in the quick row; Кривые removed (owner: the transport button + Перемещение cover it)
   $("#obj-move").innerHTML = `<div class="cut-row">${q[0] ? btn(q[0]) : ""}${cuts.map(btn).join("")}${q.slice(1).map(btn).join("")}${keyBtn}<i class="cut-sep"></i>${glues.map(btn).join("")}</div>`;
   bar.innerHTML = tools.map(([id, ic, name, kind]) => kind === "magic"
@@ -3671,7 +3671,14 @@ async function onSelTool(e) {
   if (tool === "grid" && getLayer()) return openGridWin(getLayer());
   const qt = getLayer();
   if (qt && ["trimL", "trimR", "mute", "speed"].includes(tool)) return quickTool(tool, qt);
-  if (qt && tool === "magnet") return magnetTool(qt);
+  if (qt && tool === "magnet") {   // owner 2026-12-04: a switch. On = cuts stay on one row (CapCut) + gathers scattered pieces; off = new row per cut (Alight Motion)
+    project.magnet = !project.magnet; if (!project.magnet) delete project.magnet;
+    document.querySelector('.cut-row [data-tool="magnet"]')?.classList.toggle("mag-on", !!project.magnet);
+    if (!project.magnet) { commit(); ui.buzz(); return ui.toast("Магнит выключен: разрез кладёт кусок на новую строку"); }
+    const fam = famOf(qt), n = project.layers.filter((x) => x.type === qt.type && famOf(x) === fam).length;
+    if (n >= 2) return magnetTool(qt);
+    commit(); ui.buzz(); return ui.toast("Магнит включён: разрез оставляет куски в одной строке");
+  }
   if (qt && ["glueL", "glueR", "glueN", "glueU", "glueD"].includes(tool)) return glueTool(tool, qt);
   const target = getLayer() || getClip();
   if (target && ["fade", "mirror", "blend", "border"].includes(tool)) return lookTool(tool, target);
@@ -4044,6 +4051,13 @@ async function layerTool(tool, l) {
     if (l.in != null) second.in = l.freeze ? l.in : srcTime(l, local);
     l.duration = local;
     splitKeys(l, second, local);
+    if (project.magnet) {   // CapCut: both pieces stay on the same row
+      l.lane = laneOf(l); second.lane = l.lane;
+      project.layers.splice(i + 1, 0, second);
+      commit(); select({ type: "layer", id: second.id });
+      return ui.toast("Разрезано: куски в одной строке");
+    }
+    delete second.lane;
     project.layers.splice(i + 1, 0, second);
     commit(); select({ type: "layer", id: second.id });
     cutFlip(snap, l.id, second.id);
