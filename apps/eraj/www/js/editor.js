@@ -1249,7 +1249,7 @@ function updateSelBar() {
     const names = { text: "Текст", shape: "Фигура", shape3d: "3D-объект", model3d: "3D-модель", media: layer.drawing ? "Рисунок" : "Наложение" };
     $("#obj-name").textContent = names[layer.type];
     const fx = [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];   // text and shapes get them too (owner 2026-11-30)
-    const specific = layer.type === "text" ? [["edit-text", "text", "Текст"], ["text-style", "style", "Стиль"], ["color", "drop", "Цвет"], ...fx]
+    const specific = layer.type === "text" ? [["edit-text", "text", "Текст"], ["text-style", "style", "Стиль"], ["color", "drop", "Цвет"], ["wbeats", "beat", "По битам"], ...fx]
       : layer.type === "shape3d" ? [["obj3d", "cube", "Объект"], ["spin", "spin", "Вращение"]]
       : layer.type === "model3d" ? [["rig", "bones", "Кости"]]
       : layer.type === "shape" ? [["color", "drop", "Цвет и заливка"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"], ...fx]
@@ -2895,7 +2895,7 @@ async function onAddPanel(e) {
     ui.buzz();
     const item = targetItem();
     if (!item) return ui.toast("Сначала добавь видео или слой");
-    item.anim = { id: tpl.dataset.tpl, dur: item.anim?.dur || 0.4 };
+    item.anim = { id: tpl.dataset.tpl, dur: item.anim?.dur || (/^(letters|flick)$/.test(tpl.dataset.tpl) ? 0.7 : 0.4) };
     commit();
     closeAddPanel();
     previewAnim(item);
@@ -3762,17 +3762,33 @@ const filterCss = (a) => {
   return f.join(" ") || "none";
 };
 
+/** Анимация появления: compact window (owner 2026-12-04: a window never fills the screen), one sliding row of tiles. */
 function openAnims(item) {
-  const cur = item.anim?.id || "none";
-  openPick("Анимация появления", `<div class="tpl-grid">${ANIMS.map((x) => `<button data-pick="anim:${x.id}" class="${x.id === cur ? "on" : ""}"><i class="tpl-${x.id}"></i>${x.name}</button>`).join("")}</div>
-    <div class="slider-block" style="margin-top:14px"><div class="slider-head"><span>Длительность</span><b id="anim-dur-v">${(item.anim?.dur || 0.4).toFixed(1)} с</b></div>
-    <input type="range" class="range" id="anim-dur" min="0.1" max="2" step="0.1" value="${item.anim?.dur || 0.4}"></div>`);
-  $("#sheet-pick")._target = item;
-  $("#anim-dur").oninput = (e) => {
-    item.anim = { id: item.anim?.id || "none", dur: Number(e.target.value) };
-    $("#anim-dur-v").textContent = `${item.anim.dur.toFixed(1)} с`;
-  };
-  $("#anim-dur").onchange = () => commit();
+  const list = ANIMS.filter((x) => !x.text || item.type === "text");
+  openMkWindow(item, {
+    title: "Анимация",
+    html: `<div class="an-win"><div class="an-row"></div>
+      <div class="mw-card"><span class="mw-l">Длина</span><input type="range" class="range" id="anim-dur" min="0.1" max="2" step="0.1"><em id="anim-dur-v"></em></div></div>`,
+    paint: (b) => {
+      const r = b.querySelector(".an-row"), keep = r.scrollLeft, cur = item.anim?.id || "none", d = item.anim?.dur || 0.4;
+      r.innerHTML = list.map((x) => `<button data-an="${x.id}" class="${x.id === cur ? "on" : ""}"><i class="tpl-${x.id}"></i><span>${x.name}</span></button>`).join("");
+      r.scrollLeft = keep;
+      const rg = b.querySelector("#anim-dur"); rg.value = d; rg.style.setProperty("--p", `${((d - 0.1) / 1.9) * 100}%`);
+      b.querySelector("#anim-dur-v").textContent = `${d.toFixed(1)} с`;
+    },
+    click: (e) => {
+      const id = e.target.closest("[data-an]")?.dataset.an;
+      if (!id) return false;
+      item.anim = id === "none" ? null : { id, dur: item.anim?.dur || (/^(letters|flick)$/.test(id) ? 0.7 : 0.4) };
+      return true;
+    },
+    input: (e) => {
+      if (e.target.id !== "anim-dur") return false;
+      item.anim = { id: item.anim?.id || "none", dur: Number(e.target.value) };
+      return true;
+    },
+    reset: () => { item.anim = null; },
+  });
 }
 
 const PALETTE = ["#ff1f3d", "#ffffff", "#000000", "#ffe600", "#ff7a00", "#00e5ff", "#2f6bff", "#b026ff", "#ff2bd6", "#00ff66", "#9a9aa8", "#ffd1d8"];
@@ -3891,7 +3907,7 @@ function onPick(e) {
     return openFilters(target);
   }
   if (kind === "anim" && target) {
-    target.anim = { id: v, dur: target.anim?.dur || 0.4 };
+    target.anim = { id: v, dur: target.anim?.dur || (/^(letters|flick)$/.test(v) ? 0.7 : 0.4) };
     commit();
     document.querySelectorAll("#pick-body .tpl-grid button").forEach((x) => x.classList.toggle("on", x === b));
     previewAnim(target);
@@ -4388,6 +4404,7 @@ async function layerTool(tool, l) {
     return;
   }
   if (tool === "text-style") return openTextStyles(l);
+  if (tool === "wbeats") return wordsToBeats(l);
   if (tool === "obj3d") return open3DPicker(l);
   if (tool === "spin") return openSlider("Вращение", [
     { label: "Скорость", min: -2, max: 2, step: 0.05, value: l.obj.spin, fmt: (v) => `${v.toFixed(2)} об/с`, set: (v) => { l.obj.spin = v; }, preview: draw },
@@ -4922,6 +4939,31 @@ function fitToBeats(marks, bySpeed) {
   return n;
 }
 /** One long video -> a new piece on every beat gap, taken from places spread evenly through the video, in order. */
+/** «Слова по битам» (owner's JJK edit: «Panda» -> «Hurry Up» -> «And…» change on every beat): the text splits into its
+    words, one per beat mark from where the text starts, each in the same place and look; the last stays one beat. */
+function wordsToBeats(l) {
+  const words = l.text.split(/\s+/).filter(Boolean);
+  if (words.length < 2) return ui.toast("Нужно хотя бы два слова");
+  const marks = projectBeats(project.layers);
+  if (!marks.length) return ui.toast("Сначала найди биты: музыка → «Метки бита»");
+  let k = marks.findIndex((m) => m >= l.start - 0.05);
+  if (k < 0) return ui.toast("После этого текста меток бита нет");
+  const gap = marks.length > 1 ? Math.max(0.15, (marks[marks.length - 1] - marks[0]) / (marks.length - 1)) : 0.5;
+  const lane = ui.uid(), out = [];
+  words.forEach((w, i) => {
+    const st = marks[k + i] ?? (out.length ? out[out.length - 1].start + out[out.length - 1].duration : l.start + i * gap);
+    const nx = marks[k + i + 1] ?? st + gap;
+    const c = structuredClone(l);
+    for (const key of ["kf", "bk", "tr", "fam"]) delete c[key];
+    out.push({ ...c, id: ui.uid(), lane, text: w, start: st, duration: Math.max(0.1, nx - st) });
+  });
+  const at = project.layers.indexOf(l);
+  project.layers.splice(at, 1, ...out);
+  commit(); renderTimeline(); select({ type: "layer", id: out[0].id }); draw();
+  ui.buzz();
+  ui.toast(`Слов на биты: ${out.length}`);
+}
+
 function autoCutBeats(music, marks) {
   const vids = project.layers.filter((x) => x.type === "media" && x.kind === "video" && !x.hidden && x.srcDuration > 0);
   if (!vids.length) return 0;

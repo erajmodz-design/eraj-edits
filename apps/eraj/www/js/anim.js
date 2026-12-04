@@ -16,6 +16,9 @@ export const ANIMS = [
   { id: "glitch", name: "Глитч" },
   { id: "blurin", name: "Из размытия" },
   { id: "slidefade", name: "Наплыв" },
+  // owner's JJK edit «NO YOU WON'T» (2026-12-05): letters show up one by one in random order, flickering on the way
+  { id: "letters", name: "Буквы вразброс", text: 1 },
+  { id: "flick", name: "Мигание букв", text: 1 },
 ];
 
 const easeOut = (x) => 1 - Math.pow(1 - x, 3);
@@ -50,6 +53,19 @@ export function animState(anim, local) {
     case "spin": st.rot = -180 * (1 - e); st.scale = 0.3 + 0.7 * e; break;
     case "pop": st.scale = Math.max(0, backOut(p)); break;
     case "blurin": st.alpha = Math.min(1, p * 1.6); st.blur = 0.035 * (1 - e); st.scale = 1.12 - 0.12 * e; break;   // reference reel: «WASN'T BROKEN»
+    case "letters": {   // each letter has its own moment inside the first 70 %, fades in over 30 %, may blink once or twice
+      const fr = Math.floor(local * 24);
+      st.chars = (i) => {
+        const a = Math.max(0, Math.min(1, (p - rnd(i * 7.31 + 1) * 0.7) / 0.3));
+        return a > 0 && a < 1 && rnd(fr * 3.7 + i * 11.3) < 0.35 ? a * 0.25 : a;
+      };
+      break;
+    }
+    case "flick": {     // all letters there, random ones switch off on random frames, calming down to the end
+      const fr = Math.floor(local * 24);
+      st.chars = (i) => (rnd(fr * 5.1 + i * 9.7) < 0.55 * (1 - e) ? 0.12 : 1);
+      break;
+    }
     case "slidefade": st.alpha = e; st.dx = -0.06 * (1 - e); st.blur = 0.012 * (1 - e); break;
     case "glitch": {
       const on = rnd(Math.floor(local * 30)) > 0.4;

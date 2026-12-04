@@ -157,6 +157,20 @@ function drawArcText(ctx, l, W) {
   }
 }
 
+let textChars = null;   // «Буквы вразброс» / «Мигание букв»: alpha of letter i (null = the whole line at once)
+/** fillText / strokeText of one centred line, letter by letter when the animation asks for it (letters keep their places). */
+function lineOp(ctx, op, line, y, idx) {
+  if (!textChars) return ctx[op](line, 0, y);
+  const w = ctx.measureText(line).width, al = ctx.textAlign, ga = ctx.globalAlpha;
+  ctx.textAlign = "left";
+  let pre = "", k = 0;
+  for (const ch of line) {   // x of each letter = width of everything before it (kerning kept)
+    const a = textChars(idx + k++);
+    if (a > 0.01 && ch !== " ") { ctx.globalAlpha = ga * a; ctx[op](ch, -w / 2 + ctx.measureText(pre).width, y); }
+    pre += ch;
+  }
+  ctx.globalAlpha = ga; ctx.textAlign = al;
+}
 let textBlur = 0;   // «Из размытия»: blur of the text at this moment, part of the frame width
 const rr = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 /** Text with its extras (owner's reference reel VID_20261203): blur-in, echo rows above/below, mirror reflection. */
@@ -187,25 +201,27 @@ function drawTextBody(ctx, l, W, box) {
     ctx.fillStyle = "#ff1f3d";
     ctx.fillRect(-box.w / 2, -box.h / 2, box.w, box.h);
   }
+  let idx = 0;
   lines.forEach((line, i) => {
-    const y = y0 + i * lh;
+    const y = y0 + i * lh, n0 = idx; idx += [...line].length + 1;
+    const F = (op) => lineOp(ctx, op, line, y, n0);
     if (l.style === "classic") {
-      ctx.lineJoin = "round"; ctx.lineWidth = px * 0.16; ctx.strokeStyle = "#000"; ctx.strokeText(line, 0, y);
-      ctx.fillStyle = l.color || "#fff"; ctx.fillText(line, 0, y);
+      ctx.lineJoin = "round"; ctx.lineWidth = px * 0.16; ctx.strokeStyle = "#000"; F("strokeText");
+      ctx.fillStyle = l.color || "#fff"; F("fillText");
     } else if (l.style === "neon") {
       ctx.shadowColor = "#ff1f3d"; ctx.shadowBlur = px * 0.6; ctx.fillStyle = "#fff";
-      ctx.fillText(line, 0, y); ctx.fillText(line, 0, y);
+      F("fillText"); F("fillText");
       ctx.shadowBlur = 0;
     } else if (l.style === "chrome") {
       const g = ctx.createLinearGradient(0, y - px / 2, 0, y + px / 2);
       g.addColorStop(0, "#ffffff"); g.addColorStop(0.45, "#a9a9b6"); g.addColorStop(0.52, "#ffffff"); g.addColorStop(1, "#5d5d6a");
-      ctx.lineWidth = px * 0.08; ctx.strokeStyle = "#ff1f3d"; ctx.strokeText(line, 0, y);
-      ctx.fillStyle = g; ctx.fillText(line, 0, y);
+      ctx.lineWidth = px * 0.08; ctx.strokeStyle = "#ff1f3d"; F("strokeText");
+      ctx.fillStyle = g; F("fillText");
     } else if (l.style === "yellow") {
-      ctx.lineJoin = "round"; ctx.lineWidth = px * 0.18; ctx.strokeStyle = "#000"; ctx.strokeText(line, 0, y);
-      ctx.fillStyle = "#ffe600"; ctx.fillText(line, 0, y);
+      ctx.lineJoin = "round"; ctx.lineWidth = px * 0.18; ctx.strokeStyle = "#000"; F("strokeText");
+      ctx.fillStyle = "#ffe600"; F("fillText");
     } else {
-      ctx.fillStyle = "#fff"; ctx.fillText(line, 0, y);
+      ctx.fillStyle = "#fff"; F("fillText");
     }
   });
 }
@@ -351,6 +367,7 @@ export function drawLayer(ctx, l, W, H, t, source) {
   const box = layerBox(ctx, l, W, H);
   const st = animState(l.anim, t - l.start);
   textBlur = st.blur || 0;
+  textChars = l.type === "text" ? st.chars || null : null;
   if (l.type === "media" && !source?.img) return box;
   drawTransformed(ctx, box.w, box.h, {
     x: l.x * W + st.dx * W, y: l.y * H + st.dy * H, rotation: (l.rotation || 0) + st.rot, scale: st.scale,

@@ -2349,5 +2349,22 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .ts-win .ts-fonts button { padding-top: 6px; padding-bottom: 6px; }
 .tpl-blurin { animation-name: tpl-blurin !important; }
 .tpl-slidefade { animation-name: tpl-slidefade !important; }
+.tpl-letters { animation-name: tpl-letters !important; animation-timing-function: steps(1) !important; }
+.tpl-flick { animation-name: tpl-flick !important; animation-timing-function: steps(1) !important; }
+@keyframes tpl-letters { 0% { opacity: 0; } 15% { opacity: .3; } 25% { opacity: 0; } 35% { opacity: .6; } 45% { opacity: .2; } 55%, 100% { opacity: 1; } }
+@keyframes tpl-flick { 0%, 20%, 40% { opacity: 1; } 10%, 30% { opacity: .15; } 50%, 100% { opacity: 1; } }
 @keyframes tpl-blurin { 0% { opacity: 0; filter: blur(6px); transform: scale(1.15); } 55%, 100% { opacity: 1; filter: none; transform: none; } }
 @keyframes tpl-slidefade { 0% { opacity: 0; filter: blur(2px); transform: translateX(-6px); } 55%, 100% { opacity: 1; filter: none; transform: none; } }
+
+/* compact Анимация window (2026-12-05): one sliding row of tiles + length */
+.an-win { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 6px; }
+.an-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
+.an-row::-webkit-scrollbar { display: none; }
+.an-row button { flex: none; width: 76px; height: 70px; border-radius: 12px; background: #22232a; box-shadow: inset 0 0 0 1px #ffffff0d; color: #d9d3c7;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font: 400 11px/1.15 Roboto, system-ui, sans-serif; text-align: center; padding: 4px; }
+.an-row button.on { background: #e6cfa2; color: #1b1813; }
+.an-row button span { text-wrap: balance; }
+.an-row i { display: block; width: 18px; height: 18px; border-radius: 50%; animation: 1.4s ease-out infinite;
+  background: radial-gradient(circle at 35% 30%, #fff 0%, #ecdcbc 30%, #d8bd8a 65%, #5a4a30 100%); box-shadow: 0 3px 8px #d8bd8a55; }
+.an-row button.on i { background: radial-gradient(circle at 35% 30%, #fff 0%, #3a3226 40%, #1b1813 100%); box-shadow: none; }
+.an-row i.tpl-none { background: transparent; box-shadow: none; border: 1.5px dashed #928a7d; animation: none; }

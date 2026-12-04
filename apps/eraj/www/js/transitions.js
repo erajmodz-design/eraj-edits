@@ -21,13 +21,17 @@ const dec = (u) => Math.pow(1 - u, 3);                // B: from full to nothing
 const land = (u) => Math.exp(-5.5 * u) * Math.cos(u * 7.5);   // B: arrives, passes a little, settles
 const pos = (x) => Math.max(0, x);
 const smooth = (u) => u * u * (3 - 2 * u);
+// by FRAMES, not by the length (the edits' joints are frame-exact): the last frame before the cut = 1, the one before 1/4, ...
+const oF = (fr) => 1 / Math.max(1, Math.round(fr)) ** 2;
+const o5 = (fr) => Math.max(0, 1 - (Math.round(fr) - 1) / 5);   // 5 frames rising to the cut
+const iF = (fr, r) => r ** Math.max(0, Math.round(fr));          // after the cut: 1, r, r², ... a frame
 const zoomIO = (ka, kb, extra = {}) => (u, side) => side === "out"
   ? { sc: 1 + ka * acc(u), exp: 0.7 * Math.pow(u, 4), ...extra }
   : { sc: 1 + kb * pos(land(u)), exp: 0.8 * dec(u), sh: 0.014, ...extra };
 const whip = (dx, dy) => (u, side) => side === "out"
   ? { tx: dx * 0.5 * acc(u), ty: dy * 0.5 * acc(u), exp: 0.25 * Math.pow(u, 4) }
   : { tx: -dx * 0.5 * land(u), ty: -dy * 0.5 * land(u), exp: 0.3 * dec(u), sh: 0.01 };
-export const TR_CATS = [["all", "Все"], ["frames", "Кадры"], ["zoom", "Зум"], ["whip", "Хлыст"], ["rot", "Вращение"], ["light", "Свет"], ["hit", "Удар"], ["glitch", "Глитч"], ["mask", "Маска"], ["3d", "3D"]];
+export const TR_CATS = [["all", "Все"], ["amv", "Эдиты"], ["frames", "Кадры"], ["zoom", "Зум"], ["whip", "Хлыст"], ["rot", "Вращение"], ["light", "Свет"], ["hit", "Удар"], ["glitch", "Глитч"], ["mask", "Маска"], ["3d", "3D"]];
 export const TRANSITIONS = [
   // Кадры-вспышки (owner's 4 reference reels): 1-3 frames of another look right at the cut. fr = frames from the cut.
   { id: "manga", cat: "frames", name: "Манга", why: "На стыке кадр на миг становится чёрно-белой мангой", f: (u, side, fr) => side === "out"
@@ -121,6 +125,22 @@ export const TRANSITIONS = [
     ? { streak: u * u, tx: 0.12 * acc(u), exp: 0.5 * Math.pow(u, 3) } : { streak: dec(u), tx: -0.12 * land(u), exp: 0.6 * dec(u) } },
   { id: "leak", cat: "light", name: "Блик-засвет", dur: 0.7, why: "Оранжевый засвет плёнки проплывает по кадру с зумом", f: (u, side) => side === "out"
     ? { leak: u * u, leakX: 0.15 + 0.35 * u, sc: 1 + 0.2 * acc(u), exp: 0.5 * Math.pow(u, 3) } : { leak: dec(u), leakX: 0.5 + 0.4 * u, sc: 1 + 0.25 * pos(land(u)), exp: 0.6 * dec(u) } },
+  /* From the owner's two AMV edits (JJK «ZYPER», Demon Slayer «GREAT AMV»), watched at ALL 30 frames a second 2026-12-05
+     (owner: «ты видишь только 1-2 кадра перехода»): a pro joint is 4-6 frames - the piece before leaves in 1-2 frames, the
+     next lands in 3-4 with NO spring (smooth settle), the blur at the cut is so strong the frame is unreadable for 1-2
+     frames. ap = part of the length on the leaving side. */
+  { id: "akick", cat: "amv", name: "Удар-блюр", dur: 0.3, ap: 0.3, why: "Зум в смаз за кадр, новый влетает размытым и встаёт за 3", f: (u, side, fr) => side === "out"
+    ? { sc: 1 + 0.5 * oF(fr), exp: 0.1 * oF(fr), rgbK: 0.3 } : { sc: 1 + 0.6 * iF(fr, 0.6), exp: 0.15 * iF(fr, 0.6), rgbK: 0.35 } },
+  { id: "aburst", cat: "amv", name: "Белый взрыв", dur: 0.3, ap: 0.3, why: "Кадр вспыхивает, новый 3-4 кадра проявляется из пересвета и размытия", f: (u, side, fr) => side === "out"
+    ? { exp: 1.4 * oF(fr), sc: 1 + 0.3 * oF(fr) } : { exp: 2 * iF(fr, 0.7), gauss: 55 * iF(fr, 0.7), sc: 1 + 0.3 * iF(fr, 0.7) } },
+  { id: "ainv", cat: "amv", name: "Инверт-рывок", dur: 0.3, ap: 0.3, why: "Два кадра негатива, новый падает сверху в вертикальном смазе", f: (u, side, fr) => side === "out"
+    ? (Math.round(fr) <= 2 ? { style: 5 } : {}) : { ty: -0.4 * iF(fr, 0.6), sc: 1 + 0.2 * iF(fr, 0.6), exp: 0.2 * iF(fr, 0.6) } },
+  { id: "adark", cat: "amv", name: "Хлыст в темноту", dur: 0.4, ap: 0.45, why: "Кадр 5 кадров уносится вбок и гаснет, новый влетает с другой стороны в блике", f: (u, side, fr) => side === "out"
+    ? { tx: -0.6 * o5(fr) ** 1.3, dark: 0.95 * o5(fr) ** 1.5 } : { tx: 0.5 * iF(fr, 0.55), exp: 0.3 * iF(fr, 0.55), sc: 1 + 0.12 * iF(fr, 0.55) } },
+  { id: "adrop", cat: "amv", name: "Рывок-провал", dur: 0.3, ap: 0.2, why: "Рывок вбок, кадр темноты, новый за 4 кадра проступает из тьмы и размытия", f: (u, side, fr) => side === "out"
+    ? { tx: -0.5 * oF(fr) } : Math.round(fr) < 1 ? { dark: 1 } : { dark: 0.85 * iF(fr - 1, 0.7), gauss: 30 * iF(fr - 1, 0.7), sc: 1 + 0.12 * iF(fr - 1, 0.7) } },
+  { id: "aspin", cat: "amv", name: "Спин-блюр", dur: 0.3, ap: 0.3, why: "Яркий зум-смаз, новый кадр довернётся на 16° и встанет за 4 кадра", f: (u, side, fr) => side === "out"
+    ? { sc: 1 + 0.8 * oF(fr), exp: 0.9 * oF(fr) } : { rot: 16 * iF(fr, 0.62), sc: 1 + 0.35 * iF(fr, 0.62), exp: 0.5 * iF(fr, 0.62) } },
   { id: "flip", cat: "3d", name: "Переворот", why: "Кадр переворачивается как карточка", f: (u, side) => side === "out"
     ? { sx: Math.max(0.02, 1 - acc(u)), dark: 0.4 * acc(u) } : { sx: Math.max(0.02, 1 - dec(u)), dark: 0.4 * dec(u) } },
   { id: "cube", cat: "3d", name: "Куб", why: "Кадры поворачиваются гранями куба", f: (u, side) => side === "out"
@@ -139,8 +159,8 @@ export function trStateOf(l, t, layers, fps) {
   const near = 1.5 / fps;
   if (l.tr && trById(l.tr.id)) {   // B: arrives
     // tiny pieces (owner 2026-12-04, auto-cut on beats): a 0.4 s transition on a 0.12 s piece ran on EVERY frame and lagged;
-    // each half may take at most a quarter of its piece, so half of every piece is plain
-    const half = Math.min(l.tr.dur * (1 - A_PART), l.duration * 0.25);
+    // each half may take at most 35 % of its piece, so 30 % of every piece is plain
+    const half = Math.min(l.tr.dur * (1 - (trById(l.tr.id).ap ?? A_PART)), l.duration * 0.35);
     const k = t - l.start;
     if (k >= 0 && k < half) return { tr: trById(l.tr.id), side: "in", u: k / half, du: 1 / (fps * half), key: l.id };
   }
@@ -149,7 +169,7 @@ export function trStateOf(l, t, layers, fps) {
     const lane = l.lane || l.id;
     const b = layers.find((x) => x !== l && x.tr && Math.abs(x.start - end) < near && (x.lane || x.id) === lane && trById(x.tr.id));
     if (b) {
-      const half = Math.min(b.tr.dur * A_PART, l.duration * 0.25);
+      const half = Math.min(b.tr.dur * (trById(b.tr.id).ap ?? A_PART), l.duration * 0.35);
       const k = end - t;
       if (k < half) return { tr: trById(b.tr.id), side: "out", u: 1 - k / half, du: 1 / (fps * half), key: b.id };
     }
