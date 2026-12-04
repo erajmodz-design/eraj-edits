@@ -3832,15 +3832,37 @@ function open3DPicker(layer) {
   $("#sheet-pick")._mat = cur.material;
 }
 
+/* Стиль текста: compact window over the timeline (owner 2026-12-04, «панель не должна заполнять весь экран»):
+   the picture and the text's row stay visible, only as tall as its content. */
 function openTextStyles(layer) {
-  openPick("Стиль текста", `<div class="pick-grid cols3">${TEXT_STYLES.map((s) =>
-    `<button class="tile ${layer.style === s.id ? "on" : ""}" data-pick="tstyle:${s.id}"><span class="ico tstyle-${s.id}">Aa</span>${s.name}</button>`).join("")}</div>
-    <div class="tf-head">Шрифт</div>
-    <div class="tf-fonts">${TEXT_FONTS.map((f) => `<button class="${(layer.font || "") === f.id ? "on" : ""}" data-pick="tfont:${f.id}"${f.family ? ` style="font:${f.it ? "italic " : ""}${f.w} 19px '${f.family}'"` : ""}>${f.family ? "Аа" : "Aa"}<small>${f.name}</small></button>`).join("")}</div>
-    <div class="tf-head">По кругу</div>
-    <div class="tarc">${[[0, "Прямо"], [90, "Дуга"], [180, "Полукруг"], [360, "Круг"], [-180, "Улыбка"]].map(([v, n]) => `<button class="${(layer.arc || 0) === v ? "on" : ""}" data-pick="tarc:${v}">${n}</button>`).join("")}</div>
-    <div class="tf-head">Вращение</div>
-    <div class="tarc">${[[0, "Нет"], [25, "Медленно"], [90, "Быстро"], [-40, "Обратно"]].map(([v, n]) => `<button class="${(layer.arcSpin || 0) === v ? "on" : ""}" data-pick="tspin:${v}">${n}</button>`).join("")}</div>`);
+  const chips = (k, list, cur) => `<div class="tarc">${list.map(([v, n]) => `<button data-ts="${k}:${v}" class="${cur(v) ? "on" : ""}">${n}</button>`).join("")}</div>`;
+  openMkWindow(layer, {
+    title: "Стиль текста",
+    html: `<div class="ts-win"><div class="tarc ts-styles"></div>
+      <div class="tf-fonts ts-fonts"></div>
+      <div class="ts-l">По кругу</div><div class="ts-arc"></div>
+      <div class="ts-l">Вращение</div><div class="ts-spin"></div></div>`,
+    paint: (b) => {
+      b.querySelector(".ts-styles").innerHTML = TEXT_STYLES.map((s) => `<button data-ts="style:${s.id}" class="${layer.style === s.id ? "on" : ""}">${s.name}</button>`).join("");
+      const f = b.querySelector(".ts-fonts"), keep = f.scrollLeft;
+      f.innerHTML = TEXT_FONTS.map((x) => `<button class="${(layer.font || "") === x.id ? "on" : ""}" data-ts="font:${x.id}"${x.family ? ` style="font:${x.it ? "italic " : ""}${x.w} 17px '${x.family}'"` : ""}>${x.family ? "Аа" : "Aa"}<small>${x.name}</small></button>`).join("");
+      f.scrollLeft = keep;
+      b.querySelector(".ts-arc").innerHTML = chips("arc", [[0, "Прямо"], [90, "Дуга"], [180, "Полукруг"], [360, "Круг"], [-180, "Улыбка"]], (v) => (layer.arc || 0) === v);
+      b.querySelector(".ts-spin").innerHTML = chips("spin", [[0, "Нет"], [25, "Медленно"], [90, "Быстро"], [-40, "Обратно"]], (v) => (layer.arcSpin || 0) === v);
+    },
+    click: (e) => {
+      const t = e.target.closest("[data-ts]")?.dataset.ts;
+      if (!t) return false;
+      const [k, v] = t.split(/:(.*)/s);
+      if (k === "style") layer.style = v;
+      if (k === "font") { const f = TEXT_FONTS.find((x) => x.id === v); if (v) layer.font = v; else delete layer.font;
+        if (f?.family) document.fonts?.load?.(fontCss(f, 40), "Аa").then(() => draw()).catch(() => {}); }
+      if (k === "arc") { const n = Number(v); if (n) layer.arc = n; else { delete layer.arc; delete layer.arcSpin; } }
+      if (k === "spin") { const n = Number(v); if (n) { layer.arcSpin = n; if (Math.abs(layer.arc || 0) < 360) layer.arc = 360; } else delete layer.arcSpin; }
+      return true;
+    },
+    reset: () => { layer.style = "neon"; delete layer.font; delete layer.arc; delete layer.arcSpin; },
+  });
 }
 
 function onPick(e) {
