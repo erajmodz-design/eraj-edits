@@ -48,13 +48,13 @@ export const EFFECTS = {
       q *= (1.0 + k * r * r * 1.6) / (1.0 + max(0.0, k) * 0.35) * 100.0 / p[1]; o = tex(0.5 + q / asp());`) },
   pixel: { cat: "dist", name: "Пиксели", ic: "pixel", params: [["size", "Размер", 1, 100, 18, "", 1]],
     body: C(`vec2 n = res / max(1.0, p[0] * res.y / 720.0); o = texture2D(img, (floor(uv * n) + 0.5) / n);`) },
-  mirror: { cat: "dist", name: "Зеркало", ic: "mirror", params: [["mode", "Вид", 0, 3, 0, "list:Слева|Справа|Сверху|Четыре", 1], ["pos", "Линия", 0, 100, 50, "%", 1]],
+  mirror: { cat: "r3d", name: "Зеркало", ic: "mirror", params: [["mode", "Вид", 0, 3, 0, "list:Слева|Справа|Сверху|Четыре", 1], ["pos", "Линия", 0, 100, 50, "%", 1]],
     body: C(`vec2 q = uv; float m = floor(p[0] + 0.5), l = p[1] / 100.0;
       if (m < 0.5 || m > 2.5) q.x = q.x > l ? 2.0 * l - q.x : q.x;
       if (m > 0.5 && m < 1.5) q.x = q.x < l ? 2.0 * l - q.x : q.x;
       if (m > 1.5) q.y = q.y > l ? 2.0 * l - q.y : q.y;
       o = texture2D(img, clamp(q, 0.0, 1.0));`) },
-  kaleido: { cat: "dist", name: "Калейдоскоп", ic: "kaleido", params: [["seg", "Грани", 2, 16, 6, "", 1], ["rot", "Поворот", -180, 180, 0, "°", 1], ["zoom", "Зум", 30, 300, 100, "%"], ["cx", "Центр X", 0, 100, 50, "%"], ["cy", "Центр Y", 0, 100, 50, "%"]],
+  kaleido: { cat: "r3d", name: "Калейдоскоп", ic: "kaleido", params: [["seg", "Грани", 2, 16, 6, "", 1], ["rot", "Поворот", -180, 180, 0, "°", 1], ["zoom", "Зум", 30, 300, 100, "%"], ["cx", "Центр X", 0, 100, 50, "%"], ["cy", "Центр Y", 0, 100, 50, "%"]],
     body: C(`vec2 c = vec2(p[3], p[4]) / 100.0, q = (uv - 0.5) * asp(); float a = atan(q.y, q.x) + p[1] * PI / 180.0, r = length(q) * 100.0 / p[2];
       float s = 2.0 * PI / floor(p[0] + 0.5); a = mod(a, s); a = abs(a - s * 0.5);
       vec2 w = c + vec2(cos(a), sin(a)) * r / asp(); o = texture2D(img, abs(mod(w + 1.0, 2.0) - 1.0));`) },
@@ -75,7 +75,7 @@ export const EFFECTS = {
   turb: { cat: "dist", name: "Турбулентность", ic: "turb", params: [["amt", "Сила", 0, 100, 35, "", 1], ["size", "Размер", 1, 100, 30, "", 1], ["spd", "Скорость", 0, 10, 1.5, "", 1], ["edge", "Края", 0, 1, 1, "sw"]],
     body: C(`vec2 q = uv * asp() * (101.0 - p[1]) * 0.12; float tt = t * p[2];
       vec2 d = vec2(noise(q + tt), noise(q + 7.3 - tt)) - 0.5; o = tex(uv + d * p[0] / 100.0 * 0.08);`) },
-  tile: { cat: "dist", name: "Плитка", ic: "grid", params: [["n", "Повторы", 1, 8, 2, "", 1], ["mir", "Зеркально", 0, 1, 1, "sw", 1]],
+  tile: { cat: "r3d", name: "Плитка", ic: "grid", params: [["n", "Повторы", 1, 8, 2, "", 1], ["mir", "Зеркально", 0, 1, 1, "sw", 1]],
     body: C(`vec2 q = uv * floor(p[0] + 0.5); o = texture2D(img, p[1] > 0.5 ? abs(mod(q + 1.0, 2.0) - 1.0) : fract(q));`) },
 
   /* ---------- Свет и цвет ---------- */
@@ -197,8 +197,94 @@ export const EFFECTS = {
     body: C(`vec4 b = texture2D(img, uv); float on = step(fract(t * p[0]), p[1] / 100.0); o = b * mix(p[2] / 100.0, 1.0, on);`) },
   stutter: { cat: "motion", name: "Повтор кадров", ic: "stutter", hold: 1, params: [["fps", "Кадров/с", 1, 30, 8, "", 1]],
     body: C(`o = texture2D(img, uv);`) },
+  /* ---- 0.21.19 (owner 2026-12-05, Alight's effect browser as the model): Размытие, Маска и ключ, Процедурные, Повтор и 3D ---- */
+  gblur: { cat: "blur", name: "Размытие", ic: "blur", d: "Мягко размывает весь кадр", params: [["amt", "Сила", 0, 100, 35, "", 1], ["edge", "Края", 0, 1, 1, "sw"]],
+    body: C(`float R = p[0] / 100.0 * 0.06; vec4 s = vec4(0.0);
+      for (int i = 0; i < 48; i++) { float fi = float(i); float r = sqrt((fi + 0.5) / 48.0) * R, a = fi * 2.39996; s += tex(uv + vec2(cos(a), sin(a)) * r / asp()); }
+      o = s / 48.0;`) },
+  dblur: { cat: "blur", name: "Направленное размытие", ic: "blur", d: "Смаз в одну сторону, как от быстрого движения", params: [["amt", "Сила", 0, 100, 40, "", 1], ["ang", "Угол", -180, 180, 0, "°", 1], ["edge", "Края", 0, 1, 1, "sw"]],
+    body: C(`vec2 d = rot2(vec2(p[0] / 100.0 * 0.15, 0.0), p[1] * PI / 180.0) / asp(); vec4 s = vec4(0.0);
+      for (int i = 0; i < 32; i++) { float k = (float(i) + 0.5) / 32.0 - 0.5; s += tex(uv + d * k); }
+      o = s / 32.0;`) },
+  rblur: { cat: "blur", name: "Радиальное размытие", ic: "zoomblur", d: "Смаз к центру, как рывок камеры вперёд", params: [["amt", "Сила", 0, 100, 40, "", 1], ["cx", "Центр X", 0, 100, 50, "%", 1], ["cy", "Центр Y", 0, 100, 50, "%", 1], ["edge", "Края", 0, 1, 1, "sw"]],
+    body: C(`vec2 c = vec2(p[1], p[2]) / 100.0; vec4 s = vec4(0.0); float k = p[0] / 100.0 * 0.4;
+      for (int i = 0; i < 32; i++) { float f = 1.0 - k * float(i) / 31.0; s += tex(c + (uv - c) * f); }
+      o = s / 32.0;`) },
+  sblur: { cat: "blur", name: "Размытие вращением", ic: "spin", d: "Смаз по кругу вокруг точки", params: [["amt", "Угол", 0, 90, 15, "°", 1], ["cx", "Центр X", 0, 100, 50, "%", 1], ["cy", "Центр Y", 0, 100, 50, "%", 1], ["edge", "Края", 0, 1, 1, "sw"]],
+    body: C(`vec2 c = vec2(p[1], p[2]) / 100.0, q = (uv - c) * asp(); vec4 s = vec4(0.0);
+      for (int i = 0; i < 32; i++) { float a = ((float(i) + 0.5) / 32.0 - 0.5) * p[0] * PI / 180.0; s += tex(c + rot2(q, a) / asp()); }
+      o = s / 32.0;`) },
+  tilt: { cat: "blur", name: "Тилт-шифт", ic: "blur", d: "Резкая полоса, сверху и снизу размыто: «игрушечный» вид", params: [["amt", "Сила", 0, 100, 50, "", 1], ["pos", "Полоса", 0, 100, 50, "%", 1], ["w", "Ширина", 0, 100, 20, "%", 1], ["soft", "Мягкость", 1, 100, 30, "%"], ["edge", "Края", 0, 1, 1, "sw"]],
+    body: C(`float d = abs(uv.y - p[1] / 100.0) - p[2] / 200.0; float R = smoothstep(0.0, p[3] / 100.0, d) * p[0] / 100.0 * 0.07; vec4 s = vec4(0.0);
+      for (int i = 0; i < 32; i++) { float fi = float(i); float r = sqrt((fi + 0.5) / 32.0) * R, a = fi * 2.39996; s += tex(uv + vec2(cos(a), sin(a)) * r / asp()); }
+      o = s / 32.0;`) },
+  ckey: { cat: "key", name: "Хромакей", ic: "key", d: "Убирает зелёный (или любой) фон", params: [["tol", "Допуск", 0, 100, 22, "", 1], ["soft", "Мягкость", 0, 100, 12, "", 1], ["spill", "Без каймы", 0, 100, 60, ""], ["col", "Цвет фона", 0, 0, "#00ff00", "col"]],
+    body: C(`vec4 b = texture2D(img, uv); vec3 c = b.rgb / max(b.a, 1e-4);
+      vec2 kc = vec2(dot(c, vec3(-0.169, -0.331, 0.5)), dot(c, vec3(0.5, -0.419, -0.081)));
+      vec2 kk = vec2(dot(c0, vec3(-0.169, -0.331, 0.5)), dot(c0, vec3(0.5, -0.419, -0.081)));
+      float d = distance(kc, kk), t0 = p[0] / 100.0 * 0.5, a = smoothstep(t0, t0 + p[1] / 100.0 * 0.3 + 0.001, d);
+      c = mix(c, vec3(lum(c)), p[2] / 100.0 * (1.0 - smoothstep(t0, t0 + 0.25, d)));
+      o = vec4(c * b.a * a, b.a * a);`) },
+  lkey: { cat: "key", name: "Яркостный ключ", ic: "key", d: "Убирает тёмное (или светлое): чёрный фон огня и вспышек", params: [["lvl", "Порог", 0, 100, 20, "", 1], ["soft", "Мягкость", 0, 100, 15, "", 1], ["inv", "Убрать светлое", 0, 1, 0, "sw", 1]],
+    body: C(`vec4 b = texture2D(img, uv); vec3 c = b.rgb / max(b.a, 1e-4); float L = lum(c); if (p[2] > 0.5) L = 1.0 - L;
+      float a = smoothstep(p[0] / 100.0, p[0] / 100.0 + p[1] / 100.0 + 0.001, L); o = b * a;`) },
+  emask: { cat: "key", name: "Маска-овал", ic: "vignette", d: "Оставляет только овал, края мягко исчезают", params: [["w", "Ширина", 1, 150, 60, "%", 1], ["h", "Высота", 1, 150, 60, "%", 1], ["soft", "Мягкость", 0, 100, 25, "", 1], ["cx", "Центр X", 0, 100, 50, "%"], ["cy", "Центр Y", 0, 100, 50, "%"], ["inv", "Наоборот", 0, 1, 0, "sw"]],
+    body: C(`vec2 q = (uv - vec2(p[3], p[4]) / 100.0) / (vec2(p[0], p[1]) / 200.0); float r = length(q);
+      float a = 1.0 - smoothstep(1.0 - p[2] / 100.0, 1.0 + 0.001, r); if (p[5] > 0.5) a = 1.0 - a; o = texture2D(img, uv) * a;`) },
+  lmask: { cat: "key", name: "Маска-линия", ic: "contrast", d: "Срезает кадр по линии с мягким краем: шторки, проявление", params: [["pos", "Линия", 0, 100, 50, "%", 1], ["ang", "Угол", -180, 180, 0, "°", 1], ["soft", "Мягкость", 0, 100, 10, "", 1], ["inv", "Наоборот", 0, 1, 0, "sw"]],
+    body: C(`vec2 q = (uv - 0.5) * asp(); float x = rot2(q, -p[1] * PI / 180.0).x / max(asp().x, 1.0) + 0.5;
+      float s = p[2] / 200.0 + 0.001, a = smoothstep(p[0] / 100.0 - s, p[0] / 100.0 + s, x); if (p[3] > 0.5) a = 1.0 - a; o = texture2D(img, uv) * a;`) },
+  pnoise: { cat: "proc", name: "Дым-облака", ic: "turb", d: "Плывущие облака или дым поверх кадра", params: [["amt", "Сила", 0, 100, 50, "", 1], ["size", "Размер", 1, 100, 40, "", 1], ["spd", "Скорость", 0, 10, 1, "", 1], ["col", "Цвет", 0, 0, "#ffffff", "col"]],
+    body: C(`vec4 b = texture2D(img, uv); vec2 q = uv * asp() * (12.0 - p[1] / 10.0) + vec2(t * p[2] * 0.3, -t * p[2] * 0.15); float n = 0.0, a = 0.5;
+      for (int i = 0; i < 5; i++) { n += a * noise(q); q = q * 2.03 + 17.1; a *= 0.5; }
+      n = smoothstep(0.35, 0.9, n) * p[0] / 100.0; o = vec4(b.rgb * (1.0 - n) + c0 * n, b.a + (1.0 - b.a) * n);`) },
+  pgrad: { cat: "proc", name: "Градиент", ic: "gradient", d: "Плавный переход двух цветов поверх кадра", params: [["amt", "Сила", 0, 100, 50, "", 1], ["ang", "Угол", -180, 180, 90, "°", 1], ["mode", "Смешение", 0, 2, 0, "list:Обычное|Экран|Умножение", 1], ["col", "Цвет 1", 0, 0, "#ff1f3d", "col"], ["col2", "Цвет 2", 0, 0, "#12021c", "col"]],
+    body: C(`vec4 b = texture2D(img, uv); float x = clamp(dot((uv - 0.5) * asp(), rot2(vec2(1.0, 0.0), p[1] * PI / 180.0)) / max(asp().x, 1.0) + 0.5, 0.0, 1.0);
+      vec3 g = mix(c0, c1, x), c = b.rgb / max(b.a, 1e-4), m = p[2] < 0.5 ? g : p[2] < 1.5 ? 1.0 - (1.0 - c) * (1.0 - g) : c * g;
+      float k = p[0] / 100.0; o = p[2] < 0.5 ? vec4(mix(b.rgb, g, k), mix(b.a, 1.0, k)) : vec4(mix(c, m, k) * b.a, b.a);`) },
+  pcheck: { cat: "proc", name: "Клетка", ic: "grid", d: "Шахматная клетка: фон, переходы, ретро", params: [["amt", "Сила", 0, 100, 35, "", 1], ["n", "Клеток", 2, 40, 8, "", 1], ["spd", "Бег", -5, 5, 0, ""], ["col", "Цвет 1", 0, 0, "#ffffff", "col"], ["col2", "Цвет 2", 0, 0, "#111111", "col"]],
+    body: C(`vec4 b = texture2D(img, uv); vec2 q = uv * asp() * p[1] / asp().x + t * p[2] * 0.3; float k = mod(floor(q.x) + floor(q.y), 2.0);
+      vec3 g = mix(c0, c1, k); float a = p[0] / 100.0; o = vec4(mix(b.rgb, g, a), mix(b.a, 1.0, a));`) },
+  pstripe: { cat: "proc", name: "Полосы", ic: "scan", d: "Бегущие полосы поверх кадра", params: [["amt", "Сила", 0, 100, 40, "", 1], ["n", "Полос", 2, 80, 12, "", 1], ["ang", "Угол", -180, 180, 45, "°", 1], ["spd", "Бег", -10, 10, 1, "", 1], ["w", "Толщина", 5, 95, 50, "%"], ["col", "Цвет", 0, 0, "#ffffff", "col"]],
+    body: C(`vec4 b = texture2D(img, uv); float x = dot((uv - 0.5) * asp(), rot2(vec2(1.0, 0.0), p[2] * PI / 180.0)) * p[1] + t * p[3];
+      float k = smoothstep(0.02, 0.0, fract(x) - p[4] / 100.0) * p[0] / 100.0; o = vec4(b.rgb * (1.0 - k) + c0 * k, b.a + (1.0 - b.a) * k);`) },
+  prays: { cat: "proc", name: "Лучи света", ic: "flare", d: "Лучи расходятся из точки: сияние, сила, магия", params: [["amt", "Сила", 0, 150, 70, "", 1], ["n", "Лучей", 3, 60, 18, "", 1], ["cx", "Центр X", 0, 100, 50, "%", 1], ["cy", "Центр Y", 0, 100, 40, "%", 1], ["spd", "Вращение", -5, 5, 0.5, ""], ["col", "Цвет", 0, 0, "#ffe9c4", "col"]],
+    body: C(`vec4 b = texture2D(img, uv); vec2 q = (uv - vec2(p[2], p[3]) / 100.0) * asp(); float r = length(q); vec2 dr = q / max(r, 1e-4);
+      float a = atan(dr.y, dr.x) + t * p[4] * 0.3, k = pow(0.5 + 0.5 * cos(a * floor(p[1] + 0.5)), 6.0) * (0.6 + 0.4 * noise(vec2(a * 3.0, t)));
+      k *= exp(-r * 1.6) * p[0] / 100.0; o = vec4(b.rgb + c0 * k, b.a + (1.0 - b.a) * clamp(k, 0.0, 1.0));`) },
+  psparks: { cat: "proc", name: "Искры", ic: "spark", d: "Мерцающие искры-звёздочки по кадру", params: [["amt", "Сила", 0, 150, 80, "", 1], ["n", "Плотность", 2, 60, 18, "", 1], ["size", "Размер", 1, 100, 30, "", 1], ["spd", "Мерцание", 0, 10, 3, "", 1], ["col", "Цвет", 0, 0, "#ffffff", "col"]],
+    body: C(`vec4 b = texture2D(img, uv); vec2 g = uv * asp() * p[1], id = floor(g), f = fract(g) - 0.5; float h = hash(id);
+      vec2 off = (vec2(hash(id + 3.1), hash(id + 7.7)) - 0.5) * 0.6; vec2 d = f - off; float sz = p[2] / 100.0 * 0.45 + 0.04;
+      float tw = (0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * p[3] * (1.0 + h * 2.0) + h * 40.0), 2.0)) * step(0.45, h);
+      float k = (sz / (length(d) + sz * 0.3) * 0.25 + max(0.0, 1.0 - abs(d.x) / sz * 6.0) * max(0.0, 1.0 - abs(d.y) / sz) * 0.6 + max(0.0, 1.0 - abs(d.y) / sz * 6.0) * max(0.0, 1.0 - abs(d.x) / sz) * 0.6);
+      k = clamp(k - 0.12, 0.0, 2.0) * 2.0 * tw * p[0] / 100.0; o = vec4(b.rgb + c0 * k, b.a + (1.0 - b.a) * clamp(k, 0.0, 1.0));`) },
+  prepeat: { cat: "r3d", name: "Повтор по кругу", ic: "kaleido", d: "Копии объекта по кругу, можно вращать", params: [["n", "Копий", 2, 12, 6, "", 1], ["rad", "Радиус", 0, 100, 30, "%", 1], ["sc", "Размер", 5, 100, 35, "%", 1], ["rot", "Поворот", -360, 360, 0, "°", 1], ["spd", "Вращение", -180, 180, 0, "°/с"], ["self", "Повернуть копии", 0, 1, 1, "sw"]],
+    body: C(`o = vec4(0.0); float n = floor(p[0] + 0.5), R = p[1] / 100.0 * 0.5, s = p[2] / 100.0, r0 = (p[3] + t * p[4]) * PI / 180.0;
+      for (int i = 0; i < 12; i++) { if (float(i) >= n) break; float a = r0 + float(i) * 2.0 * PI / n; vec2 ci = vec2(cos(a), sin(a)) * R;
+        vec2 q = (uv - 0.5) * asp() - ci; if (p[5] > 0.5) q = rot2(q, -(a + PI * 0.5)); vec2 w = q / s / asp() + 0.5;
+        if (w.x >= 0.0 && w.y >= 0.0 && w.x <= 1.0 && w.y <= 1.0) { vec4 e = texture2D(img, w); o = e + o * (1.0 - e.a); } }`) },
+  planet: { cat: "r3d", name: "360° планета", ic: "lens", d: "Кадр сворачивается в маленькую планету", params: [["amt", "Сила", 0, 100, 100, "", 1], ["zoom", "Зум", 10, 300, 100, "%", 1], ["rot", "Поворот", -180, 180, 0, "°", 1], ["spd", "Вращение", -180, 180, 0, "°/с"]],
+    body: C(`vec2 q = (uv - 0.5) * asp(); float r = length(q); vec2 dr = q / max(r, 1e-4); float a = atan(dr.x, -dr.y) + (p[2] + t * p[3]) * PI / 180.0;
+      vec2 w = vec2(abs(fract(a / (2.0 * PI) + 0.5) * 2.0 - 1.0), clamp(1.0 - atan(r * 3.0 * 100.0 / p[1]) / (PI * 0.5), 0.0, 1.0));
+      o = mix(texture2D(img, uv), texture2D(img, vec2(w.x, w.y)), p[0] / 100.0);`) },
+  tilt3d: { cat: "r3d", name: "Наклон 3D", ic: "cube", d: "Кадр наклоняется в перспективе, как карточка", params: [["rx", "Наклон X", -80, 80, 25, "°", 1], ["ry", "Наклон Y", -80, 80, 0, "°", 1], ["zoom", "Зум", 30, 200, 100, "%"], ["edge", "Края", 0, 1, 0, "sw"]],
+    body: C(`vec2 q = (uv - 0.5) * asp() * 100.0 / p[2]; float f = 1.8, ax = -p[0] * PI / 180.0, ay = -p[1] * PI / 180.0;
+      vec3 C = vec3(0.0, 0.0, -f), D = vec3(q, f);   // camera and ray in the card's own space (rotated back)
+      C = vec3(C.x * cos(ay) + C.z * sin(ay), C.y, -C.x * sin(ay) + C.z * cos(ay)); D = vec3(D.x * cos(ay) + D.z * sin(ay), D.y, -D.x * sin(ay) + D.z * cos(ay));
+      C = vec3(C.x, C.y * cos(ax) - C.z * sin(ax), C.y * sin(ax) + C.z * cos(ax)); D = vec3(D.x, D.y * cos(ax) - D.z * sin(ax), D.y * sin(ax) + D.z * cos(ax));
+      float k = -C.z / D.z; if (D.z * sign(-C.z) <= 0.0 || k <= 0.0) o = vec4(0.0); else { vec2 w = (C.xy + D.xy * k) / asp() + 0.5; o = tex(w); }`) },
+  reflect: { cat: "r3d", name: "Отражение", ic: "mirror", d: "Отражение текста или объекта снизу, как на глянцевом полу", params: [["pos", "Линия", 10, 100, 75, "%", 1], ["fade", "Затухание", 1, 100, 45, "", 1], ["op", "Сила", 0, 100, 55, "", 1]],
+    body: C(`float l = p[0] / 100.0; vec4 b = texture2D(img, uv);
+      if (uv.y > l) { float y = 2.0 * l - uv.y; vec4 r = y >= 0.0 ? texture2D(img, vec2(uv.x, y)) : vec4(0.0); float k = p[2] / 100.0 * (1.0 - smoothstep(0.0, p[1] / 100.0, uv.y - l)); o = b + r * k * (1.0 - b.a); }
+      else o = b;`) },
+
 };
-export const EFX_CATS = [["all", "Все"], ["dist", "Искажение"], ["color", "Свет и цвет"], ["style", "Стиль"], ["motion", "Движение"]];
+// one line «what it does» under each effect in the browser (owner: «сделай понятнее, как у Motion»)
+const EFX_DESC = {"wave": "Кадр волнуется, как флаг или вода", "twirl": "Закручивает кадр воронкой вокруг точки", "bulge": "Раздувает или втягивает середину кадра", "ripple": "Круги расходятся, как по воде", "fisheye": "Кадр выгибается, как в линзе", "pixel": "Кадр распадается на крупные пиксели", "mirror": "Половина кадра отражается зеркально", "kaleido": "Узор из повторяющихся граней", "turb": "Марево и дрожь, как от жара", "tile": "Кадр повторяется плиткой", "liquid": "Кадр плавится, как жидкий хром", "glow": "Светлые места светятся ореолом", "ring": "Огненное кольцо вокруг аватара", "flare": "Блик света, как от солнца в объективе", "shadow": "Тень под объектом или текстом", "stroke": "Обводка вокруг объекта или текста", "tint": "Окрашивает кадр в один цвет", "gmap": "Тени, середина и свет в свои цвета", "thresh": "Только чёрное и белое, без серого", "poster": "Мало цветов, как на плакате", "invert": "Цвета наоборот, негатив", "bw": "Чёрно-белый кадр", "accent": "Всё серое, один цвет остаётся", "huesh": "Меняет оттенки, может переливаться", "vignette": "Края кадра темнеют", "halftone": "Точки, как в печатном комиксе", "manga": "Кадр как страница манги", "contour": "Только линии героя на белом", "grain": "Зерно плёнки", "vhs": "Старая кассета: помехи и цвет", "chroma": "Цвет расходится на краях", "scan": "Полоски экрана", "glitch": "Кадр рвётся полосами и цветом", "oldtv": "Выпуклый экран старого телевизора", "wiggle": "Кадр плавно покачивается", "autorot": "Кадр сам вращается", "pulse": "Кадр толкается в такт", "shake": "Тряска кадра", "echo": "Копии кадра расходятся от центра", "strobe": "Кадр мигает", "stutter": "Рваное движение, меньше кадров в секунду"};
+for (const [k, v] of Object.entries(EFX_DESC)) if (EFFECTS[k] && !EFFECTS[k].d) EFFECTS[k].d = v;
+export const EFX_CATS = [["all", "Все"], ["color", "Цвет и свет"], ["style", "Рисунок и край"], ["blur", "Размытие"], ["dist", "Искажение"], ["proc", "Процедурные"], ["r3d", "Повтор и 3D"], ["motion", "Движение"], ["key", "Маска и ключ"]];
+// category cards (Alight-style browser): the effect whose preview is the card's picture
+export const EFX_CAT_ART = { color: "glow", style: "halftone", blur: "rblur", dist: "twirl", proc: "prays", r3d: "prepeat", motion: "echo", key: "emask" };
 export const EFX_ORDER = Object.keys(EFFECTS);
 
 let uidN = 0;

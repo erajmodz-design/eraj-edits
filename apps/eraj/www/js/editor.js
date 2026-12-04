@@ -21,7 +21,7 @@ import { TRANSITIONS, TR_CATS, trById, trStateOf, drawTr, trWarm } from "./trans
 import { FX_KINDS, FX_ORDER, FX_SOON, newFxLayer, applyFx, fxDefaults } from "./fxlayers.js";
 import { bfxOn, bfxRender, bfxWarm, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset } from "./blurfx.js";
 import { BEAT_MODES, BEAT_ACTS, beatsFromUrl, pickBeats, projectBeats, rulerBeats, applyBeatLayer } from "./beats.js";
-import { EFFECTS, EFX_CATS, EFX_ORDER, newEfx, efxDefaults, efxRender, efxWarm, efxActive, efxGetter, applyEfxLayer } from "./effects.js";
+import { EFFECTS, EFX_CATS, EFX_CAT_ART, EFX_ORDER, newEfx, efxDefaults, efxRender, efxWarm, efxActive, efxGetter, applyEfxLayer } from "./effects.js";
 let bfxCv = null;
 /** A cleared frame-size picture to draw one layer into (for the blur effect). */
 let bfxWarmQ = false;
@@ -1236,12 +1236,12 @@ function updateSelBar() {
   } else if (layer.type === "media" && !layer.drawing) {   // video/photo rows: everything the old main track had
     const v = layer.kind === "video";
     $("#obj-name").textContent = layer.fit ? (v ? "Видео" : "Фото") : "Наложение";
-    tools = [["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["efx", "fxlayer", "Эффекты", layer.efx?.length ? "on" : ""], ["mblur", "mblur", "Моушн-блюр"], ["adjust", "adjust", "Настроить"],
+    tools = [["efx", "fxlayer", "Эффекты", layer.efx?.length ? "on" : ""], ["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["mblur", "mblur", "Моушн-блюр"], ["adjust", "adjust", "Настроить"],
       ["filters", "filter", "Фильтры"], ["grid", "grid", "Сетка", layer.grid ? "on" : ""], ...(v ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
       ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"],
-      SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
+      SOON("bgcut", "bgcut", "Удалить фон"), ["chroma", "chroma", "Хромакей", layer.efx?.some((e) => e.id === "ckey") ? "on" : ""], ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
       SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), v ? ["track", "track", "Захват объекта", layer.trk?.s?.length ? "on" : ""] : ["track", "track", "Захват объекта"],
       ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
       SOON("autosubs", "autosubs", "Автосубтитры")];
@@ -1254,7 +1254,7 @@ function updateSelBar() {
       : layer.type === "model3d" ? [["rig", "bones", "Кости"]]
       : layer.type === "shape" ? [["color", "drop", "Цвет и заливка"], ["outline", "fit", layer.outline ? "Заливка" : "Контур"], ["glow", "spark", layer.glow ? "Без свечения" : "Свечение"], ...fx]
       : [["filters", "filter", "Фильтры"], ["adjust", "adjust", "Настроить"]];
-    tools = [...specific, ["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["efx", "fxlayer", "Эффекты", layer.efx?.length ? "on" : ""], ["mblur", "mblur", "Моушн-блюр"],
+    tools = [["efx", "fxlayer", "Эффекты", layer.efx?.length ? "on" : ""], ...specific, ["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["mblur", "mblur", "Моушн-блюр"],
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ["up", "up", "Выше"], ["down", "down", "Ниже"], ...(layer.type === "media" && layer.kind !== "video" ? [["rig", "bones", "Кости"]] : []),
       ["magic", "magic", "Колдовать", "magic"], ["mask", "mask", "Маска"], ["track", "track", "Захват объекта", layer.pin ? "on" : ""]];
@@ -4386,6 +4386,11 @@ async function layerTool(tool, l) {
   }
   if (tool === "fxedit") return openFxWin(l);
   if (tool === "efx") return openEfxWin(l);
+  if (tool === "chroma") {   // Хромакей (0.21.19): the effect of the stack, opened at its settings
+    l.efx ??= []; let e = l.efx.find((x) => x.id === "ckey");
+    if (!e) { e = newEfx("ckey"); l.efx.push(e); efxWarm(["ckey"]); commit(); draw(); efxRecentAdd("ckey"); }
+    return openEfxWin(l, { page: "par", uid: e.uid });
+  }
   if (tool === "beats") return openBeatsWin(l);
   if (tool === "beatedit") return openBeatFxWin(l);
   if (tool === "fxswap") return openFxSwap(l);
@@ -5925,13 +5930,15 @@ function openFxSwap(l) {
    bar. One window, three pages that slide like Telegram screens: stack → «Добавить эффект» (ball tiles, categories)
    → one effect's settings (chips + dial, colours, «Ещё настройки»). The key row stays visible above (mk window). ---------- */
 const fxName = (l) => l.fx?.kind === "beat" ? "Биты: " + (BEAT_ACTS.find((a) => a[0] === l.fx.act)?.[1] || "Вспышка") : l.fx?.kind === "efx" ? (l.efx?.length === 1 ? EFFECTS[l.efx[0].id]?.name : "Эффекты") || "Эффекты" : FX_KINDS[l.fx?.kind]?.name || "Эффект";
-let efxCat = "all", efxClip = null;
+let efxCat = "all", efxClip = null, efxQ = "";
+const efxRecent = () => { try { return JSON.parse(localStorage.getItem("eframe.efxRecent") || "[]").slice(0, 8); } catch { return []; } };
+function efxRecentAdd(id) { try { localStorage.setItem("eframe.efxRecent", JSON.stringify([id, ...efxRecent().filter((x) => x !== id)].slice(0, 8))); } catch {} }
 const efxTiles = new Map();
 function efxBall(transparent, ball = true) {
   const c = document.createElement("canvas"); c.width = c.height = 120; const x = c.getContext("2d");
   if (!transparent) {
     const g = x.createLinearGradient(0, 0, 0, 120); g.addColorStop(0, "#2a2f3a"); g.addColorStop(1, "#14161b"); x.fillStyle = g; x.fillRect(0, 0, 120, 120);
-    x.strokeStyle = "rgba(216,189,138,.22)"; x.lineWidth = 1;
+    x.strokeStyle = "rgba(216,189,138,.38)"; x.lineWidth = 1.5;
     for (let i = 0; i <= 120; i += 15) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 120); x.moveTo(0, i); x.lineTo(120, i); x.stroke(); }
   }
   if (!ball) return c;
@@ -5942,9 +5949,12 @@ function efxBall(transparent, ball = true) {
 // short tile captions: whole words under a 60 px tile (owner's rule: no cut or broken words); the full name stays in the window title
 const EFX_SHORT = { twirl: "Скрутка", kaleido: "Калейдо", turb: "Марево", gmap: "Градиент", poster: "Постер", accent: "Акцент", wiggle: "Качание", autorot: "Вращение", stutter: "Повтор" };
 const efxShort = (id) => EFX_SHORT[id] || EFFECTS[id].name;
+const EFX_PV = { gblur: { amt: 70 }, dblur: { amt: 80, ang: 0 }, rblur: { amt: 70 }, sblur: { amt: 45 }, tilt: { amt: 100, w: 10 }, ckey: { col: "#ff5a6e", tol: 30 },
+  lkey: { lvl: 35 }, emask: { w: 70, h: 45 }, pcheck: { amt: 55, n: 6 }, prepeat: { sc: 30, rad: 32 }, tilt3d: { rx: 45 }, reflect: { pos: 82 } };
 function efxTile(id) {   // the effect on a glossy ball over a grid (owner: previews on a simple object, never a character)
   if (efxTiles.has(id)) return efxTiles.get(id);
-  const solo = id === "shadow" || id === "stroke", base = efxBall(solo), e = newEfx(id);
+  const solo = id === "shadow" || id === "stroke" || id === "reflect", base = efxBall(solo), e = newEfx(id);
+  Object.assign(e.p, EFX_PV[id] || {});   // stronger settings for the picture only, so a 120 px tile shows what the effect does
   const o = efxRender(base, [e], 0.37, (x, k) => x.p[k], false);
   const c = document.createElement("canvas"); c.width = c.height = 120;
   const x = c.getContext("2d");
@@ -5987,9 +5997,24 @@ function openEfxWin(it, start) {
         <span class="efx-go">›</span></div>`).join("")}</div>
       ${it.efx.length ? "" : `<p class="efx-empty">Эффекты складываются стопкой: верхний применяется первым</p>`}
       <button class="efx-add" data-ef="cat">＋ Добавить эффект</button>`;
-  const catHtml = () => head(BACK, "Добавить эффект", "")
-    + `<div class="efx-chips">${EFX_CATS.map(([k, n]) => `<button data-efcat="${k}" class="${k === efxCat ? "on" : ""}">${n}</button>`).join("")}</div>
-      <div class="efx-grid">${EFX_ORDER.filter((id) => efxCat === "all" || EFFECTS[id].cat === efxCat).map((id, i) => `<button data-efadd="${id}" style="--i:${Math.min(i, 12)}"><img src="${efxTile(id)}" alt=""><span>${escapeHtml(efxShort(id))}</span></button>`).join("")}</div>`;
+  // Alight-style browser (owner 2026-12-05, his screenshot of Alight's «Браузер эффектов»): search, recent effects,
+  // big category cards with a preview picture; a category = a list where every effect says in one line what it does
+  const catName = (k) => (EFX_CATS.find((c) => c[0] === k) || [k, k])[1];
+  const rowHtml = (id, i) => `<button data-efadd="${id}" style="--i:${Math.min(i, 12)}"><img src="${efxTile(id)}" alt=""><span><b>${escapeHtml(EFFECTS[id].name)}</b><i>${escapeHtml(EFFECTS[id].d || "")}</i></span></button>`;
+  const browseHtml = () => {
+    const q = efxQ.trim().toLowerCase();
+    if (q) {
+      const hits = EFX_ORDER.filter((id) => (EFFECTS[id].name + " " + (EFFECTS[id].d || "") + " " + catName(EFFECTS[id].cat)).toLowerCase().includes(q));
+      return hits.length ? `<div class="efb-list">${hits.map(rowHtml).join("")}</div>` : `<p class="efx-empty">Ничего не нашлось</p>`;
+    }
+    if (efxCat !== "all") return `<div class="efb-list">${EFX_ORDER.filter((id) => EFFECTS[id].cat === efxCat).map(rowHtml).join("")}</div>`;
+    const rec = efxRecent().filter((id) => EFFECTS[id]);
+    return (rec.length ? `<p class="efb-h">Недавние</p><div class="efb-recent">${rec.map((id) => `<button data-efadd="${id}"><img src="${efxTile(id)}" alt=""><span>${escapeHtml(efxShort(id))}</span></button>`).join("")}</div>` : "")
+      + `<div class="efb-cats">${EFX_CATS.filter((c) => c[0] !== "all").map(([k, n], i) => `<button data-efcat="${k}" style="--i:${i}"><img src="${efxTile(EFX_CAT_ART[k])}" alt=""><b>${escapeHtml(n)}</b><span>${EFX_ORDER.filter((id) => EFFECTS[id].cat === k).length}</span></button>`).join("")}</div>`;
+  };
+  const catHtml = () => head(BACK, efxCat !== "all" && !efxQ ? catName(efxCat) : "Добавить эффект", "")
+    + `<label class="efb-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="efb-q" type="search" enterkeyhint="search" placeholder="Поиск эффекта" value="${escapeHtml(efxQ)}" autocomplete="off"></label>
+      <div class="efb-body" id="efb-body">${browseHtml()}</div>`;
   const parHtml = () => {
     const e = E(), D = EFFECTS[e.id], nums = D.params.filter((x) => x[5] !== "col");
     const main = nums.filter((x) => x[6]), rest = nums.filter((x) => !x[6]), cols = D.params.filter((x) => x[5] === "col");
@@ -6052,8 +6077,13 @@ function openEfxWin(it, start) {
       return;
     }
     root.innerHTML = page === "stack" ? stackHtml() : page === "cat" ? catHtml() : parHtml();
-    root.className = `efx-root efx-${page} ${page !== lastPage ? anim : ""}`; lastPage = page; anim = "";
+    root.className = `efx-root efx-${page}`; if (anim) { void root.offsetWidth; root.classList.add(anim); } lastPage = page; anim = "";
     if (page === "par") bindDial(body); if (page === "stack") bindDrag(body);
+    if (page === "cat") {
+      const qi = body.querySelector("#efb-q");
+      qi.oninput = () => { efxQ = qi.value; body.querySelector("#efb-body").innerHTML = browseHtml(); const h = body.querySelector(".efx-h b"); if (h) h.textContent = efxCat !== "all" && !efxQ ? catName(efxCat) : "Добавить эффект"; };
+      qi.onkeydown = (ev) => { if (ev.key === "Enter") qi.blur(); };
+    }
     body.querySelector(".mk-star")?.classList.toggle("on", hasBaseKeyAt(it, local(), fps));
     resize();
   };
@@ -6063,8 +6093,8 @@ function openEfxWin(it, start) {
     paint: (body) => { body.classList.add("efx-page"); render(body); },
     click: (ev) => {
       const body = $("#pick-body"), a = ev.target.closest("[data-ef]")?.dataset.ef;
-      if (a === "back") { go(page === "par" ? "stack" : "stack", -1); render(body, true); return true; }
-      if (a === "cat") { go("cat"); render(body, true); return true; }
+      if (a === "back") { if (page === "cat" && (efxCat !== "all" || efxQ)) { efxQ = ""; efxCat = "all"; anim = "efx-back"; render(body, true); return false; } go("stack", -1); render(body, true); return true; }
+      if (a === "cat") { efxCat = "all"; efxQ = ""; go("cat"); render(body, true); return true; }
       if (a === "menu") { menu = !menu; render(body, true); return false; }
       if (a === "copy") { efxClip = JSON.parse(JSON.stringify(it.efx)); menu = false; ui.toast("Эффекты скопированы"); render(body, true); return false; }
       if (a === "paste" && efxClip) { for (const e of efxClip) it.efx.push({ ...JSON.parse(JSON.stringify(e)), uid: newEfx(e.id).uid }); menu = false; render(body, true); return true; }
@@ -6077,9 +6107,9 @@ function openEfxWin(it, start) {
       if (a === "del") { const e = E(); for (const box of [it.kf, it.bk]) if (box) for (const k of Object.keys(box)) if (k.startsWith(`e.${e.uid}.`)) delete box[k];
         it.efx = it.efx.filter((x) => x !== e); go("stack", -1); render(body, true); return true; }
       if (a === "adv") { adv = !adv; render(body, true); return false; }
-      const c = ev.target.closest("[data-efcat]"); if (c) { efxCat = c.dataset.efcat; render(body, true); return false; }
+      const c = ev.target.closest("[data-efcat]"); if (c) { efxCat = c.dataset.efcat; efxQ = ""; anim = "efx-fwd"; render(body, true); return false; }
       const add = ev.target.closest("[data-efadd]");
-      if (add) { const e = newEfx(add.dataset.efadd); it.efx.push(e); cur = e.uid; pick = null; adv = false; efxWarm([e.id]); go("par"); render(body, true); return true; }
+      if (add) { efxRecentAdd(add.dataset.efadd); const e = newEfx(add.dataset.efadd); it.efx.push(e); cur = e.uid; pick = null; adv = false; efxWarm([e.id]); go("par"); render(body, true); return true; }
       const eye = ev.target.closest("[data-eye]"); if (eye) { const e = it.efx.find((x) => x.uid === eye.dataset.eye); e.on = e.on === false; render(body, true); return true; }
       const row = ev.target.closest(".efx-row"); if (row && !ev.target.closest("[data-grip]")) { cur = row.dataset.uid; pick = null; adv = false; go("par"); render(body, true); return false; }
       const p = ev.target.closest("[data-efp]"); if (p) { pick = p.dataset.efp; render(body, true); return false; }

@@ -2368,3 +2368,30 @@ body { font-family: Roboto, system-ui, sans-serif; }
   background: radial-gradient(circle at 35% 30%, #fff 0%, #ecdcbc 30%, #d8bd8a 65%, #5a4a30 100%); box-shadow: 0 3px 8px #d8bd8a55; }
 .an-row button.on i { background: radial-gradient(circle at 35% 30%, #fff 0%, #3a3226 40%, #1b1813 100%); box-shadow: none; }
 .an-row i.tpl-none { background: transparent; box-shadow: none; border: 1.5px dashed #928a7d; animation: none; }
+
+/* Браузер эффектов (0.21.19, like Alight's): search, recent row, category cards with a preview, lists with a «what it does» line */
+.efb-search { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; margin-bottom: 10px; border-radius: 12px; background: #1b1c22; }
+.efb-search svg { width: 17px; height: 17px; flex: none; fill: none; stroke: #928a7d; stroke-width: 2; stroke-linecap: round; }
+.efb-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: #f3efe4; font: 400 14px Roboto, system-ui, sans-serif; }
+.efb-search input::placeholder { color: #928a7d; }
+.efb-search input::-webkit-search-cancel-button { filter: invert(.6); }
+.efb-body { max-height: 31vh; overflow-y: auto; scrollbar-width: none; }
+.efb-body::-webkit-scrollbar { display: none; }
+.efb-h { margin: 0 0 7px; font: 500 12px Roboto, system-ui, sans-serif; color: #928a7d; letter-spacing: .02em; }
+.efb-recent { display: flex; gap: 9px; overflow-x: auto; scrollbar-width: none; padding-bottom: 12px; }
+.efb-recent::-webkit-scrollbar { display: none; }
+.efb-recent button { flex: 0 0 62px; display: flex; flex-direction: column; align-items: center; gap: 4px; font: 400 11px Roboto, system-ui, sans-serif; color: #b5ad9f; text-align: center; }
+.efb-recent img { width: 62px; height: 62px; border-radius: 12px; display: block; }
+.efb-cats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.efb-cats button { position: relative; height: 64px; border-radius: 14px; overflow: hidden; background: #202127; text-align: left; animation: efxTile .3s backwards; animation-delay: calc(var(--i, 0) * 22ms); }
+.efb-cats img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55; transform: scale(1.4); }
+.efb-cats button::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(14,15,18,.85) 30%, rgba(14,15,18,.15)); }
+.efb-cats b { position: absolute; left: 12px; top: 12px; z-index: 1; font: 500 14px Roboto, system-ui, sans-serif; color: #f3efe4; }
+.efb-cats span { position: absolute; left: 12px; bottom: 10px; z-index: 1; font: 400 11px Roboto, system-ui, sans-serif; color: #b5ad9f; }
+.efb-list { display: flex; flex-direction: column; gap: 4px; }
+.efb-list button { display: flex; align-items: center; gap: 11px; padding: 5px; border-radius: 12px; text-align: left; animation: efxTile .3s backwards; animation-delay: calc(var(--i, 0) * 18ms); transition: background-color .2s; }
+.efb-list button:active { background: #202127; }
+.efb-list img { width: 48px; height: 48px; flex: none; border-radius: 10px; display: block; }
+.efb-list span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.efb-list b { font: 500 14px Roboto, system-ui, sans-serif; color: #f3efe4; }
+.efb-list i { font: 400 12px/1.3 Roboto, system-ui, sans-serif; font-style: normal; color: #928a7d; text-wrap: balance; }
