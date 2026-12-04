@@ -10,6 +10,8 @@ import { TEXT_FONTS, fontCss } from "./layers.js";
 import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
 import { drawLayer, drawMain, layerActive, mbOn, mbWindow, mbK, drawLayerMB, matteIds, drawMatted } from "./layers.js";
 import { flowBlur } from "./flowblur.js";
+import { bfxOn, bfxRender } from "./blurfx.js";
+let fxCv = null;
 import { srcTime, getProp, setTrackCtx } from "./keyframes.js";
 import { loadModel } from "./model3d.js";
 import { soundVol, volChanges } from "./volume.js";
@@ -422,9 +424,17 @@ async function render(p, o, onProgress) {
         if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
         const m = l.matte?.id && layers.find((x) => x.id === l.matte.id && x.id !== l.id);
         const sv = srcs.get(l.id);
-        if (m) drawMatted(ctx, l, m, width, height, t, Array.isArray(sv) ? sv[sv.length >> 1] : sv, [srcs.get(m.id)].flat()[0]);
-        else if (mbOn(l)) drawLayerMB(ctx, l, width, height, t, sv, { fps, max: 16 });
-        else drawLayer(ctx, l, width, height, t, Array.isArray(sv) ? sv[sv.length >> 1] : sv);
+        const fxA = bfxOn(l) ? getProp(l, "bfx.amt", t - l.start) : 0;   // Блюр-эффект: layer into its own picture, then one GPU pass
+        let dc = ctx;
+        if (fxA > 0.5 || (fxA > 0 && l.bfx.type === "rgb")) {
+          fxCv ??= new OffscreenCanvas(width, height);
+          if (fxCv.width !== width || fxCv.height !== height) { fxCv.width = width; fxCv.height = height; }
+          dc = fxCv.getContext("2d"); dc.clearRect(0, 0, width, height);
+        }
+        if (m) drawMatted(dc, l, m, width, height, t, Array.isArray(sv) ? sv[sv.length >> 1] : sv, [srcs.get(m.id)].flat()[0]);
+        else if (mbOn(l)) drawLayerMB(dc, l, width, height, t, sv, { fps, max: 16 });
+        else drawLayer(dc, l, width, height, t, Array.isArray(sv) ? sv[sv.length >> 1] : sv);
+        if (dc !== ctx) ctx.drawImage(bfxRender(fxCv, l.bfx, fxA, false), 0, 0, width, height);
       }
 
       if (f % fps === 0) await feedAudio(t);

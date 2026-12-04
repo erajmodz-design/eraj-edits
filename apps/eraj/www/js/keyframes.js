@@ -111,6 +111,7 @@ export function getProp(item, prop, local) {
   if (prop.startsWith("adj.")) return item.adjust?.[prop.slice(4)] ?? (prop === "adj.lookAmt" || prop === "adj.cubeAmt" ? 100 : 0);
   if (prop === "volume") return item.volume ?? 1;
   if (prop === "mb.amt") return item.mblur?.amt ?? 100;   // Моушн-блюр: strength 0-100, keyable
+  if (prop === "bfx.amt") return item.bfx?.amt ?? 60;     // Блюр-эффект: strength 0-100, keyable (templates = keys)
   const mp = maskProp(prop);
   if (mp) return cloneV(maskOf(item, mp[0])?.[mp[1]] ?? MASK_DEF[mp[1]] ?? 0);
   if (prop.startsWith("bone.")) return item.rig?.ang?.[prop.slice(5)] ?? 0;   // Кости: joint angle in degrees
@@ -121,6 +122,7 @@ const writePlain = (item, prop, value) => {
   if (prop.startsWith("adj.")) { item.adjust ??= {}; item.adjust[prop.slice(4)] = value; }
   else if (prop === "volume") item.volume = value;
   else if (prop === "mb.amt") { item.mblur ??= {}; item.mblur.amt = value; }
+  else if (prop === "bfx.amt") { item.bfx ??= {}; item.bfx.amt = value; }
   else if (maskProp(prop)) { const [i, k] = maskProp(prop), m = maskOf(item, i); if (m) m[k] = cloneV(value); }
   else if (prop.startsWith("bone.")) { if (item.rig) (item.rig.ang ??= {})[prop.slice(5)] = value; }
   else holder(item)[prop] = value;
@@ -141,6 +143,7 @@ const baseKeyProps = (item) => [...ALL_PROPS(item), ...(item.type !== "audio" ? 
   ...maskList(item).flatMap((m, i) => maskKeyNames(m).map((k) => maskPre(i) + k)),   // the star = every section (owner 2026-12-01)
   ...((item.type === "media" && item.kind === "video") || item.type === "audio" ? ["volume"] : []),
   ...(item.mblur?.on ? ["mb.amt"] : []),
+  ...(item.bfx?.on ? ["bfx.amt"] : []),
   ...(item.rig ? item.rig.j.filter((j) => j.name).map((j) => "bone." + j.id) : []),
   ...(item.type === "model3d" ? [...new Set([...Object.keys(item), ...Object.keys(item.kf || {})].filter((k) => /^(b3|cam)\./.test(k)))] : [])];   // the star keeps the pose too
 

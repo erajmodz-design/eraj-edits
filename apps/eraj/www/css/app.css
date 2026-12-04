@@ -2143,3 +2143,26 @@ body { font-family: Roboto, system-ui, sans-serif; }
 #px-pill em { display: block; height: 100%; width: 0; background: #e6cfa2; transition: width .35s linear; }
 #px-pill.out { opacity: 0; transform: translateY(-6px); }
 @keyframes pxIn { from { opacity: 0; transform: translateY(-6px); } }
+
+/* Моушн-блюр window tabs + blur-effect templates (2026-12-04) */
+.mb-tabs { display: flex; gap: 4px; margin: 0 16px 10px; padding: 3px; border-radius: 12px; background: #17181c; }
+.mb-tabs button { flex: 1; height: 30px; border-radius: 9px; font: 500 12.5px Roboto, system-ui, sans-serif; color: #928a7d; transition: background-color .2s, color .2s, scale .12s; }
+.mb-tabs button.on { background: #2a2b31; color: #f3efe4; }
+.mb-one[data-tab="pre"] #mb-funcs { display: none; }
+.bfx-tiles { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 0 16px 8px; scroll-snap-type: x proximity; }
+.bfx-tiles button { flex: 0 0 auto; width: 96px; display: flex; flex-direction: column; gap: 4px; padding: 0 0 6px; border-radius: 12px; background: #1f2026;
+  overflow: hidden; scroll-snap-align: start; transition: box-shadow .2s, scale .12s; }
+.bfx-tiles button canvas { width: 96px; height: 54px; object-fit: cover; display: block; background: #111; }
+.bfx-tiles button svg { width: 84px; height: 14px; margin: 0 6px; }
+.bfx-tiles button svg polyline { fill: none; stroke: #e2c99c; stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.bfx-tiles button span { font: 500 11px Roboto, system-ui, sans-serif; color: #b5ad9f; padding: 0 6px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bfx-tiles button.on { box-shadow: inset 0 0 0 1.5px #e6cfa2; }
+.bfx-tiles button.on span { color: #f3efe4; }
+.bfx-len { align-items: center; }
+.bfx-len em { flex: 0 0 auto; font: 400 12px Roboto, system-ui, sans-serif; color: #928a7d; font-style: normal; margin-right: 2px; }
+.bfx-len button { flex: 0 0 auto; padding: 0 11px; }
+.bfx-cv { padding: 0 16px 8px; }
+.bfx-graph { width: 100%; height: 46px; display: block; border-radius: 8px; background: #17181c; }
+.bfx-graph polyline { fill: none; stroke: #e2c99c; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.bfx-graph circle { fill: #f3efe4; }
+.bfx-graph line { stroke: #f3efe4; stroke-opacity: .5; stroke-width: 1; vector-effect: non-scaling-stroke; }

@@ -17,6 +17,15 @@ import { isNative, Media, Gallery, App, Proxy } from "./native.js";
 import { reverseMedia } from "./reverse.js";
 import { velFrames, forgetVelMedia } from "./mbframes.js";
 import { flowBlur, flowLive } from "./flowblur.js";
+import { bfxOn, bfxRender, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset } from "./blurfx.js";
+let bfxCv = null;
+/** A cleared frame-size picture to draw one layer into (for the blur effect). */
+function bfxScratch(c) {
+  bfxCv ??= document.createElement("canvas");
+  if (bfxCv.width !== c.width || bfxCv.height !== c.height) { bfxCv.width = c.width; bfxCv.height = c.height; }
+  const x = bfxCv.getContext("2d"); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height);
+  return x;
+}
 const mbOpts = (l) => ({ max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, smooth: l.mblur.smooth ?? 2, protect: l.mblur.protect, thr: l.mblur.thr, rgb: l.mblur.rgb, edge: l.mblur.edge });
 const mbShow = { id: null, arrows: false, brush: false, hold: false };
 import { lutLibrary, importCube, loadCube, forgetCube, setCubeReady } from "./luts.js";
@@ -450,14 +459,17 @@ function draw() {
     if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
     const src = srcOf(l);
     if (l.type === "media" && !src) continue;
+    // Блюр-эффект (blurfx.js): the layer is drawn into a frame-size picture first, then smeared in one GPU pass
+    const fxA = bfxOn(l) && !(mbShow.hold && mbShow.id === l.id) ? getProp(l, "bfx.amt", t - l.start) : 0;
+    const dc = fxA > 0.5 || (fxA > 0 && l.bfx.type === "rgb") ? bfxScratch(ctx.canvas) : ctx;
     const m = l.matte?.id && project.layers.find((x) => x.id === l.matte.id && x.id !== l.id);
-    if (m) drawMatted(ctx, l, m, W, H, t, src, m.type === "media" ? srcOf(m) : null);
-    else if (mbOn(l) && mbShow.hold && mbShow.id === l.id) drawLayer(ctx, l, W, H, t, src);   // finger held on the picture: before (no blur)
+    if (m) drawMatted(dc, l, m, W, H, t, src, m.type === "media" ? srcOf(m) : null);
+    else if (mbOn(l) && mbShow.hold && mbShow.id === l.id) drawLayer(dc, l, W, H, t, src);   // finger held on the picture: before (no blur)
     else if (mbOn(l) && (playing || performance.now() < mbQuietUntil)) {   // owner 2026-12-04: LIGHT blur while playing/scrubbing (half size, 6 samples), full on pause
       let srcs = src;
       if (l.mblur.inner && l.type === "media" && l.kind === "video" && !l.freeze)
         srcs = flowLive(l.id, src, srcTime(l, t - l.start), project.fps, mbK(l, t), l.mblur.phase, mbOpts(l));
-      drawLayerMB(ctx, l, W, H, t, srcs, { fps: project.fps, max: 6 });
+      drawLayerMB(dc, l, W, H, t, srcs, { fps: project.fps, max: 6 });
     }
     else if (mbOn(l)) {   // Моушн-блюр: full on pause and in the export
       let srcs = src;
@@ -469,9 +481,10 @@ function draw() {
           if (fr?.length >= 2) srcs = flowBlur(fr, mbK(l, t), l.mblur.phase, { ...mbOpts(l), arrows: mbShow.arrows && mbShow.id === l.id, brush: mbShow.brush && mbShow.id === l.id });
         }
       }
-      drawLayerMB(ctx, l, W, H, t, srcs, { fps: project.fps, max: 12 });
+      drawLayerMB(dc, l, W, H, t, srcs, { fps: project.fps, max: 12 });
     }
-    else drawLayer(ctx, l, W, H, t, src);
+    else drawLayer(dc, l, W, H, t, src);
+    if (dc !== ctx) ctx.drawImage(bfxRender(dc.canvas, l.bfx, fxA, playing || performance.now() < mbQuietUntil), 0, 0, ctx.canvas.width, ctx.canvas.height);
   }
   if (snapGuides && (snapGuides.v || snapGuides.h)) {
     ctx.save(); ctx.strokeStyle = SNAP_RED; ctx.lineWidth = Math.max(1.5, W / 400);
@@ -5137,11 +5150,15 @@ function mbOwn() {   // strict: only known keys with numbers / known words survi
 }
 function openMBlurWin(it) {
   const isVid = it.type === "media" && it.kind === "video";
-  const M = () => (it.mblur ??= { on: true, keys: true, inner: isVid, amt: 100, shutter: 120, phase: "center", q: "auto" });
+  const M = () => (it.mblur ??= { on: true, keys: true, inner: isVid, amt: 100, shutter: 180, phase: "center", q: "auto", max: 12 });   // 120° / 8 % was too weak to see (self-review 2026-12-04)
   const chip = (k, n, on, dis) => `<button data-mb="${k}" class="${on ? "on" : ""}" ${dis ? "disabled" : ""}>${n}</button>`;
-  if (!it.mblur) { M(); commit(); }   // opening the window switches it on with good defaults (120°)
-  if (it.mblur.vel) { it.mblur.inner = true; delete it.mblur.vel; }   // old «Скорость» = the video mode now (frame blending made ghosts)
+  // no longer switched on just by opening (2026-12-04): the window opens on Шаблоны; the motion smear starts on its own tab
+  if (it.mblur?.vel) { it.mblur.inner = true; delete it.mblur.vel; }   // old «Скорость» = the video mode now (frame blending made ghosts)
   let fsel = "amt", ctlSig = "";   // one function at a time (owner 2026-12-04: the window was too tall)
+  // owner 2026-12-04: three tabs - Шаблоны (blur effects with ready curves), Эффект (its settings + curve), По движению (old smear)
+  let tab = "pre", xsel = "type", plen = null, lastPre = it.bfx?.pre || null;
+  const FX = () => (it.bfx ??= { on: false, type: "dir", amt: 60, ang: 0, rgb: 0, cx: 0.5, cy: 0.5 });
+  const dur = () => (isClipItem(it) ? clipLength(it) : it.duration);
   mbShow.id = it.id; mbShow.brush = false; mbShow.hold = false;
   mbShow.arrows = isVid && !localStorage.getItem("eframe.mbArrowsSeen");   // first time: the arrows show where it smears
   if (mbShow.arrows) localStorage.setItem("eframe.mbArrowsSeen", "1");
@@ -5181,10 +5198,101 @@ function openMBlurWin(it) {
     if (k === "brush") return chipsOf([["brush", "Кисть"], ["erase", "Ластик"], ["clear", "Очистить", !m.protect?.length]], "mbx", (x) => mbShow.brush === (x === "brush" ? "paint" : x));
     return "";
   };
+  const b0 = () => $("#pick-body");
+  const resizeWin = () => requestAnimationFrame(() => requestAnimationFrame(() => {   // the window is only as tall as its tab (owner: no empty space)
+    const sheet = $("#sheet-pick"), h = sheet.querySelector(".sheet")?.offsetHeight || 300; $("#screen-editor").style.setProperty("--mk-h", `${h}px`); fitStage(); }));
+  const XF = [["type", "Вид"], ["amt", "Сила"], ["ang", "Угол"], ["c", "Центр"], ["rgb", "RGB"], ["curve", "Кривая"]];
+  const fxVal = (k) => { const f = it.bfx || {}; return k === "type" ? (f.on ? BFX_TYPES.find((x) => x[0] === f.type)?.[1] : "Выкл") : k === "amt" ? `${Math.round(getProp(it, "bfx.amt", localOf(it)))}%`
+    : k === "ang" ? `${Math.round(f.ang || 0)}°` : k === "c" ? `${Math.round((f.cx ?? 0.5) * 100)}:${Math.round((f.cy ?? 0.5) * 100)}` : k === "rgb" ? `${Math.round(f.rgb || 0)}%`
+    : k === "curve" ? `${it.kf?.["bfx.amt"]?.length || 0} кл.` : ""; };
+  const thumbsOf = (wrap) => {   // template tiles show the effect on the user's own frame (owner's choice)
+    const src = canvas(), tw = 96, th = Math.max(40, Math.round((96 * src.height) / src.width));
+    const base = document.createElement("canvas"); base.width = tw * 2; base.height = th * 2; base.getContext("2d").drawImage(src, 0, 0, base.width, base.height);
+    wrap.querySelectorAll("canvas[data-bpc]").forEach((c) => {
+      const p = BFX_PRESETS.find((x) => x.id === c.dataset.bpc); if (!p) return;
+      const peak = Math.max(...p.keys.map((k) => k[1]));
+      const out = bfxRender(base, { type: p.type, ang: p.ang || 0, rgb: p.rgb || 0, cx: it.bfx?.cx ?? 0.5, cy: it.bfx?.cy ?? 0.5 }, peak, false);
+      c.width = tw; c.height = th; c.getContext("2d").drawImage(out, 0, 0, tw, th);
+    });
+  };
+  const curveSvg = () => {   // the strength over the whole piece, keys as dots, the line as a mark
+    const D = Math.max(0.05, dur()), W = 300, H = 46, ks = it.kf?.["bfx.amt"] || [], lt = localOf(it);
+    const pts = []; for (let i = 0; i <= 90; i++) { const x = (i / 90) * D; pts.push(`${((x / D) * W).toFixed(1)},${(H - 4 - (getProp(it, "bfx.amt", x) / 100) * (H - 8)).toFixed(1)}`); }
+    return `<svg class="bfx-graph" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts.join(" ")}"/>${ks.map((k) => `<circle cx="${((k.t / D) * W).toFixed(1)}" cy="${(H - 4 - (k.v / 100) * (H - 8)).toFixed(1)}" r="3"/>`).join("")}<line x1="${((lt / D) * W).toFixed(1)}" x2="${((lt / D) * W).toFixed(1)}" y1="0" y2="${H}"/></svg>`;
+  };
+  const segAt = () => { const ks = it.kf?.["bfx.amt"] || [], lt = localOf(it); let i = -1; for (let k = 0; k < ks.length - 1; k++) if (ks[k].t <= lt + 1e-4) i = k; return i >= 0 && ks[i + 1] ? ks[i] : null; };
+  const CV_EXTRA = [["steps", "Ступени"], ["random", "Случайно"], ["elastic", "Упругость"]];
+  function paintFx(b) {
+    const fc = b.querySelector("#mb-funcs"), ctl = b.querySelector("#mb-ctl"), f = it.bfx || {};
+    if (tab === "pre") {
+      fc.innerHTML = ""; fc.dataset.sig = "pre";
+      const sig = "pre|" + (plen ?? "") + "|" + lastPre;
+      if (ctlSig !== sig) {
+        ctlSig = sig;
+        const lp = BFX_PRESETS.find((p) => p.id === lastPre), L = plen ?? lp?.len ?? null;
+        ctl.innerHTML = `<div class="bfx-tiles mw-scroll">${BFX_PRESETS.map((p) => `<button data-bp="${p.id}" class="${p.id === lastPre ? "on" : ""}"><canvas data-bpc="${p.id}"></canvas><svg viewBox="0 0 60 18" preserveAspectRatio="none"><polyline points="${presetPath(p)}"/></svg><span>${p.name}</span></button>`).join("")}</div>`
+          + `<div class="mw-ch mw-scroll bfx-len"><em>Длина</em>${[0.25, 0.4, 0.6, 1, 1.5].map((v) => `<button data-bpl="${v}" class="${L === v ? "on" : ""}">${String(v).replace(".", ",")} с</button>`).join("")}<button data-bpl="auto" class="${plen == null ? "on" : ""}">Как в шаблоне</button></div>`;
+        requestAnimationFrame(() => thumbsOf(ctl));
+      }
+      b.querySelector("#mb-hint").textContent = BFX_PRESETS.find((p) => p.id === lastPre)?.why || "Нажми шаблон: он поставит ключи силы с кривой от линии. Потом их можно двигать";
+      return;
+    }
+    const sig = "fx|" + XF.map((x) => x[0]).join();
+    if (fc.dataset.sig !== sig) { fc.dataset.sig = sig; fc.innerHTML = XF.map(([k, n]) => `<button data-bxf="${k}">${n}<b></b></button>`).join(""); }
+    for (const [k] of XF) { const x = fc.querySelector(`[data-bxf="${k}"]`); x.classList.toggle("on", k === xsel); x.querySelector("b").textContent = fxVal(k);
+      x.classList.toggle("dim", k !== "type" && (!f.on || (k === "c" && !["zoom", "spin"].includes(f.type)) || (k === "ang" && !["dir", "rgb"].includes(f.type)))); }
+    const csig = "x|" + xsel + "|" + JSON.stringify([f.on, f.type, (f.rgb || 0) > 0, segAt()?.t, segAt()?.c, String(segAt()?.e), it.kf?.["bfx.amt"]?.length, mbShow.center]);
+    if (ctlSig !== csig) {
+      ctlSig = csig;
+      const sl = (k, mn, mx, st) => `<div class="mb-sl"><input type="range" class="range" data-bxr="${k}" min="${mn}" max="${mx}" step="${st}"><em id="bx-v"></em></div>`;
+      const ch = (arr, attr, cur) => `<div class="mw-ch mw-scroll">${arr.map(([k, n]) => `<button data-${attr}="${k}" class="${cur(k) ? "on" : ""}">${n}</button>`).join("")}</div>`;
+      ctl.innerHTML = xsel === "type" ? ch([["off", "Выкл"], ...BFX_TYPES], "bxt", (k) => (k === "off" ? !f.on : f.on && f.type === k))
+        : xsel === "amt" ? sl("amt", 0, 100, 1) : xsel === "rgb" ? sl("rgb", 0, 100, 1)
+        : xsel === "ang" ? sl("ang", 0, 360, 1) + ch([[0, "→ 0°"], [45, "↘ 45°"], [90, "↓ 90°"], [135, "↙ 135°"]], "bxa", (v) => Number(v) === Math.round(f.ang || 0))
+        : xsel === "c" ? ch([["pick", "Нажми на картинку"], ["0.5,0.5", "Центр"], ["0.5,0.3", "Верх"], ["0.5,0.7", "Низ"], ["0.3,0.5", "Лево"], ["0.7,0.5", "Право"]], "bxc", (k) => (k === "pick" ? mbShow.center : k === `${f.cx ?? 0.5},${f.cy ?? 0.5}`))
+        : xsel === "curve" ? `<div class="bfx-cv">${curveSvg()}</div>` + ch([...CURVE_PRESETS.map((c) => [c.id, c.name]), ...CV_EXTRA, ["clear", "Убрать ключи"]], "bxcv",
+            (k) => { const s0 = segAt(); if (!s0) return false; const c = CURVE_PRESETS.find((x) => x.id === k); return c ? !s0.c && String(s0.e || SMOOTH) === String(c.e) : s0.c === k; })
+        : "";
+    }
+    const r = ctl.querySelector("[data-bxr]");
+    if (r) { const k = r.dataset.bxr, v = k === "amt" ? Math.round(getProp(it, "bfx.amt", localOf(it))) : Math.round(f[k] || 0);
+      if (document.activeElement !== r) r.value = v; rangeP(r); ctl.querySelector("#bx-v").textContent = `${v}${k === "ang" ? "°" : "%"}`; }
+    const g = ctl.querySelector(".bfx-cv"); if (g) g.innerHTML = curveSvg();
+    ctl.classList.toggle("mb-off", xsel !== "type" && !f.on);
+    b.querySelector("#mb-hint").textContent = { type: "Работает на любом видео, даже без движения", amt: "Сила ставится ключом: со звездой меняется только этот ключ",
+      ang: "Куда смазывать: 0° вправо, 90° вниз", c: "Откуда идёт зум или вращение", rgb: "Красный и синий расходятся в стороны", curve: segAt() ? "Кривая между ключами под линией" : "Поставь линию между двумя ключами силы" }[xsel] || "";
+  }
+  function clickFx(e, d) {
+    const bp = d("bp")?.bp, bpl = d("bpl")?.bpl;
+    if (bpl) { plen = bpl === "auto" ? null : Number(bpl); return true; }
+    if (bp) {
+      const p = BFX_PRESETS.find((x) => x.id === bp); if (!p) return false;
+      const L = plen ?? p.len, end = applyPreset(it, p, localOf(it), L, dur());
+      lastPre = p.id; ui.toast(`${p.name} · ${String(+(end - Math.min(localOf(it), dur())).toFixed(2)).replace(".", ",")} с`);
+      return true;
+    }
+    const xf = d("bxf")?.bxf; if (xf) { xsel = xf; if (xf !== "c") mbShow.center = false; resizeWin(); return true; }
+    const xt = d("bxt")?.bxt; if (xt) { if (xt === "off") FX().on = false; else Object.assign(FX(), { on: true, type: xt }); return true; }
+    const xa = d("bxa")?.bxa; if (xa != null) { FX().ang = Number(xa); return true; }
+    const xc = d("bxc")?.bxc; if (xc) { if (xc === "pick") { mbShow.center = !mbShow.center; pause(); } else { const [cx, cy] = xc.split(",").map(Number); Object.assign(FX(), { cx, cy }); mbShow.center = false; } return true; }
+    const cv = d("bxcv")?.bxcv;
+    if (cv) {
+      if (cv === "clear") { if (it.kf) delete it.kf["bfx.amt"]; return true; }
+      const s0 = segAt(); if (!s0) { ui.toast("Поставь линию между двумя ключами"); return false; }
+      const c = CURVE_PRESETS.find((x) => x.id === cv);
+      if (c) { s0.e = [...c.e]; delete s0.c; delete s0.n; } else { s0.c = cv; s0.n = cv === "random" ? 8 : 4; }
+      return true;
+    }
+    return false;
+  }
+  mbShow.bfxItem = it;
   openMkWindow(it, {
     title: "Моушн-блюр",
-    html: `<div class="mw-body mb-one"><div class="mk-chips" id="mb-funcs"></div><div class="mb-ctl" id="mb-ctl"></div><p class="mk-hint" id="mb-hint"></p></div>`,
+    html: `<div class="mw-body mb-one"><div class="mb-tabs" id="mb-tabs"><button data-mbt="pre">Шаблоны</button><button data-mbt="fx">Эффект</button><button data-mbt="move">По движению</button></div><div class="mk-chips" id="mb-funcs"></div><div class="mb-ctl" id="mb-ctl"></div><p class="mk-hint" id="mb-hint"></p></div>`,
     paint: (b) => {
+      b.querySelectorAll("[data-mbt]").forEach((x) => x.classList.toggle("on", x.dataset.mbt === tab));
+      b.querySelector(".mb-one").dataset.tab = tab;
+      if (tab !== "move") return paintFx(b);
       const m = it.mblur || {}, on = !!m.on, list = funcs();
       if (!list.some((f) => f[0] === fsel)) fsel = "amt";
       const fc = b.querySelector("#mb-funcs");
@@ -5202,6 +5310,9 @@ function openMBlurWin(it) {
         edge: "Что брать за краем кадра при сильном смазе" }[fsel] || (VIDONLY.includes(fsel) && !vid() ? "Работает в режиме «Видео»" : "");
     },
     input: (e) => {
+      const xk = e.target.dataset.bxr;
+      if (xk) { FX().on = true; const v = Number(e.target.value);
+        if (xk === "amt") setProp(it, "bfx.amt", v, localOf(it), project.fps); else if (xk === "plen") plen = v; else FX()[xk] = v; return true; }
       const k = e.target.dataset.mbr; if (!k) return false;
       M().on = true;
       if (k === "amt") setProp(it, "mb.amt", Number(e.target.value), localOf(it), project.fps); else M()[k] = Number(e.target.value);
@@ -5209,6 +5320,9 @@ function openMBlurWin(it) {
     },
     click: (e) => {
       const d = (k) => e.target.closest(`[data-${k}]`)?.dataset;
+      const tb = d("mbt")?.mbt;
+      if (tb) { if (tb !== tab) { tab = tab === tb ? tab : tb; ctlSig = ""; b0().querySelector("#mb-funcs").dataset.sig = ""; mbShow.center = false; resizeWin(); } return true; }
+      if (tab !== "move") return clickFx(e, d);
       const f = d("mbf")?.mbf;
       if (f) { fsel = f; return true; }
       const pre = d("mbpre")?.mbpre, ed = d("mbe")?.mbe;
@@ -5244,7 +5358,8 @@ function openMBlurWin(it) {
       if (x === "clear") { M().protect = []; return true; }
       return false;
     },
-    reset: () => { it.mblur = { on: false, keys: true, inner: isVid, amt: 100, shutter: 120, phase: "center", q: "auto" }; if (it.kf?.["mb.amt"]) delete it.kf["mb.amt"]; if (it.bk?.["mb.amt"]) delete it.bk["mb.amt"]; },
+    reset: () => { if (tab !== "move") { delete it.bfx; if (it.kf?.["bfx.amt"]) delete it.kf["bfx.amt"]; if (it.bk?.["bfx.amt"]) delete it.bk["bfx.amt"]; lastPre = null; ctlSig = ""; return; }
+      it.mblur = { on: false, keys: true, inner: isVid, amt: 100, shutter: 120, phase: "center", q: "auto" }; if (it.kf?.["mb.amt"]) delete it.kf["mb.amt"]; if (it.bk?.["mb.amt"]) delete it.bk["mb.amt"]; },
   });
   const sheet = $("#sheet-pick"), prevHide = sheet._onHide;
   sheet.querySelector("#mb-ctl")?.addEventListener("contextmenu", (e) => {   // long press on «Мой N» = delete it
@@ -5252,7 +5367,7 @@ function openMBlurWin(it) {
     e.preventDefault(); const list = mbOwn(); list.splice(Number(o.dataset.mbpre.slice(1)), 1);
     localStorage.setItem("eframe.mbPresets", JSON.stringify(list)); ui.buzz(); ui.toast("Пресет удалён"); o.remove(); ctlSig = "";
   });
-  sheet._onHide = () => { mbShow.id = null; mbShow.arrows = false; mbShow.brush = false; mbShow.hold = false; prevHide?.(); if (project) draw(); };
+  sheet._onHide = () => { mbShow.id = null; mbShow.arrows = false; mbShow.brush = false; mbShow.hold = false; mbShow.center = false; mbShow.bfxItem = null; prevHide?.(); if (project) draw(); };
   setupMbBrush();
 }
 /* «Не смазывать» brush: the finger on the picture paints soft circles in the video's own coordinates (u, v of the frame). */
@@ -5282,6 +5397,12 @@ function setupMbBrush() {
   };
   let hold = null;   // До / после: a finger held on the picture (no brush) shows the frame without blur
   scr.addEventListener("pointerdown", (e) => {
+    if (mbShow.center && mbShow.bfxItem && e.target.closest?.(".stage-wrap")) {   // Блюр-эффект «Центр»: tap the picture
+      const c = canvas(), r = c.getBoundingClientRect();
+      const cx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), cy = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+      Object.assign(mbShow.bfxItem.bfx ??= { on: true, type: "zoom", amt: 60 }, { cx: +cx.toFixed(3), cy: +cy.toFixed(3) });
+      e.stopPropagation(); e.preventDefault(); mbShow.center = false; commit(); draw(); $(`#pick-body [data-bxf="c"]`)?.click(); return;
+    }
     if (mbShow.id && !mbShow.brush && e.target.closest?.(".stage-wrap") && project?.layers?.some((x) => x.id === mbShow.id && x.mblur?.on)) {
       e.stopPropagation(); e.preventDefault(); hold = e.pointerId; mbShow.hold = true; ui.buzz?.(); draw(); return;
     }
