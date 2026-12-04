@@ -6,6 +6,17 @@ import { cutMaskAt } from "./segment.js";
 export const MAGIC_TYPES = [["even", "Ровное"], ["trail", "Шлейф"], ["rays", "Лучи"], ["edge", "Контур"], ["stroke", "Обводка"], ["haze", "Дымка"]];
 export const MAGIC_COLORS = ["#ff1f3d", "#ff7a1a", "#ffd23f", "#3df5ff", "#3d7bff", "#b84dff", "#ffffff", "#3dff7a"];
 export const MAGIC_APPEAR = [["now", "Сразу"], ["flash", "Вспышка"], ["grow", "Разгорается"]];
+/* Готовые шаблоны (owner 2026-12-05) from the reference reels watched with Gemini (docs: REFERENCE REELS 6, 8, 9):
+   Akaza's red eyes with a trail and flicker, the red->neon-blue technique glow, the white flash on the drop, a demon haze. */
+export const MAGIC_PRESETS = [
+  ["akaza", "Красный демон", { type: "trail", color: "#ff1f3d", amt: 110, size: 12, fill: 75, appear: "flash", flicker: true, pulse: false }],
+  ["neon", "Неон-синий", { type: "even", color: "#3df5ff", amt: 120, size: 16, fill: 85, appear: "grow", flicker: false, pulse: true }],
+  ["flash", "Белый удар", { type: "rays", color: "#ffffff", amt: 150, size: 12, fill: 40, appear: "flash", flicker: false, pulse: false }],
+  ["haze", "Тёмная дымка", { type: "haze", color: "#b84dff", amt: 100, size: 14, fill: 70, appear: "grow", flicker: true, pulse: false }],
+  ["gold", "Золотой контур", { type: "edge", color: "#ffd23f", amt: 120, size: 10, fill: 30, appear: "flash", flicker: false, pulse: true }],
+];
+export const MAGIC_SYMBOLS = ["✦", "★", "⚡", "✚", "✕", "◆", "♥", "☠", "十", "◎"];
+export const SYM_MODES = [["", "Нет"], ["on", "Светится на зоне"], ["shape", "Зона = символ"]];
 export const magicDefaults = () => ({ type: "even", color: "#ff1f3d", amt: 90, size: 14, fill: 60, appear: "flash", t0: 0, flicker: false, pulse: false });
 
 const rnd = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -15,7 +26,7 @@ export function magicLevel(mg, local) {
   if (d < 0) return 0;
   let k = 1;
   if (mg.appear === "flash") k = 1 + 2.2 * Math.exp(-d * 7);
-  else if (mg.appear === "grow") k = Math.min(1, d / 0.7) ** 1.5;
+  else if (mg.appear === "grow") k = 0.2 + 0.8 * Math.min(1, d / 0.7) ** 1.5;   // starts at 20 %: the line on the start still shows it
   if (mg.flicker) { const f = rnd(Math.floor(local * 20)); k *= f < 0.12 ? 0.25 : 0.8 + 0.2 * f; }
   if (mg.pulse) k *= 0.75 + 0.25 * Math.sin(local * Math.PI * 3);
   return k;
@@ -26,20 +37,21 @@ const cv = (i, w, h) => { let c = pool[i]; if (!c) c = pool[i] = document.create
 function tint(m, color, i = 1) { const [c, x] = cv(i, m.width, m.height); x.drawImage(m, 0, 0); x.globalCompositeOperation = "source-in"; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height); return c; }
 const centres = new WeakMap();
 function centre(m) {   // where the zone is (for rays): mean of the mask on a 48x27 grid
-  let r = centres.get(m); if (r) return r;
+  let r = m instanceof HTMLCanvasElement ? null : centres.get(m); if (r) return r;
   const [c, x] = cv(9, 48, 27); x.drawImage(m, 0, 0, 48, 27);
   const d = x.getImageData(0, 0, 48, 27).data; let sx = 0, sy = 0, s = 0;
   for (let i = 0; i < 48 * 27; i++) { const a = d[i * 4 + 3]; sx += (i % 48) * a; sy += Math.floor(i / 48) * a; s += a; }
   r = s ? [((sx / s + 0.5) / 48) * m.width, ((sy / s + 0.5) / 27) * m.height] : [m.width / 2, m.height / 2];
-  centres.set(m, r); return r;
+  if (typeof ImageBitmap !== "undefined" && m instanceof ImageBitmap) centres.set(m, r); return r;
 }
 
 /** Draws the magic of layer `mg` for source second `s` into ctx `c`, centred on 0,0 over a bw x bh picture box. */
 export function drawMagic(c, mg, s, local, bw, bh) {
   const lvl = magicLevel(mg, local);
   if (lvl <= 0.001) return;
-  const m = cutMaskAt(mg, s);
+  let m = cutMaskAt(mg, s);
   if (!m) return;
+  if (mg.sym?.mode && mg.sym.text) m = symbolMask(m, mg.sym, local);
   const W = m.width, H = m.height, amt = (mg.amt ?? 70) / 100, sz = Math.max(1, mg.size ?? 10), col = mg.color || "#ff1f3d";
   const A = tint(m, col, 1);
   const [G, g] = cv(2, W, H);
@@ -92,4 +104,35 @@ export function drawMagic(c, mg, s, local, bw, bh) {
   c.drawImage(G, -bw / 2, -bh / 2, bw, bh);
   if (amt * lvl > 1) { c.globalAlpha = Math.min(1, amt * lvl - 1); c.drawImage(G, -bw / 2, -bh / 2, bw, bh); }
   c.restore();
+}
+
+/* ---------- Символ (owner 2026-12-05, «клавиатуру»): a typed symbol/word/emoji rides each blob of the zone (each eye).
+   «Светится на зоне» = zone + symbol glow together; «Зона = символ» = only the symbol's shape glows (like Маска-текст). ---------- */
+const blobsOf = new WeakMap();
+function blobs(m) {   // separate parts of the zone (two eyes = two blobs): centre and size, on a 64x36 grid
+  let r = blobsOf.get(m); if (r) return r;
+  const GW = 64, GH = 36, [, x] = cv(10, GW, GH); x.drawImage(m, 0, 0, GW, GH);
+  const d = x.getImageData(0, 0, GW, GH).data, seen = new Uint8Array(GW * GH); r = [];
+  for (let i = 0; i < GW * GH; i++) {
+    if (seen[i] || d[i * 4 + 3] < 90) continue;
+    const st = [i]; seen[i] = 1; let n = 0, sx = 0, sy = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+    while (st.length) { const j = st.pop(), px = j % GW, py = (j / GW) | 0; n++; sx += px; sy += py; x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+      for (const k of [j - 1, j + 1, j - GW, j + GW]) if (k >= 0 && k < GW * GH && !seen[k] && Math.abs((k % GW) - px) <= 1 && d[k * 4 + 3] >= 90) { seen[k] = 1; st.push(k); } }
+    if (n >= 2) r.push({ x: ((sx / n + 0.5) / GW) * m.width, y: ((sy / n + 0.5) / GH) * m.height, s: Math.max((x1 - x0 + 1) / GW * m.width, (y1 - y0 + 1) / GH * m.height), n });
+  }
+  r.sort((a, b) => b.n - a.n); r = r.slice(0, 6);
+  blobsOf.set(m, r); return r;
+}
+function symbolMask(m, sym, local) {
+  const W = m.width, H = m.height, [c, x] = cv(11, W, H);
+  if (sym.mode === "on") x.drawImage(m, 0, 0);
+  x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle";
+  const k = (sym.size ?? 100) / 100;
+  for (const b of blobs(m)) {
+    const px = Math.max(6, b.s * 1.6 * k);
+    x.save(); x.translate(b.x, b.y); if (sym.spin) x.rotate(local * 2.4);
+    x.font = `900 ${px.toFixed(1)}px "Russo One", "Noto Sans JP", sans-serif`; x.fillText(String(sym.text).slice(0, 8), 0, px * 0.04);
+    x.restore();
+  }
+  return c;
 }

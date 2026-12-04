@@ -36,7 +36,7 @@ function bfxScratch(c) {
 const mbOpts = (l) => ({ max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, smooth: l.mblur.smooth ?? 2, protect: l.mblur.protect, thr: l.mblur.thr, rgb: l.mblur.rgb, edge: l.mblur.edge });
 const mbShow = { id: null, arrows: false, brush: false, hold: false };
 import { runCut, deleteCut, freeCutEngine, setCutRedraw, cutThumb, runTap, tapPrepare, tapMask, tapMaskMulti, tapForget, freeSam } from "./segment.js";
-import { MAGIC_TYPES, MAGIC_COLORS, MAGIC_APPEAR, magicDefaults } from "./magic.js";
+import { MAGIC_TYPES, MAGIC_COLORS, MAGIC_APPEAR, MAGIC_PRESETS, MAGIC_SYMBOLS, SYM_MODES, magicDefaults } from "./magic.js";
 import { lutLibrary, importCube, loadCube, forgetCube, setCubeReady } from "./luts.js";
 
 const $ = (s) => document.querySelector(s);
@@ -6752,7 +6752,7 @@ function openMagicWin(l) {
   const M = () => l.magic;
   const plural = (n) => (n % 10 === 1 && n % 100 !== 11 ? "" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "а" : "ов");
   const est = () => { if (!v) return ""; const [a, b] = cutRange(l), n = Math.ceil((b - a) * 12), sec = Math.ceil(n * 1.7); return `${n} кадр${plural(n)} · ≈ ${sec > 90 ? Math.ceil(sec / 60) + " мин" : sec + " сек"}`; };
-  const tabs = () => `<div class="mw-ch mg-tabs">${[["zone", "Зона"], ["glow", "Свечение"], ["appear", "Появление"]].map(([k, n]) => `<button data-mgt="${k}">${n}</button>`).join("")}</div>`;
+  const tabs = () => `<div class="mw-ch mg-tabs">${[["zone", "Зона"], ["glow", "Свечение"], ["sym", "Символ"], ["appear", "Появление"]].map(([k, n]) => `<button data-mgt="${k}">${n}</button>`).join("")}</div>`;
   const html = () => {
     if (run) return `<div class="trk"><div class="trk-run"><b id="cut-pc">Веду зону… 0 %</b><div class="trk-bar"><i id="cut-bar"></i></div>
       <div class="trk-meta"><span id="cut-fr">Кадр 0</span><span id="cut-eta"></span></div></div><button class="trk-stop" data-mg="stop">■ Стоп</button></div>`;
@@ -6766,7 +6766,13 @@ function openMagicWin(l) {
       <button class="cut-go" data-mg="tap"><b>Тапнуть по глазам</b><em>или любой зоне</em></button>
       <div class="mw-ch"><button data-mg="box">Рамка с клетками</button><button data-mg="body">Весь герой</button></div></div>`;
     const m = M();
+    if (magicTab === "sym") { const sy = m.sym || {}; return `<div class="mw-body cut">${tabs()}
+      <div class="mg-symrow"><input id="mg-sym" maxlength="8" placeholder="Набери символ или слово" autocomplete="off"><button data-mg="spin">Вращение</button></div>
+      <div class="mw-ch mw-scroll mg-syms">${MAGIC_SYMBOLS.map((c) => `<button data-mgs="${c}">${c}</button>`).join("")}</div>
+      <div class="mw-ch">${SYM_MODES.map(([k, n]) => `<button data-mgsm="${k}">${n}</button>`).join("")}</div>
+      <div class="cut-soft"><span>Размер символа</span><input type="range" class="range" id="mg-symsize" min="30" max="300" step="5"><em id="mg-symsize-v"></em></div></div>`; }
     if (magicTab === "glow") return `<div class="mw-body cut">${tabs()}
+      <div class="mw-ch mw-scroll mg-pre">${MAGIC_PRESETS.map(([k, n]) => `<button data-mgp="${k}">${n}</button>`).join("")}</div>
       <div class="mw-ch mw-scroll">${MAGIC_TYPES.map(([k, n]) => `<button data-mgy="${k}">${n}</button>`).join("")}</div>
       <div class="mw-sw">${MAGIC_COLORS.map((c) => `<button data-mgc="${c}" style="background:${c}" aria-label="Цвет"></button>`).join("")}<label class="mw-pick" aria-label="Свой цвет"><input type="color" data-mgcc></label></div>
       ${[["amt", "Сила", 0, 200], ["size", "Размер", 1, 40], ["fill", "Заливка", 0, 100]].map(([k, n, a, b]) => `<div class="cut-soft"><span>${n}</span><input type="range" class="range" data-mgr="${k}" min="${a}" max="${b}" step="1"><em data-mgv="${k}"></em></div>`).join("")}</div>`;
@@ -6903,6 +6909,14 @@ function openMagicWin(l) {
     b.querySelectorAll("[data-mgtool]").forEach((x) => x.classList.toggle("on", tap?.tool === x.dataset.mgtool));
     if (!m) return;
     b.querySelectorAll("[data-mgy]").forEach((x) => x.classList.toggle("on", x.dataset.mgy === m.type));
+    b.querySelectorAll("[data-mgp]").forEach((x) => { const pr = MAGIC_PRESETS.find((q) => q[0] === x.dataset.mgp)[2]; x.classList.toggle("on", Object.keys(pr).every((k) => m[k] === pr[k])); });
+    const sy = m.sym || {}, si = b.querySelector("#mg-sym");
+    if (si && document.activeElement !== si) si.value = sy.text || "";
+    b.querySelectorAll("[data-mgs]").forEach((x) => x.classList.toggle("on", x.dataset.mgs === sy.text));
+    b.querySelectorAll("[data-mgsm]").forEach((x) => x.classList.toggle("on", x.dataset.mgsm === (sy.mode || "")));
+    b.querySelector('[data-mg="spin"]')?.classList.toggle("on", !!sy.spin);
+    const ss = b.querySelector("#mg-symsize"); if (ss && document.activeElement !== ss) ss.value = sy.size ?? 100;
+    const sv2 = b.querySelector("#mg-symsize-v"); if (sv2) sv2.textContent = `${sy.size ?? 100} %`;
     b.querySelectorAll("[data-mgc]").forEach((x) => x.classList.toggle("on", x.dataset.mgc === m.color));
     b.querySelectorAll("[data-mga]").forEach((x) => x.classList.toggle("on", x.dataset.mga === m.appear));
     b.querySelector('[data-mg="flicker"]')?.classList.toggle("on", !!m.flicker);
@@ -6929,6 +6943,9 @@ function openMagicWin(l) {
       const ty = e.target.closest("[data-mgy]")?.dataset.mgy; if (ty && m) { m.type = ty; draw(); return true; }
       const co = e.target.closest("[data-mgc]")?.dataset.mgc; if (co && m) { m.color = co; draw(); return true; }
       const ap = e.target.closest("[data-mga]")?.dataset.mga; if (ap && m) { m.appear = ap; draw(); return true; }
+      const pre = e.target.closest("[data-mgp]")?.dataset.mgp; if (pre && m) { Object.assign(m, MAGIC_PRESETS.find((q) => q[0] === pre)[2]); draw(); rebuild(); commit(); return false; }
+      const sc = e.target.closest("[data-mgs]")?.dataset.mgs; if (sc && m) { m.sym = { size: 100, ...(m.sym || {}), text: sc }; if (!m.sym.mode) m.sym.mode = "on"; draw(); return true; }
+      const sm = e.target.closest("[data-mgsm]")?.dataset.mgsm; if (sm != null && m) { m.sym = { size: 100, text: "✦", ...(m.sym || {}), mode: sm }; draw(); return true; }
       const a = e.target.closest("[data-mg]")?.dataset.mg;
       const tl = e.target.closest("[data-mgtool]")?.dataset.mgtool;
       if (tl && tap) { tap.tool = tl; if (tl === "box" && !tap.box) tap.box = [0.35, 0.3, 0.65, 0.7]; if (tl === "tap") tap.box = null; rebuild(); ask(); return false; }
@@ -6946,6 +6963,7 @@ function openMagicWin(l) {
       if (a === "stop") { if (run) run.stop = true; return false; }
       if (!m) return false;
       if (a === "flicker" || a === "pulse") { m[a] = !m[a]; draw(); return true; }
+      if (a === "spin") { m.sym = { size: 100, text: "✦", mode: "on", ...(m.sym || {}) }; m.sym.spin = !m.sym.spin; draw(); return true; }
       if (a === "t0") { m.t0 = Math.max(0, Math.min(l.duration, t - l.start)); draw(); return true; }
       if (a === "off") { m.off = !m.off; draw(); rebuild(); commit(); return false; }
       if (a === "del") { if (!m.shared && !project.layers.some((x) => x.cut?.id === m.id)) deleteCut(m.id); delete l.magic; commit(); rebuild(); draw(); ui.toast("Магия убрана"); return false; }
@@ -6954,6 +6972,8 @@ function openMagicWin(l) {
     input: (e) => {
       const k = e.target.dataset.mgr; if (k && M()) { M()[k] = Number(e.target.value); const em = $(`[data-mgv="${k}"]`); if (em) em.textContent = M()[k]; draw(); return true; }
       const cc = e.target.matches?.("[data-mgcc]"); if (cc && M()) { M().color = e.target.value; draw(); return true; }
+      if (e.target.id === "mg-sym" && M()) { const m = M(); m.sym = { size: 100, ...(m.sym || {}), text: e.target.value.slice(0, 8) }; if (!m.sym.mode && m.sym.text) m.sym.mode = "on"; draw(); return true; }
+      if (e.target.id === "mg-symsize" && M()) { const m = M(); m.sym = { text: "✦", mode: "on", ...(m.sym || {}), size: Number(e.target.value) }; draw(); return true; }
       return false;
     },
     reset: () => { if (M()) Object.assign(l.magic, { type: "even", color: "#ff1f3d", amt: 90, size: 14, fill: 60, appear: "flash", flicker: false, pulse: false }); },
