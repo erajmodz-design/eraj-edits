@@ -7,7 +7,7 @@ import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } f
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
-import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt, maskList, maskOf, maskPre, removeMask, penPointsEdit } from "./keyframes.js";
+import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt, maskList, maskOf, maskPre, removeMask, penPointsEdit, setTrackCtx, frameQuad, mediaBox } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
 import { loadModel, modelInfo, modelParts, modelBones, modelClips, partPoints, onModelReady, VRM_REST } from "./model3d.js";
 import { putMedia } from "./media.js";
@@ -384,6 +384,7 @@ function draw() {
     if (src) drawMain(ctx, hit.clip, src, hit.local, W, H);
   }
   const selLayer = getLayer();
+  setTrackCtx(project.layers, project.width, project.height);   // Захват объекта
   const mattes = matteIds(project.layers);   // layers used as «Маска слоем» are not drawn themselves
   const srcOf = (l) => {
     let src = l.type === "media" ? mediaSource(layerEls.get(l.id)) : null;
@@ -526,6 +527,7 @@ function updateClock(scroll) {
   });
   if (tfItem) paintTransform(true);
   openMask._repaint?.();   // the mask frame follows the object while the line moves
+  openTrackWin._repaint?.();
   openVolume._repaint?.();
   openFlipRot._repaint?.();
   if (cvItem) { const from = currentSeg()?.from || null; if (from !== updateClock._seg) { updateClock._seg = from; renderCurves(); } }
@@ -937,7 +939,7 @@ function updateSelBar() {
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
       ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"],
       SOON("bgcut", "bgcut", "Удалить фон"), SOON("chroma", "chroma", "Хромакей"), ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
-      SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), SOON("track", "track", "Захват объекта"),
+      SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), v ? ["track", "track", "Захват объекта", layer.trk?.s?.length ? "on" : ""] : ["track", "track", "Захват объекта"],
       ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
       SOON("autosubs", "autosubs", "Автосубтитры")];
   } else {
@@ -952,7 +954,7 @@ function updateSelBar() {
     tools = [...specific, ["split", "split", "Разрезать"], ["curves", "curve", "Кривые"], ["anim", "anim", "Анимация"], ["mblur", "mblur", "Моушн-блюр"],
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ["up", "up", "Выше"], ["down", "down", "Ниже"], ...(layer.type === "media" && layer.kind !== "video" ? [["rig", "bones", "Кости"]] : []),
-      ["magic", "magic", "Колдовать", "magic"], ["mask", "mask", "Маска"], SOON("track", "track", "Захват объекта")];
+      ["magic", "magic", "Колдовать", "magic"], ["mask", "mask", "Маска"], ["track", "track", "Захват объекта", layer.pin ? "on" : ""]];
   }
   // quick row like Alight Motion: speed, cut before / cut / cut after the line, mute, ◆ key
   const it = clip || layer, isVid = it.kind === "video" || it.type === "audio";
@@ -3568,6 +3570,7 @@ async function onSelTool(e) {
   if (tool === "key") return keyframeAction();
   if (tool === "reverse" && getLayer()) return reverseTool(getLayer());
   if (tool === "mblur" && getLayer()) return openMBlurWin(getLayer());
+  if (tool === "track" && getLayer()) { const L = getLayer(); return L.type === "media" && L.kind === "video" ? openTrackWin(L) : openPinWin(L); }
   if (tool === "grid" && getLayer()) return openGridWin(getLayer());
   const qt = getLayer();
   if (qt && ["trimL", "trimR", "mute", "speed"].includes(tool)) return quickTool(tool, qt);
@@ -5260,5 +5263,232 @@ function openGridWin(it) {
       return false;
     },
     reset: () => { gridOff(it); gap = 0; },
+  });
+}
+
+/* ---------- Захват объекта (owner 2026-12-04, mock v2 approved): Точка (move/size/turn) or Плоскость (4 corners with
+   perspective), preset frames, tracking forward/back from the line with a trail and a progress bar, then the result is
+   pinned to a layer, the video's own mask or Стабилизация. No neural net: track.js + trackrun.js. ---------- */
+const TRK_SHAPE_IC = {
+  free: '<path d="M6 6L18 5L21 19L3 19Z"/>', square: '<rect x="5" y="5" width="14" height="14"/>', circle: '<circle cx="12" cy="12" r="8"/>',
+  screen: '<rect x="2.5" y="7" width="19" height="11" rx="1"/>', phone: '<rect x="7.5" y="3" width="9" height="18" rx="2"/>', face: '<ellipse cx="12" cy="12" rx="6.5" ry="8.5"/>',
+};
+/** V-local seconds where the video shows source second `st` (speed keys too). */
+function invSrc(V, st) {
+  let lo = 0, hi = V.duration || 0;
+  if (srcTime(V, hi) <= st) return hi;
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (srcTime(V, m) < st) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+async function openTrackWin(V) {
+  const { TRACK_SHAPES, presetQuad, quadAt, mergeSamples } = await import("./track.js");
+  const local = () => localOf(V), fps = project.fps;
+  const st = { phase: V.trk?.s?.length ? "attach" : "pick", mode: V.trk?.mode || "plane", shape: V.trk?.shape || "free",
+    follow: { scale: V.trk?.follow?.scale !== false, rot: V.trk?.follow?.rot !== false }, quad: null, run: null, pickL: false };
+  const ar = (V.w || 16) / (V.h || 9);
+  const curQuad = () => quadAt(V.trk, srcTime(V, local())) || presetQuad(st.shape, 0.5, 0.5, ar);
+  st.quad = curQuad();
+  /* picture geometry: parts of the video picture <-> screen px (as displayed, Стабилизация included) */
+  const geo = () => {
+    const c = canvas(), r = c.getBoundingClientRect(), wr = $(".stage-wrap").getBoundingClientRect();
+    const L = layerAt(V, local()), box = mediaBox(L, c.width, c.height), k = r.width / c.width;
+    return { cx: r.left - wr.left + L.x * c.width * k, cy: r.top - wr.top + L.y * c.height * k, rot: (L.rotation || 0) * Math.PI / 180,
+      kx: (L.sx ?? 1) * k * box.w, ky: (L.sy ?? 1) * k * box.h };
+  };
+  const toScr = (g, u, v) => { const x = (u - 0.5) * g.kx, y = (v - 0.5) * g.ky; return [g.cx + x * Math.cos(g.rot) - y * Math.sin(g.rot), g.cy + x * Math.sin(g.rot) + y * Math.cos(g.rot)]; };
+  const toUv = (g, X, Y) => { const dx = X - g.cx, dy = Y - g.cy, x = dx * Math.cos(-g.rot) - dy * Math.sin(-g.rot), y = dx * Math.sin(-g.rot) + dy * Math.cos(-g.rot); return [x / g.kx + 0.5, y / g.ky + 0.5]; };
+  let ov = $("#trk-ov");
+  if (!ov) { ov = document.createElementNS("http://www.w3.org/2000/svg", "svg"); ov.id = "trk-ov"; $(".stage-wrap").appendChild(ov); }
+  ov.classList.remove("hidden");
+  const paintOv = () => {
+    const g = geo(), q = st.phase === "pick" ? st.quad : (st.run?.quad || curQuad());
+    if (!q) { ov.innerHTML = ""; return; }
+    const P = [0, 1, 2, 3].map((i) => toScr(g, q[2 * i], q[2 * i + 1]));
+    const poly = P.map((p) => p.join(",")).join(" ");
+    let h = "";
+    if (V.trk?.s?.length > 1 || st.run) {   // the trail: where the frame's centre went
+      const S = st.run ? st.run.samples : V.trk.s, pts = S.map((s) => toScr(g, (s[1] + s[3] + s[5] + s[7]) / 4, (s[2] + s[4] + s[6] + s[8]) / 4));
+      if (pts.length > 1) h += `<polyline points="${pts.map((p) => p.join(",")).join(" ")}" class="trk-trail"/>`;
+    }
+    const lerp = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+    if (st.shape === "circle" || st.shape === "face") {   // the oval inside the frame, bent with it
+      const pts = []; for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2, u = 0.5 + 0.5 * Math.cos(a), v = 0.5 + 0.5 * Math.sin(a);
+        pts.push(lerp(lerp(P[0], P[1], u), lerp(P[3], P[2], u), v)); }
+      h += `<polygon points="${pts.map((p) => p.join(",")).join(" ")}" class="trk-oval"/>`;
+    }
+    h += `<polygon points="${poly}" class="trk-q"/>`;
+    if (st.mode === "plane") for (let i = 1; i < 4; i++) {   // the grid (owner: «похожий на сетку»)
+      const f = i / 4, a = lerp(P[0], P[1], f), b = lerp(P[3], P[2], f), c = lerp(P[0], P[3], f), d = lerp(P[1], P[2], f);
+      h += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" class="trk-g"/><line x1="${c[0]}" y1="${c[1]}" x2="${d[0]}" y2="${d[1]}" class="trk-g"/>`;
+    } else { const c = P.reduce((s, p) => [s[0] + p[0] / 4, s[1] + p[1] / 4], [0, 0]); h += `<path d="M${c[0] - 7} ${c[1]}h14M${c[0]} ${c[1] - 7}v14" class="trk-x"/>`; }
+    if (st.phase === "pick") h += P.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="8" class="trk-h"/><circle cx="${p[0]}" cy="${p[1]}" r="22" class="trk-hit" data-c="${i}"/>`).join("");
+    else h += P.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" class="trk-d"/>`).join("");
+    ov.innerHTML = h;
+  };
+  /* fingers on the frame: a corner, or the whole frame */
+  let drag = null;
+  ov.onpointerdown = (e) => {
+    if (st.phase !== "pick") return;
+    e.stopPropagation(); ov.setPointerCapture(e.pointerId);
+    const wr = $(".stage-wrap").getBoundingClientRect(), X = e.clientX - wr.left, Y = e.clientY - wr.top, g = geo();
+    const c = e.target.dataset?.c;
+    drag = c != null ? { c: Number(c) } : { move: true, uv0: toUv(g, X, Y), q0: st.quad.slice() };
+  };
+  ov.onpointermove = (e) => {
+    if (!drag) return;
+    e.stopPropagation();
+    const wr = $(".stage-wrap").getBoundingClientRect(), [u, v] = toUv(geo(), e.clientX - wr.left, e.clientY - wr.top), q = st.quad;
+    if (drag.move) { const du = u - drag.uv0[0], dv = v - drag.uv0[1]; st.quad = drag.q0.map((x, i) => x + (i % 2 ? dv : du)); }
+    else if (st.shape === "free") { q[2 * drag.c] = u; q[2 * drag.c + 1] = v; }
+    else {   // preset frames stay a rectangle: the opposite corner holds
+      const o = (drag.c + 2) % 4, ou = q[2 * o], ovv = q[2 * o + 1], x0 = Math.min(u, ou), x1 = Math.max(u, ou), y0 = Math.min(v, ovv), y1 = Math.max(v, ovv);
+      st.quad = [x0, y0, x1, y0, x1, y1, x0, y1];
+      drag.c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].findIndex(([a, b]) => Math.abs(a - u) < 1e-9 && Math.abs(b - v) < 1e-9);
+      if (drag.c < 0) drag.c = 2;
+    }
+    paintOv();
+  };
+  ov.onpointerup = ov.onpointercancel = () => { drag = null; };
+  const layerName = (l) => l.type === "text" ? `Текст «${String(l.text || "").slice(0, 14)}»` : { media: l.kind === "video" ? "Видео" : "Фото", shape: "Фигура", shape3d: "3D-объект", model3d: "3D-модель" }[l.type] || "Слой";
+  const others = () => project.layers.filter((l) => l.id !== V.id && l.type !== "audio");
+  const trkMask = () => maskList(V).findIndex((m) => m.trk);
+  const ICS = (k) => `<svg viewBox="0 0 24 24">${TRK_SHAPE_IC[k]}</svg>`;
+  const html = () => {
+    if (st.phase === "run") return `<div class="trk"><div class="trk-run"><b id="trk-pc">Захват… 0 %</b><div class="trk-bar"><i id="trk-bar"></i></div>
+      <div class="trk-meta"><span id="trk-fr">Кадр 0</span><span id="trk-eta"></span></div></div><button class="trk-stop" data-tg="stop">■ Стоп</button></div>`;
+    if (st.phase === "attach") {
+      const pinned = others().filter((l) => l.pin?.id === V.id).length, mi = trkMask() >= 0, sb = !!V.trk?.stab;
+      return `<div class="trk"><div class="trk-list">
+        <button data-ta="layer" class="${pinned ? "on" : ""}"><i style="background:#4b2a30"></i><b>Слой</b><em>${pinned ? `прицеплено: ${pinned}` : "выбрать"} ›</em></button>
+        <div class="trk-layers ${st.pickL ? "" : "hidden"}" id="trk-layers"></div>
+        <button data-ta="mask" class="${mi ? "on" : ""}"><i style="background:#2b3644"></i><b>Маска</b><em>${mi ? "едет за объектом" : "маска видео поедет"}</em></button>
+        <button data-ta="stab" class="${sb ? "on" : ""}"><i style="background:#233f3e"></i><b>Стабилизация</b><em>${sb ? "включена" : "объект стоит на месте"}</em></button>
+      </div><button class="trk-edit" data-ta="edit">‹ Поправить рамку и захватить ещё</button></div>`;
+    }
+    return `<div class="trk"><span class="mw-l">Что ловить</span>
+      <div class="mw-ch"><button data-tm="point" class="${st.mode === "point" ? "on" : ""}">Точка</button><button data-tm="plane" class="${st.mode === "plane" ? "on" : ""}">Плоскость (сетка)</button></div>
+      <span class="mw-l">Форма рамки</span>
+      <div class="trk-shapes">${TRACK_SHAPES.map(([k, n]) => `<button data-ts="${k}" class="${st.shape === k ? "on" : ""}"><i>${ICS(k)}</i><span>${n}</span></button>`).join("")}</div>
+      ${st.mode === "point" ? `<span class="mw-l">Следить за</span><div class="mw-ch"><button class="on" data-tf="pos">Сдвиг</button><button data-tf="scale" class="${st.follow.scale ? "on" : ""}">Размер</button><button data-tf="rot" class="${st.follow.rot ? "on" : ""}">Поворот</button></div>` : ""}
+      <div class="trk-go"><button data-tg="back">◀ Назад</button><button data-tg="fwd" class="main">Захватить ▶</button></div></div>`;
+  };
+  let shown = "";
+  const paintBody = (b) => {
+    const h = html();
+    if (h !== shown) {
+      shown = h; b.querySelector(".trk")?.remove(); b.insertAdjacentHTML("beforeend", h);
+      const box = b.querySelector("#trk-layers");
+      if (box) others().forEach((l) => { const x = document.createElement("button"); x.dataset.tl = l.id; x.className = l.pin?.id === V.id ? "on" : ""; x.textContent = layerName(l); box.appendChild(x); });   // names only as textContent
+      if (box && !others().length) box.innerHTML = '<p class="mk-hint">Добавь текст, фото или фигуру — и прицепи сюда</p>';
+      requestAnimationFrame(() => { const h2 = $("#sheet-pick .sheet")?.offsetHeight; if (h2) { $("#screen-editor").style.setProperty("--mk-h", `${h2}px`); fitStage(); renderTimeline(); paintOv(); } });
+    }
+    paintOv();
+  };
+  const go = async (dir) => {
+    const s0 = srcTime(V, local()), end = dir > 0 ? srcTime(V, V.duration) : srcTime(V, 0);
+    if (Math.abs(end - s0) < 1 / fps) return ui.toast(dir > 0 ? "Линия в конце видео: поставь её раньше" : "Линия в начале видео");
+    const same = V.trk?.s?.length && V.trk.mode === st.mode && V.trk.shape === st.shape;
+    const t0Local = local(), started = performance.now();
+    st.phase = "run"; st.run = { quad: st.quad, samples: [], stop: false }; shown = ""; paintBody($("#pick-body"));
+    let lastSeek = 0;
+    try {
+      const { runTrack } = await import("./trackrun.js");
+      const res = await runTrack(V.mediaId, { from: s0, to: end, quad: st.quad, plane: st.mode === "plane", stop: () => st.run?.stop,
+        onStep: ({ t: ts, quad, p }) => {
+          if (!st.run) return;
+          if (quad) { st.run.quad = quad; st.run.samples.push([ts, ...quad]); }
+          const pc = Math.round(p * 100), el = $("#trk-pc");
+          if (el) { el.textContent = `Захват… ${pc} %`; $("#trk-bar").style.width = `${pc}%`; $("#trk-fr").textContent = `Кадр ${st.run.samples.length}`;
+            const left = p > 0.05 ? ((performance.now() - started) / p) * (1 - p) / 1000 : 0; $("#trk-eta").textContent = left ? `≈ ${Math.ceil(left)} сек` : ""; }
+          const now = performance.now();
+          if (quad && now - lastSeek > 140) { lastSeek = now; seek(V.start + invSrc(V, ts), { scroll: true }); }
+          paintOv();
+        } });
+      if (res.flat) { st.phase = "pick"; shown = ""; paintBody($("#pick-body")); return ui.toast("Мало деталей в рамке: возьми место с узором, буквами или краями"); }
+      if (res.samples.length > 1) {
+        V.trk = { ...(V.trk || {}), mode: st.mode, shape: st.shape, follow: { ...st.follow }, s: same ? mergeSamples(V.trk.s, res.samples) : res.samples, t0: same ? V.trk.t0 ?? t0Local : t0Local };
+        commit();
+      }
+      const lostAt = res.lost ? res.at : null;
+      st.run = null;
+      if (lostAt != null) {
+        await seek(V.start + invSrc(V, lostAt)); st.quad = curQuad(); st.phase = "pick";
+        ui.toast(`Потерял объект на ${fmtTime(V.start + invSrc(V, lostAt))}: поправь рамку и нажми «Захватить»`);
+      } else st.phase = V.trk?.s?.length ? "attach" : "pick";
+    } catch (err) {
+      console.warn("track failed", err); st.run = null; st.phase = "pick";
+      ui.toast("Не получилось прочитать кадры этого видео");
+    }
+    shown = ""; paintBody($("#pick-body")); draw(); renderTimeline(); renderKeyMarks();
+  };
+  openMkWindow(V, {
+    title: "Захват объекта",
+    html: "",
+    paint: paintBody,
+    row: (bar) => {   // the tracked part of the video on its row
+      const S = V.trk?.s; if (!S?.length) return "";
+      const w = bar.clientWidth, a = invSrc(V, S[0][0]) / (V.duration || 1), b = invSrc(V, S[S.length - 1][0]) / (V.duration || 1);
+      return `<i class="trk-band" style="left:${a * w}px;width:${Math.max(2, (b - a) * w)}px"></i>`;
+    },
+    reset: () => {   // Сброс: the track and everything riding it
+      for (const l of project.layers) if (l.pin?.id === V.id) delete l.pin;
+      const i = trkMask(); if (i >= 0) removeMask(V, i);
+      delete V.trk; st.phase = "pick"; st.quad = curQuad(); shown = "";
+    },
+    click: (e) => {
+      const d = e.target.closest("[data-tm],[data-ts],[data-tf],[data-tg],[data-ta],[data-tl]")?.dataset;
+      if (!d) return false;
+      if (d.tm) { st.mode = d.tm; return true; }
+      if (d.ts) { const q = st.quad, cx = (q[0] + q[2] + q[4] + q[6]) / 4, cy = (q[1] + q[3] + q[5] + q[7]) / 4; st.shape = d.ts; st.quad = presetQuad(d.ts, cx, cy, ar); return true; }
+      if (d.tf && d.tf !== "pos") { st.follow[d.tf] = !st.follow[d.tf]; if (V.trk) V.trk.follow = { ...st.follow }; return true; }
+      if (d.tg === "fwd" || d.tg === "back") { go(d.tg === "fwd" ? 1 : -1); return false; }
+      if (d.tg === "stop") { if (st.run) st.run.stop = true; return false; }
+      if (d.ta === "edit") { st.phase = "pick"; st.quad = curQuad(); return true; }
+      if (d.ta === "layer") { st.pickL = !st.pickL; shown = ""; return true; }
+      if (d.tl) {
+        const l = project.layers.find((x) => x.id === d.tl); if (!l) return false;
+        if (l.pin?.id === V.id) { delete l.pin; ui.toast("Отцеплено"); }
+        else { l.pin = { id: V.id, mode: V.trk.mode, t0: t }; ui.toast(V.trk.mode === "plane" ? "Слой лёг в сетку" : "Слой едет за объектом"); }
+        shown = ""; return true;
+      }
+      if (d.ta === "mask") {
+        const i = trkMask();
+        if (i >= 0) { removeMask(V, i); return true; }
+        const q = curQuad(), bx = V.w || 16, by = V.h || 9, base = Math.min(bx, by);   // box parts; the box has the picture's shape
+        const cx = (q[0] + q[2] + q[4] + q[6]) / 4 - 0.5, cy = (q[1] + q[3] + q[5] + q[7]) / 4 - 0.5;
+        const len = (i1, i2) => Math.hypot((q[2 * i2] - q[2 * i1]) * bx, (q[2 * i2 + 1] - q[2 * i1 + 1]) * by);
+        const rot = Math.atan2((q[3] - q[1]) * by, (q[2] - q[0]) * bx) * 180 / Math.PI;
+        const round = st.shape === "circle" || st.shape === "face";
+        const m = { type: st.shape === "free" || V.trk.mode === "plane" ? "pen" : round ? "circle" : "rect", mode: "add", x: cx, y: cy, w: len(0, 1) / base, h: len(1, 2) / base, rot,
+          feather: 0, round: 0, op: 100, exp: 0, invert: false, bz: 1, pts: [0, 1, 2, 3].map((k) => [q[2 * k] - 0.5 - cx, q[2 * k + 1] - 0.5 - cy, 0, 0]),
+          trk: { mode: V.trk.mode, t0: local(), shape: st.shape } };
+        if (m.type === "pen") { m.rot = 0; m.w = 0.6; m.h = 0.6; }
+        if (!V.mask) V.mask = m; else (V.masks ??= []).push(m);
+        ui.toast("Маска едет за объектом");
+        return true;
+      }
+      if (d.ta === "stab") { V.trk.stab = !V.trk.stab; if (V.trk.stab) V.trk.zoom ??= 1.1; return true; }
+      return false;
+    },
+  });
+  const sheet = $("#sheet-pick"), prevHide = sheet._onHide;
+  sheet._onHide = () => { if (st.run) st.run.stop = true; ov.classList.add("hidden"); ov.innerHTML = ""; openTrackWin._repaint = null; prevHide?.(); };
+  openTrackWin._repaint = paintOv;
+}
+/** Захват объекта on a text, photo or shape: pin it to a video that already has a track. */
+function openPinWin(L) {
+  const vids = project.layers.filter((v) => v.id !== L.id && v.trk?.s?.length);
+  if (!vids.length) return ui.toast("Сначала сделай «Захват объекта» на видео, потом прицепи сюда");
+  openMkWindow(L, {
+    title: "Прицепить к захвату",
+    html: `<div class="trk"><div class="trk-layers" id="trk-vids"></div><p class="mk-hint">Плоскость: слой ляжет в сетку. Точка: поедет, вырастет и повернётся за объектом</p></div>`,
+    paint: (b) => { const box = b.querySelector("#trk-vids"); box.innerHTML = "";
+      vids.forEach((v, i) => { const x = document.createElement("button"); x.dataset.tv = v.id; x.className = L.pin?.id === v.id ? "on" : "";
+        x.textContent = `Видео ${i + 1} · ${v.trk.mode === "plane" ? "сетка" : "точка"}`; box.appendChild(x); }); },
+    click: (e) => { const id = e.target.closest("[data-tv]")?.dataset.tv; if (!id) return false;
+      const v = vids.find((x) => x.id === id);
+      if (L.pin?.id === id) delete L.pin; else L.pin = { id, mode: v.trk.mode, t0: t };
+      return true; },
+    reset: () => { delete L.pin; },
   });
 }

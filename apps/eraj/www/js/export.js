@@ -10,7 +10,7 @@ import { TEXT_FONTS, fontCss } from "./layers.js";
 import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
 import { drawLayer, drawMain, layerActive, mbOn, mbWindow, mbK, drawLayerMB, matteIds, drawMatted } from "./layers.js";
 import { flowBlur } from "./flowblur.js";
-import { srcTime, getProp } from "./keyframes.js";
+import { srcTime, getProp, setTrackCtx } from "./keyframes.js";
 import { loadModel } from "./model3d.js";
 import { soundVol, volChanges } from "./volume.js";
 import { isNative, Filesystem, Media, Share } from "./native.js";
@@ -410,6 +410,7 @@ async function render(p, o, onProgress) {
         } else if (l.type === "media") src = await bitmap(l.mediaId);
         srcs.set(l.id, src);   // one frame per stream per frame: pictures first, drawing after (a matte needs its picture)
       }
+      setTrackCtx(layers, width, height);   // Захват объекта: pinned layers find their video
       for (const l of layers) {
         if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
         const m = l.matte?.id && layers.find((x) => x.id === l.matte.id && x.id !== l.id);

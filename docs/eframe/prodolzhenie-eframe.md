@@ -22,6 +22,16 @@ video: in the shader), Края Тянуть/Отразить (video mode, То�
 NOTE: a session on 2026-12-04 first worked from stale main (0.20.9) and redid the mask; that duplicate is kept only in
 history (merged with -s ours), the tree is 0.21.4 + this.
 
+## ЗАХВАТ ОБЪЕКТА (built 2026-12-04, not in an APK yet)
+Mock v2 approved (owner: presets + no empty space). Code: `www/js/track.js` (Shi-Tomasi points + pyramidal Lucas-Kanade with
+forward-backward check + RANSAC similarity/homography; tested: synthetic perspective <1.2 px error over 40 frames, real guitar
+clip 105 frames), `www/js/trackrun.js` (frames via mediabunny at 480 px, forward or back from the line, Стоп),
+`keyframes.js` applyTrack (V.trk samples in picture parts per SOURCE second; L.pin = layer rides it: point = move/size/turn,
+plane = drawn into the 4 corners (drawTransformed t.quad, mesh 10x10); mask.trk = the video's own mask rides it; trk.stab =
+Стабилизация with zoom 1.1), `editor.js` openTrackWin / openPinWin (tile on video rows; on text/photo/shape = pin to a tracked
+video). Browser test: 120 frames tracked, text pinned in the grid, mask follows, stab keeps the centre within ~1 % of the frame.
+No neural net needed (owner asked). Next: owner's «собрать APK?», then the EFFECTS screen.
+
 ## REFERENCE REELS Eframe must be able to make (owner 2026-12-04, «запомни эти ролики, их тоже нужно добавить»)
 1. instagram.com/reel/DfaIlIUufq4 (car meet, UFX): beat cuts, speed ramps, punch zooms with blur, whip moves, shake.
 2. instagram.com/reel/DZpQ_T9tmRV (Lamborghini Temerario): speed ramps, white flashes, zoom blur, whip pans, wheel close-ups.

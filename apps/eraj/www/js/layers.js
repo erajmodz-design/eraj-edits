@@ -7,6 +7,7 @@ import { transformAt, layerAt, maskList, getProp, scaleKey } from "./keyframes.j
 import { drawRigged } from "./rig.js";
 import { renderModel } from "./model3d.js";
 import { applyGL, needsGL } from "./glfx.js";
+import { squareTo, homApply } from "./track.js";
 
 export const TEXT_STYLES = [
   { id: "classic", name: "Классика" },
@@ -198,6 +199,25 @@ export function drawTransformed(ctx, w, h, t, W, paint) {
     else inner(c);
     if (b && b.w) { const lw = b.w * W / 720; c.save(); c.lineWidth = lw; c.strokeStyle = b.c || "#fff"; c.beginPath(); c.roundRect(-w / 2 + lw / 2, -h / 2 + lw / 2, w - lw, h - lw, b.r ? Math.min(w, h) * b.r / 100 : 0); c.stroke(); c.restore(); }
   };
+  if (t.quad) {   // Захват объекта, Плоскость: the flat layer is pinned into the tracked 4 corners with perspective
+    const a0 = ctx.globalAlpha; ctx.restore(); ctx.save(); ctx.globalAlpha = a0; if (t.blend) ctx.globalCompositeOperation = t.blend;
+    const cw = Math.max(2, Math.min(2048, Math.ceil(w))), ch = Math.max(2, Math.min(2048, Math.ceil(h)));
+    tmp3d ??= document.createElement("canvas");
+    if (tmp3d.width !== cw || tmp3d.height !== ch) { tmp3d.width = cw; tmp3d.height = ch; }
+    const tc = tmp3d.getContext("2d");
+    tc.setTransform(1, 0, 0, 1, 0, 0); tc.clearRect(0, 0, cw, ch); tc.translate(cw / 2, ch / 2); tc.scale(cw / w, ch / h);
+    paint(tc);
+    const Hm = squareTo(t.quad);
+    if (Hm) {
+      const N = 10, P = (i, j) => homApply(Hm, i / N, j / N);
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        const s00 = [(i * cw) / N, (j * ch) / N], s10 = [((i + 1) * cw) / N, (j * ch) / N], s01 = [(i * cw) / N, ((j + 1) * ch) / N], s11 = [((i + 1) * cw) / N, ((j + 1) * ch) / N];
+        drawTri(ctx, tmp3d, s00, s10, s11, P(i, j), P(i + 1, j), P(i + 1, j + 1));
+        drawTri(ctx, tmp3d, s00, s11, s01, P(i, j), P(i + 1, j + 1), P(i, j + 1));
+      }
+    }
+    ctx.restore(); return;
+  }
   if (!has3d) { paint(ctx); ctx.restore(); return; }
   // 3D tilt: render flat, then map a mesh with perspective
   const cw = Math.max(2, Math.min(2048, Math.ceil(w))), ch = Math.max(2, Math.min(2048, Math.ceil(h)));
@@ -264,6 +284,7 @@ export function drawLayer(ctx, l, W, H, t, source) {
   drawTransformed(ctx, box.w, box.h, {
     x: l.x * W + st.dx * W, y: l.y * H + st.dy * H, rotation: (l.rotation || 0) + st.rot, scale: st.scale,
     skewX: l.skewX, skewY: l.skewY, rotX: l.rotX, rotY: l.rotY, z: l.z, sx: l.sx, sy: l.sy, alpha: (l.opacity ?? 1) * st.alpha * fadeK(l, t - l.start, l.duration), ...look(l),
+    quad: l._quad && l._quad.map((v, i) => v * (i % 2 ? H : W)),
   }, W, (c0) => {
    const paint = (c) => {
     if (l.type === "text" || l.type === "shape") c.filter = filterOf(l.adjust, W);   // Фильтры / Настроить on text and shapes too (owner)

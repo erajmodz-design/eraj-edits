@@ -2092,3 +2092,43 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .spc-tog { height: 26px; padding: 0 12px; border-radius: 13px; background: #e6cfa2; color: #1b1813; font: 500 11.5px Roboto, system-ui, sans-serif; transition: background-color .2s, color .2s; }
 .spc-tog.del { background: #222329; color: #e0675a; }
 .spc-g .spc-now { stroke: #f3efe4; stroke-width: 2; }
+/* Захват объекта (owner 2026-12-04) */
+#trk-ov { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 60; overflow: hidden; touch-action: none; }
+#trk-ov.hidden { display: none; }
+#trk-ov .trk-q { fill: #e2c99c1f; stroke: #e2c99c; stroke-width: 1.6; pointer-events: none; }
+#trk-ov .trk-oval { fill: none; stroke: #e2c99ccc; stroke-width: 1.4; pointer-events: none; }
+#trk-ov .trk-g { stroke: #e2c99c8c; stroke-width: .8; pointer-events: none; }
+#trk-ov .trk-x { stroke: #e2c99c; stroke-width: 1.6; pointer-events: none; }
+#trk-ov .trk-h { fill: #f3efe4; stroke: #0e0f12; stroke-width: 1.5; pointer-events: none; }
+#trk-ov .trk-d { fill: #f3efe4; pointer-events: none; }
+#trk-ov .trk-hit { fill: transparent; stroke: none; }
+#trk-ov .trk-trail { fill: none; stroke: #d8bd8a; stroke-width: 2; stroke-dasharray: 1 5; stroke-linecap: round; pointer-events: none; }
+.trk { display: flex; flex-direction: column; gap: 8px; padding: 6px 16px 14px; }
+.trk .mw-l { color: #928a7d; font-size: 11px; margin: 2px 2px -2px; }
+.trk .mw-ch button { height: 32px; border-radius: 16px; }
+.trk-shapes { display: flex; gap: 5px; justify-content: space-between; }
+.trk-shapes button { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 52px; color: #b5ad9f; font: 400 10.5px Roboto, system-ui, sans-serif; transition: color .18s, scale .12s; }
+.trk-shapes i { width: 46px; height: 38px; border-radius: 10px; background: #222329; display: grid; place-items: center; transition: background-color .18s; }
+.trk-shapes svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.trk-shapes button.on { color: #f3efe4; }
+.trk-shapes button.on i { background: #e6cfa2; color: #1b1813; }
+.trk-go { display: flex; gap: 8px; margin-top: 2px; }
+.trk-go button { flex: 1; height: 42px; border-radius: 21px; background: #24252b; color: #f3efe4; font: 500 14px Roboto, system-ui, sans-serif; transition: background-color .18s, scale .12s; }
+.trk-go button.main { flex: 1.6; background: #e6cfa2; color: #1b1813; }
+.trk-run b { font: 500 15px Roboto, system-ui, sans-serif; }
+.trk-bar { height: 6px; border-radius: 3px; background: #24252b; overflow: hidden; margin: 10px 0 6px; }
+.trk-bar i { display: block; height: 100%; width: 0; background: #d8bd8a; transition: width .15s linear; }
+.trk-meta { display: flex; justify-content: space-between; color: #b5ad9f; font-size: 12px; }
+.trk-stop { height: 42px; border-radius: 21px; background: #24252b; color: #e0675a; font: 500 14px Roboto, system-ui, sans-serif; }
+.trk-list { display: flex; flex-direction: column; gap: 7px; }
+.trk-list > button { display: flex; align-items: center; gap: 10px; height: 46px; border-radius: 12px; background: #1c1d22; padding: 0 12px; color: #f3efe4; text-align: left; transition: background-color .18s, box-shadow .18s, scale .12s; }
+.trk-list > button i { width: 10px; height: 10px; border-radius: 5px; flex: 0 0 auto; }
+.trk-list > button b { flex: 1; font: 500 14px Roboto, system-ui, sans-serif; }
+.trk-list > button em { color: #928a7d; font: normal 12px Roboto, system-ui, sans-serif; }
+.trk-list > button.on { box-shadow: inset 0 0 0 1.5px #e6cfa2; }
+.trk-layers { display: flex; flex-wrap: wrap; gap: 6px; }
+.trk-layers button { height: 32px; padding: 0 12px; border-radius: 16px; background: #222329; color: #b5ad9f; font: 500 12px Roboto, system-ui, sans-serif; }
+.trk-layers button.on { background: #e6cfa2; color: #1b1813; }
+.trk-layers.hidden { display: none; }
+.trk-edit { height: 36px; border-radius: 18px; color: #b5ad9f; font: 500 13px Roboto, system-ui, sans-serif; }
+.mw-row .trk-band, .trk-band { position: absolute; bottom: 3px; height: 3px; border-radius: 2px; background: #d8bd8a; }

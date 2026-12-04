@@ -1,3 +1,4 @@
+import { quadAt, fitSim, simApply, squareTo, homApply } from "./track.js";
 /* Transform properties and keyframes for clips and layers.
    Clips keep their transform in clip.tf; layers keep x/y/scale|size/rotation/opacity/skew/3D on themselves.
    item.kf = { prop: [{ t, v, e? }] } — t in seconds from the item's start, e = cubic Bézier [x1, y1, x2, y2]
@@ -150,8 +151,12 @@ export function transformAt(item, local) {
   return out;
 }
 
-/** A layer copy with keyframed values baked in, for drawing and hit-testing. */
+/** A layer copy with keyframed values baked in (and Захват объекта applied), for drawing and hit-testing. */
 export function layerAt(l, local) {
+  const out = keyedAt(l, local);
+  return TRK.layers && (l.pin || l.trk?.stab || maskList(l).some((m) => m.trk)) ? applyTrack(out === l ? { ...l } : out, l, local) : out;
+}
+function keyedAt(l, local) {
   if (!l.kf && !l.bk) return l;
   const out = { ...l, ...transformAt(l, local) };
   const has = (p) => l.kf?.[p]?.length || l.bk?.[p]?.length;
@@ -350,4 +355,84 @@ export function removeMask(item, i) {
   if (!item.mask) delete item.mask;
   if (item.kf && !Object.keys(item.kf).length) delete item.kf;
   if (item.bk && !Object.keys(item.bk).length) delete item.bk;
+}
+
+/* ---------- Захват объекта (owner 2026-12-04): what follows a tracked video ----------
+   V.trk = { mode: "point"|"plane", shape, follow: { scale, rot }, s: samples (track.js), stab, t0 }
+   L.pin = { id: V.id, mode, t0: project seconds when pinned, follow }   — a layer rides the tracked object
+   mask.trk = { mode, t0: V-local seconds, shape }                       — the video's own mask rides it
+   The editor tells which layers exist and the frame shape (setTrackCtx); sizes here are in a 1000-wide frame. */
+const TRK = { layers: null, W: 1000, H: 1000 };
+export function setTrackCtx(layers, w, h) { TRK.layers = layers; TRK.W = 1000; TRK.H = (1000 * (h || 1)) / (w || 1); }
+export function mediaBox(l, W = TRK.W, H = TRK.H) {
+  if (l.fit && l.w && l.h) { const k = (l.fit === "cover" ? Math.max(W / l.w, H / l.h) : Math.min(W / l.w, H / l.h)) * (l.scale ?? 1); return { w: l.w * k, h: l.h * k }; }
+  const w = (l.scale ?? 1) * W; return { w, h: (w * (l.h || 1)) / (l.w || 1) };
+}
+/** Tracked quad of video V at V-local seconds, in box px around the box centre (unturned). */
+function boxQuad(V, vl, box) {
+  const q = quadAt(V.trk, srcTime(V, vl));
+  return q && q.map((v, i) => (v - 0.5) * (i % 2 ? box.h : box.w));
+}
+/** The same quad in frame px (1000-wide), with V's position, turn and size at that moment. */
+export function frameQuad(V, vl, withStab = true) {
+  const VL = withStab ? layerAt(V, vl) : keyedAt(V, vl), box = mediaBox(VL), q = boxQuad(V, vl, box);
+  if (!q) return null;
+  const r = ((VL.rotation || 0) * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r), sx = VL.sx ?? 1, sy = VL.sy ?? 1;
+  const cx = (VL.x ?? 0.5) * TRK.W, cy = (VL.y ?? 0.5) * TRK.H;
+  return q.map((v, i) => i % 2 ? cy + q[i - 1] * sx * s + v * sy * c : cx + v * sx * c - q[i + 1] * sy * s);
+}
+function simFlags(A, B, f = {}) {   // similarity A -> B; Сдвиг is always on, Размер / Поворот can be off
+  const S = fitSim(A, B), s = f.scale === false ? 1 : S.s, ang = f.rot === false ? 0 : S.ang;
+  const n = A.length / 2; let ax = 0, ay = 0, bx = 0, by = 0;
+  for (let i = 0; i < n; i++) { ax += A[2 * i]; ay += A[2 * i + 1]; bx += B[2 * i]; by += B[2 * i + 1]; }
+  ax /= n; ay /= n; bx /= n; by /= n;
+  const a = s * Math.cos(ang), b = s * Math.sin(ang);
+  return { a, b, s, ang, tx: bx - a * ax + b * ay, ty: by - b * ax - a * ay };
+}
+const ellipsePts = (q, n = 16) => { const H = squareTo(q); return Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; return homApply(H, 0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a)); }); };
+function applyTrack(out, l, local) {
+  const sk = scaleKey(l);
+  if (l.trk?.stab && l.trk.s?.length) {   // Стабилизация: the video moves against the object so it stays where it was at t0
+    const box = mediaBox(out), qt = boxQuad(l, local, box), q0 = boxQuad(l, l.trk.t0 ?? 0, box);
+    if (qt && q0) {
+      const S = simFlags(qt, q0, l.trk.follow), r = ((out.rotation || 0) * Math.PI) / 180;
+      out.x = (out.x ?? 0.5) + (S.tx * Math.cos(r) - S.ty * Math.sin(r)) * (out.sx ?? 1) / TRK.W;
+      out.y = (out.y ?? 0.5) + (S.tx * Math.sin(r) + S.ty * Math.cos(r)) * (out.sy ?? 1) / TRK.H;
+      out.rotation = (out.rotation || 0) + (S.ang * 180) / Math.PI;
+      out[sk] = (out[sk] ?? 1) * S.s * (l.trk.zoom || 1);
+    }
+  }
+  if (l.pin) {   // a layer riding another video's tracked object
+    const V = TRK.layers.find((x) => x.id === l.pin.id && x !== l);
+    if (V?.trk?.s?.length) {
+      const T = (l.start || 0) + local, qt = frameQuad(V, T - V.start), q0 = frameQuad(V, l.pin.t0 - V.start);
+      if (qt && q0) {
+        if (l.pin.mode === "plane") out._quad = (V.trk.shape === "circle" || V.trk.shape === "face" ? qt : qt).map((v, i) => v / (i % 2 ? TRK.H : TRK.W));
+        else {
+          const S = simFlags(q0, qt, l.pin.follow || V.trk.follow), p = simApply(S, (out.x ?? 0.5) * TRK.W, (out.y ?? 0.5) * TRK.H);
+          out.x = p[0] / TRK.W; out.y = p[1] / TRK.H;
+          out.rotation = (out.rotation || 0) + (S.ang * 180) / Math.PI;
+          out[sk] = (out[sk] ?? 1) * S.s;
+        }
+      }
+    }
+  }
+  const ms = maskList(out);
+  if (ms.some((m) => m.trk) && l.trk?.s?.length) {   // the video's own mask rides its tracked object
+    const box = mediaBox(keyedAt(l, local)), qt = boxQuad(l, local, box);
+    const moved = ms.map((m) => {
+      if (!m.trk || !qt) return m;
+      if (m.trk.mode === "plane") {
+        const P = m.trk.shape === "circle" || m.trk.shape === "face" ? ellipsePts(qt) : [[qt[0], qt[1]], [qt[2], qt[3]], [qt[4], qt[5]], [qt[6], qt[7]]];
+        return { ...m, type: "pen", bz: 1, x: 0, y: 0, rot: 0, exp: 0, pts: P.map(([x, y]) => [x / box.w, y / box.h, 0, 0]) };
+      }
+      const q0 = boxQuad(l, m.trk.t0 ?? 0, box);
+      if (!q0) return m;
+      const S = simFlags(q0, qt, l.trk.follow), p = simApply(S, (m.x || 0) * box.w, (m.y || 0) * box.h);
+      return { ...m, x: p[0] / box.w, y: p[1] / box.h, rot: (m.rot || 0) + (S.ang * 180) / Math.PI, w: (m.w ?? 0.6) * S.s, h: (m.h ?? 0.6) * S.s,
+        ...(m.type === "pen" ? { pts: (m.pts || []).map((p) => p.map((v) => v * S.s)) } : {}) };
+    });
+    out.mask = moved[0]; out.masks = moved.slice(1);
+  }
+  return out;
 }
