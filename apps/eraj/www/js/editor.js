@@ -3841,13 +3841,15 @@ function openTextStyles(layer) {
     html: `<div class="ts-win"><div class="tarc ts-styles"></div>
       <div class="tf-fonts ts-fonts"></div>
       <div class="ts-l">По кругу</div><div class="ts-arc"></div>
-      <div class="ts-l">Вращение</div><div class="ts-spin"></div></div>`,
+      <div class="ts-l">Вращение</div><div class="ts-spin"></div>
+      <div class="ts-l">Добавить</div><div class="tarc ts-extra"></div></div>`,
     paint: (b) => {
       b.querySelector(".ts-styles").innerHTML = TEXT_STYLES.map((s) => `<button data-ts="style:${s.id}" class="${layer.style === s.id ? "on" : ""}">${s.name}</button>`).join("");
       const f = b.querySelector(".ts-fonts"), keep = f.scrollLeft;
       f.innerHTML = TEXT_FONTS.map((x) => `<button class="${(layer.font || "") === x.id ? "on" : ""}" data-ts="font:${x.id}"${x.family ? ` style="font:${x.it ? "italic " : ""}${x.w} 17px '${x.family}'"` : ""}>${x.family ? "Аа" : "Aa"}<small>${x.name}</small></button>`).join("");
       f.scrollLeft = keep;
       b.querySelector(".ts-arc").innerHTML = chips("arc", [[0, "Прямо"], [90, "Дуга"], [180, "Полукруг"], [360, "Круг"], [-180, "Улыбка"]], (v) => (layer.arc || 0) === v);
+      b.querySelector(".ts-extra").innerHTML = `<button data-ts="refl:1" class="${layer.refl ? "on" : ""}">Отражение</button><button data-ts="echo3:1" class="${layer.echo3 ? "on" : ""}">Эхо-строки</button>`;
       b.querySelector(".ts-spin").innerHTML = chips("spin", [[0, "Нет"], [25, "Медленно"], [90, "Быстро"], [-40, "Обратно"]], (v) => (layer.arcSpin || 0) === v);
     },
     click: (e) => {
@@ -3858,10 +3860,11 @@ function openTextStyles(layer) {
       if (k === "font") { const f = TEXT_FONTS.find((x) => x.id === v); if (v) layer.font = v; else delete layer.font;
         if (f?.family) document.fonts?.load?.(fontCss(f, 40), "Аa").then(() => draw()).catch(() => {}); }
       if (k === "arc") { const n = Number(v); if (n) layer.arc = n; else { delete layer.arc; delete layer.arcSpin; } }
+      if (k === "refl" || k === "echo3") { if (layer[k]) delete layer[k]; else layer[k] = true; }
       if (k === "spin") { const n = Number(v); if (n) { layer.arcSpin = n; if (Math.abs(layer.arc || 0) < 360) layer.arc = 360; } else delete layer.arcSpin; }
       return true;
     },
-    reset: () => { layer.style = "neon"; delete layer.font; delete layer.arc; delete layer.arcSpin; },
+    reset: () => { layer.style = "neon"; for (const k of ["font", "arc", "arcSpin", "refl", "echo3"]) delete layer[k]; },
   });
 }
 
@@ -6069,7 +6072,7 @@ async function grabFrame(at) {
 }
 function trTile(fa, fb, tr) {   // one picture: the moment the next piece lands (owner: the half/half split was unreadable)
   const w = fa.width, h = fa.height, o = document.createElement("canvas"); o.width = w; o.height = h;
-  drawTr(o.getContext("2d"), fb, { tr, side: "in", u: 0.06, du: 0.12 }, false);
+  drawTr(o.getContext("2d"), fb, tr.mix ? { tr, side: "in", u: 0.45, du: 0.12, prev: fa } : { tr, side: "in", u: tr.dur ? 0.25 : 0.06, du: 0.12 }, false);
   return o.toDataURL("image/jpeg", 0.72);
 }
 async function openTrWin(b) {
@@ -6083,7 +6086,7 @@ async function openTrWin(b) {
   b.tr = keep;
   const park = () => seek(Math.max(0, b.start - (b.tr?.dur ?? 0.4) / 2 - 0.05), { scroll: true });   // just before the transition: a clean frame
   await park();
-  const DURS = [0.2, 0.3, 0.4, 0.6];   // pro: short (Blurrr AMV: ~4 frames out, ~8 in)
+  const DURS = [0.2, 0.3, 0.4, 0.6, 0.8, 1.2];   // pro: short (Blurrr AMV: ~4 frames out, ~8 in)
   const tiles = () => TRANSITIONS.filter((x) => trCat === "all" || x.cat === trCat);
   const imgs = new Map();
   const imgOf = (x) => { if (!imgs.has(x.id)) imgs.set(x.id, trTile(fa, fb, x)); return imgs.get(x.id); };
@@ -6120,7 +6123,7 @@ async function openTrWin(b) {
       const c = e.target.closest("[data-trc]");
       if (c) { trCat = c.dataset.trc; const st = document.querySelector("#pick-body .tr-tiles"); st.innerHTML = stripHtml(); st.scrollLeft = 0; return true; }
       const p = e.target.closest("[data-trp]");
-      if (p) { b.tr = { id: p.dataset.trp, dur: b.tr?.dur ?? 0.4 }; renderTimeline(); playIt(); return true; }
+      if (p) { b.tr = { id: p.dataset.trp, dur: trById(p.dataset.trp)?.dur ?? (b.tr && !trById(b.tr.id)?.dur ? b.tr.dur : 0.4) }; renderTimeline(); playIt(); return true; }
       const d = e.target.closest("[data-trd]");
       if (d) { if (!b.tr) b.tr = { id: "zhit", dur: 0.4 }; b.tr.dur = +d.dataset.trd; playIt(); return true; }
       if (e.target.closest("[data-trall]") && b.tr) {

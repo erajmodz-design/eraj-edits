@@ -2347,3 +2347,7 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .ts-win .tarc { padding-bottom: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .ts-win .tarc button { flex: none; }
 .ts-win .ts-fonts button { padding-top: 6px; padding-bottom: 6px; }
+.tpl-blurin { animation-name: tpl-blurin !important; }
+.tpl-slidefade { animation-name: tpl-slidefade !important; }
+@keyframes tpl-blurin { 0% { opacity: 0; filter: blur(6px); transform: scale(1.15); } 55%, 100% { opacity: 1; filter: none; transform: none; } }
+@keyframes tpl-slidefade { 0% { opacity: 0; filter: blur(2px); transform: translateX(-6px); } 55%, 100% { opacity: 1; filter: none; transform: none; } }

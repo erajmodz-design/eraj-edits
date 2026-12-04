@@ -157,7 +157,26 @@ function drawArcText(ctx, l, W) {
   }
 }
 
+let textBlur = 0;   // «Из размытия»: blur of the text at this moment, part of the frame width
+const rr = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+/** Text with its extras (owner's reference reel VID_20261203): blur-in, echo rows above/below, mirror reflection. */
 function drawText(ctx, l, W, box) {
+  if (textBlur > 0.0005) ctx.filter = `${ctx.filter && ctx.filter !== "none" ? ctx.filter + " " : ""}blur(${(textBlur * W).toFixed(1)}px)`;
+  const lh = l.size * W * 1.15 * Math.max(1, l.text.split("\n").length);
+  if (l.echo3) {   // two dim copies above and below, jumping sideways a little (glitch rows: «I TOLD HIM TO»)
+    const f = Math.floor(textLocal * 12);
+    for (const k of [-1, 1]) {
+      ctx.save(); ctx.globalAlpha *= 0.38; ctx.translate((rr(f * 3 + k) - 0.5) * l.size * W * 0.5, k * lh * 1.02);
+      drawTextBody(ctx, l, W, box); ctx.restore();
+    }
+  }
+  drawTextBody(ctx, l, W, box);
+  if (l.refl) {   // mirrored copy under the text, faded
+    ctx.save(); ctx.globalAlpha *= 0.28; ctx.translate(0, lh * 0.98); ctx.scale(1, -0.8);
+    drawTextBody(ctx, l, W, box); ctx.restore();
+  }
+}
+function drawTextBody(ctx, l, W, box) {
   setFont(ctx, l, W);
   if (Math.abs(l.arc || 0) >= 1) return drawArcText(ctx, l, W);
   const px = l.size * W;
@@ -331,6 +350,7 @@ export function drawLayer(ctx, l, W, H, t, source) {
   textLocal = t - l.start;
   const box = layerBox(ctx, l, W, H);
   const st = animState(l.anim, t - l.start);
+  textBlur = st.blur || 0;
   if (l.type === "media" && !source?.img) return box;
   drawTransformed(ctx, box.w, box.h, {
     x: l.x * W + st.dx * W, y: l.y * H + st.dy * H, rotation: (l.rotation || 0) + st.rot, scale: st.scale,

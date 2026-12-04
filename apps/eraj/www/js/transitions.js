@@ -20,6 +20,7 @@ const acc = (u) => u * u * u;                         // A: slow, then explosive
 const dec = (u) => Math.pow(1 - u, 3);                // B: from full to nothing, fast first
 const land = (u) => Math.exp(-5.5 * u) * Math.cos(u * 7.5);   // B: arrives, passes a little, settles
 const pos = (x) => Math.max(0, x);
+const smooth = (u) => u * u * (3 - 2 * u);
 const zoomIO = (ka, kb, extra = {}) => (u, side) => side === "out"
   ? { sc: 1 + ka * acc(u), exp: 0.7 * Math.pow(u, 4), ...extra }
   : { sc: 1 + kb * pos(land(u)), exp: 0.8 * dec(u), sh: 0.014, ...extra };
@@ -107,6 +108,19 @@ export const TRANSITIONS = [
     ? { wipe: acc(u), wang: 0 } : { wipe: dec(u), wang: 180, sh: 0.008 } },
   { id: "wdiag", cat: "mask", name: "Разрез", why: "Шторка по диагонали: резче и современнее", f: (u, side) => side === "out"
     ? { wipe: acc(u), wang: 35 } : { wipe: dec(u), wang: 215, sh: 0.008 } },
+  /* From the owner's reference reel VID_20261203 (watched frame by frame 2026-12-04): what we lacked. */
+  { id: "dissolve", cat: "mask", name: "Растворение", dur: 0.6, why: "Кадр мягко перетекает в следующий", mix: 1, f: (u, side) => side === "out"
+    ? {} : { mix: smooth(u) } },
+  { id: "bdissolve", cat: "mask", name: "Размытое растворение", dur: 0.7, why: "Кадр размывается и перетекает в новый, тот проявляется из размытия", mix: 1, f: (u, side) => side === "out"
+    ? { gauss: 45 * smooth(u), exp: 0.15 * u * u } : { mix: smooth(u), gauss: 45 * (1 - smooth(u)), prevGauss: 45, exp: 0.15 * dec(u) } },
+  { id: "fadeblack", cat: "light", name: "Затемнение", dur: 0.8, why: "Плавно в чёрное и плавно из него: смена сцены, тишина", f: (u, side) => side === "out"
+    ? { dark: smooth(u), gauss: 12 * u * u } : { dark: 1 - smooth(u), gauss: 12 * dec(u) } },
+  { id: "band", cat: "mask", name: "Полоса", dur: 0.6, why: "Кадр раскрывается из тонкой полоски, как кино", f: (u, side) => side === "out"
+    ? { band: 1 - smooth(u) * 0.98, sc: 1 + 0.12 * acc(u) } : { band: 0.02 + 0.98 * smooth(Math.min(1, u * 1.15)), sc: 1.18 - 0.18 * smooth(u) } },
+  { id: "streaks", cat: "light", name: "Лучи", dur: 0.5, why: "Белые лучи света проносятся по кадру и смазывают его вбок", f: (u, side) => side === "out"
+    ? { streak: u * u, tx: 0.12 * acc(u), exp: 0.5 * Math.pow(u, 3) } : { streak: dec(u), tx: -0.12 * land(u), exp: 0.6 * dec(u) } },
+  { id: "leak", cat: "light", name: "Блик-засвет", dur: 0.7, why: "Оранжевый засвет плёнки проплывает по кадру с зумом", f: (u, side) => side === "out"
+    ? { leak: u * u, leakX: 0.15 + 0.35 * u, sc: 1 + 0.2 * acc(u), exp: 0.5 * Math.pow(u, 3) } : { leak: dec(u), leakX: 0.5 + 0.4 * u, sc: 1 + 0.25 * pos(land(u)), exp: 0.6 * dec(u) } },
   { id: "flip", cat: "3d", name: "Переворот", why: "Кадр переворачивается как карточка", f: (u, side) => side === "out"
     ? { sx: Math.max(0.02, 1 - acc(u)), dark: 0.4 * acc(u) } : { sx: Math.max(0.02, 1 - dec(u)), dark: 0.4 * dec(u) } },
   { id: "cube", cat: "3d", name: "Куб", why: "Кадры поворачиваются гранями куба", f: (u, side) => side === "out"
@@ -126,7 +140,7 @@ export function trStateOf(l, t, layers, fps) {
   if (l.tr && trById(l.tr.id)) {   // B: arrives
     const half = Math.min(l.tr.dur * (1 - A_PART), l.duration);
     const k = t - l.start;
-    if (k >= 0 && k < half) return { tr: trById(l.tr.id), side: "in", u: k / half, du: 1 / (fps * half) };
+    if (k >= 0 && k < half) return { tr: trById(l.tr.id), side: "in", u: k / half, du: 1 / (fps * half), key: l.id };
   }
   const end = l.start + l.duration;
   if (t <= end && t > end - 3) {   // A: leaves, if the piece right after it on its row has a transition
@@ -135,7 +149,7 @@ export function trStateOf(l, t, layers, fps) {
     if (b) {
       const half = Math.min(b.tr.dur * A_PART, l.duration);
       const k = end - t;
-      if (k < half) return { tr: trById(b.tr.id), side: "out", u: 1 - k / half, du: 1 / (fps * half) };
+      if (k < half) return { tr: trById(b.tr.id), side: "out", u: 1 - k / half, du: 1 / (fps * half), key: b.id };
     }
   }
   return null;
@@ -178,6 +192,13 @@ function sceneTint(pic) {   // one 1-pixel read per 120 ms at most (a GPU read-b
   const v = (c) => Math.round(255 - (255 - Math.max(0, Math.min(255, m + (c - m) * 2.2))) * 0.3);
   return (tintV = `rgb(${v(r)},${v(g)},${v(b)})`);
 }
+const snaps = new Map();   // dissolve: last frame of the piece before each joint, by the joint's id
+function snapPrev(key, pic) {
+  let o = snaps.get(key);
+  if (!o) { if (snaps.size > 6) snaps.delete(snaps.keys().next().value); o = { c: document.createElement("canvas") }; snaps.set(key, o); }
+  if (o.c.width !== pic.width || o.c.height !== pic.height) { o.c.width = pic.width; o.c.height = pic.height; }
+  const x = o.c.getContext("2d"); x.globalCompositeOperation = "copy"; x.drawImage(pic, 0, 0); x.globalCompositeOperation = "source-over";
+}
 const canv = (c, w, h) => { if (!c || c.width !== w || c.height !== h) { c = document.createElement("canvas"); c.width = w; c.height = h; } return c; };
 
 /** Draws `pic` (the layer drawn alone on a frame-size transparent canvas) into ctx with the transition's look. */
@@ -209,8 +230,10 @@ export function drawTr(ctx, pic, st, lite) {
     tx.globalCompositeOperation = "copy"; tx.drawImage(pic, 0, 0, W, H); tx.globalCompositeOperation = "source-over";
     img = tc;
   }
+  if (st.tr.mix && st.side === "out" && st.key) snapPrev(st.key, pic);   // dissolves: keep the last look of the piece before
   if (L.style && L.style !== 4) img = styleRender(img, L.style, L.styleAmt ?? 1);   // manga / contour / negative: before the smear
   if (blur) img = bfxRender(img, { type: blur.type, ang: blur.ang || 0, rgb: blur.rgb || 0, cx: 0.5, cy: 0.5 }, blur.amt, lite, halfK);
+  else if (L.gauss > 0.5) img = bfxRender(img, { type: "gauss", ang: 0 }, L.gauss, lite, halfK);
   else if (L.rgb > 0.5) img = bfxRender(img, { type: "rgb", ang: 0 }, L.rgb, lite, halfK);
   if (L.style === 4) img = styleRender(img, 4, L.styleAmt ?? 1);
   if (L.liquid > 0.01) {   // Жидкость: the effects engine's liquid pass, strength from the curve, its flow from u (same in export)
@@ -221,6 +244,24 @@ export function drawTr(ctx, pic, st, lite) {
   const sc = Math.max(1, L.sc || 1), rot = ((L.rot || 0) * Math.PI) / 180, sx = L.sx ?? 1;
   const cover = Math.abs(Math.cos(rot)) + Math.abs(Math.sin(rot)) * Math.max(W / H, H / W);
   ctx.save();
+  if (L.mix != null) {   // dissolve: the piece before (its last frame) under, this one fading in over it
+    const prev = st.prev || snaps.get(st.key)?.c;
+    if (prev) {
+      let pv = prev;
+      if (L.prevGauss) {   // the blur canvas is shared: keep this piece's own result before blurring the one before
+        if (isBfxCanvas(img)) { tc2 = canv(tc2, img.width, img.height); const t2 = tc2.getContext("2d"); t2.globalCompositeOperation = "copy"; t2.drawImage(img, 0, 0); t2.globalCompositeOperation = "source-over"; img = tc2; }
+        pv = bfxRender(prev, { type: "gauss", ang: 0 }, L.prevGauss * (1 - L.mix * 0.6), lite);
+      }
+      ctx.drawImage(pv, 0, 0, W, H);
+    }
+    ctx.globalAlpha = Math.max(0, Math.min(1, L.mix));
+  }
+  const GA = ctx.globalAlpha;
+  if (L.band != null && L.band < 1) {   // Полоса: only a horizontal band of the frame shows, black around
+    ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H); ctx.restore();
+    const bh = Math.max(1, L.band * H);
+    ctx.beginPath(); ctx.rect(0, (H - bh) / 2, W, bh); ctx.clip();
+  }
   if (L.iris != null && L.iris < 1) {   // circle: outside is black
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
     ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.max(0.001, L.iris) * Math.hypot(W, H) / 2, 0, Math.PI * 2); ctx.clip();
@@ -259,8 +300,8 @@ export function drawTr(ctx, pic, st, lite) {
   }
   if (L.exp > 0.01) {   // exposure: the frame added onto itself, burns to white in its own colours
     ctx.globalCompositeOperation = "lighter";
-    for (let e = L.exp; e > 0.01; e -= 1) { ctx.globalAlpha = Math.min(1, e); drawAll(); }
-    ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+    for (let e = L.exp; e > 0.01; e -= 1) { ctx.globalAlpha = Math.min(1, e) * GA; drawAll(); }
+    ctx.globalAlpha = GA; ctx.globalCompositeOperation = "source-over";
   }
   if (L.white > 0) { ctx.globalAlpha = Math.min(1, L.white); ctx.fillStyle = L.pure ? "#fff" : sceneTint(pic); ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
   if (L.echo > 0.02) {   // copies flying out of the frame
@@ -283,6 +324,31 @@ export function drawTr(ctx, pic, st, lite) {
     const g = ctx.createRadialGradient(W * 0.7, H * 0.3, 0, W * 0.7, H * 0.3, Math.max(W, H));
     g.addColorStop(0, "#fff3d6"); g.addColorStop(0.45, "#ff9a3c"); g.addColorStop(1, "#5a1a00");
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+  }
+  if (L.streak > 0.02) {   // Лучи: thin white light streaks racing sideways (additive, a soft glow under each)
+    ctx.globalCompositeOperation = "lighter";
+    const n = 7, k = L.streak, ph = st.side === "out" ? u : 1 + u;
+    for (let i = 0; i < n; i++) {
+      const r = (Math.sin((i + 1) * 91.7) * 43758.5) % 1, r2 = (Math.sin((i + 3) * 17.3) * 9137.1) % 1;
+      const y = H * (0.15 + 0.7 * Math.abs(r)), th = H * (0.004 + 0.012 * Math.abs(r2)), len = W * (0.5 + Math.abs(r2));
+      const x = -len + ((ph * (1.2 + Math.abs(r)) + Math.abs(r2)) % 1.6) * (W + len);
+      const g = ctx.createLinearGradient(x, 0, x + len, 0);
+      g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(0.7, "rgba(255,255,255,1)"); g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = g;
+      ctx.globalAlpha = 0.25 * k; ctx.fillRect(x, y - th * 4, len, th * 8);
+      ctx.globalAlpha = Math.min(1, 1.2 * k); ctx.fillRect(x, y - th / 2, len, th);
+    }
+    ctx.globalAlpha = GA; ctx.globalCompositeOperation = "source-over";
+  }
+  if (L.leak > 0.02) {   // Блик-засвет: warm film leak blobs drifting across, screen-blended
+    ctx.globalCompositeOperation = "screen";
+    const cx = (L.leakX ?? 0.5) * W, R = Math.max(W, H) * 0.75;
+    for (const [dx, dy, col, a] of [[0, -0.15, "255,150,50", 1], [0.25, 0.2, "255,90,30", 0.7], [-0.3, 0.1, "255,220,150", 0.6]]) {
+      const x = cx + dx * W, y = H * (0.5 + dy), g = ctx.createRadialGradient(x, y, 0, x, y, R * (0.6 + a * 0.4));
+      g.addColorStop(0, `rgba(${col},${0.95 * a})`); g.addColorStop(0.4, `rgba(${col},${0.45 * a})`); g.addColorStop(1, `rgba(${col},0)`);
+      ctx.globalAlpha = Math.min(1, L.leak); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+    ctx.globalAlpha = GA; ctx.globalCompositeOperation = "source-over";
   }
   if (L.tv > 0.02) {
     ctx.globalAlpha = 0.25 * L.tv; ctx.fillStyle = "#000";

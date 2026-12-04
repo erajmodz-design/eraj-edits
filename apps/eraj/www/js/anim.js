@@ -14,6 +14,8 @@ export const ANIMS = [
   { id: "spin", name: "Вращение" },
   { id: "pop", name: "Пружина" },
   { id: "glitch", name: "Глитч" },
+  { id: "blurin", name: "Из размытия" },
+  { id: "slidefade", name: "Наплыв" },
 ];
 
 const easeOut = (x) => 1 - Math.pow(1 - x, 3);
@@ -26,7 +28,7 @@ const rnd = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return 
  * dx/dy are fractions of the frame, scale multiplies, rot is degrees, alpha multiplies, flash is a 0..1 overlay.
  */
 export function animState(anim, local) {
-  const st = { dx: 0, dy: 0, scale: 1, rot: 0, alpha: 1, flash: 0, flashColor: "#fff" };
+  const st = { dx: 0, dy: 0, scale: 1, rot: 0, alpha: 1, flash: 0, flashColor: "#fff", blur: 0 };
   if (!anim || anim.id === "none") return st;
   const dur = anim.dur || 0.4;
   if (local < 0 || local > dur) return st;
@@ -47,6 +49,8 @@ export function animState(anim, local) {
     case "up": st.dy = 1 - e; break;
     case "spin": st.rot = -180 * (1 - e); st.scale = 0.3 + 0.7 * e; break;
     case "pop": st.scale = Math.max(0, backOut(p)); break;
+    case "blurin": st.alpha = Math.min(1, p * 1.6); st.blur = 0.035 * (1 - e); st.scale = 1.12 - 0.12 * e; break;   // reference reel: «WASN'T BROKEN»
+    case "slidefade": st.alpha = e; st.dx = -0.06 * (1 - e); st.blur = 0.012 * (1 - e); break;
     case "glitch": {
       const on = rnd(Math.floor(local * 30)) > 0.4;
       st.dx = on ? (rnd(local * 30 + 1) - 0.5) * 0.08 * (1 - p) : 0;
