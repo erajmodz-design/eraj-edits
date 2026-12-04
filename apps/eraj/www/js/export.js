@@ -6,7 +6,7 @@ import {
 } from "mediabunny";
 import { getMedia } from "./media.js";
 import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
-import { drawLayer, drawMain, layerActive } from "./layers.js";
+import { drawLayer, drawMain, layerActive, matteSources } from "./layers.js";
 import { srcTime, getProp } from "./keyframes.js";
 import { isNative, Filesystem, Media, Share } from "./native.js";
 
@@ -359,8 +359,9 @@ async function render(p, o, onProgress) {
       }
 
       // layers, bottom to top
+      const mattes = matteSources(layers);
       for (const l of layers) {
-        if (l.type === "audio" || l.hidden) continue;
+        if (l.type === "audio" || l.hidden || mattes.has(l.id)) continue;   // a «Слой» mask source lends its shape only
         if (!layerActive(l, t)) {
           if (layerStreams.has(l.id)) { layerStreams.get(l.id).close(); layerStreams.delete(l.id); }
           continue;
@@ -374,7 +375,7 @@ async function render(p, o, onProgress) {
           }
           src = await layerStreams.get(l.id).next();
         } else if (l.type === "media") src = await bitmap(l.mediaId);
-        drawLayer(ctx, l, width, height, t, src);
+        drawLayer(ctx, l, width, height, t, src, layers);
       }
 
       if (f % fps === 0) await feedAudio(t);

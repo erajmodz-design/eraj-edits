@@ -1907,3 +1907,29 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .fx-head .mk-ib svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .fx-head .mk-ib:disabled { opacity: .35; }
 .fx-head .mk-inv.on { color: #1b1813; background: #d8bd8a; box-shadow: none; }
+
+/* Маска 2026-12-04: several masks (list below), «Слой» source picker, pen handles */
+.mk-src { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 0 16px 8px; align-items: center; }
+.mk-src[hidden] { display: none; }
+.mk-src::-webkit-scrollbar { display: none; }
+.mk-src button { flex: 0 0 auto; padding: 7px 12px; border-radius: 15px; font: 500 12px Roboto, system-ui, sans-serif; color: #b5ad9f; background: #1f2026; white-space: nowrap; transition: color .2s, background-color .2s; }
+.mk-src button.on { background: #e6cfa2; color: #1b1813; }
+.mk-src .mk-sep { flex: 0 0 1px; height: 18px; background: #ffffff1f; margin: 0 2px; }
+.mk-src .mk-none { font-size: 11.5px; color: #928a7d; white-space: nowrap; }
+.mk-list { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px 4px; max-height: 104px; overflow-y: auto; border-top: 1px solid #ffffff0d; margin-top: 6px; }
+.mk-li { display: flex; align-items: center; gap: 8px; min-height: 34px; flex: 0 0 auto; padding: 0 4px 0 8px; border-radius: 10px; background: #17181c; color: #b5ad9f; font: 500 12.5px Roboto, system-ui, sans-serif; transition: background-color .2s, box-shadow .2s, opacity .2s; }
+.mk-li.on { background: #1f2026; color: #f3efe4; box-shadow: inset 0 0 0 1px #d8bd8a80; }
+.mk-li.off .mk-lico, .mk-li.off .mk-ln { opacity: .4; }
+.mk-li .mk-n { font-style: normal; width: 16px; text-align: center; color: #928a7d; font-variant-numeric: tabular-nums; }
+.mk-li .mk-lico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mk-li .mk-ln { flex: 1; }
+.mk-li .mk-mode { padding: 5px 10px; border-radius: 13px; background: #2a2b31; color: #e2c99c; font: 500 11.5px Roboto, system-ui, sans-serif; }
+.mk-li .mk-lb { width: 32px; height: 32px; display: grid; place-items: center; color: #928a7d; }
+.mk-li .mk-lb svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mk-li .mk-lb[data-mdel]:active { color: #e0675a; }
+.mk-add { align-self: flex-start; padding: 7px 14px; border-radius: 15px; font: 500 12px Roboto, system-ui, sans-serif; color: #d8bd8a; box-shadow: inset 0 0 0 1px #d8bd8a59; }
+.mk-add.on { background: #d8bd8a; color: #1b1813; box-shadow: none; }
+#mask-ov .mk-pt.sel { fill: #e8c76a; stroke: #f3efe4; }
+#mask-ov .mk-arm { fill: none; stroke: #f3efe4b3; stroke-width: 1.2; pointer-events: none; }
+#mask-ov .mk-hd { fill: #1b1813; stroke: #f3efe4; stroke-width: 1.8; }
+.fx-head .mk-ib[hidden] { display: none; }

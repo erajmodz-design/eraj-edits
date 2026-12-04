@@ -2,12 +2,12 @@
    clip and layer tools, + menu, 3D objects, text/subtitles, adjustments, project settings. */
 import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
-import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask } from "./layers.js";
+import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask, matteSources } from "./layers.js";
 import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } from "./glfx.js";
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
-import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt } from "./keyframes.js";
+import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt, migrateMasks, autoHandles, penEditAll, cloneV } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
 import { isNative, Media, Gallery, App } from "./native.js";
 
@@ -138,6 +138,7 @@ export function openEditor(p) {
   if (migrateClips(project)) ui.save(project);   // every object on its own row (correction 6)
   { const had = project.layers.some((l) => l.bk); project.layers.forEach((l) => splitBaseKeys(l, project.fps));
     if (!had && project.layers.some((l) => l.bk)) ui.save(project); }   // quick keys apart from section keys
+  if (project.layers.some((l) => l.mask)) { project.layers.forEach(migrateMasks); ui.save(project); }   // one mask -> list of masks (2026-12-04)
   knownRows = new Set(project.layers.map((l) => l.id));
   sel = null;
   t = 0;
@@ -366,13 +367,14 @@ function draw() {
     const src = hit && mediaSource(elements.get(hit.clip.mediaId));
     if (src) drawMain(ctx, hit.clip, src, hit.local, W, H);
   }
-  const selLayer = getLayer();
+  const selLayer = getLayer(), mattes = matteSources(project.layers);
   for (const l of project.layers) {
     if (l.type === "audio" || l.hidden || !layerActive(l, t)) continue;
+    if (mattes.has(l.id) && !(maskEditing === l)) continue;   // lends its shape to a «Слой» mask only (shown while its own mask is edited)
     let src = l.type === "media" ? mediaSource(layerEls.get(l.id)) : null;
     if (l.type === "media" && !src) src = twinSource(l);   // split/copy: borrow the twin's picture while its own video loads
     if (l.type === "media" && !src) { layerElement(l); continue; }
-    drawLayer(ctx, l, W, H, t, src);
+    drawLayer(ctx, l, W, H, t, src, project.layers);
   }
   if (snapGuides && (snapGuides.v || snapGuides.h)) {
     ctx.save(); ctx.strokeStyle = SNAP_RED; ctx.lineWidth = Math.max(1.5, W / 400);
@@ -2390,39 +2392,81 @@ const MASK_SHAPES = [["none", "Нет", '<circle cx="12" cy="12" r="8"/><path d=
   ["rect", "Прямоуг.", '<rect x="4" y="6" width="16" height="12" rx="2"/>'],
   ["heart", "Сердце", '<path d="M12 19s-7-4.4-7-9.2A3.8 3.8 0 0 1 12 7.6a3.8 3.8 0 0 1 7 2.2C19 14.6 12 19 12 19z"/>'],
   ["star", "Звезда", '<path d="M12 3.5l2.6 5.6 6 .7-4.5 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6L3.4 9.8l6-.7z"/>'],
-  ["pen", "Перо", '<path d="M4 20l4-1 10.5-10.5-3-3L5 16z"/><path d="M14 7l3 3"/>']];
-let maskTab = "feather", maskClip = null;   // copied mask (Копировать / Вставить) stays while the app is open
+  ["pen", "Перо", '<path d="M4 20l4-1 10.5-10.5-3-3L5 16z"/><path d="M14 7l3 3"/>'],
+  ["layer", "Слой", '<path d="M5 7h14M12 7v12"/><path d="M3 4h18v16H3z" stroke-dasharray="2 2.4"/>']];
+const MASK_MODES = [["add", "Плюс"], ["sub", "Минус"], ["inter", "Пересечь"]];
+let maskTab = "feather", maskClip = null, maskEditing = null;   // copied mask stays while the app is open
+const maskSel = new WeakMap();   // object -> id of the mask being edited
+/** Short name of a layer for the «Слой» picker (user text escaped). */
+const layerLabel = (l) => l.type === "text" ? escapeHtml(l.text.split("\n")[0]).slice(0, 18) || "Текст"
+  : l.type === "shape3d" ? `3D ${SHAPES.find((s) => s.id === l.obj.shape)?.name || ""}` : l.type === "shape" ? (SHAPES_2D.find((s) => s.id === l.shape)?.name || "Фигура") : "Рисунок";
 function openMask(item) {
   const sheet = $("#sheet-pick"), body = $("#pick-body");
   const fps = project.fps, local = () => localOf(item);
-  const val = (k) => getProp(item, "mask." + k, local());
-  const set = (k, v) => { if (item.mask) { setProp(item, "mask." + k, v, local(), fps); draw(); paintOv(); paint(); } };
+  migrateMasks(item);
+  item.masks ??= [];
+  let cur = maskSel.get(item) ?? item.masks[item.masks.length - 1]?.id ?? null;
+  if (!item.masks.some((m) => m.id === cur)) cur = item.masks[0]?.id ?? null;
+  let penSel = -1;   // selected pen point (its handles show)
+  const M = () => item.masks.find((m) => m.id === cur) || null;
+  const val = (k) => getProp(item, `mk${cur}.${k}`, local());
+  const set = (k, v) => { if (M()) { setProp(item, `mk${cur}.${k}`, v, local(), fps); draw(); paintOv(); paint(); } };
+  const pen = () => structuredClone(val("pts") || []);
+  const setPen = (P) => { setProp(item, `mk${cur}.pts`, P, local(), fps); draw(); paintOv(); };
   const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   /* variant A (owner 2026-12-01): thin shape icons, chips with values, one ruler dial like Перемещение */
   const PRM = { x: ["X", -100, 100, 100, "%"], y: ["Y", -100, 100, 100, "%"], w: ["Ширина", 2, 300, 100, "%"], h: ["Высота", 2, 300, 100, "%"],
     rot: ["Поворот", -180, 180, 1, "°"], feather: ["Растушёвка", 0, 100, 1, ""], round: ["Скругление", 0, 100, 1, ""],
     op: ["Прозрачность", 0, 100, 1, "%"], exp: ["Расширение", -100, 100, 1, ""] };
-  const chipsFor = (t) => t === "line" || t === "pen" ? ["x", "y", "rot", "feather", "exp", "op"] : t === "mirror" ? ["x", "y", "h", "rot", "feather", "exp", "op"]
+  const chipsFor = (t) => t === "layer" ? ["feather", "op"] : t === "line" || t === "pen" ? ["x", "y", "rot", "feather", "exp", "op"] : t === "mirror" ? ["x", "y", "h", "rot", "feather", "exp", "op"]
     : ["x", "y", "w", "h", "rot", "feather", ...(t === "rect" ? ["round"] : []), "exp", "op"];
   const INV = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>';
   const CP = '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
   const PS = '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2"/><path d="M9 12h6M9 16h4"/></svg>';
+  const DELPT = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M4 4l16 16"/></svg>';
+  const EYE = '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYEOFF = '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7c2 0 3.7.7 5.1 1.6M22 12s-3.6 7-10 7c-2 0-3.7-.7-5.1-1.6"/><path d="M4 4l16 16"/></svg>';
+  const TRASH = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
   body.dataset.title = "mask";
-  body.innerHTML = `<div class="fx-head"><b>Маска</b><button class="mk-ib" data-mk="copy" aria-label="Копировать маску">${CP}</button><button class="mk-ib" data-mk="paste" aria-label="Вставить маску">${PS}</button>
+  body.innerHTML = `<div class="fx-head"><b>Маска</b><button class="mk-ib" data-mk="delpt" aria-label="Удалить точку" hidden>${DELPT}</button>
+      <button class="mk-ib" data-mk="copy" aria-label="Копировать маску">${CP}</button><button class="mk-ib" data-mk="paste" aria-label="Вставить маску">${PS}</button>
       <button class="mk-ib mk-inv" data-mk="invert" aria-label="Инверсия">${INV}</button><button class="adj-ok" data-mk="done" aria-label="Готово">${OK}</button></div>
     <div class="mk-row">${MASK_SHAPES.map(([k, n, ic]) => `<button data-mshape="${k}"><svg viewBox="0 0 24 24">${ic}</svg><span>${n}</span></button>`).join("")}</div>
+    <div class="mk-src" id="mk-src"></div>
     <div class="mk-chips" id="mk-chips"></div>
     <div class="mk-dialbox"><div class="mk-dial" id="mk-dial"><div class="mk-strip" id="mk-strip"></div></div><i class="mk-needle"></i></div>
-    <p class="mk-hint" id="mk-hint"></p>`;
+    <p class="mk-hint" id="mk-hint"></p>
+    <div class="mk-list" id="mk-list"></div>`;
   const PER = 4;   // ruler: px per unit
   const dial = $("#mk-dial"), strip = $("#mk-strip");
   const fmtV = (k) => { const [, , , mul, u] = PRM[k]; return `${Math.round(val(k) * mul)}${u}`; };
+  const shapeName = (t) => MASK_SHAPES.find((s) => s[0] === t)?.[1] || "";
+  const shapeIco = (t) => MASK_SHAPES.find((s) => s[0] === t)?.[2] || "";
+  const sources = () => project.layers.filter((l) => l !== item && ["text", "shape", "shape3d"].includes(l.type) || (l !== item && l.drawing));
+  function paintList() {   // list of masks below (owner chose «Список снизу»): number, shape, mode, eye, delete
+    const L = $("#mk-list");
+    L.innerHTML = item.masks.map((m, i) => `<div class="mk-li ${m.id === cur ? "on" : ""} ${m.hidden ? "off" : ""}" data-mli="${m.id}">
+        <i class="mk-n">${i + 1}</i><svg viewBox="0 0 24 24" class="mk-lico">${shapeIco(m.type)}</svg><span class="mk-ln">${shapeName(m.type)}</span>
+        ${m.type === "layer" ? "" : `<button class="mk-mode" data-mmode="${m.id}">${MASK_MODES.find((x) => x[0] === (m.mode || "add"))[1]}</button>`}
+        <button class="mk-lb" data-meye="${m.id}" aria-label="Показать или скрыть">${m.hidden ? EYEOFF : EYE}</button>
+        <button class="mk-lb" data-mdel="${m.id}" aria-label="Удалить маску">${TRASH}</button></div>`).join("")
+      + `<button class="mk-add ${cur == null ? "on" : ""}" data-mk="add">+ Маска</button>`;
+  }
   const paint = () => {
-    const m = item.mask, type = m?.type || "none";
+    const m = M(), type = m?.type || (cur == null && item.masks.length ? "" : "none");
     body.querySelectorAll("[data-mshape]").forEach((b) => b.classList.toggle("on", b.dataset.mshape === type));
     body.querySelector(".mk-inv").classList.toggle("on", !!m?.invert);
     for (const b of body.querySelectorAll("[data-mk=invert],[data-mk=copy]")) b.disabled = !m;
     body.querySelector("[data-mk=paste]").disabled = !maskClip;
+    body.querySelector("[data-mk=delpt]").hidden = !(m?.type === "pen" && penSel >= 0 && penSel < (m.pts?.length || 0));
+    const src = $("#mk-src");   // «Слой»: which layer lends its shape + by shape / by brightness
+    if (m?.type === "layer") {
+      const list = sources();
+      src.innerHTML = (list.length ? list.map((l) => `<button data-msrc="${l.id}" class="${m.src === l.id ? "on" : ""}">${layerLabel(l)}</button>`).join("")
+        : `<span class="mk-none">Добавь текст или фигуру — их форма станет маской</span>`)
+        + `<i class="mk-sep"></i><button data-mluma="0" class="${m.luma ? "" : "on"}">По форме</button><button data-mluma="1" class="${m.luma ? "on" : ""}">По яркости</button>`;
+      src.hidden = false;
+    } else { src.hidden = true; src.innerHTML = ""; }
     const list = m ? chipsFor(type) : [];
     if (!list.includes(maskTab)) maskTab = list.includes("feather") ? "feather" : list[0] || "x";
     const chips = $("#mk-chips");
@@ -2443,12 +2487,16 @@ function openMask(item) {
       const want = (clampN(val(maskTab) * mul, mn, mx) - mn) * PER;
       if (!dial._touch && Math.abs(dial.scrollLeft - want) > 1) { dial._prog = true; dial.scrollLeft = want; }
     }
-    $("#mk-hint").textContent = !m ? "Выбери форму" : type === "pen" ? (m.pts?.length || 0) < 3 ? "Нажимай на картинку — ставь точки (минимум 3)" : "Тащи точки. Двойной тап по точке — удалить"
+    const n = m?.pts?.length || 0;
+    $("#mk-hint").textContent = !m ? (item.masks.length ? "Выбери форму новой маски" : "Выбери форму")
+      : type === "layer" ? (m.src ? "Слой даёт только форму — сам не виден. Инверсия = вырезать его" : "Выбери слой, его форма станет маской")
+      : type === "pen" ? n < 3 ? "Тап — угол, тап и тяни — гладкая точка (минимум 3)" : "Тащи точки и усики. Двойной тап — угол ↔ гладкая"
       : "Тащи рамку пальцем, два пальца — размер и поворот";
+    paintList();
   };
   dial.addEventListener("scroll", () => {
     if (dial._prog) { dial._prog = false; return; }
-    if (!item.mask) return;
+    if (!M()) return;
     const [, mn, mx, mul] = PRM[maskTab];
     const u = clampN(Math.round(mn + dial.scrollLeft / PER), mn, mx);
     if (Math.round(val(maskTab) * mul) !== u) { set(maskTab, u / mul); if (ui.settings().haptics && navigator.vibrate && u % 10 === 0) navigator.vibrate(2); }
@@ -2467,54 +2515,73 @@ function openMask(item) {
   };
   const toScr = (g, bx, by) => { const x = bx * g.sx, y = by * g.sy; return [g.cx + x * Math.cos(g.rot) - y * Math.sin(g.rot), g.cy + x * Math.sin(g.rot) + y * Math.cos(g.rot)]; };
   const toBox = (g, X, Y) => { const dx = X - g.cx, dy = Y - g.cy; const x = dx * Math.cos(-g.rot) - dy * Math.sin(-g.rot), y = dx * Math.sin(-g.rot) + dy * Math.cos(-g.rot); return [x / g.sx, y / g.sy]; };
+  /* pen: point (box parts, around the mask centre, before Расширение) <-> screen */
+  const ekOf = () => Math.max(0.02, 1 + val("exp") / 100);
+  const penScr = (g, a, b) => { const mx = val("x") * g.bw, my = val("y") * g.bh, mr = val("rot") * Math.PI / 180, ek = ekOf(), px = a * g.bw * ek, py = b * g.bh * ek;
+    return toScr(g, px * Math.cos(mr) - py * Math.sin(mr) + mx, px * Math.sin(mr) + py * Math.cos(mr) + my); };
+  const scrPen = (g, X, Y) => { const [bx, by] = toBox(g, X, Y), mx = val("x") * g.bw, my = val("y") * g.bh, mr = -val("rot") * Math.PI / 180, dx = bx - mx, dy = by - my, ek = ekOf();
+    return [(dx * Math.cos(mr) - dy * Math.sin(mr)) / g.bw / ek, (dx * Math.sin(mr) + dy * Math.cos(mr)) / g.bh / ek]; };
   function paintOv() {
-    const m = item.mask;
-    if (!m || !hasMaskShape(m)) { ov.innerHTML = m?.type === "pen" ? penDots() : ""; return; }
+    const m = M();
+    if (!m || m.type === "layer") { ov.innerHTML = ""; return; }
+    if (!hasMask(m)) { ov.innerHTML = m.type === "pen" ? penDots(geo()) : ""; return; }
     const g = geo(), mx = val("x") * g.bw, my = val("y") * g.bh, mr = val("rot") * Math.PI / 180;
     const local2 = (px, py) => { const x = px * Math.cos(mr) - py * Math.sin(mr) + mx, y = px * Math.sin(mr) + py * Math.cos(mr) + my; return toScr(g, x, y); };
-    const path = new Path2DRecorder(); maskPath(path, { ...m, w: val("w"), h: val("h"), round: val("round") }, g.bw, g.bh);
+    const path = new Path2DRecorder(); maskPath(path, { ...m, w: val("w"), h: val("h"), round: val("round"), exp: val("exp"), pts: val("pts") }, g.bw, g.bh);
     const d = path.svg(local2, Math.max(g.bw, g.bh));
     const base = Math.min(g.bw, g.bh), w = val("w") * base, h = val("h") * (m.type === "mirror" ? g.bh : base);
     const hw = local2(w / 2 + 14 / g.sx, 0), hh = local2(0, -h / 2 - 14 / g.sy), c = local2(0, 0);
-    const fe = local2(0, (m.type === "line" ? 0 : h / 2) + (26 + val("feather") * 0.5) / g.sy);
-    ov.innerHTML = `<path d="${d}" class="mk-line"/>${m.type === "pen" ? penDots() : ""}<circle cx="${c[0]}" cy="${c[1]}" r="4" class="mk-c"/>
+    const fe = local2(0, (m.type === "line" || m.type === "pen" ? 0 : h / 2) + (26 + val("feather") * 0.5) / g.sy);
+    ov.innerHTML = `<path d="${d}" class="mk-line"/>${m.type === "pen" ? penDots(g) : ""}<circle cx="${c[0]}" cy="${c[1]}" r="4" class="mk-c"/>
       ${["circle", "rect", "heart", "star"].includes(m.type) ? `<circle cx="${hw[0]}" cy="${hw[1]}" r="7" class="mk-h" data-h="w"/>` : ""}
       ${["circle", "rect", "heart", "star", "mirror"].includes(m.type) ? `<circle cx="${hh[0]}" cy="${hh[1]}" r="7" class="mk-h" data-h="h"/>` : ""}
-      <path d="M${fe[0] - 7} ${fe[1] - 4}L${fe[0]} ${fe[1] + 4}L${fe[0] + 7} ${fe[1] - 4}" class="mk-f" data-h="f"/><circle cx="${fe[0]}" cy="${fe[1]}" r="14" class="mk-hit" data-h="f"/>`;
+      ${m.type === "pen" ? "" : `<path d="M${fe[0] - 7} ${fe[1] - 4}L${fe[0]} ${fe[1] + 4}L${fe[0] + 7} ${fe[1] - 4}" class="mk-f" data-h="f"/><circle cx="${fe[0]}" cy="${fe[1]}" r="14" class="mk-hit" data-h="f"/>`}`;
   }
-  function penDots() {
-    const g = geo(), mx = val("x") * g.bw, my = val("y") * g.bh, mr = val("rot") * Math.PI / 180;
-    return (item.mask?.pts || []).map(([a, b], i) => { const px = a * g.bw, py = b * g.bh;
-      const [X, Y] = toScr(g, px * Math.cos(mr) - py * Math.sin(mr) + mx, px * Math.sin(mr) + py * Math.cos(mr) + my);
-      return `<circle cx="${X}" cy="${Y}" r="7" class="mk-pt" data-pt="${i}"/>`; }).join("");
+  function penDots(g) {   // points; the selected smooth point shows its two handles (Bezier, owner: tap = corner, tap+drag = smooth)
+    const P = val("pts") || [];
+    let out = "";
+    if (P.length && P.length < 3) out += `<path d="${P.map((p, i) => `${i ? "L" : "M"}${penScr(g, p[0], p[1]).map((v) => v.toFixed(1)).join(" ")}`).join("")}" class="mk-line"/>`;
+    const s = P[penSel];
+    if (s && (s[2] || s[3] || s[4] || s[5])) {
+      const o = penScr(g, s[0], s[1]), hi = penScr(g, s[0] + s[2], s[1] + s[3]), ho = penScr(g, s[0] + s[4], s[1] + s[5]);
+      out += `<path d="M${hi[0]} ${hi[1]}L${o[0]} ${o[1]}L${ho[0]} ${ho[1]}" class="mk-arm"/>
+        <rect x="${hi[0] - 5}" y="${hi[1] - 5}" width="10" height="10" rx="2" class="mk-hd" data-hd="in"/><rect x="${ho[0] - 5}" y="${ho[1] - 5}" width="10" height="10" rx="2" class="mk-hd" data-hd="out"/>`;
+    }
+    return out + P.map((p, i) => { const [X, Y] = penScr(g, p[0], p[1]);
+      return p[6] > 0.5 ? `<circle cx="${X}" cy="${Y}" r="7" class="mk-pt ${i === penSel ? "sel" : ""}" data-pt="${i}"/>`
+        : `<rect x="${X - 6.5}" y="${Y - 6.5}" width="13" height="13" rx="2" class="mk-pt ${i === penSel ? "sel" : ""}" data-pt="${i}"/>`; }).join("");
   }
-  const hasMaskShape = (m) => hasMask(m);
   /* gestures on the frame */
   const pts = new Map(); let drag = null, lastTap = { t: 0, i: -1 };
   ov.onpointerdown = (e) => {
-    e.stopPropagation(); if (!item.mask) return;
+    e.stopPropagation(); const m = M(); if (!m || m.type === "layer") return;
     ov.setPointerCapture(e.pointerId);
     const wr = $(".stage-wrap").getBoundingClientRect(), X = e.clientX - wr.left, Y = e.clientY - wr.top;
     pts.set(e.pointerId, { X, Y });
-    const g = geo(), m = item.mask;
-    if (pts.size === 2) {   // two fingers: size and turn
+    const g = geo();
+    if (pts.size === 2 && m.type !== "pen") {   // two fingers: size and turn
       const [a, b] = [...pts.values()];
       drag = { kind: "pinch", d0: Math.hypot(a.X - b.X, a.Y - b.Y), a0: Math.atan2(b.Y - a.Y, b.X - a.X), w0: val("w"), h0: val("h"), r0: val("rot") };
       return;
     }
-    const hd = e.target.dataset?.h, pi = e.target.dataset?.pt;
+    if (pts.size > 1) return;
+    const hd = e.target.dataset?.h, pi = e.target.dataset?.pt, hnd = e.target.dataset?.hd;
+    if (hnd) { drag = { kind: "hd", which: hnd, i: penSel }; return; }
     if (pi != null) {
-      const now = performance.now();
-      if (now - lastTap.t < 320 && lastTap.i === Number(pi)) { m.pts.splice(Number(pi), 1); commit(); draw(); paintOv(); paint(); drag = null; return; }
-      lastTap = { t: now, i: Number(pi) };
-      drag = { kind: "pt", i: Number(pi) }; return;
+      const i = Number(pi), now = performance.now();
+      if (now - lastTap.t < 320 && lastTap.i === i) {   // double tap: corner <-> smooth
+        const sm = !(pen()[i][6] > 0.5);
+        penEditAll(item, cur, (P) => { if (!P[i]) return; P[i][6] = sm ? 1 : 0; if (sm) autoHandles(P, i); else P[i][2] = P[i][3] = P[i][4] = P[i][5] = 0; });
+        ui.buzz(); commit(); draw(); penSel = i; paintOv(); paint(); drag = null; lastTap = { t: 0, i: -1 }; return;
+      }
+      lastTap = { t: now, i }; penSel = i; paintOv(); paint();
+      drag = { kind: "pt", i, X0: X, Y0: Y }; return;
     }
     if (hd) { drag = { kind: hd, X0: X, Y0: Y, w0: val("w"), h0: val("h"), f0: val("feather") }; return; }
-    if (m.type === "pen") {   // a tap adds a point (in box parts around the mask centre)
-      const [bx, by] = toBox(g, X, Y), mx = val("x") * g.bw, my = val("y") * g.bh, mr = -val("rot") * Math.PI / 180;
-      const dx = bx - mx, dy = by - my;
-      m.pts ??= []; m.pts.push([(dx * Math.cos(mr) - dy * Math.sin(mr)) / g.bw, (dx * Math.sin(mr) + dy * Math.cos(mr)) / g.bh]);
-      ui.buzz(); draw(); paintOv(); paint(); drag = { kind: "pt", i: m.pts.length - 1 }; return;
+    if (m.type === "pen") {   // a tap adds a corner point after the selected one (or at the end); dragging pulls handles out
+      const [a, b] = scrPen(g, X, Y), at = penSel >= 0 && penSel < (m.pts?.length || 0) - 1 ? penSel + 1 : (m.pts?.length || 0);
+      penEditAll(item, cur, (P) => P.splice(Math.min(at, P.length), 0, [a, b, 0, 0, 0, 0, 0]));
+      penSel = at; ui.buzz(); draw(); paintOv(); paint(); drag = { kind: "newpt", i: at, X0: X, Y0: Y }; return;
     }
     drag = { kind: "move", X0: X, Y0: Y, x0: val("x"), y0: val("y") };
   };
@@ -2534,42 +2601,91 @@ function openMask(item) {
       const [b0x, b0y] = toBox(g, drag.X0, drag.Y0), [b1x, b1y] = toBox(g, X, Y);
       set("x", clampN(drag.x0 + (b1x - b0x) / g.bw, -1, 1)); set("y", clampN(drag.y0 + (b1y - b0y) / g.bh, -1, 1)); return;
     }
-    if (drag.kind === "pt") {
-      const [bx, by] = toBox(g, X, Y), mx = val("x") * g.bw, my = val("y") * g.bh, mr = -val("rot") * Math.PI / 180, dx = bx - mx, dy = by - my;
-      item.mask.pts[drag.i] = [(dx * Math.cos(mr) - dy * Math.sin(mr)) / g.bw, (dx * Math.sin(mr) + dy * Math.cos(mr)) / g.bh];
-      draw(); paintOv(); return;
+    if (drag.kind === "pt" || drag.kind === "newpt" || drag.kind === "hd") {
+      const P = pen(), p = P[drag.i]; if (!p) return;
+      const [a, b] = scrPen(g, X, Y);
+      if (drag.kind === "pt") { if (Math.hypot(X - drag.X0, Y - drag.Y0) < 3 && !drag.moved) return; drag.moved = true; p[0] = a; p[1] = b; }
+      else if (drag.kind === "newpt") {   // tap and pull = smooth point, the out handle follows the finger, the in handle mirrors it
+        if (Math.hypot(X - drag.X0, Y - drag.Y0) < 8) return;
+        p[6] = 1; p[4] = a - p[0]; p[5] = b - p[1]; p[2] = -p[4]; p[3] = -p[5];
+      } else {
+        const o = drag.which === "out" ? 4 : 2, q = drag.which === "out" ? 2 : 4;
+        p[o] = a - p[0]; p[o + 1] = b - p[1];
+        if (p[6] > 0.5) { const L = Math.hypot(p[q], p[q + 1]), L2 = Math.hypot(p[o], p[o + 1]) || 1; p[q] = -p[o] / L2 * L; p[q + 1] = -p[o + 1] / L2 * L; }   // smooth: the other handle stays on one line
+      }
+      setPen(P); return;
     }
     const [b0x, b0y] = toBox(g, drag.X0, drag.Y0), [b1x, b1y] = toBox(g, X, Y), mr = -val("rot") * Math.PI / 180;
     const ddx = (b1x - b0x) * Math.cos(mr) - (b1y - b0y) * Math.sin(mr), ddy = (b1x - b0x) * Math.sin(mr) + (b1y - b0y) * Math.cos(mr);
     const base = Math.min(g.bw, g.bh);
     if (drag.kind === "w") set("w", clampN(drag.w0 + (2 * ddx) / base, 0.02, 3));
-    if (drag.kind === "h") set("h", clampN(drag.h0 - (2 * ddy) / (item.mask.type === "mirror" ? g.bh : base), 0.02, 3));
+    if (drag.kind === "h") set("h", clampN(drag.h0 - (2 * ddy) / (M().type === "mirror" ? g.bh : base), 0.02, 3));
     if (drag.kind === "f") set("feather", clampN(drag.f0 + ddy * g.sy * 0.6, 0, 100));
   };
   ov.onpointerup = ov.onpointercancel = (e) => { pts.delete(e.pointerId); if (!pts.size) { if (drag) commit(); drag = null; } };
+  const newMask = (t) => {
+    const id = Math.max(0, ...item.masks.map((m) => m.id)) + 1;
+    const m = { id, type: t, mode: item.masks.length ? "sub" : "add", x: 0, y: 0, w: t === "mirror" ? 1 : 0.6, h: t === "mirror" ? 0.3 : 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0, invert: false, pts: [] };
+    if (t === "layer") { m.mode = "add"; m.src = sources()[0]?.id; }
+    item.masks.push(m); cur = id; maskSel.set(item, id);
+  };
+  const dropKeys = (id) => { for (const st of [item.kf, item.bk]) for (const p of Object.keys(st || {})) if (p.startsWith(`mk${id}.`)) delete st[p]; };
   body.onclick = (e) => {
     const sh = e.target.closest("[data-mshape]");
     if (sh) {
       ui.buzz();
-      const t = sh.dataset.mshape;
-      if (t === "none") item.mask = undefined;
-      else if (!item.mask) item.mask = { type: t, x: 0, y: 0, w: t === "mirror" ? 1 : 0.6, h: t === "mirror" ? 0.3 : 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0, invert: false, pts: [] };
-      else item.mask.type = t;
-      if (item.mask?.type === "mirror" && val("h") > 1) set("h", 0.3);
+      const t = sh.dataset.mshape, m = M();
+      penSel = -1;
+      if (t === "none") { if (m) { dropKeys(m.id); item.masks = item.masks.filter((x) => x !== m); cur = item.masks[item.masks.length - 1]?.id ?? null; } }
+      else if (!m) newMask(t);
+      else if (m.type !== t) {
+        if (m.type === "pen" || t === "pen" || t === "layer" || m.type === "layer") dropKeys(m.id);
+        m.type = t; if (t === "layer") { m.src ??= sources()[0]?.id; m.mode = "add"; }
+        if (t === "pen") m.pts = [];
+      }
+      if (M()?.type === "mirror" && val("h") > 1) set("h", 0.3);
       commit(); draw(); paintOv(); paint(); return;
     }
+    const sr = e.target.closest("[data-msrc]");
+    if (sr && M()) { ui.buzz(); M().src = sr.dataset.msrc; commit(); draw(); return paint(); }
+    const lu = e.target.closest("[data-mluma]");
+    if (lu && M()) { ui.buzz(); M().luma = lu.dataset.mluma === "1"; commit(); draw(); return paint(); }
+    const md = e.target.closest("[data-mmode]");
+    if (md) {   // Плюс -> Минус -> Пересечь
+      ui.buzz(); const m = item.masks.find((x) => x.id === Number(md.dataset.mmode));
+      const i = MASK_MODES.findIndex((x) => x[0] === (m.mode || "add")); m.mode = MASK_MODES[(i + 1) % 3][0];
+      commit(); draw(); return paint();
+    }
+    const ey = e.target.closest("[data-meye]");
+    if (ey) { ui.buzz(); const m = item.masks.find((x) => x.id === Number(ey.dataset.meye)); m.hidden = !m.hidden; commit(); draw(); return paint(); }
+    const dl = e.target.closest("[data-mdel]");
+    if (dl) {
+      ui.buzz(); const id = Number(dl.dataset.mdel); dropKeys(id); item.masks = item.masks.filter((x) => x.id !== id);
+      if (cur === id) cur = item.masks[item.masks.length - 1]?.id ?? null;
+      penSel = -1; commit(); draw(); paintOv(); return paint();
+    }
+    const li = e.target.closest("[data-mli]");
+    if (li) { ui.buzz(); cur = Number(li.dataset.mli); maskSel.set(item, cur); penSel = -1; paintOv(); return paint(); }
     const cp = e.target.closest("[data-mkp]");
     if (cp) { ui.buzz(); maskTab = cp.dataset.mkp; return paint(); }
-    const a = e.target.closest("[data-mk]")?.dataset.mk;
-    if (a === "copy" && item.mask) { ui.buzz(); maskClip = structuredClone(item.mask); paint(); return ui.toast("Маска скопирована"); }
-    if (a === "paste" && maskClip) { ui.buzz(); item.mask = structuredClone(maskClip); commit(); draw(); paintOv(); paint(); return ui.toast("Маска вставлена"); }
-    if (a === "invert" && item.mask) { ui.buzz(); item.mask.invert = !item.mask.invert; commit(); draw(); paint(); return; }
+    const a = e.target.closest("[data-mk]")?.dataset.mk, m = M();
+    if (a === "add") { ui.buzz(); cur = null; penSel = -1; paintOv(); return paint(); }
+    if (a === "delpt" && m && penSel >= 0) {
+      ui.buzz(); const i = penSel; penEditAll(item, cur, (P) => P.splice(i, 1)); penSel = -1; commit(); draw(); paintOv(); return paint();
+    }
+    if (a === "copy" && m) { ui.buzz(); maskClip = { ...structuredClone(m), pts: structuredClone(val("pts") || []) }; paint(); return ui.toast("Маска скопирована"); }
+    if (a === "paste" && maskClip) {
+      ui.buzz(); const id = Math.max(0, ...item.masks.map((x) => x.id)) + 1;
+      item.masks.push({ ...structuredClone(maskClip), id }); cur = id; commit(); draw(); paintOv(); paint(); return ui.toast("Маска вставлена");
+    }
+    if (a === "invert" && m) { ui.buzz(); m.invert = !m.invert; commit(); draw(); paint(); return; }
     if (a === "done") { ui.buzz(); closePick(); }
   };
   sheet.classList.add("fx-mode", "mask-mode");
   sheet.classList.remove("hidden");
   $("#sheet-pick")._target = item;
-  $("#sheet-pick")._onHide = () => { ov.classList.add("hidden"); ov.innerHTML = ""; sheet.classList.remove("mask-mode"); openMask._repaint = null; commit(); };
+  maskEditing = item;
+  $("#sheet-pick")._onHide = () => { ov.classList.add("hidden"); ov.innerHTML = ""; sheet.classList.remove("mask-mode"); openMask._repaint = null; maskEditing = null; if (cur != null) maskSel.set(item, cur); commit(); draw(); };
   if (!sheet._maskObs) {   // closed any other way (tap beside, back): the frame goes too
     sheet._maskObs = new MutationObserver(() => { if (sheet.classList.contains("hidden")) { sheet._onHide?.(); sheet._onHide = null; } });
     sheet._maskObs.observe(sheet, { attributes: true, attributeFilter: ["class"] });

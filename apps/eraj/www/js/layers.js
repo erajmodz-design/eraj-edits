@@ -239,9 +239,11 @@ export function drawMain(ctx, clip, src, local, W, H) {
  * Draws one layer at timeline time t. `source` is the decoded picture for media layers
  * ({ img, w, h }), ignored for text, shapes and 3D.
  */
-export function drawLayer(ctx, l, W, H, t, source) {
+export function drawLayer(ctx, l, W, H, t, source, all) {
   if (l.type === "audio" || l.hidden) return null;   // eye off: not drawn, not exported
   l = layerAt(l, t - l.start);
+  const matte = all && (l.masks || []).find((m) => m.type === "layer" && !m.hidden && all.some((x) => x.id === m.src && x.id !== l.id));
+  if (matte) return drawMatted(ctx, l, W, H, t, source, all, matte);
   const box = layerBox(ctx, l, W, H);
   const st = animState(l.anim, t - l.start);
   if (l.type === "media" && !source?.img) return box;
@@ -265,13 +267,14 @@ export function drawLayer(ctx, l, W, H, t, source) {
     else { c.filter = filterOf(l.adjust, W); c.drawImage(graded(source.img, Math.min(box.w, W * 1.5), Math.min(box.h, H * 1.5), l.adjust, seedOf(t), l.id), -box.w / 2, -box.h / 2, box.w, box.h); }
     c.filter = "none";
    };
-    if (!hasMask(l.mask)) return paint(c0);
+    const masks = shapeMasks(l);
+    if (!masks.length) return paint(c0);
     // Маска: the layer is drawn apart (room for glow), the mask cuts its shape with a soft edge, then it is placed
     const pad = l.type === "media" ? 1 : 1.6, pw = Math.ceil(box.w * pad + (pad > 1 ? 40 : 0)), ph = Math.ceil(box.h * pad + (pad > 1 ? 40 : 0));
     const k = Math.min(1, 2048 / Math.max(pw, ph));
     const tc = maskScratch(0, Math.ceil(pw * k), Math.ceil(ph * k)), x = tc.getContext("2d");
     x.save(); x.translate(tc.width / 2, tc.height / 2); x.scale(k, k); paint(x); x.restore();
-    applyMask(tc, l.mask, box.w * k, box.h * k);
+    applyMasks(tc, masks, box.w * k, box.h * k);
     c0.drawImage(tc, -pw / 2, -ph / 2, pw, ph);
   });
   flashOver(ctx, st, W, H);
@@ -279,9 +282,10 @@ export function drawLayer(ctx, l, W, H, t, source) {
 }
 
 /* ---------- Маска (owner 2026-12-01): CapCut shapes + own shape by finger; x/y/w/h are parts of the layer box ---------- */
-export const MASK_TYPES = ["line", "mirror", "circle", "rect", "heart", "star", "pen"];
-export const hasMask = (m) => !!m && MASK_TYPES.includes(m.type) && (m.type !== "pen" || (m.pts?.length || 0) >= 3);
-const mScr = [null, null];
+export const MASK_TYPES = ["line", "mirror", "circle", "rect", "heart", "star", "pen", "layer"];
+export const hasMask = (m) => !!m && MASK_TYPES.includes(m.type) && m.type !== "layer" && (m.type !== "pen" || (m.pts?.length || 0) >= 3);
+const shapeMasks = (l) => (l.masks || []).filter((m) => !m.hidden && hasMask(m));
+const mScr = [null, null, null, null, null];
 function maskScratch(i, w, h) {
   if (!mScr[i]) mScr[i] = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : document.createElement("canvas");
   const c = mScr[i];
@@ -311,17 +315,33 @@ export function maskPath(x, m, bw, bh) {
     }
     x.closePath(); return;
   }
-  if (m.type === "pen") {   // own shape: points in box parts around the mask centre, smooth corners
-    const P = (m.pts || []).map(([a, b]) => [a * bw * ek, b * bh * ek]);
+  if (m.type === "pen") {   // own shape: points ON the outline [x, y, in-handle dx dy, out-handle dx dy, smooth] (box parts)
+    const P = (m.pts || []).map((p) => [p[0], p[1], p[2] || 0, p[3] || 0, p[4] || 0, p[5] || 0].map((v, i) => v * (i % 2 ? bh : bw) * ek));
     if (P.length < 3) return;
-    const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    let s = mid(P[P.length - 1], P[0]); x.moveTo(s[0], s[1]);
-    for (let i = 0; i < P.length; i++) { const n = mid(P[i], P[(i + 1) % P.length]); x.quadraticCurveTo(P[i][0], P[i][1], n[0], n[1]); }
+    x.moveTo(P[0][0], P[0][1]);
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length];
+      x.bezierCurveTo(a[0] + a[4], a[1] + a[5], b[0] + b[2], b[1] + b[3], b[0], b[1]);
+    }
     x.closePath();
   }
 }
-/** Cuts the content of `tc` (its centre = the layer centre) to the mask, with a soft edge (feather) and inversion. */
-export function applyMask(tc, m, bw, bh) {
+/** Cuts the content of `tc` (its centre = the layer centre) to all masks: each one is drawn with its soft edge,
+    inversion and strength, then joined to the others by its mode - add (Плюс), subtract (Минус), intersect. */
+export function applyMasks(tc, masks, bw, bh) {
+  const acc = maskScratch(2, tc.width, tc.height), a = acc.getContext("2d");
+  masks.forEach((m, i) => {
+    const one = maskOne(tc, m, bw, bh), mode = m.mode || "add";
+    if (i === 0 && mode === "sub") { a.fillStyle = "#fff"; a.fillRect(0, 0, acc.width, acc.height); }
+    a.save();
+    a.globalCompositeOperation = i === 0 ? "source-over" : mode === "sub" ? "destination-out" : mode === "inter" ? "destination-in" : "source-over";
+    if (i === 0 && mode === "sub") a.globalCompositeOperation = "destination-out";
+    a.drawImage(one, 0, 0); a.restore();
+  });
+  const t = tc.getContext("2d");
+  t.save(); t.globalCompositeOperation = "destination-in"; t.drawImage(acc, 0, 0); t.restore();
+}
+function maskOne(tc, m, bw, bh) {
   const mc = maskScratch(1, tc.width, tc.height), x = mc.getContext("2d");
   const fr = ((m.feather || 0) / 100) * 0.25 * Math.min(bw, bh);
   const op = Math.max(0, Math.min(1, (m.op ?? 100) / 100));   // Прозрачность: how strongly the mask hides
@@ -333,8 +353,40 @@ export function applyMask(tc, m, bw, bh) {
   x.rotate((m.rot || 0) * DEG);
   x.fillStyle = "#fff"; x.beginPath(); maskPath(x, m, bw, bh); x.fill();
   x.restore();
-  const t = tc.getContext("2d");
-  t.save(); t.globalCompositeOperation = "destination-in"; t.drawImage(mc, 0, 0); t.restore();
+  return mc;
+}
+
+/* ---------- Маска «Слой» (owner 2026-12-04): another layer's shape cuts this one - video inside letters. The other
+   layer then only lends its shape and is not drawn by itself. По форме = its alpha, По яркости = its brightness. ---------- */
+export const isMatteSource = (l, all) => all.some((o) => o !== l && !o.hidden && o.masks?.some((m) => m.type === "layer" && !m.hidden && m.src === l.id));
+export const matteSources = (all) => new Set(all.flatMap((o) => o.hidden ? [] : (o.masks || []).filter((m) => m.type === "layer" && !m.hidden).map((m) => m.src)));
+function drawMatted(ctx, l, W, H, t, source, all, mt) {
+  const fc = maskScratch(3, W, H), f = fc.getContext("2d");
+  f.setTransform(1, 0, 0, 1, 0, 0);
+  const blend = l.blend;
+  drawLayer(f, { ...l, kf: undefined, bk: undefined, blend: undefined, masks: l.masks.filter((m) => m !== mt) }, W, H, t, source);   // values are baked in already
+  const src = all.find((x) => x.id === mt.src);
+  const mc = maskScratch(4, W, H), m = mc.getContext("2d");
+  m.setTransform(1, 0, 0, 1, 0, 0);
+  if (src && layerActive(src, t)) drawLayer(m, src, W, H, t, null);
+  if (mt.luma) {   // brightness -> alpha (white shows, black hides)
+    const d = m.getImageData(0, 0, W, H), p = d.data;
+    for (let i = 0; i < p.length; i += 4) { p[i + 3] = Math.round((0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]) * p[i + 3] / 255); p[i] = p[i + 1] = p[i + 2] = 255; }
+    m.putImageData(d, 0, 0);
+  }
+  const fr = ((mt.feather || 0) / 100) * 0.04 * Math.min(W, H), op = Math.max(0, Math.min(1, (mt.op ?? 100) / 100));
+  f.save();
+  if (fr > 0.5) f.filter = `blur(${fr}px)`;
+  if (mt.invert) { f.globalCompositeOperation = "destination-out"; f.globalAlpha = op; f.drawImage(mc, 0, 0); }
+  else {
+    if (op < 1) { m.save(); m.globalCompositeOperation = "destination-over"; m.fillStyle = `rgba(255,255,255,${1 - op})`; m.fillRect(0, 0, W, H); m.restore(); }
+    f.globalCompositeOperation = "destination-in"; f.drawImage(mc, 0, 0);
+  }
+  f.restore();
+  ctx.save();
+  if (blend) ctx.globalCompositeOperation = blend;
+  ctx.drawImage(fc, 0, 0); ctx.restore();
+  return layerBox(ctx, l, W, H);
 }
 
 /** True if frame point (px, py) is inside the rotated layer box. */

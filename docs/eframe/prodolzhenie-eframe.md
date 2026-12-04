@@ -33,7 +33,18 @@ The owner reads Russian; this note is for the next Claude session.
   chips with values (X, Y, Ширина, Высота, Поворот, Растушёвка, Скругление, Расширение, Прозрачность), one ruler dial
   (#mk-dial, 4 px per unit, ticks every 5), copy / paste / invert icons by ✓. Added: Прозрачность (op 0-100, how hard
   the mask hides), Расширение (exp -100..100, scales the shape), copy/paste (maskClip, while the app is open).
-- **MASK TODO (owner asked for all 9; next chat):** several masks per object with add/subtract; mask from another layer
+- **MASK TODO DONE 2026-12-04 (in code, not built; picture sent):** item.masks = list (old item.mask migrated by
+  migrateMasks, keys mask.x -> mk1.x); list below the window (number, shape, mode Плюс/Минус/Пересечь tap cycles, eye,
+  trash, «+ Маска» then pick a shape; a new 2nd+ mask starts as Минус); shape «Слой» = track matte: another text/shape/
+  3D/drawing layer lends its shape (По форме = alpha, По яркости = luma), that layer is not drawn by itself
+  (matteSources in editor draw + export), Инверсия = cut it out, feather/op; drawn at frame level (drawMatted).
+  Pen = points on the outline [x,y,in dx dy,out dx dy,smooth]: tap = corner, tap+drag = smooth with handles, double tap =
+  corner<->smooth, selected point shows handles, delete-point icon in the head; new point goes after the selected one.
+  Pen points ride the star (prop mk<id>.pts, arrays interpolated) = shape flows between stars; penEditAll adds/removes a
+  point in every key. Media layers cannot be a «Слой» source yet (no frame source in drawLayer).
+  WARNING: www/img/fx/*.jpg (filter preview photos) are gitignored (*.jpg) and were lost with the old container -
+  ask the owner to resend them, then add a !apps/eraj/www/img/fx/ exception before committing.
+- Old list: several masks per object with add/subtract; mask from another layer
   (track matte: video inside letters); pen with Bezier handles; pen points on keys. Main track = not needed (old clips
   migrate to rows). Mask follows object = with «Захват объекта» later.
 
