@@ -1,6 +1,6 @@
 # СТАРТ СЛЕДУЮЩЕГО ЧАТА (записано 2026-12-04, владелец: «готовь всё к новому чату»)
 
-- **2026-12-04: «Вырезать героя» (ИИ) — в коде, APK 0.21.19 ещё НЕ собран (ждёт «да»).** Тайл в ряду видео/фото. Модель
+- **2026-12-04: «Вырезать героя» (ИИ) — в коде, APK 0.21.19 vc90 СОБРАН и отправлен, ждём тест на телефоне.** Тайл в ряду видео/фото. Модель
   skytnt/anime-seg ISNet (Apache-2.0), int8 44 МБ, `apps/eraj/scripts/make_cut_model.py` кладёт её в
   `android/app/src/main/assets/models/isnet_q8.onnx` (git-ignored: перед сборкой запустить скрипт!). Нативно: `SegmentPlugin.java`
   (ONNX Runtime Android 1.22, 4 потока, вход 512, abiFilters arm64/armv7). JS: `www/js/segment.js` (кадры через trackrun
