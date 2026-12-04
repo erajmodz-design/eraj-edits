@@ -257,6 +257,16 @@ async def admin_action(req):
     B.DB.commit()
     return web.json_response({"ok": True, "person": person(uid)})
 
+# ---------- big owner videos by secret link (owner 2026-12-04) ----------
+import re as _re
+async def dl_file(req):
+    """A YouTube video bigger than 50 MB: the name is a long random secret, the file is deleted after 3 hours."""
+    name = req.match_info["name"]
+    if not _re.fullmatch(r"[A-Za-z0-9_-]{20,40}\.mp4", name): raise web.HTTPNotFound()
+    path = os.path.join(B.DL_DIR, name)
+    if not os.path.isfile(path) or time.time() - os.path.getmtime(path) > B.DL_HOURS * 3600: raise web.HTTPNotFound(text="Ссылка устарела")
+    return web.FileResponse(path, headers={"Content-Disposition": 'attachment; filename="flashmuz.mp4"', "Cache-Control": "no-store"})
+
 # ---------- broadcast + news (owner 2026-12-03) ----------
 URL_OK = ("https://", "http://", "tg://")
 async def admin_media(req):
@@ -476,6 +486,7 @@ async def start(bot_module, port: int):
     app.router.add_get("/", site); app.router.add_get("/robots.txt", robots); app.router.add_get("/sitemap.xml", sitemap); app.router.add_get("/llms.txt", llms)
     app.router.add_static("/site/", os.path.join(HERE, "site"))
     app.router.add_get("/app", page); app.router.add_get("/app/", page)
+    app.router.add_get("/dl/{name}", dl_file)
     app.router.add_static("/app/", os.path.join(HERE, "webapp"))
     for path, fn in (("/api/home", home), ("/api/search", search), ("/api/preview/{key}", preview), ("/api/me", me),
                      ("/api/library", library), ("/api/foryou", foryou), ("/api/admin", admin), ("/api/admin/people", admin_people), ("/api/shz", shz_preview),

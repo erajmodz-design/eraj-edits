@@ -569,6 +569,19 @@ async def video(c: CallbackQuery):
     if not row and not allowed(uid, "vid"):
         await c.answer()
         return await c.message.answer(f"⏳ На сегодня всё: {FREE_VID} видео. С PRO — без ограничений.", reply_markup=pro_kb(uid))
+    if S.is_yt(t.url):   # owner only (can_video checked above): pick a quality, any length
+        await c.answer("Смотрю, какие есть качества…")
+        try: title, dur, qs = await S.yt_qualities(t.url)
+        except Exception as e:
+            return await c.message.answer(f"Не получилось открыть видео: {type(e).__name__}: {str(e)[:200]}")
+        if not qs: return await c.message.answer("У этого видео не нашёл качеств для скачивания.")
+        rows, line = [], []
+        for h, mb in qs:
+            line.append(B(text=f"{h}p · ~{mb} МБ" if mb else f"{h}p", callback_data=f"vq:{h}:{t.key}"))
+            if len(line) == 2: rows.append(line); line = []
+        if line: rows.append(line)
+        return await c.message.answer(f"🎥 <b>{esc(title[:80])}</b> · {dur // 60}:{dur % 60:02d}\nВыбери качество. До 50 МБ пришлю в чат, больше — ссылкой на 3 часа.",
+                                      parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     await c.answer("Готовлю видео…")
     if row: return await c.message.answer_video(row[0])
     note = await c.message.answer("⏳ Скачиваю видео…"); path = None
@@ -585,6 +598,66 @@ async def video(c: CallbackQuery):
         try: await note.delete()
         except Exception: pass
         if path: shutil.rmtree(os.path.dirname(path), ignore_errors=True)
+
+BIG = asyncio.Semaphore(1)   # long owner downloads run one at a time and never take the users' slots
+DL_DIR = os.environ.get("FM_DL_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "dl")
+DL_HOURS = 3
+def dl_cleanup():
+    """Big videos given by link live 3 hours, then they are deleted."""
+    os.makedirs(DL_DIR, exist_ok=True)
+    for f in os.listdir(DL_DIR):
+        p = os.path.join(DL_DIR, f)
+        try:
+            if time.time() - os.path.getmtime(p) > DL_HOURS * 3600: os.remove(p)
+        except OSError: pass
+
+@dp.callback_query(F.data.startswith("vq:"))
+async def video_quality(c: CallbackQuery):
+    """Owner only: YouTube at the chosen quality; ≤49 MB into the chat, bigger as a secret link from our server."""
+    uid = c.from_user.id; _, h, key = c.data.split(":", 2); t = track(key)
+    if not t or not h.isdigit() or not can_video(uid, t.url) or not S.is_yt(t.url):
+        return await c.answer("Это только для владельца", show_alert=True)
+    h = int(h); cache = f"vid:{h}:{t.key}"
+    row = DB.execute("SELECT file_id FROM files WHERE key=?", (cache,)).fetchone()
+    if row: await c.answer(); return await c.message.answer_video(row[0])
+    if BIG.locked(): return await c.answer("Подожди, предыдущее видео ещё качается", show_alert=True)
+    dl_cleanup()
+    if shutil.disk_usage(DL_DIR).free < 3 << 30: return await c.answer("На сервере мало места (меньше 3 ГБ) — попробуй позже", show_alert=True)
+    await c.answer(f"Качаю {h}p…")
+    note = await c.message.answer(f"⏳ Качаю {h}p… 0%"); prog = {"p": 0}; path = None
+
+    async def show():
+        last = -1
+        while True:
+            await asyncio.sleep(4)
+            if prog["p"] != last:
+                last = prog["p"]
+                try: await note.edit_text(f"⏳ Качаю {h}p… {last}%" + (" — склеиваю видео и звук" if last >= 100 else ""))
+                except Exception: pass
+    shower = asyncio.create_task(show())
+    try:
+        async with BIG: path = await S.download_yt(t.url, h, prog)
+        mb = os.path.getsize(path) / 1048576
+        if mb <= 49:
+            sent = await c.message.answer_video(FSInputFile(path, filename=f"flashmuz-{h}p.mp4"), supports_streaming=True, caption=f"🎥 {h}p")
+            DB.execute("INSERT OR REPLACE INTO files (key, file_id, secs) VALUES (?,?,0)", (cache, sent.video.file_id)); DB.commit()
+        else:
+            import secrets
+            name = f"{secrets.token_urlsafe(18)}.mp4"; shutil.move(path, os.path.join(DL_DIR, name))
+            base = WEBAPP_URL.split("/app")[0] if WEBAPP_URL else ""
+            link = f"{base}/dl/{name}"
+            await c.message.answer(f"🎥 {h}p · {mb:.0f} МБ — больше 50 МБ, Telegram такое ботам не даёт.\n\n"
+                                   f"Скачать по ссылке (работает {DL_HOURS} часа, потом файл удалится):\n{link}",
+                                   reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text="⬇️ Скачать", url=link)]]) if base.startswith("https://") else None,
+                                   disable_web_page_preview=True)
+    except Exception as e:
+        logging.warning("yt video %s %sp: %s", t.key, h, e)
+        await c.message.answer(f"Не получилось скачать {h}p: {type(e).__name__}: {str(e)[:250]}")
+    finally:
+        shower.cancel()
+        try: await note.delete()
+        except Exception: pass
+        if path and os.path.exists(os.path.dirname(path)) and os.path.dirname(path) != DL_DIR: shutil.rmtree(os.path.dirname(path), ignore_errors=True)
 
 @dp.callback_query(F.data.startswith("ver:"))
 async def version(c: CallbackQuery):

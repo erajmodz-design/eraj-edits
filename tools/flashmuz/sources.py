@@ -197,6 +197,45 @@ YT_HOSTS = ("youtube.com", "youtu.be")   # owner 2026-12-03: YouTube video only 
 def is_yt(url: str) -> bool:
     return any(h in (url or "").lower() for h in YT_HOSTS)
 
+async def yt_qualities(url: str) -> tuple[str, int, list]:
+    """Owner-only YouTube menu: title, length and the heights the video really has, each with an approximate size in MB."""
+    import yt_dlp
+    def run():
+        with yt_dlp.YoutubeDL(_yt_opts()) as y: return y.extract_info(url, download=False)
+    info = await asyncio.to_thread(run)
+    fmts = info.get("formats") or []; dur = info.get("duration") or 0
+    def size(f): return f.get("filesize") or f.get("filesize_approx") or ((f.get("tbr") or 0) * 125 * dur)
+    audio = max((size(f) for f in fmts if f.get("vcodec") == "none" and f.get("acodec") not in (None, "none")), default=0)
+    best = {}
+    for f in fmts:
+        h = f.get("height")
+        if not h or f.get("vcodec") in (None, "none") or h > 2160: continue
+        h = min((x for x in (144, 240, 360, 480, 720, 1080, 1440, 2160) if x >= h), default=2160)
+        sz = size(f) + (audio if f.get("acodec") in (None, "none") else 0)
+        best[h] = max(best.get(h, 0), sz)
+    return info.get("title") or "", int(dur), sorted(((h, int(best[h] / 1048576)) for h in best if h >= 240), reverse=True)
+
+async def download_yt(url: str, height: int, progress: dict) -> str:
+    """Owner-only: YouTube at the chosen height, any length; progress['p'] = 0..100 while it runs."""
+    import yt_dlp
+    d = tempfile.mkdtemp(prefix="fy_")
+    def hook(x):
+        if x.get("status") == "downloading":
+            tot = x.get("total_bytes") or x.get("total_bytes_estimate") or 0
+            if tot: progress["p"] = int(x.get("downloaded_bytes", 0) * 100 / tot)
+        elif x.get("status") == "finished": progress["p"] = 100
+    def run():
+        o = _yt_opts({"format": f"bv*[height<={height}][ext=mp4]+ba[ext=m4a]/bv*[height<={height}]+ba/b[height<={height}]",
+                      "outtmpl": os.path.join(d, "v.%(ext)s"), "merge_output_format": "mp4", "progress_hooks": [hook]})
+        with yt_dlp.YoutubeDL(o) as y: y.extract_info(url, download=True)
+    try:
+        await asyncio.to_thread(run)
+        files = [os.path.join(d, f) for f in os.listdir(d) if f.endswith(".mp4")]
+        if not files: raise RuntimeError("no mp4 after download")
+        return files[0]
+    except Exception:
+        shutil.rmtree(d, ignore_errors=True); raise
+
 async def download_video(url: str, max_mb: int = 48) -> str:
     """TikTok / Instagram video as mp4 (Telegram bots can send up to 50 MB). Returns the path; caller deletes its folder."""
     import yt_dlp
