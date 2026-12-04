@@ -7,4 +7,4 @@ URI=$(curl -s "$URL" -H "$H" -H "Content-Length: $N" -H "X-Goog-Upload-Offset: 0
 NAME=${URI#*v1beta/}
 for i in $(seq 60); do S=$(curl -s "$B/v1beta/$NAME" -H "$H" | jq -r .state); [ "$S" = ACTIVE ] && break; sleep 3; done
 jq -n --arg u "$URI" --arg p "$P" '{contents:[{parts:[{file_data:{mime_type:"video/mp4",file_uri:$u}},{text:$p}]}]}' > $REQ
-curl -s -X POST "$B/v1beta/models/$M:generateContent" -H "$H" -H "Content-Type: application/json" -d @$REQ | jq -r '.candidates[0].content.parts[].text // .error.message'
+curl -s -X POST "$B/v1beta/models/$M:generateContent" -H "$H" -H "Content-Type: application/json" -d @$REQ > $REQ.out; jq -r ".candidates[0].content.parts[]?.text // empty, .error.message // empty" $REQ.out
