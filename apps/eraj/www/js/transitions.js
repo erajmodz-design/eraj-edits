@@ -158,9 +158,10 @@ export function drawTr(ctx, pic, st, lite) {
     tx.globalCompositeOperation = "copy"; tx.drawImage(pic, 0, 0, W, H); tx.globalCompositeOperation = "source-over";
     img = tc;
   }
-  if (L.style) img = styleRender(img, L.style, L.styleAmt ?? 1);   // manga / contour / halftone / negative, before the smear
+  if (L.style && L.style !== 4) img = styleRender(img, L.style, L.styleAmt ?? 1);   // manga / contour / negative: before the smear
   if (blur) img = bfxRender(img, { type: blur.type, ang: blur.ang || 0, rgb: blur.rgb || 0, cx: 0.5, cy: 0.5 }, blur.amt, lite, halfK);
   else if (L.rgb > 0.5) img = bfxRender(img, { type: "rgb", ang: 0 }, L.rgb, lite, halfK);
+  if (L.style === 4) img = styleRender(img, 4, L.styleAmt ?? 1);   // halftone AFTER the smear: dots stay round (before, they smeared into stripes)
   if (blur && L.rgb > 0.5) { tc2 = canv(tc2, img.width, img.height); const t2 = tc2.getContext("2d"); t2.globalCompositeOperation = "copy"; t2.drawImage(img, 0, 0); img = bfxRender(tc2, { type: "rgb", ang: 0 }, L.rgb, lite, true); }
   const sc = Math.max(1, L.sc || 1), rot = ((L.rot || 0) * Math.PI) / 180, sx = L.sx ?? 1;
   const cover = Math.abs(Math.cos(rot)) + Math.abs(Math.sin(rot)) * Math.max(W / H, H / W);
@@ -169,9 +170,9 @@ export function drawTr(ctx, pic, st, lite) {
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
     ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.max(0.001, L.iris) * Math.hypot(W, H) / 2, 0, Math.PI * 2); ctx.clip();
   }
-  const draw1 = (ox, oy) => {
+  const draw1 = (ox, oy, fx = 1, fy = 1) => {   // fx/fy -1 = mirrored copy: its edge continues the picture, no seam
     ctx.save();
-    ctx.translate(W / 2 + ox, H / 2 + oy); ctx.rotate(rot); ctx.scale(sc * cover * sx, sc * cover);
+    ctx.translate(W / 2 + ox, H / 2 + oy); ctx.rotate(rot); ctx.scale(sc * cover * sx * fx, sc * cover * fy);
     ctx.drawImage(img, -W / 2, -H / 2, W, H);
     ctx.restore();
   };
@@ -181,9 +182,9 @@ export function drawTr(ctx, pic, st, lite) {
     if (L.noWrap) return;
     const SW = W * sc * cover * Math.abs(sx), SH = H * sc * cover;
     const nx = Math.abs(ox) > (SW - W) / 2 + 0.5 ? -Math.sign(ox) * SW : 0, ny = Math.abs(oy) > (SH - H) / 2 + 0.5 ? -Math.sign(oy) * SH : 0;
-    if (nx) draw1(ox + nx, oy);
-    if (ny) draw1(ox, oy + ny);
-    if (nx && ny) draw1(ox + nx, oy + ny);
+    if (nx) draw1(ox + nx, oy, -1, 1);
+    if (ny) draw1(ox, oy + ny, 1, -1);
+    if (nx && ny) draw1(ox + nx, oy + ny, -1, -1);
   };
   if (L.glitch > 0.02) {   // horizontal strips shifted sideways
     const n = 9, seed = Math.floor(performance.now() / 70);
