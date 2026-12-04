@@ -24,6 +24,7 @@ The owner writes Russian from a phone and is not a programmer: answer in short R
   section «СТАРТ СЛЕДУЮЩЕГО ЧАТА». APK 0.21.4 (vc75) sent, waiting for his phone test of: motion blur v2 on his anime, reverse fallback,
   LUT file picker, Сетка. Then his order: Шейк → Свечение/RGB-сдвиг (start of the effects screen) → метки бита → переходы → Колдовать.
 - **Reference reels (owner 2026-12-04, «запомни»):** 4 Instagram reels (cars UFX, Lamborghini, 10 sports effects, guitar tracking) Eframe must be able to make; list + what is missing in `docs/eframe/prodolzhenie-eframe.md` «REFERENCE REELS». Owner chose TRACKING (Захват объекта) next.
+- **No empty space (owner 2026-12-04, «в будущем тоже так не делать»):** windows/sheets are only as tall as their content; give the freed height to the preview, never leave blank areas at the bottom of a screen or mock.
 - **Timeline rule (owner 2026-12-02, «учти это в память и больше не сделай так»):** every editing window (mask, adjust, filters, any new sheet) must keep the object's ROW WITH ITS KEYS visible above the window (like Перемещение: only that row, ‹ › key jumps) and have the star key button; never cover the timeline. Done for Маска in 0.20.11 (mk-mode class).
 - **Ask before building:** when a request is unclear (especially UI for the Eraj app), ask short tap-to-answer questions
   (AskUserQuestion with options) first, then build. The owner asked for this explicitly.
