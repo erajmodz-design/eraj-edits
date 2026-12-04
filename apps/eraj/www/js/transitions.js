@@ -5,7 +5,7 @@
    Hard ease: slow at the ends, fastest at the cut, and the blur follows that speed, so the cut hides in the motion. */
 import { bfxRender, isBfxCanvas } from "./blurfx.js";
 import { styleRender } from "./stylefx.js";
-import { efxRender, efxWarm } from "./effects.js";
+import { efxRender, efxWarm, EFFECTS } from "./effects.js";
 
 /* PRO recipe (owner 2026-12-04: «переходы на детском уровне», measured on the Blurrr AMV frame by frame):
    - short: the piece before the cut moves only ~4 frames, the next one lands in ~8;
@@ -28,12 +28,19 @@ const iF = (fr, r) => r ** Math.max(0, Math.round(fr));          // after the cu
 const zoomIO = (ka, kb, extra = {}) => (u, side) => side === "out"
   ? { sc: 1 + ka * acc(u), exp: 0.7 * Math.pow(u, 4), ...extra }
   : { sc: 1 + kb * pos(land(u)), exp: 0.8 * dec(u), sh: 0.014, ...extra };
-// whips (owner 2026-12-05: «не те»): like the edits - the move speeds up into the cut and the next frame comes in
-// already flying and SLOWS DOWN smoothly (no spring); the smear follows the speed, so the cut frames are pure streaks
-const whip = (dx, dy) => (u, side, fr) => {   // by FRAMES (measured on the JJK edit): ~4 streak frames out, 3 in
-  const p = side === "out" ? 0.7 * 0.5 ** (Math.max(1, Math.round(fr)) - 1) : 0.7 * 0.3 ** Math.max(0, Math.round(fr));
-  const k = side === "out" ? 1 : -1;
-  return { tx: k * dx * p, ty: k * dy * p, exp: side === "out" ? 0.2 * Math.pow(u, 4) : 0.25 * dec(u) };
+// whips (owner 2026-12-05, from the reference breakdown he sent: «делай по его инструкции»): 4 frames each side.
+// A goes to ±0.4 of the width with t³ (slow, then explosive), B comes from ∓0.4 with 1-(1-t)³ (fast, then settles);
+// mirrored edges; the smear = the move of that frame with a 180° shutter (half of it): ~0.12 of the width at the cut,
+// ~0 three frames before and after.
+const WN = 4;
+const whipP = (side, fr) => {
+  const f = Math.round(fr);
+  if (side === "out") { const t = Math.max(0, (WN + 1 - Math.max(1, f)) / WN); return 0.4 * t * t * t; }
+  const t = Math.min(1, Math.max(0, f) / WN); return 0.4 * (1 - t) ** 3;
+};
+const whip = (dx, dy) => (u, side, fr) => {
+  const p = whipP(side, fr), k = side === "out" ? 1 : -1;
+  return { tx: k * dx * p, ty: k * dy * p, shutter: 0.5, exp: side === "out" ? 0.15 * oF(fr) : 0.2 * iF(fr, 0.5) };
 };
 export const TR_CATS = [["all", "Все"], ["amv", "Эдиты"], ["frames", "Кадры"], ["zoom", "Зум"], ["whip", "Хлыст"], ["rot", "Вращение"], ["light", "Свет"], ["hit", "Удар"], ["glitch", "Глитч"], ["mask", "Маска"], ["3d", "3D"]];
 export const TRANSITIONS = [
@@ -58,10 +65,10 @@ export const TRANSITIONS = [
     : { sc: 1 + 0.8 * pos(land(u)), rot: -28 * land(u), exp: 0.6 * dec(u), sh: 0.012 } },
   { id: "zpunch", cat: "zoom", name: "Толчок", why: "Короткий толчок зума без ухода: акцент на бит внутри сцены", f: (u, side) => side === "out"
     ? { sc: 1 + 0.25 * acc(u) } : { sc: 1 + 0.35 * pos(land(u)), exp: 0.35 * dec(u), sh: 0.02 } },
-  { id: "whl", cat: "whip", name: "Хлыст ←", why: "Камера резко уходит влево, новый кадр влетает смазанным и плавно встаёт", f: whip(-1, 0) },
-  { id: "whr", cat: "whip", name: "Хлыст →", why: "Резкий свайп вправо: по движению в кадре", f: whip(1, 0) },
-  { id: "whu", cat: "whip", name: "Хлыст ↑", why: "Взлёт, прыжок, взгляд вверх", f: whip(0, -1) },
-  { id: "whd", cat: "whip", name: "Хлыст ↓", why: "Падение, удар сверху, приземление", f: whip(0, 1) },
+  { id: "whl", cat: "whip", ap: 0.5, name: "Хлыст ←", why: "Камера резко уходит влево, новый кадр влетает смазанным и плавно встаёт", f: whip(-1, 0) },
+  { id: "whr", cat: "whip", ap: 0.5, name: "Хлыст →", why: "Резкий свайп вправо: по движению в кадре", f: whip(1, 0) },
+  { id: "whu", cat: "whip", ap: 0.5, name: "Хлыст ↑", why: "Взлёт, прыжок, взгляд вверх", f: whip(0, -1) },
+  { id: "whd", cat: "whip", ap: 0.5, name: "Хлыст ↓", why: "Падение, удар сверху, приземление", f: whip(0, 1) },
   { id: "smear", cat: "whip", name: "Смаз", why: "Свайп по диагонали с зумом: самый динамичный", f: (u, side) => side === "out"
     ? { tx: -0.45 * acc(u), ty: -0.22 * acc(u), sc: 1 + 0.5 * acc(u), exp: 0.3 * Math.pow(u, 4) }
     : { tx: 0.45 * land(u), ty: 0.22 * land(u), sc: 1 + 0.4 * pos(land(u)), exp: 0.35 * dec(u), sh: 0.012 } },
@@ -145,6 +152,37 @@ export const TRANSITIONS = [
     ? { tx: -0.5 * oF(fr) } : Math.round(fr) < 1 ? { dark: 1 } : { dark: 0.85 * iF(fr - 1, 0.7), gauss: 30 * iF(fr - 1, 0.7), sc: 1 + 0.12 * iF(fr - 1, 0.7) } },
   { id: "aspin", cat: "amv", name: "Спин-блюр", dur: 0.3, ap: 0.3, why: "Яркий зум-смаз, новый кадр довернётся на 16° и встанет за 4 кадра", f: (u, side, fr) => side === "out"
     ? { sc: 1 + 0.8 * oF(fr), exp: 0.9 * oF(fr) } : { rot: 16 * iF(fr, 0.62), sc: 1 + 0.35 * iF(fr, 0.62), exp: 0.5 * iF(fr, 0.62) } },
+  // From the reference breakdown (owner 2026-12-05: 3 AMV refs, Demon Slayer / JJK / Bleach): impact frames, white
+  // silhouette pop, smoke luma wipe, oval pinch. All by frames (fr = frames from the cut).
+  { id: "acyan", cat: "amv", name: "Циан-удар", dur: 0.3, ap: 0.25, why: "2-3 кадра негатив в циан с тонкими белыми штрихами: импакт-кадр удара", f: (u, side, fr) => side === "out"
+    ? (Math.round(fr) <= 1 ? { style: 6, sc: 1.08 } : {})
+    : { style: 6, styleAmt: Math.round(fr) <= 1 ? 1 : 0, sc: 1 + 0.15 * iF(fr, 0.6), sh: 0.01 } },
+  { id: "aedge", cat: "amv", name: "Контур-удар", dur: 0.3, ap: 0.25, why: "Белые линии героя на чёрном 2 кадра, потом кадр проявляется", f: (u, side, fr) => side === "out"
+    ? (Math.round(fr) <= 1 ? { style: 7, sc: 1.06 } : {})
+    : { style: 7, styleAmt: Math.round(fr) <= 1 ? 1 : Math.max(0, 1 - (Math.round(fr) - 1) / 3), sc: 1 + 0.12 * iF(fr, 0.6) } },
+  { id: "ahalf", cat: "amv", name: "Растр-RGB", dur: 0.3, ap: 0.25, why: "3 кадра крупный растр как CRT и цвет разъезжается на 2-4 пикселя", f: (u, side, fr) => side === "out"
+    ? (Math.round(fr) <= 1 ? { style: 4, rgb: 30, sc: 1.05 } : {})
+    : { style: 4, styleAmt: Math.round(fr) <= 1 ? 1 : 0, rgb: Math.round(fr) <= 1 ? 30 : 0, sc: 1 + 0.1 * iF(fr, 0.6) } },
+  { id: "abw", cat: "amv", name: "Ч/Б-зум", dur: 0.3, ap: 0.35, why: "Кадр рвётся в чёрно-белый порог и в радиальный смаз к центру", f: (u, side, fr) => side === "out"
+    ? { style: Math.round(fr) <= 2 ? 1 : 0, sc: 1 + 0.6 * oF(fr), exp: 0.4 * oF(fr) }
+    : { style: Math.round(fr) <= 1 ? 1 : 0, sc: 1 + 0.5 * iF(fr, 0.55), exp: 0.5 * iF(fr, 0.5) } },
+  { id: "ahue", cat: "amv", name: "Радуга-строб", dur: 0.4, ap: 0.6, why: "6 кадров кадр переливается цветами, потом хлыст в новый", f: (u, side, fr) => {
+    const f = Math.round(fr), w = whip(-1, 0)(u, side, fr);
+    if (side === "out") return f <= 6 ? { ...(f <= 4 ? w : {}), fx: [["huesh", { deg: (f * 67) % 360 - 180, sat: 170, spd: 0 }]] } : {};
+    return { ...w, fx: f <= 1 ? [["huesh", { deg: 120, sat: 160, spd: 0 }]] : null };
+  } },
+  { id: "asil", cat: "amv", name: "Белый силуэт", dur: 0.25, ap: 0.1, why: "Новый кадр 2 кадра белый по своей форме, белизна тает за 4. Для вырезанного слоя (маска, PNG); на обычном видео = белая вспышка", f: (u, side, fr) => side === "out"
+    ? {}
+    : { sil: Math.round(fr) <= 1 ? 1 : Math.max(0, 1 - (Math.round(fr) - 1) / 4), sc: 1 + 0.06 * iF(fr, 0.6) } },
+  { id: "asmoke", cat: "amv", name: "Дымная шторка", dur: 0.6, ap: 0.5, why: "Тёмный дым с красными краями закрывает кадр и рвётся кусками, открывая новый", f: (u, side) => side === "out"
+    ? { smoke: Math.pow(u, 0.8), sc: 1 + 0.05 * u }
+    : { smoke: Math.pow(1 - u, 1.4), sc: 1 + 0.05 * (1 - u) } },
+  { id: "aoval", cat: "amv", name: "Овал", dur: 0.3, ap: 0.4, why: "Кадр втягивается в размытый овал и новый раскрывается из него", f: (u, side, fr) => {
+    const f = Math.round(fr);
+    if (side === "out") { const k = f <= 3 ? (4 - Math.max(1, f)) / 3 : 0; return k ? { oval: 1 - 0.75 * k * k, sc: 1 + 0.3 * k * k, fx: [["bulge", { amt: -90 * k, rad: 70, cx: 50, cy: 50, edge: 1 }]] } : {}; }
+    const k = Math.max(0, 1 - f / 4);
+    return k ? { oval: 1 - 0.7 * k * k, fx: [["bulge", { amt: 70 * k, rad: 70, cx: 50, cy: 50, edge: 1 }]], sc: 1 + 0.3 * k * k } : {};
+  } },
   { id: "flip", cat: "3d", name: "Переворот", why: "Кадр переворачивается как карточка", f: (u, side) => side === "out"
     ? { sx: Math.max(0.02, 1 - acc(u)), dark: 0.4 * acc(u) } : { sx: Math.max(0.02, 1 - dec(u)), dark: 0.4 * dec(u) } },
   { id: "cube", cat: "3d", name: "Куб", why: "Кадры поворачиваются гранями куба", f: (u, side) => side === "out"
@@ -196,7 +234,7 @@ function speedBlur(L, P) {
 }
 const shake = (u, size, k) => size ? size * Math.exp(-4 * u) * Math.sin(u * 61 + k * 2.1) : 0;
 
-let tc = null, tc2 = null, tw = null;
+let tc = null, tc2 = null, tw = null, ts = null;
 /** Compiles the frame-style shader before the first joint (its first use froze a frame, like the blur one did). */
 export function trWarm(w = 4, h = 4) {
   const c = document.createElement("canvas"); c.width = Math.max(2, w >> 1); c.height = Math.max(2, h >> 1);
@@ -227,6 +265,48 @@ function snapPrev(key, pic) {
 }
 const canv = (c, w, h) => { if (!c || c.width !== w || c.height !== h) { c = document.createElement("canvas"); c.width = w; c.height = h; } return c; };
 
+/* Дымная шторка (reference breakdown: «Fluid/Smoke Luma Wipe», noise as a luma matte, red tint on the edges).
+   A fixed tileable FBM field (made once) is read with two drifts per frame on a small canvas, cut at a level that
+   rises 0 -> 1 (smoke covers) and falls back (it tears into pieces), and scaled up smoothly: soft edges for free. */
+const NP = 128, NF = new Float32Array(NP * NP);
+let nfReady = false, smC = null, smD = null;
+function makeField() {
+  const lat = (n, x, y) => { const v = Math.sin(((x % n) + 1) * 127.1 + ((y % n) + 1) * 311.7 + n * 17.3) * 43758.5453; return v - Math.floor(v); };
+  for (let y = 0; y < NP; y++) for (let x = 0; x < NP; x++) {
+    let v = 0, a = 0.5, n = 4;
+    for (let o = 0; o < 5; o++, a *= 0.5, n *= 2) {   // periodic value noise: n cells across the tile
+      const fx = (x * n) / NP, fy = (y * n) / NP, ix = Math.floor(fx), iy = Math.floor(fy);
+      let tx = fx - ix, ty = fy - iy; tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+      const a0 = lat(n, ix, iy), a1 = lat(n, ix + 1, iy), b0 = lat(n, ix, iy + 1), b1 = lat(n, ix + 1, iy + 1);
+      v += a * (a0 + (a1 - a0) * tx + (b0 - a0) * ty + (a0 - a1 - b0 + b1) * tx * ty);
+    }
+    NF[y * NP + x] = v;
+  }
+  let lo = 1, hi = 0; for (const v of NF) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  for (let i = 0; i < NF.length; i++) NF[i] = (NF[i] - lo) / (hi - lo);
+  nfReady = true;
+}
+const nf = (x, y) => NF[((((y | 0) % NP) + NP) % NP) * NP + ((((x | 0) % NP) + NP) % NP)];
+function drawSmoke(ctx, W, H, level, ph, lite) {
+  if (!nfReady) makeField();
+  const gw = lite ? 90 : 140, gh = Math.max(2, Math.round((gw * H) / W));
+  smC = canv(smC, gw, gh); const x = smC.getContext("2d");
+  if (!smD || smD.width !== gw || smD.height !== gh) smD = x.createImageData(gw, gh);
+  const d = smD.data, thr = level * 1.12 - 0.05, e = 0.07;
+  const ax = ph * 22, ay = -ph * 40, bx = -ph * 15, by = -ph * 25;   // two layers drifting up at different speeds
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+    const v = 0.62 * nf(i + ax, j + ay) + 0.38 * nf(i * 1.9 + bx + 40, j * 1.9 + by + 17);
+    const k = (j * gw + i) * 4;
+    if (v < thr - e) { d[k] = 14; d[k + 1] = 4; d[k + 2] = 7; d[k + 3] = 255; }                          // smoke: near-black, a bit red
+    else if (v < thr) { const t = (v - (thr - e)) / e; d[k] = 14 + 241 * t; d[k + 1] = 4 + 27 * t; d[k + 2] = 7 + 54 * t; d[k + 3] = 255; }   // red rim
+    else if (v < thr + e * 1.5) { const t = 1 - (v - thr) / (e * 1.5); d[k] = 255; d[k + 1] = 31; d[k + 2] = 61; d[k + 3] = 200 * t * t; }    // glow just outside
+    else d[k + 3] = 0;
+  }
+  x.putImageData(smD, 0, 0);
+  ctx.save(); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(smC, 0, 0, W, H); ctx.restore();
+}
+
 /** Draws `pic` (the layer drawn alone on a frame-size transparent canvas) into ctx with the transition's look. */
 export function drawTr(ctx, pic, st, lite) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
@@ -247,7 +327,7 @@ export function drawTr(ctx, pic, st, lite) {
   // Lag at joints (owner 2026-12-04): every frame copied the whole picture and sent it to the GPU at full size.
   // While playing the copy is half size (4x less to upload; the GL pass is half size anyway); when nothing goes to the
   // GPU, or the picture is not the GL canvas itself, the layer picture is used as it is.
-  const needGl = !!blur || L.rgb > 0.5 || !!L.style;
+  const needGl = !!blur || L.rgb > 0.5 || !!L.style || !!L.fx;
   let img = pic, halfK = false;
   if (lite && needGl) {
     tc = canv(tc, Math.max(2, W >> 1), Math.max(2, H >> 1));
@@ -261,7 +341,12 @@ export function drawTr(ctx, pic, st, lite) {
     img = tc;
   }
   if (st.tr.mix && st.side === "out" && st.key) snapPrev(st.key, pic);   // dissolves: keep the last look of the piece before
-  if (L.style && L.style !== 4) img = styleRender(img, L.style, L.styleAmt ?? 1);   // manga / contour / negative: before the smear
+  const seed = Math.round(frOf(u)) * 7 + (st.side === "out" ? 3 : 0);   // impact strokes change every frame
+  if (L.style && L.style !== 4) img = styleRender(img, L.style, L.styleAmt ?? 1, seed);   // manga / contour / negative: before the smear
+  if (L.fx) {   // the effects engine (hue strobe, pinch/bulge): [[id, params]], defaults for the rest
+    const list = L.fx.map(([id, p], i) => ({ uid: "_trfx" + i, id, on: true, p }));
+    img = efxRender(img, list, u, (e, k) => e.p[k] ?? EFFECTS[e.id].params.find((x) => x[0] === k)?.[4] ?? 0, lite);
+  }
   if (blur && !post) img = bfxRender(img, { type: blur.type, ang: blur.ang || 0, rgb: blur.rgb || 0, cx: 0.5, cy: 0.5 }, blur.amt, lite, halfK);
   else if (L.gauss > 0.5) img = bfxRender(img, { type: "gauss", ang: 0 }, L.gauss, lite, halfK);
   else if (L.rgb > 0.5) img = bfxRender(img, { type: "rgb", ang: 0 }, L.rgb, lite, halfK);
@@ -296,8 +381,8 @@ export function drawTr(ctx, pic, st, lite) {
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
     ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.max(0.001, L.iris) * Math.hypot(W, H) / 2, 0, Math.PI * 2); ctx.clip();
   }
-  const kx = sc * cover * sx, ky = sc * cover, C0 = ctx;
-  const draw1 = (ox, oy, ctx = C0) => {   // the frame + mirrored copies around it, laid out in the frame's own (moved, turned, zoomed)
+  const kx = sc * cover * sx, ky = sc * cover, C0 = ctx, IMG = img;
+  const draw1 = (ox, oy, ctx = C0, img = IMG) => {   // the frame + mirrored copies around it, laid out in the frame's own (moved, turned, zoomed)
     ctx.save();                 // space: whatever the shift or turn, the screen is covered and the copies meet seamlessly
     ctx.translate(W / 2 + ox, H / 2 + oy); ctx.rotate(rot); ctx.scale(kx, ky);
     ctx.drawImage(img, -W / 2, -H / 2, W, H);
@@ -327,7 +412,7 @@ export function drawTr(ctx, pic, st, lite) {
     draw1(ox, oy, wx);
     wx.setTransform(1, 0, 0, 1, 0, 0);
     // shader length = amt/100 * 0.14 of the width; the smear = the move of this frame (shutter 360°)
-    const a = Math.min(450, Math.max(blur.amt, (blur.dist * 100) / 0.14));
+    const a = Math.min(450, L.shutter ? (blur.dist * L.shutter * 100) / 0.14 : Math.max(blur.amt, (blur.dist * 100) / 0.14));
     let r = bfxRender(tw, { type: "dir", ang: blur.ang || 0, rgb: blur.rgb || 0, cx: 0.5, cy: 0.5, big: 1 }, a, false, true);
     if (a > 120) {   // 12-16 taps over a long smear leave copies: a second short pass fills the gaps between them
       tc2 = canv(tc2, r.width, r.height); const t2 = tc2.getContext("2d"); t2.globalCompositeOperation = "copy"; t2.drawImage(r, 0, 0); t2.globalCompositeOperation = "source-over";
@@ -348,6 +433,12 @@ export function drawTr(ctx, pic, st, lite) {
     ctx.globalCompositeOperation = "lighter";
     for (let e = L.exp; e > 0.01; e -= 1) { ctx.globalAlpha = Math.min(1, e) * GA; drawAll(); }
     ctx.globalAlpha = GA; ctx.globalCompositeOperation = "source-over";
+  }
+  if (L.sil > 0.01) {   // Белый силуэт: the layer's own shape (its alpha) filled white, drawn with the same move
+    ts = canv(ts, img.width, img.height); const sx2 = ts.getContext("2d");
+    sx2.globalCompositeOperation = "copy"; sx2.drawImage(img, 0, 0);
+    sx2.globalCompositeOperation = "source-in"; sx2.fillStyle = "#fff"; sx2.fillRect(0, 0, ts.width, ts.height); sx2.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = Math.min(1, L.sil) * GA; draw1(ox, oy, C0, ts); ctx.globalAlpha = GA;
   }
   if (L.white > 0) { ctx.globalAlpha = Math.min(1, L.white); ctx.fillStyle = L.pure ? "#fff" : sceneTint(pic); ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
   if (L.echo > 0.02) {   // copies flying out of the frame
@@ -396,6 +487,15 @@ export function drawTr(ctx, pic, st, lite) {
     }
     ctx.globalAlpha = GA; ctx.globalCompositeOperation = "source-over";
   }
+  if (L.oval != null && L.oval < 1) {   // Овал: black outside a soft ellipse that closes to the centre
+    const r = Math.max(0.02, L.oval);
+    ctx.save(); ctx.globalAlpha = 1; ctx.translate(W / 2, H / 2); ctx.scale(W * 0.62 * r, H * 0.62 * r);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.72, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,1)");
+    ctx.fillStyle = g; ctx.fillRect(-1 / (0.62 * r), -1 / (0.62 * r), 2 / (0.62 * r), 2 / (0.62 * r));
+    ctx.restore();
+  }
+  if (L.smoke > 0.001) drawSmoke(ctx, W, H, L.smoke, st.side === "out" ? u - 1 : u, lite);
   if (L.tv > 0.02) {
     ctx.globalAlpha = 0.25 * L.tv; ctx.fillStyle = "#000";
     for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 2);

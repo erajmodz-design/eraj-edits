@@ -80,6 +80,20 @@ export const EFFECTS = {
 
   /* ---------- Свет и цвет ---------- */
   glow: { cat: "color", name: "Свечение", ic: "spark", multi: "glow", params: [["amt", "Сила", 0, 200, 80, "", 1], ["rad", "Радиус", 1, 100, 30, "", 1], ["thr", "Порог", 0, 100, 55, "", 1], ["sat", "Цвет", 0, 200, 120, "%"], ["tint", "Окраска", 0, 100, 0, "", 1], ["col", "Цвет свечения", 0, 0, "#ff1f3d", "col"]] },
+  // Огненное кольцо (owner 2026-12-05, reference breakdown: «Energy Shockwave Ring» around the round avatar at the end):
+  // a ring with turbulent noise on its edge, glowing, added over the picture; «Волна» > 0 sends rings outward and fades them.
+  ring: { cat: "color", name: "Огненное кольцо", ic: "ring", params: [["amt", "Сила", 0, 200, 100, "", 1], ["rad", "Радиус", 5, 100, 36, "%", 1], ["w", "Толщина", 1, 100, 25, "", 1], ["turb", "Огонь", 0, 100, 60, "", 1], ["wave", "Волна", 0, 4, 0, "/с", 1], ["cx", "Центр X", 0, 100, 50, "%"], ["cy", "Центр Y", 0, 100, 50, "%"], ["spd", "Скорость", 0, 10, 3, ""], ["col", "Цвет", 0, 0, "#ff1f3d", "col"]],
+    body: C(`vec4 b = texture2D(img, uv); vec2 c = vec2(p[5], p[6]) / 100.0, q = (uv - c) * asp(); float r = length(q);
+      float ph = p[4] > 0.0 ? fract(t * p[4]) : 0.0, R = p[1] / 200.0 * (1.0 + ph * 1.2), fade = 1.0 - ph * ph;
+      float s = t * p[7];
+      vec2 dr = q / max(r, 1e-4);   // noise on the circle itself (atan has a seam on the left)
+      float n = noise(dr * 2.2 + vec2(s * 0.6, r * 9.0 - s * 1.3)) * 0.65 + noise(dr * 5.5 + vec2(r * 22.0 - s * 2.0, s * 1.1)) * 0.35;
+      float d = abs(r - R - (n - 0.5) * p[3] / 100.0 * 0.09);
+      float w = (p[2] / 100.0 * 0.025 + 0.002) * (0.6 + 0.8 * n);
+      float core = smoothstep(w, 0.0, d), glow = exp(-d / (w * 3.0 + 0.004)) * (0.5 + 0.8 * n);
+      vec3 add = (c0 * glow * 1.1 + mix(c0, vec3(1.0, 0.95, 0.85), 0.75) * core) * p[0] / 100.0 * fade;
+      float a = clamp(max(core, glow * 0.9) * p[0] / 100.0 * fade, 0.0, 1.0);
+      o = vec4(b.rgb + add, max(b.a, a));`) },
   flare: { cat: "color", name: "Блик", ic: "flare", params: [["amt", "Сила", 0, 150, 80, "", 1], ["cx", "X", 0, 100, 25, "%", 1], ["cy", "Y", 0, 100, 25, "%", 1], ["size", "Размер", 10, 200, 100, "%"], ["col", "Цвет", 0, 0, "#ffd9a0", "col"]],
     body: C(`vec2 L = vec2(p[1], p[2]) / 100.0, q = (uv - L) * asp(); float s = p[3] / 100.0, r = length(q) / s;
       vec3 f = c0 * (0.08 / (r + 0.02)) * 0.35;                                         // core
