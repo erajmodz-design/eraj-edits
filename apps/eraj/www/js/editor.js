@@ -5393,7 +5393,7 @@ async function openTrackWin(V) {
     let lastSeek = 0;
     try {
       const { runTrack } = await import("./trackrun.js");
-      const res = await runTrack(V.mediaId, { from: s0, to: end, quad: st.quad, plane: st.mode === "plane", stop: () => st.run?.stop,
+      const res = await runTrack(V.mediaId, { from: s0, to: end, quad: st.quad, plane: st.mode === "plane", fps, stop: () => st.run?.stop,
         onStep: ({ t: ts, quad, guess, p }) => {
           if (!st.run) return;
           if (quad) { st.run.quad = quad; st.run.samples.push([ts, ...quad]); }
@@ -5419,7 +5419,7 @@ async function openTrackWin(V) {
       } else st.phase = V.trk?.s?.length ? "attach" : "pick";
     } catch (err) {
       console.warn("track failed", err); st.run = null; st.phase = "pick";
-      ui.toast("Не получилось прочитать кадры этого видео");
+      ui.toast(`Не получилось прочитать кадры: ${String(err?.message || err).slice(0, 60)}`);
     }
     shown = ""; paintBody($("#pick-body")); draw(); renderTimeline(); renderKeyMarks();
   };
