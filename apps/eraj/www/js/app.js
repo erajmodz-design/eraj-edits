@@ -8,7 +8,7 @@ import { App, StatusBar, isNative } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
-const VERSION = "0.21.14";
+const VERSION = "0.21.15";
 window.EFRAME_VERSION = VERSION;   // shown in the playback report (editor.js)
 
 const ASPECTS = [
