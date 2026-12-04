@@ -5448,14 +5448,9 @@ async function grabFrame(at) {
   if (c) o.getContext("2d").drawImage(c, 0, 0, w, h);
   return o;
 }
-function trTile(fa, fb, tr) {
+function trTile(fa, fb, tr) {   // one picture: the moment the next piece lands (owner: the half/half split was unreadable)
   const w = fa.width, h = fa.height, o = document.createElement("canvas"); o.width = w; o.height = h;
-  const x = o.getContext("2d");
-  drawTr(x, fa, { tr, side: "out", u: 0.85, du: 0.25 }, false);
-  x.save(); x.beginPath(); x.rect(w / 2, 0, w / 2, h); x.clip();
-  drawTr(x, fb, { tr, side: "in", u: 0.12, du: 0.12 }, false);
-  x.restore();
-  x.fillStyle = "#0E0F12"; x.fillRect(w / 2 - 1, 0, 2, h);
+  drawTr(o.getContext("2d"), fb, { tr, side: "in", u: 0.06, du: 0.12 }, false);
   return o.toDataURL("image/jpeg", 0.72);
 }
 async function openTrWin(b) {
