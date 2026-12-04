@@ -2,7 +2,7 @@
    frames inside the shutter window are decoded in the background (WebCodecs via mediabunny) and the exact export-like
    smear appears ~0.2-0.5 s after the line stops. A few windows stay cached, so scrubbing back is instant. */
 import { Input, BlobSource, ALL_FORMATS, CanvasSink } from "mediabunny";
-import { getMedia } from "./media.js";
+import { getMedia, mediaUrl } from "./media.js";
 
 const inputs = new Map(), cache = new Map();
 let busy = null;
@@ -29,12 +29,18 @@ export function velFrames(mediaId, times, onReady) {
   (async () => {
     try {
       const tr = await trackOf(mediaId);
-      if (!tr) return;
+      if (!tr) {   // WebCodecs cannot decode this file (owner 2026-12-04: his anime rip showed no blur and no arrows): the player's own decoder
+        const out = await playerFrames(mediaId, times);
+        if (out?.length) { cache.set(key, out); while (cache.size > KEEP) cache.delete(cache.keys().next().value); onReady(); }
+        return;
+      }
       const k = Math.min(1, MAX_SIDE / Math.max(tr.vt.displayWidth, tr.vt.displayHeight));
       const w = Math.round(tr.vt.displayWidth * k), h = Math.round(tr.vt.displayHeight * k);
       const sink = new CanvasSink(tr.vt, { width: w, height: h, fit: "fill", poolSize: 0 });
-      const out = [];
-      for await (const r of sink.canvasesAtTimestamps(times.map((x) => x + tr.first))) if (r?.canvas) out.push({ img: r.canvas, w, h });
+      let out = [];
+      try { for await (const r of sink.canvasesAtTimestamps(times.map((x) => x + tr.first))) if (r?.canvas) out.push({ img: r.canvas, w, h }); }
+      catch (err) { console.warn("pause smear: WebCodecs failed, using the player", err); }
+      if (!out.length) out = (await playerFrames(mediaId, times)) || [];   // «can decode» said yes but gave nothing (phone HEVC 10-bit)
       if (out.length) { cache.set(key, out); while (cache.size > KEEP) cache.delete(cache.keys().next().value); onReady(); }
     } catch (err) { console.warn("pause smear: frames could not be decoded", err); }
     finally {
@@ -45,3 +51,31 @@ export function velFrames(mediaId, times, onReady) {
   return null;
 }
 export function forgetVelFrames() { cache.clear(); }
+
+/* Fallback: a hidden <video> of the same file is seeked to each time and copied small (slower, but reads whatever the
+   preview plays). One player per file, kept for the next pauses. */
+const players = new Map();
+async function playerFrames(mediaId, times) {
+  let v = players.get(mediaId);
+  if (!v) {
+    const url = await mediaUrl(mediaId);
+    if (!url) return null;
+    v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+    players.set(mediaId, v);
+  }
+  const once = (ev, ms = 6000) => new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error("видео не отвечает")), ms);
+    v.addEventListener(ev, () => { clearTimeout(t); res(); }, { once: true });
+  });
+  if (v.readyState < 2) await once("loadeddata");
+  const k = Math.min(1, MAX_SIDE / Math.max(v.videoWidth, v.videoHeight));
+  const w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k), out = [];
+  for (const t of times) {
+    if (Math.abs(v.currentTime - t) > 1e-4) { v.currentTime = t; await once("seeked"); }
+    const c = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
+    c.getContext("2d").drawImage(v, 0, 0, w, h);
+    out.push({ img: c, w, h });
+  }
+  return out;
+}
