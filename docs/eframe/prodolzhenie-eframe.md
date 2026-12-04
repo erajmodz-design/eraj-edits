@@ -1,5 +1,5 @@
 # СТАРТ СЛЕДУЮЩЕГО ЧАТА (записано 2026-12-03 ночью)
-- Последний APK: **0.21.4 (versionCode 75)**, ветка `claude/eframe-prodolzhenie-ttnjci`. Подпись: signing/eraj-debug.keystore (SHA-256 239803dd...).
+- Последний APK: **0.21.5 (versionCode 76, 2026-12-04: компактное окно блюра, пресеты, порог, RGB, края; БЕЗ фото фильтров www/img/fx — их нет в git, попросить заново)**, ветка `claude/eframe-continuation-08e5dj`. Подпись: signing/eraj-debug.keystore (SHA-256 239803dd...).
   Сборка: поднять VERSION (www/js/app.js, android/app/build.gradle, package.json) → `npx cap sync android` → `cd android && ./gradlew assembleDebug --no-daemon --max-workers=1`.
   Если www/vendor пустой: `npm install && node scripts/copy-vendor.mjs`.
 - Ждём от владельца проверку на телефоне:
