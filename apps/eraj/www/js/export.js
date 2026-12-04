@@ -230,13 +230,14 @@ const innerOn = (l) => mbOn(l) && (l.mblur.inner || l.mblur.vel) && l.kind === "
 const flowQ = new Map();
 
 /** Frames by seeking the phone's own video player: slower, but opens files the fast decoder can't. */
-async function elementStream(mediaId, times) {
+async function elementStream(mediaId, times, ring = 0) {
   const blob = await getMedia(mediaId);
   const url = URL.createObjectURL(blob);
   const v = document.createElement("video");
   v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
   await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("Видео не читается даже плеером телефона")); });
   let i = 0;
+  const cops = [];
   return {
     async next() {
       const t = times[Math.min(i++, times.length - 1)];
@@ -244,7 +245,13 @@ async function elementStream(mediaId, times) {
         v.currentTime = t;
         await new Promise((res) => { const to = setTimeout(res, 3000); v.onseeked = () => { clearTimeout(to); res(); }; });
       }
-      return { img: v, w: v.videoWidth, h: v.videoHeight };
+      if (!ring) return { img: v, w: v.videoWidth, h: v.videoHeight };
+      // BUG owner 2026-12-04 (export had no blur at all): the player is ONE picture, so the 4-frame blur window held the
+      // same frame 4 times = no motion. Each frame is copied into its own canvas of a small ring.
+      const c = (cops[i % ring] ??= document.createElement("canvas"));
+      if (c.width !== v.videoWidth || c.height !== v.videoHeight) { c.width = v.videoWidth; c.height = v.videoHeight; }
+      c.getContext("2d").drawImage(v, 0, 0);
+      return { img: c, w: c.width, h: c.height };
     },
     close() { v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); },
   };
@@ -263,7 +270,7 @@ async function frameStream(mediaId, times, poolSize = 3) {
       fast = { it };
     }
   } catch (err) { console.warn("fast decoder failed", err); }
-  let slow = fast ? null : await elementStream(mediaId, times);
+  let slow = fast ? null : await elementStream(mediaId, times, poolSize > 3 ? poolSize + 1 : 0);
   let prev = null, used = 0;
   return {
     async next() {
@@ -276,7 +283,7 @@ async function frameStream(mediaId, times, poolSize = 3) {
           return prev;
         } catch (err) {
           console.warn("decoding error, switching to the phone player", err);
-          slow = await elementStream(mediaId, times.slice(used));
+          slow = await elementStream(mediaId, times.slice(used), poolSize > 3 ? poolSize + 1 : 0);
         }
       }
       prev = await slow.next();
