@@ -3,7 +3,7 @@
    Контур, Дымка, plus Заливка (the zone takes the colour) and how it appears (Сразу / Вспышка / Разгорается, Мерцание, Пульс). */
 import { cutMaskAt } from "./segment.js";
 
-export const MAGIC_TYPES = [["even", "Ровное"], ["trail", "Шлейф"], ["rays", "Лучи"], ["edge", "Контур"], ["haze", "Дымка"]];
+export const MAGIC_TYPES = [["even", "Ровное"], ["trail", "Шлейф"], ["rays", "Лучи"], ["edge", "Контур"], ["stroke", "Обводка"], ["haze", "Дымка"]];
 export const MAGIC_COLORS = ["#ff1f3d", "#ff7a1a", "#ffd23f", "#3df5ff", "#3d7bff", "#b84dff", "#ffffff", "#3dff7a"];
 export const MAGIC_APPEAR = [["now", "Сразу"], ["flash", "Вспышка"], ["grow", "Разгорается"]];
 export const magicDefaults = () => ({ type: "even", color: "#ff1f3d", amt: 90, size: 14, fill: 60, appear: "flash", t0: 0, flicker: false, pulse: false });
@@ -43,6 +43,7 @@ export function drawMagic(c, mg, s, local, bw, bh) {
   const W = m.width, H = m.height, amt = (mg.amt ?? 70) / 100, sz = Math.max(1, mg.size ?? 10), col = mg.color || "#ff1f3d";
   const A = tint(m, col, 1);
   const [G, g] = cv(2, W, H);
+  let solid = null;
   g.globalCompositeOperation = "lighter";
   const blurred = (src, px, alpha, dx = 0, dy = 0, k = 1) => {
     g.filter = px > 0.3 ? `blur(${px.toFixed(1)}px)` : "none"; g.globalAlpha = Math.min(1, alpha);
@@ -64,6 +65,12 @@ export function drawMagic(c, mg, s, local, bw, bh) {
       e.globalCompositeOperation = "destination-out"; e.drawImage(m, 0, 0);
       blurred(E, sz * 0.5, 1); blurred(E, 0, 1); break;
     }
+    case "stroke": {   // a clean line around the zone (owner 2026-12-05: «обводку» around the hero), plus a little glow
+      const [E, e] = cv(4, W, H), r = Math.max(1, sz * 0.3);
+      for (let k = 0; k < 16; k++) { const an = (k / 16) * Math.PI * 2; e.drawImage(A, Math.cos(an) * r, Math.sin(an) * r); }
+      e.globalCompositeOperation = "destination-out"; e.drawImage(m, 0, 0);
+      solid = E; blurred(E, sz * 0.6, 0.6); break;
+    }
     case "haze": {   // smoke rising from the zone
       for (let i = 5; i >= 0; i--) {
         const rise = ((local * 0.6 + i / 6) % 1), dy = -rise * sz * 6, dx = Math.sin(local * 2.1 + i * 1.7) * sz * 0.8;
@@ -80,6 +87,7 @@ export function drawMagic(c, mg, s, local, bw, bh) {
     c.globalCompositeOperation = "color"; c.globalAlpha = Math.min(1, fill); c.drawImage(A, -bw / 2, -bh / 2, bw, bh);
     c.globalCompositeOperation = "lighter"; c.globalAlpha = Math.min(1, fill * 0.35 * lvl); c.drawImage(A, -bw / 2, -bh / 2, bw, bh);
   }
+  if (solid) { c.globalCompositeOperation = "source-over"; c.globalAlpha = Math.min(1, amt * Math.min(1, lvl)); c.drawImage(solid, -bw / 2, -bh / 2, bw, bh); }
   c.globalCompositeOperation = "lighter"; c.globalAlpha = Math.min(1, amt * lvl);
   c.drawImage(G, -bw / 2, -bh / 2, bw, bh);
   if (amt * lvl > 1) { c.globalAlpha = Math.min(1, amt * lvl - 1); c.drawImage(G, -bw / 2, -bh / 2, bw, bh); }

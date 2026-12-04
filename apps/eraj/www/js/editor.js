@@ -6667,7 +6667,7 @@ function openCutWin(l) {
       : l.cut.tap ? "Что видит ИИ (белое = герой)" : l.cut.ran ? (l.cut.found ? `Что увидел ИИ (белое = герой). Герой найден в ${l.cut.found} из ${l.cut.ran} кадров` : "ИИ не нашёл персонажа: попробуй «Тапнуть по герою»") : "Что увидел ИИ (белое = герой)";
     const sv = b.querySelector("#cut-soft-v"); if (sv) sv.textContent = (l.cut?.soft || 0) ? `${l.cut.soft}` : "резко";
   };
-  const shared = (id) => project.layers.some((x) => x !== l && x.cut?.id === id);
+  const shared = (id) => project.layers.some((x) => (x !== l && x.cut?.id === id) || x.magic?.id === id);
   const progress = ({ p, i, eta }) => { const pc = Math.round(p * 100), el = $("#cut-pc"); if (!el) return;
     el.textContent = `${run?.tap ? "Веду героя" : "Ищу героя"}… ${pc} %`; $("#cut-bar").style.width = `${pc}%`; $("#cut-fr").textContent = `Кадр ${i + 1}`; $("#cut-eta").textContent = eta ? `≈ ${Math.ceil(eta)} сек` : ""; };
   const go = async () => {   // Авто: the anime model, every frame
@@ -6745,6 +6745,7 @@ function openCutWin(l) {
 /* ---------- Колдовать (owner's design 2026-12-03, built 2026-12-05): tap the eyes (each tap = a new zone, + / − refine),
    the zones are followed through the video by MobileSAM (segment.js runTap with several objects), magic.js makes them glow. ---------- */
 let magicTab = "zone";
+const zonesOf = (tap) => [...tap.objs.filter((o) => o.some((p) => p[2] === 1)), ...(tap.box ? [[[tap.box[0], tap.box[1], 2], [tap.box[2], tap.box[3], 3]]] : [])];
 function openMagicWin(l) {
   const v = l.kind === "video";
   let run = null, tap = null;   // tap: { objs: [[[u,v,lb]...]...], mode: "new"|"add"|"sub", s, seq, ready, maskCv }
@@ -6756,12 +6757,14 @@ function openMagicWin(l) {
     if (run) return `<div class="trk"><div class="trk-run"><b id="cut-pc">Веду зону… 0 %</b><div class="trk-bar"><i id="cut-bar"></i></div>
       <div class="trk-meta"><span id="cut-fr">Кадр 0</span><span id="cut-eta"></span></div></div><button class="trk-stop" data-mg="stop">■ Стоп</button></div>`;
     if (tap) return `<div class="mw-body cut">
-      <p class="cut-h" id="cut-st">Тапни по глазу. Каждый тап — новая зона: тапни и второй глаз</p>
-      <div class="mw-ch"><button data-mgm="new">Новая зона</button><button data-mgm="add">+ К зоне</button><button data-mgm="sub">− Убрать</button><button data-mg="undo">↶</button></div>
+      <div class="mw-ch mg-tabs"><button data-mgtool="tap">Тап</button><button data-mgtool="box">Рамка с клетками</button></div>
+      <p class="cut-h" id="cut-st">${tap.tool === "box" ? "Двигай рамку и углы: ИИ выделит то, что внутри" : tap.body ? "Тапни по телу героя: 2-3 тапа — голова, тело, ноги" : "Тапни по глазу. Каждый тап — новая зона: тапни и второй глаз"}</p>
+      ${tap.tool === "box" ? "" : `<div class="mw-ch"><button data-mgm="new">Новая зона</button><button data-mgm="add">+ К зоне</button><button data-mgm="sub">− Убрать</button><button data-mg="undo">↶</button></div>`}
       <button class="cut-go" data-mg="follow"><b>${v ? "Вести по видео" : "Готово"}</b><em>${est()}</em></button></div>`;
     if (!M()?.n) return `<div class="mw-body cut">
       <p class="cut-h">Светящиеся глаза и магия: тапни по глазам, ИИ выделит их и поведёт по видео.</p>
-      <button class="cut-go" data-mg="tap"><b>Тапнуть по глазам</b><em>или любой зоне</em></button></div>`;
+      <button class="cut-go" data-mg="tap"><b>Тапнуть по глазам</b><em>или любой зоне</em></button>
+      <div class="mw-ch"><button data-mg="box">Рамка с клетками</button><button data-mg="body">Весь герой</button></div></div>`;
     const m = M();
     if (magicTab === "glow") return `<div class="mw-body cut">${tabs()}
       <div class="mw-ch mw-scroll">${MAGIC_TYPES.map(([k, n]) => `<button data-mgy="${k}">${n}</button>`).join("")}</div>
@@ -6797,6 +6800,15 @@ function openMagicWin(l) {
       const cx = c.getContext("2d"); cx.drawImage(tap.maskCv, 0, 0); cx.globalCompositeOperation = "source-in"; cx.fillStyle = "#e2c99c"; cx.fillRect(0, 0, c.width, c.height);
       x.globalAlpha = 0.75; x.drawImage(c, -g.kx / 2, -g.ky / 2, g.kx, g.ky); x.globalAlpha = 1;
     }
+    if (tap.box) {   // the frame with cells, like Захват объекта
+      const [u0, v0, u1, v1] = tap.box, X = (u) => ((g.flip ? 1 - u : u) - 0.5) * g.kx, Y = (vv) => (vv - 0.5) * g.ky;
+      const xa = Math.min(X(u0), X(u1)), xb = Math.max(X(u0), X(u1)), ya = Y(v0), yb = Y(v1);
+      x.fillStyle = "#e2c99c1f"; x.fillRect(xa, ya, xb - xa, yb - ya);
+      x.strokeStyle = "#e2c99c8c"; x.lineWidth = 0.8; x.beginPath();
+      for (let i = 1; i < 4; i++) { const fx = xa + ((xb - xa) * i) / 4, fy = ya + ((yb - ya) * i) / 4; x.moveTo(fx, ya); x.lineTo(fx, yb); x.moveTo(xa, fy); x.lineTo(xb, fy); }
+      x.stroke(); x.strokeStyle = "#e2c99c"; x.lineWidth = 1.6; x.strokeRect(xa, ya, xb - xa, yb - ya);
+      for (const [hx, hy] of [[xa, ya], [xb, ya], [xb, yb], [xa, yb]]) { x.beginPath(); x.arc(hx, hy, 8, 0, Math.PI * 2); x.fillStyle = "#f3efe4"; x.fill(); x.lineWidth = 1.5; x.strokeStyle = "#0e0f12"; x.stroke(); }
+    }
     tap.objs.forEach((o, zi) => o.forEach(([u, vv, lb]) => {
       const px = ((g.flip ? 1 - u : u) - 0.5) * g.kx, py = (vv - 0.5) * g.ky;
       x.beginPath(); x.arc(px, py, 7, 0, Math.PI * 2); x.fillStyle = lb ? "#e6cfa2" : "#e0675a"; x.fill(); x.lineWidth = 2; x.strokeStyle = "#0e0f12"; x.stroke();
@@ -6806,7 +6818,7 @@ function openMagicWin(l) {
   const status = (t) => { const el = $("#cut-st"); if (el) el.textContent = t; };
   const ask = async () => {
     if (!tap) return;
-    const objs = tap.objs.filter((o) => o.some((p) => p[2] === 1));
+    const objs = zonesOf(tap);
     if (!objs.length) { tap.maskCv = null; paintOv(); return; }
     const my = ++tap.seq;
     try {
@@ -6816,46 +6828,67 @@ function openMagicWin(l) {
       const c = Object.assign(document.createElement("canvas"), { width: r.w, height: r.h }), cx = c.getContext("2d"), im = cx.createImageData(r.w, r.h);
       for (let i = 0; i < r.m.length; i++) { const j = i * 4; im.data[j] = im.data[j + 1] = im.data[j + 2] = 255; im.data[j + 3] = r.m[i]; }
       cx.putImageData(im, 0, 0); tap.maskCv = c; tap.ok = true;
-      status(objs.length < 2 ? "Есть зона 1. Тапни второй глаз — будет зона 2" : `Зон: ${objs.length}. Лишнее — «− Убрать», мало — «+ К зоне»`);
+      status(tap.tool === "box" ? "Есть. Двигай рамку, если взял не то" : tap.body ? "Есть. Не всё тело? Тапни ещё (режим «+ К зоне»)" : objs.length < 2 ? "Есть зона 1. Тапни второй глаз — будет зона 2" : `Зон: ${objs.length}. Лишнее — «− Убрать», мало — «+ К зоне»`);
       paintOv();
     } catch (err) { console.error(err); status(String(err?.message || err).slice(0, 90)); }
   };
+  const uvOf = (e) => { const wr = $(".stage-wrap").getBoundingClientRect(), g = geo(), dx = e.clientX - wr.left - g.cx, dy = e.clientY - wr.top - g.cy;
+    const xx = dx * Math.cos(-g.rot) - dy * Math.sin(-g.rot), yy = dx * Math.sin(-g.rot) + dy * Math.cos(-g.rot);
+    let u = xx / g.kx + 0.5; if (g.flip) u = 1 - u; return [u, yy / g.ky + 0.5, g]; };
+  let drag = null;
+  ov.onpointermove = (e) => {
+    if (!drag || !tap?.box) return;
+    e.stopPropagation();
+    const [u, vv] = uvOf(e), B = tap.box, cl = (q) => Math.max(0, Math.min(1, q));
+    if (drag.c < 0) { const du = u - drag.u, dv = vv - drag.v, w = drag.b[2] - drag.b[0], h = drag.b[3] - drag.b[1];
+      const nu = Math.max(0, Math.min(1 - w, drag.b[0] + du)), nv = Math.max(0, Math.min(1 - h, drag.b[1] + dv)); tap.box = [nu, nv, nu + w, nv + h]; }
+    else { const xi = drag.c === 0 || drag.c === 3 ? 0 : 2, yi = drag.c < 2 ? 1 : 3; B[xi] = cl(u); B[yi] = cl(vv);
+      if (B[2] - B[0] < 0.03) B[xi] = xi ? B[0] + 0.03 : B[2] - 0.03; if (B[3] - B[1] < 0.03) B[yi] = yi === 3 ? B[1] + 0.03 : B[3] - 0.03; }
+    paintOv();
+  };
+  ov.onpointerup = ov.onpointercancel = () => { if (drag) { drag = null; ask(); } };
   ov.onpointerdown = (e) => {
     if (!tap || run) return;
     e.stopPropagation(); e.preventDefault();
-    const wr = $(".stage-wrap").getBoundingClientRect(), g = geo(), dx = e.clientX - wr.left - g.cx, dy = e.clientY - wr.top - g.cy;
-    const xx = dx * Math.cos(-g.rot) - dy * Math.sin(-g.rot), yy = dx * Math.sin(-g.rot) + dy * Math.cos(-g.rot);
-    let u = xx / g.kx + 0.5; const vv = yy / g.ky + 0.5;
+    const [u, vv, g] = uvOf(e);
+    if (tap.tool === "box") {
+      const B = tap.box, pts = [[B[0], B[1]], [B[2], B[1]], [B[2], B[3]], [B[0], B[3]]];
+      const c = pts.findIndex(([a, b2]) => Math.hypot((a - u) * g.kx, (b2 - vv) * g.ky) < 26);
+      ov.setPointerCapture(e.pointerId);
+      drag = c >= 0 ? { c } : u > B[0] && u < B[2] && vv > B[1] && vv < B[3] ? { c: -1, u, v: vv, b: B.slice() } : null;
+      if (!drag) { const w = B[2] - B[0], h = B[3] - B[1], nu = Math.max(0, Math.min(1 - w, u - w / 2)), nv = Math.max(0, Math.min(1 - h, vv - h / 2)); tap.box = [nu, nv, nu + w, nv + h]; paintOv(); ask(); }
+      return;
+    }
     if (u < 0 || u > 1 || vv < 0 || vv > 1) return;
-    if (g.flip) u = 1 - u;
     ui.buzz();
     if (tap.mode === "new" || !tap.objs.length) tap.objs.push([[u, vv, 1]]);
     else tap.objs[tap.objs.length - 1].push([u, vv, tap.mode === "add" ? 1 : 0]);
     paintOv(); ask();
   };
-  const startTap = (extend) => {
+  const startTap = (extend, tool = "tap", body = false) => {
     pause();
     const [a, b] = cutRange(l);
     const sNow = v ? Math.max(a, Math.min(b, srcTime(l, Math.max(0, Math.min(l.duration, t - l.start))))) : 0;
-    tap = { objs: [], mode: "new", maskCv: null, s: sNow, seq: 0, ready: false, extend };
+    tap = { objs: [], mode: body ? "add" : "new", maskCv: null, s: sNow, seq: 0, ready: false, extend, tool, body, box: tool === "box" ? [0.35, 0.3, 0.65, 0.7] : null };
     tapForget(); rebuild();
-    status("ИИ смотрит кадр…"); tapPrepare(l, sNow).then(() => { if (tap && !tap.objs.length) { tap.ready = true; status("Тапни по глазу. Каждый тап — новая зона: тапни и второй глаз"); } }).catch((err) => status(String(err?.message || err).slice(0, 90)));
+    status("ИИ смотрит кадр…"); tapPrepare(l, sNow).then(() => { if (!tap) return; tap.ready = true; if (tap.box) ask(); else if (!tap.objs.length) status(tap.body ? "Тапни по телу героя: 2-3 тапа — голова, тело, ноги" : "Тапни по глазу. Каждый тап — новая зона: тапни и второй глаз"); }).catch((err) => status(String(err?.message || err).slice(0, 90)));
   };
   const progress = ({ p, i, eta }) => { const pc = Math.round(p * 100), el = $("#cut-pc"); if (!el) return;
     el.textContent = `Веду зону… ${pc} %`; $("#cut-bar").style.width = `${pc}%`; $("#cut-fr").textContent = `Кадр ${i + 1}`; $("#cut-eta").textContent = eta ? `≈ ${Math.ceil(eta)} сек` : ""; };
   const follow = async () => {
     if (!tap?.ok) { ui.toast("Сначала тапни по глазу"); return; }
-    const [a, b] = cutRange(l), objs = tap.objs.filter((o) => o.some((p) => p[2] === 1)), t0 = tap.s, keep = tap.extend ? M() : null;
+    const [a, b] = cutRange(l), objs = zonesOf(tap), t0 = tap.s, keep = tap.extend ? M() : null, body = tap.body;
     run = { stop: false }; const tp = tap; tap = null; paintOv(); rebuild();
     const old = M();
     try {
       const res = await runTap(l, { a: keep ? t0 : a, b, t0: v ? t0 : 0, objs, fps: keep ? keep.fps : 12, cut: keep, prefix: "m", stop: () => run?.stop, onStep: progress });
       if (res.cut) {
-        if (old?.id && old.id !== res.cut.id) deleteCut(old.id);
+        if (old?.id && old.id !== res.cut.id && !old.shared) deleteCut(old.id);
         const { id, fps, s0, n, w, h } = res.cut;
         l.magic = { ...magicDefaults(), ...(old || {}), id, fps, s0, n, w, h, lostAt: res.lostAt ?? null, off: false };
         if (l.magic.lostAt == null) delete l.magic.lostAt;
         if (!old) l.magic.t0 = Math.max(0, Math.min(l.duration, t - l.start));
+        if (body && !old) Object.assign(l.magic, { type: "edge", fill: 0 });
         magicTab = "glow"; commit();
         ui.toast(res.lostAt != null ? "Зона потеряна на смене кадра: тапни там ещё раз" : "Колдую ✦");
       }
@@ -6867,6 +6900,7 @@ function openMagicWin(l) {
     const m = M();
     b.querySelectorAll("[data-mgt]").forEach((x) => x.classList.toggle("on", x.dataset.mgt === magicTab));
     b.querySelectorAll("[data-mgm]").forEach((x) => x.classList.toggle("on", tap?.mode === x.dataset.mgm));
+    b.querySelectorAll("[data-mgtool]").forEach((x) => x.classList.toggle("on", tap?.tool === x.dataset.mgtool));
     if (!m) return;
     b.querySelectorAll("[data-mgy]").forEach((x) => x.classList.toggle("on", x.dataset.mgy === m.type));
     b.querySelectorAll("[data-mgc]").forEach((x) => x.classList.toggle("on", x.dataset.mgc === m.color));
@@ -6896,7 +6930,16 @@ function openMagicWin(l) {
       const co = e.target.closest("[data-mgc]")?.dataset.mgc; if (co && m) { m.color = co; draw(); return true; }
       const ap = e.target.closest("[data-mga]")?.dataset.mga; if (ap && m) { m.appear = ap; draw(); return true; }
       const a = e.target.closest("[data-mg]")?.dataset.mg;
+      const tl = e.target.closest("[data-mgtool]")?.dataset.mgtool;
+      if (tl && tap) { tap.tool = tl; if (tl === "box" && !tap.box) tap.box = [0.35, 0.3, 0.65, 0.7]; if (tl === "tap") tap.box = null; rebuild(); ask(); return false; }
       if (a === "tap") { startTap(false); return false; }
+      if (a === "box") { startTap(false, "box"); return false; }
+      if (a === "body") {   // the hero already cut out: its masks glow, nothing to compute
+        const c = l.cut;
+        if (c?.n) { l.magic = { ...magicDefaults(), type: "edge", fill: 0, id: c.id, fps: c.fps, s0: c.s0, n: c.n, w: c.w, h: c.h, shared: true, t0: Math.max(0, Math.min(l.duration, t - l.start)) };
+          magicTab = "glow"; commit(); rebuild(); draw(); ui.toast("Герой светится по контуру ✦"); return false; }
+        startTap(false, "tap", true); return false;
+      }
       if (a === "retap") { seek(l.start + invSrc(l, m.lostAt)).then(() => startTap(true)); return false; }
       if (a === "undo") { if (tap) { const o = tap.objs[tap.objs.length - 1]; if (o) { o.pop(); if (!o.length) tap.objs.pop(); } paintOv(); ask(); } return false; }
       if (a === "follow") { if (!run) follow(); return false; }
@@ -6905,7 +6948,7 @@ function openMagicWin(l) {
       if (a === "flicker" || a === "pulse") { m[a] = !m[a]; draw(); return true; }
       if (a === "t0") { m.t0 = Math.max(0, Math.min(l.duration, t - l.start)); draw(); return true; }
       if (a === "off") { m.off = !m.off; draw(); rebuild(); commit(); return false; }
-      if (a === "del") { deleteCut(m.id); delete l.magic; commit(); rebuild(); draw(); ui.toast("Магия убрана"); return false; }
+      if (a === "del") { if (!m.shared && !project.layers.some((x) => x.cut?.id === m.id)) deleteCut(m.id); delete l.magic; commit(); rebuild(); draw(); ui.toast("Магия убрана"); return false; }
       return false;
     },
     input: (e) => {
