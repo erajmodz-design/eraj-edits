@@ -91,6 +91,7 @@ export function layerBox(ctx, l, W, H = W) {
   }
   if (l.type === "text") {
     setFont(ctx, l, W);
+    if (Math.abs(l.arc || 0) >= 1) { const g = arcGeom(ctx, l, W), px = l.size * W; return { w: g.bw + px * 0.6, h: g.bh + px * 1.3 }; }
     const lines = l.text.split("\n");
     const lh = l.size * W * 1.15;
     const w = Math.max(...lines.map((s) => ctx.measureText(s).width)) + l.size * W * 0.6;
@@ -108,8 +109,57 @@ function setFont(ctx, l, W) {
   ctx.textBaseline = "middle";
 }
 
+/* Текст по кругу (owner 2026-12-04, reference reel: words around a spinning planet). l.arc = bend in degrees
+   (+ = arch, - = smile, ±360 = full circle), l.arcSpin = turn in degrees per second. */
+function arcGeom(ctx, l, W) {
+  const text = l.text.replace(/\n+/g, " "), chars = [...text].map((ch) => ({ ch, w: ctx.measureText(ch).width }));
+  const total = chars.reduce((a, c) => a + c.w, 0) || 1;
+  const a = Math.min(2 * Math.PI, Math.abs(l.arc) * Math.PI / 180), R = total / a;
+  const sag = R * (1 - Math.cos(a / 2));
+  const bw = a >= Math.PI ? 2 * R : 2 * R * Math.sin(a / 2);
+  return { chars, total, a, R, sag, bw, bh: a >= Math.PI ? Math.min(2 * R, sag) : sag };
+}
+let textLocal = 0;   // seconds into the text layer, for the spin
+function paintGlyph(ctx, l, line, x, y, px) {
+  if (l.style === "classic") {
+    ctx.lineJoin = "round"; ctx.lineWidth = px * 0.16; ctx.strokeStyle = "#000"; ctx.strokeText(line, x, y);
+    ctx.fillStyle = l.color || "#fff"; ctx.fillText(line, x, y);
+  } else if (l.style === "neon") {
+    ctx.shadowColor = "#ff1f3d"; ctx.shadowBlur = px * 0.6; ctx.fillStyle = "#fff";
+    ctx.fillText(line, x, y); ctx.fillText(line, x, y);
+    ctx.shadowBlur = 0;
+  } else if (l.style === "chrome") {
+    const g = ctx.createLinearGradient(0, y - px / 2, 0, y + px / 2);
+    g.addColorStop(0, "#ffffff"); g.addColorStop(0.45, "#a9a9b6"); g.addColorStop(0.52, "#ffffff"); g.addColorStop(1, "#5d5d6a");
+    ctx.lineWidth = px * 0.08; ctx.strokeStyle = "#ff1f3d"; ctx.strokeText(line, x, y);
+    ctx.fillStyle = g; ctx.fillText(line, x, y);
+  } else if (l.style === "yellow") {
+    ctx.lineJoin = "round"; ctx.lineWidth = px * 0.18; ctx.strokeStyle = "#000"; ctx.strokeText(line, x, y);
+    ctx.fillStyle = "#ffe600"; ctx.fillText(line, x, y);
+  } else {
+    ctx.fillStyle = l.style === "classic" ? l.color || "#fff" : "#fff"; ctx.fillText(line, x, y);
+  }
+}
+function drawArcText(ctx, l, W) {
+  const px = l.size * W, g = arcGeom(ctx, l, W), up = l.arc > 0;
+  const cy = (up ? 1 : -1) * (g.R - g.bh / 2);
+  const spin = Math.abs(l.arc) >= 360 ? ((l.arcSpin || 0) * textLocal) * Math.PI / 180 : 0;   // only a full circle turns
+  let s = 0;
+  for (const c of g.chars) {
+    const th = -g.a / 2 + (s + c.w / 2) / g.R + spin;
+    s += c.w;
+    if (c.ch === " ") continue;
+    ctx.save();
+    if (up) { ctx.translate(g.R * Math.sin(th), cy - g.R * Math.cos(th)); ctx.rotate(th); }
+    else { ctx.translate(g.R * Math.sin(th), cy + g.R * Math.cos(th)); ctx.rotate(-th); }
+    paintGlyph(ctx, l, c.ch, 0, 0, px);
+    ctx.restore();
+  }
+}
+
 function drawText(ctx, l, W, box) {
   setFont(ctx, l, W);
+  if (Math.abs(l.arc || 0) >= 1) return drawArcText(ctx, l, W);
   const px = l.size * W;
   const lines = l.text.split("\n");
   const lh = px * 1.15;
@@ -278,6 +328,7 @@ export function drawMain(ctx, clip, src, local, W, H) {
 export function drawLayer(ctx, l, W, H, t, source) {
   if (l.type === "audio" || l.type === "fx" || l.hidden) return null;   // eye off: not drawn, not exported
   l = layerAt(l, t - l.start);
+  textLocal = t - l.start;
   const box = layerBox(ctx, l, W, H);
   const st = animState(l.anim, t - l.start);
   if (l.type === "media" && !source?.img) return box;

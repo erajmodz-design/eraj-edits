@@ -57,6 +57,7 @@ const getClip = () => (sel?.type === "clip" ? project.clips.find((c) => c.id ===
 const getLayer = () => (sel?.type === "layer" ? project.layers.find((l) => l.id === sel.id) : null);
 
 const ICON = {
+  dots: '<circle cx="6" cy="7" r="1.6"/><circle cx="15" cy="5" r="1"/><circle cx="18" cy="13" r="1.8"/><circle cx="9" cy="15" r="1.2"/><circle cx="13" cy="19.5" r="1"/><circle cx="4.5" cy="19" r="0.8"/>',
   autocut: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14M15 5v14M3 9.5h2M3 14.5h2M19 9.5h2M19 14.5h2"/>',
   beat: '<path d="M2 12h3l2.5-7 4 14 3.5-10 2 5 1.5-2H22"/>',
   trjoint: '<path d="M4 8h12l-3-3M20 16H8l3 3"/>',
@@ -3835,7 +3836,11 @@ function openTextStyles(layer) {
   openPick("Стиль текста", `<div class="pick-grid cols3">${TEXT_STYLES.map((s) =>
     `<button class="tile ${layer.style === s.id ? "on" : ""}" data-pick="tstyle:${s.id}"><span class="ico tstyle-${s.id}">Aa</span>${s.name}</button>`).join("")}</div>
     <div class="tf-head">Шрифт</div>
-    <div class="tf-fonts">${TEXT_FONTS.map((f) => `<button class="${(layer.font || "") === f.id ? "on" : ""}" data-pick="tfont:${f.id}"${f.family ? ` style="font:${f.it ? "italic " : ""}${f.w} 19px '${f.family}'"` : ""}>${f.family ? "Аа" : "Aa"}<small>${f.name}</small></button>`).join("")}</div>`);
+    <div class="tf-fonts">${TEXT_FONTS.map((f) => `<button class="${(layer.font || "") === f.id ? "on" : ""}" data-pick="tfont:${f.id}"${f.family ? ` style="font:${f.it ? "italic " : ""}${f.w} 19px '${f.family}'"` : ""}>${f.family ? "Аа" : "Aa"}<small>${f.name}</small></button>`).join("")}</div>
+    <div class="tf-head">По кругу</div>
+    <div class="tarc">${[[0, "Прямо"], [90, "Дуга"], [180, "Полукруг"], [360, "Круг"], [-180, "Улыбка"]].map(([v, n]) => `<button class="${(layer.arc || 0) === v ? "on" : ""}" data-pick="tarc:${v}">${n}</button>`).join("")}</div>
+    <div class="tf-head">Вращение</div>
+    <div class="tarc">${[[0, "Нет"], [25, "Медленно"], [90, "Быстро"], [-40, "Обратно"]].map(([v, n]) => `<button class="${(layer.arcSpin || 0) === v ? "on" : ""}" data-pick="tspin:${v}">${n}</button>`).join("")}</div>`);
 }
 
 function onPick(e) {
@@ -3890,6 +3895,11 @@ function onPick(e) {
     if (edit3D) { edit3D.obj.shape = v; edit3D.obj.material = material; commit(); draw(); return open3DPicker(edit3D); }
     closePick();
     return addLayer({ type: "shape3d", obj: { shape: v, material, spin: 0.35, wobble: 0.25 }, duration: 3, x: 0.5, y: 0.5, scale: 0.6, rotation: 0, opacity: 1 });
+  }
+  if (kind === "tarc" || kind === "tspin") {   // Текст по кругу (owner 2026-12-04)
+    const l = getLayer();
+    if (l) { const n = Number(v); if (kind === "tarc") { if (n) l.arc = n; else delete l.arc; } else { if (n) l.arcSpin = n; else delete l.arcSpin; if (n && Math.abs(l.arc || 0) < 360) l.arc = 360; } commit(); draw(); openTextStyles(l); }
+    return;
   }
   if (kind === "tstyle") {
     const l = getLayer();
@@ -5755,7 +5765,7 @@ function openFxWin(l) {
   const local = () => localOf(l), fps = project.fps;
   const val = (k) => getProp(l, "fx." + k, local());
   const P = Object.fromEntries(K.params.map((x) => [x[0], x]));
-  const stepOf = (k) => (P[k][3] - P[k][2] <= 3 ? 0.05 : P[k][3] - P[k][2] <= 12 ? 0.1 : 1);
+  const stepOf = (k) => (k === "n" ? 1 : P[k][3] - P[k][2] <= 3 ? 0.05 : P[k][3] - P[k][2] <= 12 ? 0.1 : 1);
   const perOf = (k) => Math.max(3, Math.min(14, 560 / ((P[k][3] - P[k][2]) / stepOf(k))));
   const fmt = (k) => { const v = val(k), st = stepOf(k); return `${st < 1 ? v.toFixed(st < 0.1 ? 2 : 1).replace(".", ",") : Math.round(v)}${P[k][5]}`; };
   let pick = K.params[0][0];
@@ -5764,7 +5774,7 @@ function openFxWin(l) {
     const c = document.createElement("canvas"); c.width = base.width; c.height = base.height;
     const x = c.getContext("2d"); x.drawImage(base, 0, 0);
     const p = { ...fxDefaults(l.fx.kind), ...pr[2] };
-    applyFx(x, { fx: { kind: l.fx.kind } }, l.fx.kind === "shake" ? 0.05 : 0.2, (k) => p[k], fps, project.background, false);
+    applyFx(x, { fx: { kind: l.fx.kind, ...pr[2] } }, l.fx.kind === "shake" ? 0.05 : l.fx.kind === "panels" ? 3 : 0.2, (k) => p[k], fps, project.background, false);
     return c.toDataURL("image/jpeg", 0.7);
   };
   const imgs = K.presets.map(thumb);
