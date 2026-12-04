@@ -19,9 +19,11 @@ import { velFrames, forgetVelMedia } from "./mbframes.js";
 import { flowBlur, flowLive } from "./flowblur.js";
 import { TRANSITIONS, TR_CATS, trById, trStateOf, drawTr } from "./transitions.js";
 import { FX_KINDS, FX_ORDER, FX_SOON, newFxLayer, applyFx, fxDefaults } from "./fxlayers.js";
-import { bfxOn, bfxRender, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset } from "./blurfx.js";
+import { bfxOn, bfxRender, bfxWarm, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset } from "./blurfx.js";
 let bfxCv = null;
 /** A cleared frame-size picture to draw one layer into (for the blur effect). */
+let bfxWarmQ = false;
+const needsGl = (l) => !!(l.tr || l.type === "fx" || l.bfx?.on);
 function bfxScratch(c) {
   bfxCv ??= document.createElement("canvas");
   if (bfxCv.width !== c.width || bfxCv.height !== c.height) { bfxCv.width = c.width; bfxCv.height = c.height; }
@@ -448,6 +450,7 @@ function twinSource(l) {
 
 let snapGuides = null;
 function draw() {
+  if (!playing && !bfxWarmQ && project?.layers.some(needsGl)) { bfxWarmQ = true; setTimeout(bfxWarm, 300); }   // compile the GL part while the user looks, not at the first joint
   if (!project) return;
   const c = canvas(), ctx = c.getContext("2d");
   const W = c.width, H = c.height;
@@ -654,6 +657,7 @@ function play() {
   if (!project || total() <= 0) return ui.toast("Сначала добавь видео: кнопка +");
   if (t >= total() - 0.01) t = 0;
   for (const el of layerEls.values()) el._noSound = false;   // every ▶ gives the sound a fresh chance
+  if (project.layers.some(needsGl)) bfxWarm(canvas().width, canvas().height);   // GL canvas at the playback size now, not at the first joint
   playing = true;
   activeClipId = null;
   lastFrameTs = performance.now();

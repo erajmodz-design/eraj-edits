@@ -3,7 +3,7 @@
    halves, like the in/out transitions of AMV editors (Alight, Xenoz lessons): the piece before the cut leaves
    (A, side "out", s goes 0 -> 1 up to the cut) and the next one arrives (B, side "in", s goes 1 -> 0 after it).
    Hard ease: slow at the ends, fastest at the cut, and the blur follows that speed, so the cut hides in the motion. */
-import { bfxRender } from "./blurfx.js";
+import { bfxRender, isBfxCanvas } from "./blurfx.js";
 
 /** Each preset: cat, name, why, f(s, side) -> look. s = 0 far from the cut, 1 at the cut (already eased).
  *  look: tx, ty (parts of the frame, wraps around), sc (scale), rot (deg), sx (horizontal squash for flips),
@@ -108,14 +108,26 @@ const canv = (c, w, h) => { if (!c || c.width !== w || c.height !== h) { c = doc
 export function drawTr(ctx, pic, st, lite) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   const L = st.tr.f(st.s, st.side);
-  tc = canv(tc, W, H);
-  const tx = tc.getContext("2d");
-  tx.globalCompositeOperation = "copy"; tx.drawImage(pic, 0, 0, W, H); tx.globalCompositeOperation = "source-over";
-  let img = tc;
   const blur = L.blur && L.blur.amt > 0.5 ? L.blur : null;
-  if (blur) img = bfxRender(tc, { type: blur.type, ang: blur.ang || 0, rgb: blur.rgb || 0, cx: 0.5, cy: 0.5 }, blur.amt, lite);
-  else if (L.rgb > 0.5) img = bfxRender(tc, { type: "rgb", ang: 0 }, L.rgb, lite);
-  if (blur && L.rgb > 0.5) { tc2 = canv(tc2, W, H); const t2 = tc2.getContext("2d"); t2.globalCompositeOperation = "copy"; t2.drawImage(img, 0, 0, W, H); img = bfxRender(tc2, { type: "rgb", ang: 0 }, L.rgb, lite); }
+  // Lag at joints (owner 2026-12-04): every frame copied the whole picture and sent it to the GPU at full size.
+  // While playing the copy is half size (4x less to upload; the GL pass is half size anyway); when nothing goes to the
+  // GPU, or the picture is not the GL canvas itself, the layer picture is used as it is.
+  const needGl = !!blur || L.rgb > 0.5;
+  let img = pic;
+  if (lite && needGl) {
+    tc = canv(tc, Math.max(2, W >> 1), Math.max(2, H >> 1));
+    const tx = tc.getContext("2d");
+    tx.globalCompositeOperation = "copy"; tx.drawImage(pic, 0, 0, tc.width, tc.height); tx.globalCompositeOperation = "source-over";
+    img = tc;
+  } else if (needGl && isBfxCanvas(pic)) {
+    tc = canv(tc, W, H);
+    const tx = tc.getContext("2d");
+    tx.globalCompositeOperation = "copy"; tx.drawImage(pic, 0, 0, W, H); tx.globalCompositeOperation = "source-over";
+    img = tc;
+  }
+  if (blur) img = bfxRender(img, { type: blur.type, ang: blur.ang || 0, rgb: blur.rgb || 0, cx: 0.5, cy: 0.5 }, blur.amt, lite, img === tc);
+  else if (L.rgb > 0.5) img = bfxRender(img, { type: "rgb", ang: 0 }, L.rgb, lite, img === tc);
+  if (blur && L.rgb > 0.5) { tc2 = canv(tc2, img.width, img.height); const t2 = tc2.getContext("2d"); t2.globalCompositeOperation = "copy"; t2.drawImage(img, 0, 0); img = bfxRender(tc2, { type: "rgb", ang: 0 }, L.rgb, lite, true); }
   const sc = L.sc || 1, rot = ((L.rot || 0) * Math.PI) / 180, sx = L.sx ?? 1;
   const cover = Math.abs(Math.cos(rot)) + Math.abs(Math.sin(rot)) * Math.max(W / H, H / W);
   ctx.save();

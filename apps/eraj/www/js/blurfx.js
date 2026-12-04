@@ -62,19 +62,29 @@ function init() {
   for (const n of ["ty", "amt", "ang", "rgb", "n", "asp", "lite", "c"]) U[n] = gl.getUniformLocation(prog, n);
 }
 
+/** True when `c` is the shared WebGL canvas bfxRender returns (it cannot be fed back into itself). */
+export const isBfxCanvas = (c) => !!cv && c === cv;
+/** Compiles the shader before playback reaches the first effect: the first compile froze one frame (owner: «лагает» at a joint). */
+export function bfxWarm(w = 4, h = 4) {   // w,h = the preview size: playback renders at half of it, so the GL canvas gets that size now
+  if (broken) return;
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const o = bfxRender(c, { type: "dir", ang: 0 }, 50, true);
+  const d = document.createElement("canvas"); d.width = d.height = 2; d.getContext("2d").drawImage(o, 0, 0, 2, 2);   // the first GL→2D copy is slow too
+}
+
 export const bfxOn = (l) => !!(l.bfx?.on && l.bfx.type);
 
 /**
  * Applies the blur effect to `pic` (a canvas with the drawn layer, frame size). amt 0-100 (already keyed).
  * lite = half size + noise instead of steps (while playing). Returns a canvas to draw over the frame, or pic itself.
  */
-export function bfxRender(pic, fx, amt, lite = false) {
+export function bfxRender(pic, fx, amt, lite = false, keep = false) {   // keep: pic is already half size, do not halve again
   const a = Math.max(0, Math.min(100, amt)) / 100, r = fx.type === "rgb" ? a : Math.max(0, Math.min(100, fx.rgb || 0)) / 100 * Math.min(1, a * 3);   // RGB-сдвиг: the strength IS the split
   if (broken || (a < 0.01 && r < 0.01)) return pic;
   try {
     if (!gl) init();
     if (broken) return pic;
-    const w = pic.width, h = pic.height, ow = Math.max(2, Math.round(lite ? w / 2 : w)), oh = Math.max(2, Math.round(lite ? h / 2 : h));
+    const w = pic.width, h = pic.height, ow = Math.max(2, Math.round(lite && !keep ? w / 2 : w)), oh = Math.max(2, Math.round(lite && !keep ? h / 2 : h));
     if (cv.width !== ow || cv.height !== oh) { cv.width = ow; cv.height = oh; }
     gl.viewport(0, 0, ow, oh);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
