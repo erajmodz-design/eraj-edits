@@ -103,6 +103,15 @@ No neural net needed (owner asked). Next: owner's «собрать APK?», then 
 Have now: speed curves, key zooms + motion blur, masks on keys, filters/LUT, flashes via shape+opacity keys, reverse.
 Missing (my order of use): Шейк, zoom/radial blur + flash effect, beat marks, TRACKING (owner asked first, 2026-12-04),
 bulge/warp, neural cut-out of a person, content-aware fill.
+5-7 (owner 2026-12-04 evening, Demon Slayer AMVs, watched with Gemini):
+5. instagram.com/reel/DcCpzLEuabp (Hashira + Akaza, 14 s): hard beat cuts, zoom-in, CRT glitch, outline glow, speed ramps, frame doubling.
+6. instagram.com/reel/De94BWUyhH2 (Akaza, 25 s): red flashes, red→neon-blue colour swap on his technique, Twixtor-smooth,
+   motion blur, camera shake, flash on every bass hit, fade to black.
+7. instagram.com/reel/DLkKYq1SDdk (Infinity Castle trailer style, 23 s): SHAPE-MASK TRANSITIONS (fire circle, slash,
+   screen tear), glowing eyes/blades, animated titles (slide-in text, logo, end card).
+Have (0.21.13 code): beat cuts by hand, Шейк, glow, RGB shift, motion blur, masks, joint transitions, 39 efx incl. glitch/vhs.
+Missing for 5-7: beat marks (auto flash/zoom on beats), Колдовать (eyes only), mask transitions with fire/slash edge,
+text animation presets, Twixtor (frame interpolation).
 
 # Продолжение Eframe (handoff, 2026-11-30)
 
