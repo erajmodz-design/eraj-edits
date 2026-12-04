@@ -33,6 +33,7 @@ The owner writes Russian from a phone and is not a programmer: answer in short R
 - **Ask before building:** when a request is unclear (especially UI for the Eraj app), ask short tap-to-answer questions
   (AskUserQuestion with options) first, then build. The owner asked for this explicitly.
 
+- **Watching videos for real (2026-12-04):** Gemini key is in the env's Network secrets (host generativelanguage.googleapis.com, header x-goog-api-key; owner's project, free tier). Use `tools/gemini_watch.sh video.mp4 "prompt" [model]` (header, never `?key=`; send any dummy key). gemini-3.7-flash often 503 -> gemini-3.5-flash works. Skill watch-video's `?key=$GEMINI_API_KEY` curl lines do NOT work here.
 - To copy a reference edit, follow `.claude/skills/reference-edit/SKILL.md`.
 - Tools are in `tools/`, image overlays and HTML templates in `templates/`, finished edits are listed in `edits/catalog.md`
   with their plan JSON. First-time setup of models and fonts: `setup.md`.
