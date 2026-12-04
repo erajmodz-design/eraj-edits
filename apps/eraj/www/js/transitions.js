@@ -5,6 +5,7 @@
    Hard ease: slow at the ends, fastest at the cut, and the blur follows that speed, so the cut hides in the motion. */
 import { bfxRender, isBfxCanvas } from "./blurfx.js";
 import { styleRender } from "./stylefx.js";
+import { efxRender, efxWarm } from "./effects.js";
 
 /* PRO recipe (owner 2026-12-04: «переходы на детском уровне», measured on the Blurrr AMV frame by frame):
    - short: the piece before the cut moves only ~4 frames, the next one lands in ~8;
@@ -93,6 +94,11 @@ export const TRANSITIONS = [
     ? { exp: 1.5 * u * u, sc: 1 + 0.35 * acc(u) } : { exp: 1.5 * dec(u), sc: 1 + 0.3 * pos(land(u)), sh: 0.015 } },
   { id: "white", cat: "light", name: "В белое", why: "Уходит в белый и выходит из него", f: (u, side) => side === "out"
     ? { white: u * u, exp: 0.6 * u, pure: 1 } : { white: dec(u), exp: 0.6 * dec(u), pure: 1 } },
+  // Жидкость (owner 2026-12-04, Audi reel): the frame melts like liquid chrome, pushed in; the next one is still liquid
+  // and blurred by the zoom, and sets solid within ~8 frames
+  { id: "liquid", cat: "zoom", name: "Жидкость", why: "Кадр плавится, как жидкий хром, и новый проявляется из жидкости", f: (u, side) => side === "out"
+    ? { liquid: Math.min(1, u * 1.4) ** 1.5, sc: 1 + 0.35 * acc(u), exp: 0.25 * Math.pow(u, 4) }
+    : { liquid: dec(u) * 0.9, sc: 1 + 0.45 * pos(land(u)), exp: 0.2 * dec(u) } },
   { id: "noise", cat: "glitch", name: "Помехи", why: "Помехи ТВ и дрожь: старый экран, крипота", f: (u, side) => side === "out"
     ? { glitch: 0.6 * u, rgb: 40 * u, tv: u, sh: 0.01 } : { glitch: 0.6 * dec(u), rgb: 40 * dec(u), tv: dec(u), sh: 0.01 } },
   { id: "iris", cat: "mask", name: "Круг", why: "Кадр быстро сжимается в круг, новый раскрывается из него", f: (u, side) => side === "out"
@@ -157,7 +163,8 @@ export function trWarm(w = 4, h = 4) {
   const d = document.createElement("canvas"); d.width = d.height = 2; const dx = d.getContext("2d");
   const o = styleRender(c, 1, 1); dx.drawImage(o, 0, 0, 2, 2);
   dx.drawImage(bfxRender(o, { type: "dir", ang: 0 }, 50, true, true), 0, 0, 2, 2);   // style -> smear chain (Полутон-смаз) froze 40 ms once
-  dx.drawImage(styleRender(bfxRender(c, { type: "zoom", ang: 0 }, 50, true, true), 4, 1), 0, 0, 2, 2);   // smear -> dots (halftone is drawn after the blur)
+  dx.drawImage(styleRender(bfxRender(c, { type: "zoom", ang: 0 }, 50, true, true), 4, 1), 0, 0, 2, 2);
+  efxWarm(["liquid"]);   // smear -> dots (halftone is drawn after the blur)
 }
 // Flashes in the colour of the scene (all 4 reels + Blurrr, watched whole by Gemini 2026-12-04: orange, cyan, purple
 // flashes, never a flat white box): the frame's average colour, saturated and lifted towards white.
@@ -205,7 +212,11 @@ export function drawTr(ctx, pic, st, lite) {
   if (L.style && L.style !== 4) img = styleRender(img, L.style, L.styleAmt ?? 1);   // manga / contour / negative: before the smear
   if (blur) img = bfxRender(img, { type: blur.type, ang: blur.ang || 0, rgb: blur.rgb || 0, cx: 0.5, cy: 0.5 }, blur.amt, lite, halfK);
   else if (L.rgb > 0.5) img = bfxRender(img, { type: "rgb", ang: 0 }, L.rgb, lite, halfK);
-  if (L.style === 4) img = styleRender(img, 4, L.styleAmt ?? 1);   // halftone AFTER the smear: dots stay round (before, they smeared into stripes)
+  if (L.style === 4) img = styleRender(img, 4, L.styleAmt ?? 1);
+  if (L.liquid > 0.01) {   // Жидкость: the effects engine's liquid pass, strength from the curve, its flow from u (same in export)
+    const lv = { amt: 100 * L.liquid, size: 50, spd: 2.5, gloss: 75 * L.liquid, edge: 1 };
+    img = efxRender(img, [{ uid: "_trliq", id: "liquid", on: true, p: lv }], (st.side === "out" ? u : 1 + u) * 1.2, (e, k) => lv[k], lite);
+  }   // halftone AFTER the smear: dots stay round (before, they smeared into stripes)
   if (blur && L.rgb > 0.5) { tc2 = canv(tc2, img.width, img.height); const t2 = tc2.getContext("2d"); t2.globalCompositeOperation = "copy"; t2.drawImage(img, 0, 0); img = bfxRender(tc2, { type: "rgb", ang: 0 }, L.rgb, lite, true); }
   const sc = Math.max(1, L.sc || 1), rot = ((L.rot || 0) * Math.PI) / 180, sx = L.sx ?? 1;
   const cover = Math.abs(Math.cos(rot)) + Math.abs(Math.sin(rot)) * Math.max(W / H, H / W);

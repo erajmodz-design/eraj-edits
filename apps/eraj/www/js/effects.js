@@ -58,6 +58,20 @@ export const EFFECTS = {
     body: C(`vec2 c = vec2(p[3], p[4]) / 100.0, q = (uv - 0.5) * asp(); float a = atan(q.y, q.x) + p[1] * PI / 180.0, r = length(q) * 100.0 / p[2];
       float s = 2.0 * PI / floor(p[0] + 0.5); a = mod(a, s); a = abs(a - s * 0.5);
       vec2 w = c + vec2(cos(a), sin(a)) * r / asp(); o = texture2D(img, abs(mod(w + 1.0, 2.0) - 1.0));`) },
+  // Жидкость (owner 2026-12-04, Audi reel DZck3eAIkFV): the frame melts like liquid chrome - a flowing height field
+  // refracts the picture (displacement along its slope), splits colour a little and catches a glossy highlight
+  liquid: { cat: "dist", name: "Жидкость", ic: "wave", params: [["amt", "Сила", 0, 100, 45, "", 1], ["size", "Размер", 1, 100, 45, "", 1], ["spd", "Скорость", 0, 10, 2, "", 1], ["gloss", "Блик", 0, 100, 60, "", 1], ["edge", "Края", 0, 1, 1, "sw"]],
+    body: C(`vec2 q = uv * asp() * (101.0 - p[1]) * 0.035; float tt = t * p[2] * 0.6;
+      #define HF(z) (noise(z + vec2(tt, -tt * 0.7)) + 0.5 * noise(z * 2.07 + vec2(-tt * 1.3, tt)) + 0.25 * noise(z * 4.3 + tt * 1.7))
+      float e = 0.035, h0 = HF(q);
+      vec2 g = vec2(HF(q + vec2(e, 0.0)) - HF(q - vec2(e, 0.0)), HF(q + vec2(0.0, e)) - HF(q - vec2(0.0, e))) / (2.0 * e);
+      float k = p[0] / 100.0; vec2 d = g * k * 0.14 / asp();
+      vec4 cr = tex(uv + d * 1.12), cg = tex(uv + d), cb = tex(uv + d * 0.88);
+      o = vec4(cr.r, cg.g, cb.b, cg.a);
+      vec3 n = normalize(vec3(-g * 1.1 * k, 1.0)); float sp = pow(max(0.0, dot(n, normalize(vec3(0.45, 0.55, 1.0)))), 40.0);
+      float rim = smoothstep(0.3, 1.4, length(g)) * k;
+      o.rgb = mix(o.rgb, vec3(dot(o.rgb, vec3(0.3, 0.59, 0.11))), 0.35 * k * rim);
+      o.rgb += (sp * rim * 0.9 + rim * 0.12) * p[3] / 100.0 * o.a;`) },
   turb: { cat: "dist", name: "Турбулентность", ic: "turb", params: [["amt", "Сила", 0, 100, 35, "", 1], ["size", "Размер", 1, 100, 30, "", 1], ["spd", "Скорость", 0, 10, 1.5, "", 1], ["edge", "Края", 0, 1, 1, "sw"]],
     body: C(`vec2 q = uv * asp() * (101.0 - p[1]) * 0.12; float tt = t * p[2];
       vec2 d = vec2(noise(q + tt), noise(q + 7.3 - tt)) - 0.5; o = tex(uv + d * p[0] / 100.0 * 0.08);`) },
