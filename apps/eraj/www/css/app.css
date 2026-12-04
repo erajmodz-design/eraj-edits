@@ -1953,9 +1953,10 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .mk-star.on .star-ico path { fill: #e8c76a; }
 
 /* Магнит (owner 2026-12-02): pieces on one line with a joint mark between them, like CapCut */
-.ljoint { position: absolute; top: 50%; width: 22px; height: 22px; margin-left: -11px; transform: translateY(-50%); z-index: 3; border-radius: 6px;
+.ljoint { position: absolute; top: 50%; width: 14px; height: 14px; margin-left: -7px; transform: translateY(-50%); z-index: 3; border-radius: 4px;
   background: #f3efe4; box-shadow: 0 1px 4px #0008; display: grid; place-items: center; padding: 0; }
-.ljoint i { width: 2px; height: 10px; border-radius: 1px; background: #1b1813; }
+.ljoint i { width: 2px; height: 7px; border-radius: 1px; background: #1b1813; }
+.ljoint::after { content: ""; position: absolute; inset: -12px -8px; }   /* small mark, finger-size tap area (owner: the joint buttons were too big) */
 
 /* ---------- Кости (owner 2026-12-03): parts list where the owner circled it, between the left column and the pad ---------- */
 .tf-center.rigc { flex-direction: row; padding: 6px 6px 6px 0; gap: 6px; }
@@ -2213,8 +2214,8 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .fxw .mk-hint { text-wrap: balance; }
 
 /* ---------- Переходы (owner 2026-12-04) ---------- */
-.ljoint.has-tr { width: 26px !important; height: 26px !important; margin-left: -13px !important; border-radius: 8px !important; background: #d8bd8a !important; color: #1b1813; display: grid; place-items: center; }
-.ljoint.has-tr svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.ljoint.has-tr { width: 18px !important; height: 18px !important; margin-left: -9px !important; border-radius: 5px !important; background: #d8bd8a !important; color: #1b1813; display: grid; place-items: center; }
+.ljoint.has-tr svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; }
 .trw .tr-cats { padding: 0 16px; margin-bottom: 8px; }
 .trw .tr-tiles { padding: 0 16px 8px; }
 .tr-tiles img { width: 92px; height: 52px; }

@@ -9,6 +9,7 @@ import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
 const VERSION = "0.21.13";
+window.EFRAME_VERSION = VERSION;   // shown in the playback report (editor.js)
 
 const ASPECTS = [
   { id: "9:16", w: 9, h: 16, hint: "TikTok" },

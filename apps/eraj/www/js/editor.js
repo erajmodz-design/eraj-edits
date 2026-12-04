@@ -153,8 +153,12 @@ App?.addListener?.("pause", stopForBackground);
 
 export function initEditor(api) {
   ui = api;
+  window.__ef = { get t() { return t; }, els: layerEls, get layers() { return project?.layers || []; } };   // read-only hook for the playback tests
   setCubeReady(() => { if (!playing) draw(); });
   $("#file-input").addEventListener("change", onFilesPicked);
+  { let lp = 0; const pb = $("#play-btn");
+    pb.addEventListener("pointerdown", () => { clearTimeout(lp); lp = setTimeout(() => { lpPlay = true; navigator.vibrate?.(15); copyReport(); }, 700); });
+    for (const ev of ["pointerup", "pointercancel", "pointerleave"]) pb.addEventListener(ev, () => clearTimeout(lp)); }
   $("#tl-scroll").addEventListener("scroll", onScroll, { passive: true });
   $("#track").addEventListener("click", onTrackClick);
   $("#layer-rows").addEventListener("click", onLayerRowClick);
@@ -397,6 +401,8 @@ function makeVideo(url) {
   el.src = url;
   el.addEventListener("seeked", () => { if (el._pendingSeek != null) { const v = el._pendingSeek; el._pendingSeek = null; el.currentTime = v; } else draw(); });
   el.addEventListener("loadeddata", () => draw());
+  el.addEventListener("seeking", () => { if (playing) perfNote("видео перемотка"); });
+  el.addEventListener("waiting", () => { if (playing) perfNote("видео ждёт данные"); });
   el.addEventListener("error", () => { if (!el._warned) { el._warned = true; ui.toast("Это видео телефон не может показать. Пришли его мне — разберусь"); } });
   return el;
 }
@@ -405,7 +411,7 @@ function makeVideo(url) {
  *  recording 2026-12-04: 0.86 s black after ▶). A still of the current frame is shown until the first new frame arrives. */
 function startVid(el) {
   if (!el.paused) return Promise.resolve();
-  el._moved = false; el._lastMove = null; el._lastCT = null;   // the stall watch starts afresh
+  el._moved = false; el._lastMove = null; el._lastCT = null; el._startAt = performance.now();   // the stall watch starts afresh
   if (el.readyState >= 2 && el.videoWidth) {
     const k = Math.min(1, 720 / Math.max(el.videoWidth, el.videoHeight));
     const c = el._still ?? document.createElement("canvas");
@@ -446,7 +452,9 @@ async function layerElementLoad(l) {
   let el;
   const url = await mediaUrl(l.mediaId);
   if (!url) return null;
-  if (l.type === "audio") { el = new Audio(url); el.preload = "auto"; }
+  if (l.type === "audio") { el = new Audio(url); el.preload = "auto";
+    el.addEventListener("seeking", () => { if (playing) perfNote("МУЗЫКА перемотка"); });
+    el.addEventListener("waiting", () => { if (playing) perfNote("музыка ждёт данные"); }); }
   else if (l.kind === "image") { el = new Image(); el.src = url; el.onload = () => draw(); }
   else { el = makeVideo(url); el.muted = true; }
   layerEls.set(l.id, el);
@@ -664,11 +672,13 @@ function syncLayerVideos(isPlaying) {
       // Owner's recording 2026-12-04: after every joint the new piece stood still 0.3-0.6 s - the phone needs that long
       // to start a paused video. Now it already plays (muted, unseen) 0.6 s before its cut, from the frame that lands
       // exactly on the cut, so at the cut it is running. Only when the file has those frames before its start.
-      const lead = l.start - t, sp = Math.max(0.1, Math.min(10, speedAt(l, 0))), want = first - lead * sp;
-      if (isPlaying && !l.freeze && lead < 0.6 && want >= 0 && !(l.kf?.speed?.length)) {
+      // the player stands still for startLag after play() (learned on this phone), so it is started that much earlier,
+      // from the frame that will be showing when it starts to move: at the cut it is exactly on its first frame
+      const lead = l.start - t, sp = Math.max(0.1, Math.min(10, speedAt(l, 0))), want = first - (lead - startLag) * sp;
+      if (isPlaying && !l.freeze && lead < startLag + 0.4 && want >= 0 && !(l.kf?.speed?.length)) {
         el.muted = true; el.playbackRate = sp;
         if (el.paused) { if (Math.abs(el.currentTime - want) > 0.08) el.currentTime = want; startVid(el).catch(() => {}); }
-        else if (!el.seeking && Math.abs(el.currentTime - want) > 0.25) el.currentTime = want;
+        else if (!el.seeking && !starting(el) && Math.abs(el.currentTime - (first - lead * sp)) > 0.25) el.currentTime = first - lead * sp;   // running but off
         continue;
       }
       if (!el.paused) el.pause();
@@ -686,12 +696,13 @@ function syncLayerVideos(isPlaying) {
     }
     const vol = soundVol(l, t - l.start, l.duration);   // up to 200 %, fades of the sound (owner 2026-12-03)
     if (isAudio) setElVol(el, vol);
-    else { el.muted = !!el._noSound || !!l.hidden || !!l.muted || !l.hasAudio || vol === 0 || !!l.freeze; setElVol(el, vol); el.playbackRate = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))); }   // video rows play their own sound
+    else { el.muted = !!el._noSound || !!l.hidden || !!l.muted || !l.hasAudio || vol === 0 || !!l.freeze; setElVol(el, vol); if (!isPlaying || el.paused || el.seeking) el.playbackRate = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))); }   // video rows play their own sound; while running the drift nudge below sets the speed
     if (l.hidden && isAudio) setElVol(el, 0);
     if (isAudio) { el.muted = !!l.muted || !!l.hidden; el.playbackRate = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))); }
     const target = l.freeze ? l.in : Math.min(srcTime(l, t - l.start), l.srcDuration - 0.001);
     if (l.freeze) { if (!el.paused) el.pause(); if (Math.abs(el.currentTime - target) > 0.5 / project.fps) el.currentTime = target; continue; }
     if (isPlaying) {
+      if (isAudio && el.paused && startHold()) continue;   // ▶: the music waits until the picture moves (max 1.5 s)
       if (el.paused) {
         if (Math.abs(el.currentTime - target) > 0.15) el.currentTime = target;   // a pre-rolled piece already stands there: no second seek
         // the phone may refuse to start a video with sound: then play it muted rather than leave it frozen
@@ -702,7 +713,12 @@ function syncLayerVideos(isPlaying) {
           else if (playing) setTimeout(() => { if (playing && el.paused && layerActive(l, t)) el.play().catch(() => {}); }, 60);
         });
       }
-      else if (Math.abs(el.currentTime - target) > (isAudio ? 1.2 : 0.6) && !el.seeking) el.currentTime = target;   // re-seeking every frame made the sound cut out
+      else if (!isAudio && (stalled(el), starting(el))) { /* still starting: a seek now would only restart the wait */ }
+      else if (Math.abs(el.currentTime - target) > (isAudio ? 1.2 : 0.6) && !el.seeking) { el.currentTime = target; if (!isAudio) el._startAt = performance.now(), el._moved = false, el._lastCT = null; }   // re-seeking every frame made the sound cut out
+      else if (!isAudio && !el.seeking) {   // a small drift: catch up by speed (a seek would stall the picture again)
+        const sp = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))), d = target - el.currentTime;
+        el.playbackRate = Math.abs(d) > 0.06 ? Math.max(0.1, sp * (1 + Math.max(-0.25, Math.min(0.25, d * 1.5)))) : sp;
+      }
     } else {
       if (!el.paused) el.pause();
       if (Math.abs(el.currentTime - target) > 0.5 / project.fps) { if (el.seeking) el._pendingSeek = target; else el.currentTime = target; }
@@ -736,7 +752,26 @@ function updateClock(scroll) {
 }
 
 /* ---------- playback ---------- */
-export function togglePlay() { playing ? pause() : play(); }
+/* «Отчёт» (owner 2026-12-04: lags/pauses on his phone, screen recording impossible): every ▶ collects what went wrong -
+   slow frames, seeks (a seek = a stumble), players held, errors. Hold ▶ 0.7 s: the report is copied to paste in the chat. */
+let perf = null, lpPlay = false;
+const perfNote = (kind, extra = "") => { if (perf && perf.ev.length < 400) perf.ev.push(`${t.toFixed(2)} ${kind}${extra ? " " + extra : ""}`); };
+function perfReport() {
+  if (!perf) return "Сначала нажми ▶ и дай видео поиграть";
+  const f = perf.ft.slice().sort((a, b) => a - b), q = (k) => f[Math.min(f.length - 1, Math.floor(f.length * k))] || 0;
+  const tr = project.layers.filter((l) => l.tr).length, fx = project.layers.filter((l) => l.efx?.length || l.bfx?.on || l.mblur?.on).length;
+  return [`Eframe ${window.EFRAME_VERSION || ""} отчёт`, navigator.userAgent.replace(/.*Android/, "Android").slice(0, 60),
+    `проект ${project.width}x${project.height} ${project.fps}fps, кусков ${project.layers.length}, переходов ${tr}, с эффектами ${fx}`,
+    `кадров ${f.length} за ${perf.secs.toFixed(1)} с; кадр p50 ${q(0.5).toFixed(0)} мс, p95 ${q(0.95).toFixed(0)}, макс ${q(1).toFixed(0)}`,
+    `медленных (>60 мс): ${f.filter((x) => x > 60).length}, плееров макс ${perf.maxEls}`,
+    ...perf.ev].join("\n");
+}
+async function copyReport() {
+  const txt = perfReport();
+  try { await navigator.clipboard.writeText(txt); ui.toast("Отчёт скопирован: вставь его в чат"); }
+  catch { ui.dialog({ title: "Отчёт", text: txt + "\n\nСделай скрин этого окна", ok: "Понятно" }); }
+}
+export function togglePlay() { if (lpPlay) { lpPlay = false; return; } playing ? pause() : play(); }
 
 function play() {
   if (!project || total() <= 0) return ui.toast("Сначала добавь видео: кнопка +");
@@ -746,6 +781,7 @@ function play() {
   if (project.layers.some((l) => l.tr)) trWarm(canvas().width, canvas().height);
   efxWarm(efxIds());
   playing = true;
+  perf = { ft: [], ev: [], secs: 0, maxEls: 0 }; playStartTs = performance.now();
   activeClipId = null;
   lastFrameTs = performance.now();
   setPlayIcon();
@@ -773,11 +809,13 @@ async function tick(now) {
   catch (err) {
     console.error(err);
     const m = String(err?.message || err).slice(0, 160);
+    perfNote("ошибка", m);
     if (m !== tickErr) { tickErr = m; ui.toast("Ошибка кадра: " + m); }
     if (playing) requestAnimationFrame(tick);
   }
 }
 async function tickBody(now) {
+  if (perf && perf.ft.length < 20000) { const ms = now - lastFrameTs; perf.ft.push(ms); perf.secs += ms / 1000; if (ms > 120) perfNote("пауза", Math.round(ms) + " мс"); perf.maxEls = Math.max(perf.maxEls, layerEls.size + elements.size); }
   const dt = Math.min(0.1, (now - lastFrameTs) / 1000);
   lastFrameTs = now;
   const end = total();
@@ -807,7 +845,7 @@ async function tickBody(now) {
     if (m) {
       const nt = m.l.start + (m.el.currentTime - (m.l.in || 0)) / (m.l.speed || 1);
       t = nt > t - 0.5 && nt < t + 0.5 ? Math.max(t, nt) : t + dt;   // never jumps back; a stalled video holds the line
-    } else t += dt;
+    } else if (!startHold()) t += dt;
   }
 
   if (t >= end) { t = end; pause(); updateClock(true); draw(); return; }
@@ -820,22 +858,44 @@ async function tickBody(now) {
 
 /** The video row that plays right now and can lead the clock (constant speed, not frozen, picture ready). */
 function videoMaster() {
-  for (let i = project.layers.length - 1; i >= 0; i--) {
+  // MUSIC leads when it plays (owner 2026-12-04, 0.21.13: «у музыки проблема, при некоторых переходах играет заново или
+  // обрывается»): a video that stumbled at a transition used to lead, and the music was re-seeked after it. Sound is cheap
+  // for the phone and never stumbles; videos follow it (syncLayerVideos nudges their speed instead of seeking).
+  for (const audioPass of [true, false]) for (let i = project.layers.length - 1; i >= 0; i--) {
     const l = project.layers[i];
     const isVid = l.type === "media" && l.kind === "video";
-    if ((!isVid && l.type !== "audio") || l.hidden || l.freeze || l.kf?.speed?.length || !layerActive(l, t)) continue;
+    if (audioPass ? l.type !== "audio" || l.muted : !isVid) continue;
+    if (l.hidden || l.freeze || l.kf?.speed?.length || !layerActive(l, t)) continue;
     const el = layerEls.get(l.id);
     if (el && !el.paused && !el.seeking && el.readyState >= 2 && !stalled(el)) return { l, el };
   }
   return null;
 }
+let playStartTs = 0;
+/** Right after ▶ the line and the music wait for the videos under the line to really move (a phone needs up to ~0.9 s),
+ *  so the first seconds are not out of step; never longer than 1.5 s. */
+function startHold() {
+  if (performance.now() - playStartTs > 1500) return false;
+  return project.layers.some((l) => { const el = l.type === "media" && l.kind === "video" && !l.hidden && !l.freeze && layerActive(l, t) && layerEls.get(l.id);
+    return el && (el.paused || el.seeking || el.readyState < 2 || starting(el)); });
+}
+let startLag = 0.5;   // seconds this phone needs from play() to the first moving frame (learned; Redmi ~0.3-0.9)
+const starting = (el) => el._startAt && !el._moved && performance.now() - el._startAt < 1600;
 /** A player that says "playing" but whose time has not moved for 0.3 s (a phone short of decoders): it must not hold
  *  the clock - the line runs on, and syncLayerVideos re-seeks / restarts it. */
 function stalled(el) {
   const now = performance.now();
   if (el._lastMove == null) el._lastMove = now;
-  if (el.currentTime !== el._lastCT) { if (el._lastCT != null) el._moved = true; el._lastCT = el.currentTime; el._lastMove = now; return false; }
-  return now - el._lastMove > (el._moved ? 300 : 1500);   // a player still starting gets 1.5 s (Android needs up to ~0.9 s)
+  if (el.currentTime !== el._lastCT) {
+    if (el._lastCT != null && !el._moved) {   // first real movement since ▶: learn how long this phone takes to start a player
+      el._moved = true;
+      if (el._startAt && !el.paused) { const lag = (now - el._startAt) / 1000; startLag = Math.max(0.05, Math.min(1.5, startLag * 0.7 + lag * 0.3)); perfNote("старт плеера", Math.round(lag * 1000) + " мс"); }
+    }
+    el._lastCT = el.currentTime; el._lastMove = now; return false;
+  }
+  const st = now - el._lastMove > (el._moved ? 300 : 1500);   // a player still starting gets 1.5 s (Android needs up to ~0.9 s)
+  if (st && !el._stNoted) { el._stNoted = true; perfNote(el.tagName === "AUDIO" ? "МУЗЫКА застряла" : "видео застряло"); } else if (!st) el._stNoted = false;
+  return st;
 }
 
 /* ---------- timeline ---------- */
@@ -5931,7 +5991,7 @@ async function openTrWin(b) {
       if (d) { if (!b.tr) b.tr = { id: "zhit", dur: 0.4 }; b.tr.dur = +d.dataset.trd; playIt(); return true; }
       if (e.target.closest("[data-trall]") && b.tr) {
         let n = 0;
-        for (const x of project.layers) if (x !== b && prevPiece(x)) { x.tr = { ...b.tr }; n++; }
+        for (const x of project.layers) if (x !== b && x.type !== "audio" && prevPiece(x)) { x.tr = { ...b.tr }; n++; }   // sound has no picture to move
         renderTimeline(); ui.toast(n ? `Переход на ещё ${n} стыков` : "Других стыков нет");
         return true;
       }
