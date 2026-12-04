@@ -138,7 +138,9 @@ const A_PART = 0.35;   // of the length: 0.4 s = 0.14 s leaving + 0.26 s landing
 export function trStateOf(l, t, layers, fps) {
   const near = 1.5 / fps;
   if (l.tr && trById(l.tr.id)) {   // B: arrives
-    const half = Math.min(l.tr.dur * (1 - A_PART), l.duration);
+    // tiny pieces (owner 2026-12-04, auto-cut on beats): a 0.4 s transition on a 0.12 s piece ran on EVERY frame and lagged;
+    // each half may take at most a quarter of its piece, so half of every piece is plain
+    const half = Math.min(l.tr.dur * (1 - A_PART), l.duration * 0.25);
     const k = t - l.start;
     if (k >= 0 && k < half) return { tr: trById(l.tr.id), side: "in", u: k / half, du: 1 / (fps * half), key: l.id };
   }
@@ -147,7 +149,7 @@ export function trStateOf(l, t, layers, fps) {
     const lane = l.lane || l.id;
     const b = layers.find((x) => x !== l && x.tr && Math.abs(x.start - end) < near && (x.lane || x.id) === lane && trById(x.tr.id));
     if (b) {
-      const half = Math.min(b.tr.dur * A_PART, l.duration);
+      const half = Math.min(b.tr.dur * A_PART, l.duration * 0.25);
       const k = end - t;
       if (k < half) return { tr: trById(b.tr.id), side: "out", u: 1 - k / half, du: 1 / (fps * half), key: b.id };
     }

@@ -28,6 +28,9 @@ const qLabel = (q) => ({ 1440: "2K", 2160: "4K" }[q] || `${q}p`);
 const AUDIO_BITRATE = 192_000;
 let ui, project, opts;
 let cancelled = false;
+let cancelNow = null;   // rejects the running export at once: «Отмена» never waits for a stuck decoder
+/** Fails with `msg` if `p` takes longer than `ms` (a phone decoder that never answers must not hang the export). */
+const within = (p, ms, msg) => { let to; return Promise.race([p, new Promise((_, rej) => { to = setTimeout(() => rej(new Error(msg)), ms); })]).finally(() => clearTimeout(to)); };
 let lastFile = null; // { uri | blob, name }
 
 export function initExport(api) {
@@ -35,7 +38,7 @@ export function initExport(api) {
   $("#ex-bitrate").addEventListener("input", (e) => { opts.bitrate = Number(e.target.value); opts.autoBitrate = false; paint(); });
   $("#ex-auto").addEventListener("click", () => { ui.buzz(); opts.autoBitrate = true; opts.bitrate = autoBitrate(); paint(); });
   $("#ex-audio").addEventListener("change", (e) => { opts.audio = e.target.checked; paint(); });
-  $("#render-cancel").addEventListener("click", () => { cancelled = true; $("#render-stage").textContent = "Отменяю…"; });
+  $("#render-cancel").addEventListener("click", () => { cancelled = true; $("#render-stage").textContent = "Отменяю…"; cancelNow?.(new Error("cancel")); });
   $("#render-close").addEventListener("click", () => $("#render").classList.add("hidden"));
   $("#render-share").addEventListener("click", shareLast);
 }
@@ -85,7 +88,11 @@ export async function startRender() {
   try {
     const t0 = performance.now();
     await preloadCubes(project);
-    const { buffer, codec } = await render(project, opts, progress);
+    // BUG owner 2026-12-04 (many tiny pieces): export froze at 0 % and «Отмена» stayed on «Отменяю…» forever, because
+    // cancel was only read between frames. Now it rejects at once; the render below stops at its next check.
+    const job = render(project, opts, progress);
+    job.catch(() => {});
+    const { buffer, codec } = await Promise.race([job, new Promise((_, rej) => { cancelNow = rej; })]);
     if (cancelled) throw new Error("cancel");
     setStage("Сохраняю в галерею…", 1);
     const name = `Eframe_${project.name.replace(/[^\p{L}\p{N}_-]+/gu, "_")}_${stamp()}`;
@@ -98,11 +105,12 @@ export async function startRender() {
     $("#render-share").classList.toggle("hidden", !lastFile);
     ui.buzz();
   } catch (err) {
+    cancelled = true;   // a failed or cancelled export must not keep decoding in the background
     $("#render").classList.add("hidden");
     if (err.message === "cancel") return ui.toast("Рендер отменён");
     console.error(err);
     ui.dialog({ title: "Рендер не удался", text: String(err.message || err), ok: "Понятно" });
-  }
+  } finally { cancelNow = null; }
 }
 
 function showRender() {
@@ -158,6 +166,18 @@ async function inputFor(mediaId) {
   return inputs.get(mediaId);
 }
 
+/** Audio buffers of a piece, but a decoder that stops answering for 8 s ends that piece (silent) instead of hanging. */
+async function* timedBuffers(sink, a, b) {
+  const it = sink.buffers(a, b)[Symbol.asyncIterator]();
+  try {
+    for (;;) {
+      const r = await within(it.next(), 8000, "audio-timeout").catch((e) => { console.warn("sound of a piece stopped decoding", e); return { done: true }; });
+      if (r.done || cancelled) return;
+      yield r.value;
+    }
+  } finally { await within(Promise.resolve(it.return?.()), 2000, "close").catch(() => {}); }
+}
+
 async function mixAudio(p, total, onProgress) {
   const rate = 48000;
   const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(total * rate)), rate);
@@ -168,8 +188,11 @@ async function mixAudio(p, total, onProgress) {
   const music = (p.layers || []).filter((l) => !l.hidden && !l.muted && !(l.kf?.speed?.length) && ((l.volume ?? 1) > 0 || l.kf?.volume || l.bk?.volume) && !l.freeze
     && (l.type === "audio" || (l.type === "media" && l.kind === "video" && l.hasAudio)));
   if (!withSound.length && !music.length) return null;
+  const all = music.length + withSound.length;
+  let n = 0;
   for (const l of music) {
     if (cancelled) throw new Error("cancel");
+    onProgress(n++, all);
     let track = null;
     try { track = await (await inputFor(l.mediaId)).getPrimaryAudioTrack(); } catch { track = null; }
     if (!track || !(await track.canDecode().catch(() => false))) continue;
@@ -184,7 +207,8 @@ async function mixAudio(p, total, onProgress) {
     gain.connect(ctx.destination);
     const end = Math.min(total, l.start + l.duration);
     const sp = l.speed || 1;   // speed: the source piece plays faster/slower (pitch follows, like a tape)
-    for await (const { buffer, timestamp } of new AudioBufferSink(track).buffers(first + l.in, first + l.in + l.duration * sp)) {
+    for await (const { buffer, timestamp } of timedBuffers(new AudioBufferSink(track), first + l.in, first + l.in + l.duration * sp)) {
+      if (cancelled) break;
       const when = l.start + (timestamp - first - l.in) / sp;
       const offset = Math.max(0, l.start - when);
       if (offset * sp >= buffer.duration || when >= end) continue;
@@ -196,12 +220,11 @@ async function mixAudio(p, total, onProgress) {
       src.stop(end);
     }
   }
-  let n = 0;
   for (const [clip, start] of withSound) {
     if (cancelled) throw new Error("cancel");
     let track = null;
     try { track = await (await inputFor(clip.mediaId)).getPrimaryAudioTrack(); } catch { track = null; }
-    if (!track || !(await track.canDecode().catch(() => false))) { onProgress(++n, withSound.length); continue; }
+    if (!track || !(await track.canDecode().catch(() => false))) { onProgress(++n, all); continue; }
     const first = await track.getFirstTimestamp();
     const gain = ctx.createGain();
     const clen = clipLength(clip);
@@ -214,7 +237,8 @@ async function mixAudio(p, total, onProgress) {
     gain.connect(ctx.destination);
     const end = start + clipLength(clip);
     try {
-      for await (const { buffer, timestamp } of new AudioBufferSink(track).buffers(first + clip.in, first + clip.out)) {
+      for await (const { buffer, timestamp } of timedBuffers(new AudioBufferSink(track), first + clip.in, first + clip.out)) {
+        if (cancelled) break;
         const when = start + (timestamp - first - clip.in);
         const src = ctx.createBufferSource();
         src.buffer = buffer;
@@ -225,8 +249,9 @@ async function mixAudio(p, total, onProgress) {
         src.stop(end);
       }
     } catch (err) { console.warn("sound of a clip could not be decoded, it stays silent", err); }
-    onProgress(++n, withSound.length);
+    onProgress(++n, all);
   }
+  if (cancelled) throw new Error("cancel");
   return ctx.startRendering();
 }
 
@@ -241,7 +266,7 @@ async function elementStream(mediaId, times, ring = 0) {
   const url = URL.createObjectURL(blob);
   const v = document.createElement("video");
   v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
-  await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("Видео не читается даже плеером телефона")); });
+  await within(new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("Видео не читается даже плеером телефона")); }), 15000, "Видео не открылось за 15 с");
   let i = 0;
   const cops = [];
   return {
@@ -259,7 +284,7 @@ async function elementStream(mediaId, times, ring = 0) {
       c.getContext("2d").drawImage(v, 0, 0);
       return { img: c, w: c.width, h: c.height };
     },
-    close() { v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); },
+    async close() { v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); },
   };
 }
 
@@ -282,7 +307,7 @@ async function frameStream(mediaId, times, poolSize = 3) {
     async next() {
       if (!slow) {
         try {
-          const r = await fast.it.next();
+          const r = await within(fast.it.next(), 12000, "decode-timeout");
           used++;
           const c = r.done ? prev?.img : r.value?.canvas || prev?.img;
           if (c) prev = { img: c, w: c.width, h: c.height };
@@ -292,10 +317,12 @@ async function frameStream(mediaId, times, poolSize = 3) {
           slow = await elementStream(mediaId, times.slice(used), poolSize > 3 ? poolSize + 1 : 0);
         }
       }
-      prev = await slow.next();
+      prev = await within(slow.next(), 15000, "Кадр видео не читается: попробуй экспорт ещё раз или меньшее качество");
       return prev;
     },
-    close() { fast?.it.return?.(); slow?.close(); },
+    // awaited: the decoder is really closed before the next piece opens its own (a phone has only a few hardware
+    // decoders; 100+ tiny pieces each leaving one open hung the export at 0 %)
+    async close() { await Promise.all([within(Promise.resolve(fast?.it.return?.()), 3000, "close").catch(() => {}), slow?.close()]); },
   };
 }
 
@@ -375,7 +402,7 @@ async function render(p, o, onProgress) {
         const hit = locate(p.clips, t);
         const clip = hit.clip;
         if (clip.id !== mainClipId) {
-          mainStream?.close();
+          await mainStream?.close();
           mainStream = null;
           mainClipId = clip.id;
           if (clip.kind === "video") {
@@ -394,7 +421,7 @@ async function render(p, o, onProgress) {
       for (const l of layers) {
         if (l.type === "audio" || (l.hidden && !mattes.has(l.id))) continue;
         if (!layerActive(l, t)) {
-          if (layerStreams.has(l.id)) { layerStreams.get(l.id).close(); layerStreams.delete(l.id); flowQ.delete(l.id); }
+          if (layerStreams.has(l.id)) { await layerStreams.get(l.id).close(); layerStreams.delete(l.id); flowQ.delete(l.id); }
           continue;
         }
         let src = null;
@@ -450,7 +477,7 @@ async function render(p, o, onProgress) {
       if (f % fps === 0) await feedAudio(t);
       await video.add(t, 1 / fps);
       onProgress("Кадры…", f + 1, frames, started);
-      if (cancelled) { await output.cancel(); throw new Error("cancel"); }
+      if (cancelled) { await output.cancel().catch(() => {}); throw new Error("cancel"); }
     }
   } finally {
     mainStream?.close();
