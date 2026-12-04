@@ -1,7 +1,7 @@
 /* Layers drawn over the main track: overlay media, text/subtitles and 3D objects. Shared by preview and export. */
 import { render3D } from "./three3d.js";
 import { drawShape } from "./shapes.js";
-import { animState } from "./anim.js";
+import { animState, loopState } from "./anim.js";
 import { drawFit } from "./timeline.js";
 import { transformAt, layerAt, maskList, getProp, scaleKey, srcTime } from "./keyframes.js";
 import { applyCut } from "./segment.js";
@@ -17,7 +17,30 @@ export const TEXT_STYLES = [
   { id: "chrome", name: "Хром" },
   { id: "yellow", name: "Жёлтый" },
   { id: "block", name: "Плашка" },
+  /* Эдит-стили (owner 2026-12-05). "@" = the text's own colour. st = stroke, so = outer stroke, sh = hard shadow,
+     gl = glow, ext = 3D depth, rgb = red/cyan split; sizes are parts of the letter height. */
+  { id: "outline", name: "Обводка", font: "Russo One", w: 400, sp: { fill: "@", st: { c: "#000", w: 0.14 }, so: { c: "#ff1f3d", w: 0.12 } } },
+  { id: "shadow", name: "Тень", font: "Oswald", w: 600, sp: { fill: "@", st: { c: "#000", w: 0.06 }, sh: { c: "#000", x: 0.07, y: 0.08 } } },
+  { id: "grad", name: "Градиент", font: "Unbounded", w: 800, sp: { fill: ["#ff1f3d", "#b84dff"], st: { c: "#0e0f12", w: 0.06 } } },
+  { id: "fire", name: "Огонь", font: "Russo One", w: 400, sp: { fill: ["#fff6a0", "#ffb020", "#ff3b1f"], st: { c: "#5a0a00", w: 0.05 }, gl: { c: "#ff5a1f", b: 0.45 } } },
+  { id: "ice", name: "Лёд", font: "Unbounded", w: 800, sp: { fill: ["#ffffff", "#a8f0ff", "#3dbcff"], st: { c: "#0b3a6b", w: 0.05 }, gl: { c: "#3df5ff", b: 0.4 } } },
+  { id: "gold", name: "Золото", font: "Playfair Display", w: 700, sp: { fill: ["#fff3b0", "#e8b931", "#a8741a", "#ffe28a"], st: { c: "#3a2400", w: 0.06 }, gl: { c: "#ffcc33", b: 0.15 } } },
+  { id: "3d", name: "3D", font: "Russo One", w: 400, sp: { fill: "@", st: { c: "#000", w: 0.04 }, ext: { c: "#ff1f3d", d: 0.09 } } },
+  { id: "anime", name: "Аниме", font: "Dela Gothic One", w: 400, sp: { fill: "#fff", st: { c: "#000", w: 0.16 }, so: { c: "#ff1f3d", w: 0.1 }, sh: { c: "#000", x: 0.05, y: 0.08 } } },
+  { id: "glitch", name: "Глитч", font: "Unbounded", w: 800, sp: { fill: "#fff", rgb: 0.045 } },
+  { id: "hollow", name: "Контур", font: "Unbounded", w: 800, sp: { st: { c: "@", w: 0.045 }, gl: { c: "#ff1f3d", b: 0.3 } } },
+  { id: "comic", name: "Комикс", font: "Rubik Mono One", w: 400, sp: { fill: "#ffe600", st: { c: "#000", w: 0.14 }, sh: { c: "#000", x: 0.08, y: 0.1 } } },
+  { id: "violet", name: "Фиолет", font: "Unbounded", w: 800, sp: { fill: "#fff", st: { c: "#b84dff", w: 0.03 }, gl: { c: "#b84dff", b: 0.6 } } },
+  { id: "custom", name: "Свой", font: "Russo One", w: 400 },
 ];
+/** «Свой стиль» (owner 2026-12-05): l.ts = { f, f2, sc, sw, shc, sh, gc, gl, ec, ed } (sizes in % of the letter height) */
+export const TS_DEFAULT = { f: "#ffffff", f2: "", sc: "#000000", sw: 10, shc: "#000000", sh: 0, gc: "#ff1f3d", gl: 0, ec: "#ff1f3d", ed: 0 };
+export function specOfTs(ts) {
+  const t = { ...TS_DEFAULT, ...(ts || {}) };
+  return { fill: t.f2 ? [t.f, t.f2] : t.f, st: t.sw ? { c: t.sc, w: t.sw / 100 } : null, sh: t.sh ? { c: t.shc, x: t.sh / 100, y: (t.sh / 100) * 1.15 } : null,
+    gl: t.gl ? { c: t.gc, b: t.gl / 100 } : null, ext: t.ed ? { c: t.ec, d: t.ed / 100 } : null };
+}
+const styleOf = (id) => TEXT_STYLES.find((x) => x.id === id);
 const FONTS = { classic: "Oswald", neon: "Unbounded", chrome: "Unbounded", yellow: "Russo One", block: "Russo One" };
 const WEIGHT = { classic: 600, neon: 800, chrome: 800, yellow: 400, block: 400 };
 /* Шрифт (owner 2026-12-03): l.font overrides the style's own font; serif ones are free Google fonts with Cyrillic. */
@@ -30,6 +53,15 @@ export const TEXT_FONTS = [
   { id: "cormorant", family: "Cormorant Garamond", w: 600, name: "Cormorant", serif: 1 },
   { id: "lora", family: "Lora", w: 600, name: "Lora", serif: 1 },
   { id: "ptserif", family: "PT Serif", w: 700, name: "PT Serif", serif: 1 },
+  /* Эдит-шрифты (owner 2026-12-05): free Google fonts with Cyrillic */
+  { id: "dela", family: "Dela Gothic One", w: 400, name: "Dela Gothic" }, { id: "rubikmono", family: "Rubik Mono One", w: 400, name: "Rubik Mono" },
+  { id: "glitch", family: "Rubik Glitch", w: 400, name: "Глитч" }, { id: "wetpaint", family: "Rubik Wet Paint", w: 400, name: "Краска" },
+  { id: "beastly", family: "Rubik Beastly", w: 400, name: "Монстр" }, { id: "pixel", family: "Press Start 2P", w: 400, name: "Пиксель" },
+  { id: "mont", family: "Montserrat", w: 900, name: "Montserrat" }, { id: "mont-i", family: "Montserrat", w: 900, it: 1, name: "Montserrat курсив" },
+  { id: "stalin", family: "Stalinist One", w: 400, name: "Плакат" }, { id: "lobster", family: "Lobster", w: 400, name: "Lobster" },
+  { id: "pacifico", family: "Pacifico", w: 400, name: "Pacifico" }, { id: "caveat", family: "Caveat", w: 700, name: "Рукопись" },
+  { id: "amatic", family: "Amatic SC", w: 700, name: "Amatic" }, { id: "comfortaa", family: "Comfortaa", w: 700, name: "Comfortaa" },
+  { id: "yeseva", family: "Yeseva One", w: 400, name: "Yeseva", serif: 1 },
 ];
 export const fontCss = (f, px) => `${f.it ? "italic " : ""}${f.w} ${px}px "${f.family}"`;
 
@@ -106,7 +138,8 @@ export function layerBox(ctx, l, W, H = W) {
 
 function setFont(ctx, l, W) {
   const own = l.font && TEXT_FONTS.find((f) => f.id === l.font && f.family);
-  ctx.font = own ? fontCss(own, Math.round(l.size * W)) : `${WEIGHT[l.style] || 600} ${Math.round(l.size * W)}px "${FONTS[l.style] || "Oswald"}"`;
+  const so = styleOf(l.style);
+  ctx.font = own ? fontCss(own, Math.round(l.size * W)) : `${WEIGHT[l.style] || so?.w || 600} ${Math.round(l.size * W)}px "${FONTS[l.style] || so?.font || "Oswald"}"`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 }
@@ -122,26 +155,56 @@ function arcGeom(ctx, l, W) {
   return { chars, total, a, R, sag, bw, bh: a >= Math.PI ? Math.min(2 * R, sag) : sag };
 }
 let textLocal = 0;   // seconds into the text layer, for the spin
-function paintGlyph(ctx, l, line, x, y, px) {
+let textForce = null;   // RGB copies: draw only the fill, in this colour
+/** One line (or glyph) in the layer's style; F(op) does fillText/strokeText at the right place. */
+function paintStyled(ctx, l, F, y, px) {
+  ctx.lineJoin = "round";
+  if (textForce) { ctx.fillStyle = textForce; F("fillText"); return; }
   if (l.style === "classic") {
-    ctx.lineJoin = "round"; ctx.lineWidth = px * 0.16; ctx.strokeStyle = "#000"; ctx.strokeText(line, x, y);
-    ctx.fillStyle = l.color || "#fff"; ctx.fillText(line, x, y);
+    ctx.lineWidth = px * 0.16; ctx.strokeStyle = "#000"; F("strokeText");
+    ctx.fillStyle = l.color || "#fff"; F("fillText");
   } else if (l.style === "neon") {
     ctx.shadowColor = "#ff1f3d"; ctx.shadowBlur = px * 0.6; ctx.fillStyle = "#fff";
-    ctx.fillText(line, x, y); ctx.fillText(line, x, y);
+    F("fillText"); F("fillText");
     ctx.shadowBlur = 0;
   } else if (l.style === "chrome") {
     const g = ctx.createLinearGradient(0, y - px / 2, 0, y + px / 2);
     g.addColorStop(0, "#ffffff"); g.addColorStop(0.45, "#a9a9b6"); g.addColorStop(0.52, "#ffffff"); g.addColorStop(1, "#5d5d6a");
-    ctx.lineWidth = px * 0.08; ctx.strokeStyle = "#ff1f3d"; ctx.strokeText(line, x, y);
-    ctx.fillStyle = g; ctx.fillText(line, x, y);
+    ctx.lineWidth = px * 0.08; ctx.strokeStyle = "#ff1f3d"; F("strokeText");
+    ctx.fillStyle = g; F("fillText");
   } else if (l.style === "yellow") {
-    ctx.lineJoin = "round"; ctx.lineWidth = px * 0.18; ctx.strokeStyle = "#000"; ctx.strokeText(line, x, y);
-    ctx.fillStyle = "#ffe600"; ctx.fillText(line, x, y);
+    ctx.lineWidth = px * 0.18; ctx.strokeStyle = "#000"; F("strokeText");
+    ctx.fillStyle = "#ffe600"; F("fillText");
+  } else if (l.style === "custom" || styleOf(l.style)?.sp) {
+    paintSpec(ctx, l, F, y, px, l.style === "custom" ? specOfTs(l.ts) : styleOf(l.style).sp);
   } else {
-    ctx.fillStyle = l.style === "classic" ? l.color || "#fff" : "#fff"; ctx.fillText(line, x, y);
+    ctx.fillStyle = "#fff"; F("fillText");
   }
 }
+function paintSpec(ctx, l, F, y, px, sp) {
+  const col = (c) => (c === "@" ? l.color || "#ffffff" : c);
+  const fill = () => { if (!Array.isArray(sp.fill)) return col(sp.fill);
+    const g = ctx.createLinearGradient(0, y - px * 0.5, 0, y + px * 0.5); sp.fill.forEach((c, i) => g.addColorStop(i / (sp.fill.length - 1), col(c))); return g; };
+  const sw = ((sp.st?.w || 0) + (sp.so?.w || 0)) * px;
+  if (sp.ext) {   // 3D: copies stepping down-right, the deepest first
+    const n = Math.max(2, Math.round(px * sp.ext.d)); ctx.fillStyle = ctx.strokeStyle = col(sp.ext.c);
+    for (let i = n; i >= 1; i--) { ctx.save(); ctx.translate(i * 0.55, i); if (sw) { ctx.lineWidth = sw; F("strokeText"); } F("fillText"); ctx.restore(); }
+  }
+  if (sp.sh) { ctx.save(); ctx.translate(sp.sh.x * px, sp.sh.y * px); ctx.fillStyle = ctx.strokeStyle = col(sp.sh.c); if (sw) { ctx.lineWidth = sw; F("strokeText"); } F("fillText"); ctx.restore(); }
+  if (sp.rgb) { const d = sp.rgb * px; ctx.save(); ctx.globalAlpha *= 0.85; ctx.translate(-d, 0); ctx.fillStyle = "#00e5ff"; F("fillText"); ctx.translate(2 * d, 0); ctx.fillStyle = "#ff1f3d"; F("fillText"); ctx.restore(); }
+  if (sp.so) { ctx.lineWidth = sw; ctx.strokeStyle = col(sp.so.c); F("strokeText"); }
+  if (sp.st) {
+    ctx.lineWidth = sp.st.w * px; ctx.strokeStyle = col(sp.st.c);
+    if (sp.gl && !sp.fill) { ctx.shadowColor = col(sp.gl.c); ctx.shadowBlur = sp.gl.b * px; F("strokeText"); }
+    F("strokeText"); ctx.shadowBlur = 0;
+  }
+  if (sp.fill) {
+    ctx.fillStyle = fill();
+    if (sp.gl) { ctx.shadowColor = col(sp.gl.c); ctx.shadowBlur = sp.gl.b * px * (textGlowK || 1); F("fillText"); ctx.shadowBlur = 0; }
+    F("fillText");
+  }
+}
+function paintGlyph(ctx, l, line, x, y, px) { paintStyled(ctx, l, (op) => ctx[op](line, x, y), y, px); }
 function drawArcText(ctx, l, W) {
   const px = l.size * W, g = arcGeom(ctx, l, W), up = l.arc > 0;
   const cy = (up ? 1 : -1) * (g.R - g.bh / 2);
@@ -159,7 +222,8 @@ function drawArcText(ctx, l, W) {
   }
 }
 
-let textChars = null;   // «Буквы вразброс» / «Мигание букв»: alpha of letter i (null = the whole line at once)
+let textChars = null;   // text animations: letter i -> alpha, or { a, dx, dy, s, r, ch } (dx/dy in letter heights, r radians, ch = another letter)
+let textWordOf = [], textN = 0, textNW = 0, textPx = 0, textGlowK = 1;
 /** fillText / strokeText of one centred line, letter by letter when the animation asks for it (letters keep their places). */
 function lineOp(ctx, op, line, y, idx) {
   if (!textChars) return ctx[op](line, 0, y);
@@ -167,13 +231,22 @@ function lineOp(ctx, op, line, y, idx) {
   ctx.textAlign = "left";
   let pre = "", k = 0;
   for (const ch of line) {   // x of each letter = width of everything before it (kerning kept)
-    const a = textChars(idx + k++);
-    if (a > 0.01 && ch !== " ") { ctx.globalAlpha = ga * a; ctx[op](ch, -w / 2 + ctx.measureText(pre).width, y); }
-    pre += ch;
+    const i = idx + k++, v = textChars(i, textWordOf[i] || 0, textN, textNW), o = typeof v === "number" ? { a: v } : v || {};
+    const x0 = -w / 2 + ctx.measureText(pre).width; pre += ch;
+    const a = o.a ?? 1;
+    if (a <= 0.01 || ch === " ") continue;
+    ctx.globalAlpha = ga * Math.min(1, a);
+    const c = o.ch || ch, sc = o.s ?? 1;
+    if (o.dx || o.dy || o.r || sc !== 1) {
+      const cw = ctx.measureText(ch).width;
+      ctx.save(); ctx.translate(x0 + cw / 2 + (o.dx || 0) * textPx, y + (o.dy || 0) * textPx);
+      if (o.r) ctx.rotate(o.r); if (sc !== 1) ctx.scale(sc, sc);
+      ctx[op](c, -cw / 2, 0); ctx.restore();
+    } else ctx[op](c, x0, y);
   }
   ctx.globalAlpha = ga; ctx.textAlign = al;
 }
-let textBlur = 0;   // «Из размытия»: blur of the text at this moment, part of the frame width
+let textBlur = 0, textRgb = 0;   // «Из размытия»: blur of the text at this moment, part of the frame width
 const rr = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 /** Text with its extras (owner's reference reel VID_20261203): blur-in, echo rows above/below, mirror reflection. */
 function drawText(ctx, l, W, box) {
@@ -185,6 +258,13 @@ function drawText(ctx, l, W, box) {
       ctx.save(); ctx.globalAlpha *= 0.38; ctx.translate((rr(f * 3 + k) - 0.5) * l.size * W * 0.5, k * lh * 1.02);
       drawTextBody(ctx, l, W, box); ctx.restore();
     }
+  }
+  if (textRgb > 0.0005) {   // RGB-глитч / RGB-дрожь: red and cyan copies apart
+    const d = textRgb * l.size * W;
+    ctx.save(); ctx.globalAlpha *= 0.8;
+    ctx.translate(-d, 0); textForce = "#00e5ff"; drawTextBody(ctx, l, W, box);
+    ctx.translate(2 * d, 0); textForce = "#ff1f3d"; drawTextBody(ctx, l, W, box);
+    textForce = null; ctx.restore();
   }
   drawTextBody(ctx, l, W, box);
   if (l.refl) {   // mirrored copy under the text, faded
@@ -199,32 +279,19 @@ function drawTextBody(ctx, l, W, box) {
   const lines = l.text.split("\n");
   const lh = px * 1.15;
   const y0 = -((lines.length - 1) * lh) / 2;
-  if (l.style === "block") {
+  if (l.style === "block" && !textForce) {
     ctx.fillStyle = "#ff1f3d";
     ctx.fillRect(-box.w / 2, -box.h / 2, box.w, box.h);
+  }
+  if (textChars) {   // word of every letter (for word animations)
+    textWordOf = []; let wi = 0, prevSp = true, n = 0;
+    for (const ch of l.text) { const sp = ch === " " || ch === "\n"; if (!sp && prevSp && n) wi++; textWordOf.push(sp ? wi : wi); prevSp = sp; n++; }
+    textN = n; textNW = wi + 1; textPx = px;
   }
   let idx = 0;
   lines.forEach((line, i) => {
     const y = y0 + i * lh, n0 = idx; idx += [...line].length + 1;
-    const F = (op) => lineOp(ctx, op, line, y, n0);
-    if (l.style === "classic") {
-      ctx.lineJoin = "round"; ctx.lineWidth = px * 0.16; ctx.strokeStyle = "#000"; F("strokeText");
-      ctx.fillStyle = l.color || "#fff"; F("fillText");
-    } else if (l.style === "neon") {
-      ctx.shadowColor = "#ff1f3d"; ctx.shadowBlur = px * 0.6; ctx.fillStyle = "#fff";
-      F("fillText"); F("fillText");
-      ctx.shadowBlur = 0;
-    } else if (l.style === "chrome") {
-      const g = ctx.createLinearGradient(0, y - px / 2, 0, y + px / 2);
-      g.addColorStop(0, "#ffffff"); g.addColorStop(0.45, "#a9a9b6"); g.addColorStop(0.52, "#ffffff"); g.addColorStop(1, "#5d5d6a");
-      ctx.lineWidth = px * 0.08; ctx.strokeStyle = "#ff1f3d"; F("strokeText");
-      ctx.fillStyle = g; F("fillText");
-    } else if (l.style === "yellow") {
-      ctx.lineJoin = "round"; ctx.lineWidth = px * 0.18; ctx.strokeStyle = "#000"; F("strokeText");
-      ctx.fillStyle = "#ffe600"; F("fillText");
-    } else {
-      ctx.fillStyle = "#fff"; F("fillText");
-    }
+    paintStyled(ctx, l, (op) => lineOp(ctx, op, line, y, n0), y, px);
   });
 }
 
@@ -369,7 +436,9 @@ export function drawLayer(ctx, l, W, H, t, source) {
   const box = layerBox(ctx, l, W, H);
   const st = animState(l.anim, t - l.start);
   textBlur = st.blur || 0;
+  if (l.type === "text" && l.tloop) loopState(l.tloop, t - l.start, st);   // постоянная анимация текста
   textChars = l.type === "text" ? st.chars || null : null;
+  textRgb = l.type === "text" ? st.rgb || 0 : 0; textGlowK = st.glowK || 1;
   if (l.type === "media" && !source?.img) return box;
   drawTransformed(ctx, box.w, box.h, {
     x: l.x * W + st.dx * W, y: l.y * H + st.dy * H, rotation: (l.rotation || 0) + st.rot, scale: st.scale,

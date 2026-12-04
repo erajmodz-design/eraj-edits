@@ -2,10 +2,10 @@
    clip and layer tools, + menu, 3D objects, text/subtitles, adjustments, project settings. */
 import { importFile, importAudio, putDrawing, mediaUrl, getMedia, proxyOf, proxyFailed, setProxy } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
-import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask, matteIds, drawMatted, penToBezier, MASK_FONTS, mbOn, drawLayerMB, mbTrail, mbWindow, mbK, TEXT_FONTS, fontCss } from "./layers.js";
+import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, TS_DEFAULT, maskPath, hasMask, matteIds, drawMatted, penToBezier, MASK_FONTS, mbOn, drawLayerMB, mbTrail, mbWindow, mbK, TEXT_FONTS, fontCss } from "./layers.js";
 import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } from "./glfx.js";
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
-import { ANIMS, FILTERS } from "./anim.js";
+import { ANIMS, FILTERS, TEXT_LOOPS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
 import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt, maskList, maskOf, maskPre, removeMask, penPointsEdit, setTrackCtx, frameQuad, mediaBox } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
@@ -3193,7 +3193,7 @@ async function onGalleryClick(e) {
 function previewAnim(item) {
   const start = item.start ?? layout(project.clips).starts[project.clips.indexOf(item)] ?? 0;
   seek(start).then(() => play());
-  setTimeout(() => { if (playing) pause(); }, 1200);
+  setTimeout(() => { if (playing) pause(); }, Math.max(1200, (item.anim?.dur || 0.4) * 1000 + 500));
 }
 
 /* ---------- music ---------- */
@@ -3766,23 +3766,42 @@ const filterCss = (a) => {
 };
 
 /** Анимация появления: compact window (owner 2026-12-04: a window never fills the screen), one sliding row of tiles. */
+let animGroup = "";
 function openAnims(item) {
-  const list = ANIMS.filter((x) => !x.text || item.type === "text");
+  const txt = item.type === "text";
+  const GROUPS = txt ? [["", "Появление"], ["Буквы", "Буквы"], ["Слова", "Слова"], ["Эдит", "Эдит"], ["loop", "Постоянные"]] : null;
+  if (!txt) animGroup = "";
+  const list = () => ANIMS.filter((x) => (!x.text || txt) && (txt ? (animGroup === "" ? !x.g : x.g === animGroup) : true));
+  const durOf = (id) => ANIMS.find((x) => x.id === id)?.dur || (/^(letters|flick)$/.test(id) ? 0.7 : 0.4);
   openMkWindow(item, {
     title: "Анимация",
-    html: `<div class="an-win"><div class="an-row"></div>
-      <div class="mw-card"><span class="mw-l">Длина</span><input type="range" class="range" id="anim-dur" min="0.1" max="2" step="0.1"><em id="anim-dur-v"></em></div></div>`,
+    html: `<div class="an-win">${GROUPS ? `<div class="mw-ch mw-scroll an-groups">${GROUPS.map(([k, n]) => `<button data-ag="${k}">${n}</button>`).join("")}</div>` : ""}<div class="an-row"></div>
+      <div class="mw-card an-dur"><span class="mw-l">Длина</span><input type="range" class="range" id="anim-dur" min="0.1" max="2" step="0.1"><em id="anim-dur-v"></em></div></div>`,
     paint: (b) => {
-      const r = b.querySelector(".an-row"), keep = r.scrollLeft, cur = item.anim?.id || "none", d = item.anim?.dur || 0.4;
-      r.innerHTML = list.map((x) => `<button data-an="${x.id}" class="${x.id === cur ? "on" : ""}"><i class="tpl-${x.id}"></i><span>${x.name}</span></button>`).join("");
+      b.querySelectorAll("[data-ag]").forEach((x) => x.classList.toggle("on", x.dataset.ag === animGroup));
+      const r = b.querySelector(".an-row"), keep = r.dataset.g === animGroup ? r.scrollLeft : 0, d = item.anim?.dur || 0.4;
+      r.dataset.g = animGroup;
+      if (animGroup === "loop") {
+        const cur = item.tloop || "";
+        r.innerHTML = TEXT_LOOPS.map((x) => `<button data-al="${x.id}" class="${x.id === cur ? "on" : ""}"><i class="an-txt an-l-${x.id || "none"}">Аа</i><span>${x.name}</span></button>`).join("");
+      } else {
+        const cur = item.anim?.id || "none";
+        r.innerHTML = list().map((x) => `<button data-an="${x.id}" class="${x.id === cur ? "on" : ""}"><i class="tpl-${x.id}${x.g ? " an-txt" : ""}">${x.g ? "Аа" : ""}</i><span>${x.name}</span></button>`).join("");
+      }
       r.scrollLeft = keep;
+      b.querySelector(".an-dur").classList.toggle("hidden", animGroup === "loop");
       const rg = b.querySelector("#anim-dur"); rg.value = d; rg.style.setProperty("--p", `${((d - 0.1) / 1.9) * 100}%`);
       b.querySelector("#anim-dur-v").textContent = `${d.toFixed(1)} с`;
     },
     click: (e) => {
+      const g = e.target.closest("[data-ag]")?.dataset.ag;
+      if (g != null) { animGroup = g; return true; }
+      const lp = e.target.closest("[data-al]")?.dataset.al;
+      if (lp != null) { if (lp) item.tloop = lp; else delete item.tloop; return true; }
       const id = e.target.closest("[data-an]")?.dataset.an;
       if (!id) return false;
-      item.anim = id === "none" ? null : { id, dur: item.anim?.dur || (/^(letters|flick)$/.test(id) ? 0.7 : 0.4) };
+      item.anim = id === "none" ? null : { id, dur: item.anim?.id === id ? item.anim.dur : durOf(id) };
+      if (item.anim) previewAnim(item);
       return true;
     },
     input: (e) => {
@@ -3790,7 +3809,7 @@ function openAnims(item) {
       item.anim = { id: item.anim?.id || "none", dur: Number(e.target.value) };
       return true;
     },
-    reset: () => { item.anim = null; },
+    reset: () => { item.anim = null; delete item.tloop; },
   });
 }
 
@@ -3853,29 +3872,77 @@ function open3DPicker(layer) {
 
 /* Стиль текста: compact window over the timeline (owner 2026-12-04, «панель не должна заполнять весь экран»):
    the picture and the text's row stay visible, only as tall as its content. */
+let tsTab = "style", tsProp = "f";
+const TS_PRESETS_KEY = "eframe.textPresets";
+const tsPresets = () => { try { const v = JSON.parse(localStorage.getItem(TS_PRESETS_KEY) || "[]"); return Array.isArray(v) ? v.filter((x) => x && typeof x.id === "string" && typeof x.ts === "object").slice(0, 30) : []; } catch { return []; } };
+const TS_PROPS = [["f", "Заливка", "f", null], ["f2", "Градиент", "f2", null], ["sw", "Обводка", "sc", 40], ["sh", "Тень", "shc", 30], ["gl", "Свечение", "gc", 100], ["ed", "3D", "ec", 30]];
+const TS_COLORS = ["#ffffff", "#000000", "#ff1f3d", "#ff7a1a", "#ffe600", "#3df5ff", "#3d7bff", "#b84dff", "#ff2bd6", "#3dff7a"];
 function openTextStyles(layer) {
   const chips = (k, list, cur) => `<div class="tarc">${list.map(([v, n]) => `<button data-ts="${k}:${v}" class="${cur(v) ? "on" : ""}">${n}</button>`).join("")}</div>`;
+  const html = () => {
+    const tabs = `<div class="mw-ch ts-tabs">${[["style", "Стиль"], ["font", "Шрифт"], ["form", "Форма"]].map(([k, n]) => `<button data-tst="${k}" class="${tsTab === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
+    if (tsTab === "font") return `<div class="ts-win">${tabs}<div class="tf-fonts ts-fonts"></div></div>`;
+    if (tsTab === "form") return `<div class="ts-win">${tabs}<div class="ts-l">По кругу</div><div class="ts-arc"></div>
+      <div class="ts-l">Вращение</div><div class="ts-spin"></div><div class="ts-l">Добавить</div><div class="tarc ts-extra"></div></div>`;
+    return `<div class="ts-win">${tabs}<div class="tarc ts-styles"></div>${layer.style === "custom" ? `<div class="ts-own">
+      <div class="tarc ts-props"></div><div class="mw-sw ts-sw"></div>
+      <div class="cut-soft ts-amt"><span id="ts-amt-l"></span><input type="range" class="range" id="ts-amt" min="0" max="40" step="1"><em id="ts-amt-v"></em></div>
+      <div class="mw-ch"><button data-ts="save:1">Сохранить как пресет</button><button data-ts="delp:1" class="ts-delp">Удалить пресет</button></div></div>` : ""}</div>`;
+  };
+  const rebuild = () => { const b = $("#pick-body"), h = b.querySelector(".fx-head"); b.querySelectorAll(":scope > :not(.fx-head)").forEach((n) => n.remove()); h.insertAdjacentHTML("afterend", html()); paint(b);
+    requestAnimationFrame(() => { const h2 = $("#sheet-pick .sheet")?.offsetHeight; if (h2) { $("#screen-editor").style.setProperty("--mk-h", `${h2}px`); fitStage(); renderTimeline(); } }); };
+  const ts = () => ({ ...TS_DEFAULT, ...(layer.ts || {}) });
+  const presetOn = () => tsPresets().find((p) => layer.style === "custom" && JSON.stringify({ ...TS_DEFAULT, ...p.ts }) === JSON.stringify(ts()) && (p.font || "") === (layer.font || ""));
+  const paint = (b) => {
+    const st = b.querySelector(".ts-styles");
+    if (st) { const keep = st.scrollLeft, on = presetOn();
+      st.innerHTML = TEXT_STYLES.map((s) => `<button data-ts="style:${s.id}" class="${layer.style === s.id && !(s.id === "custom" && on) ? "on" : ""}">${s.name}</button>`).join("")
+        + tsPresets().map((p) => `<button data-ts="preset:${escapeHtml(p.id)}" class="${on?.id === p.id ? "on" : ""}">★ ${escapeHtml(String(p.name || "Мой стиль")).slice(0, 18)}</button>`).join("");
+      st.scrollLeft = keep; }
+    const pr = b.querySelector(".ts-props");
+    if (pr) {
+      const t = ts();
+      pr.innerHTML = TS_PROPS.map(([k, n]) => `<button data-ts="prop:${k}" class="${tsProp === k ? "on" : ""}">${n}</button>`).join("");
+      const P = TS_PROPS.find((x) => x[0] === tsProp), ck = P[2], cur = t[ck];
+      b.querySelector(".ts-sw").innerHTML = (tsProp === "f2" ? `<button data-ts="col:" class="ts-none ${!cur ? "on" : ""}" aria-label="Без градиента">✕</button>` : "")
+        + TS_COLORS.map((c) => `<button data-ts="col:${c}" style="background:${c}" class="${cur === c ? "on" : ""}" aria-label="Цвет"></button>`).join("") + `<label class="mw-pick" aria-label="Свой цвет"><input type="color" id="ts-own" value="${/^#[0-9a-f]{6}$/i.test(cur) ? cur : "#ffffff"}"></label>`;
+      const am = b.querySelector(".ts-amt"); am.classList.toggle("hidden", !P[3]);
+      if (P[3]) { const r = b.querySelector("#ts-amt"); r.max = P[3]; if (document.activeElement !== r) r.value = t[tsProp]; b.querySelector("#ts-amt-l").textContent = P[1]; b.querySelector("#ts-amt-v").textContent = t[tsProp] ? `${t[tsProp]}` : "нет"; }
+      b.querySelector(".ts-delp")?.classList.toggle("hidden", !presetOn());
+    }
+    const f = b.querySelector(".ts-fonts");
+    if (f) { const keep = f.scrollLeft;
+      f.innerHTML = TEXT_FONTS.map((x) => `<button class="${(layer.font || "") === x.id ? "on" : ""}" data-ts="font:${x.id}"${x.family ? ` style="font:${x.it ? "italic " : ""}${x.w} 17px '${x.family}'"` : ""}>${x.family ? "Аа" : "Aa"}<small>${x.name}</small></button>`).join("");
+      f.scrollLeft = keep; }
+    const arc = b.querySelector(".ts-arc"); if (arc) arc.innerHTML = chips("arc", [[0, "Прямо"], [90, "Дуга"], [180, "Полукруг"], [360, "Круг"], [-180, "Улыбка"]], (v) => (layer.arc || 0) === v);
+    const ex = b.querySelector(".ts-extra"); if (ex) ex.innerHTML = `<button data-ts="refl:1" class="${layer.refl ? "on" : ""}">Отражение</button><button data-ts="echo3:1" class="${layer.echo3 ? "on" : ""}">Эхо-строки</button>`;
+    const sp = b.querySelector(".ts-spin"); if (sp) sp.innerHTML = chips("spin", [[0, "Нет"], [25, "Медленно"], [90, "Быстро"], [-40, "Обратно"]], (v) => (layer.arcSpin || 0) === v);
+  };
+  const loadFont = (fam, w) => document.fonts?.load?.(`${w || 400} 40px "${fam}"`, "Аa").then(() => draw()).catch(() => {});
   openMkWindow(layer, {
     title: "Стиль текста",
-    html: `<div class="ts-win"><div class="tarc ts-styles"></div>
-      <div class="tf-fonts ts-fonts"></div>
-      <div class="ts-l">По кругу</div><div class="ts-arc"></div>
-      <div class="ts-l">Вращение</div><div class="ts-spin"></div>
-      <div class="ts-l">Добавить</div><div class="tarc ts-extra"></div></div>`,
-    paint: (b) => {
-      b.querySelector(".ts-styles").innerHTML = TEXT_STYLES.map((s) => `<button data-ts="style:${s.id}" class="${layer.style === s.id ? "on" : ""}">${s.name}</button>`).join("");
-      const f = b.querySelector(".ts-fonts"), keep = f.scrollLeft;
-      f.innerHTML = TEXT_FONTS.map((x) => `<button class="${(layer.font || "") === x.id ? "on" : ""}" data-ts="font:${x.id}"${x.family ? ` style="font:${x.it ? "italic " : ""}${x.w} 17px '${x.family}'"` : ""}>${x.family ? "Аа" : "Aa"}<small>${x.name}</small></button>`).join("");
-      f.scrollLeft = keep;
-      b.querySelector(".ts-arc").innerHTML = chips("arc", [[0, "Прямо"], [90, "Дуга"], [180, "Полукруг"], [360, "Круг"], [-180, "Улыбка"]], (v) => (layer.arc || 0) === v);
-      b.querySelector(".ts-extra").innerHTML = `<button data-ts="refl:1" class="${layer.refl ? "on" : ""}">Отражение</button><button data-ts="echo3:1" class="${layer.echo3 ? "on" : ""}">Эхо-строки</button>`;
-      b.querySelector(".ts-spin").innerHTML = chips("spin", [[0, "Нет"], [25, "Медленно"], [90, "Быстро"], [-40, "Обратно"]], (v) => (layer.arcSpin || 0) === v);
-    },
+    html: html(),
+    paint,
     click: (e) => {
+      const tb = e.target.closest("[data-tst]")?.dataset.tst;
+      if (tb) { tsTab = tb; rebuild(); return false; }
       const t = e.target.closest("[data-ts]")?.dataset.ts;
       if (!t) return false;
       const [k, v] = t.split(/:(.*)/s);
-      if (k === "style") layer.style = v;
+      if (k === "style") { const was = layer.style; layer.style = v; const so = TEXT_STYLES.find((x) => x.id === v); if (so?.font) loadFont(so.font, so.w);
+        if (v === "custom" && !layer.ts) layer.ts = { ...TS_DEFAULT, f: layer.color || "#ffffff" };
+        if ((was === "custom") !== (v === "custom")) { rebuild(); commit(); draw(); return false; } }
+      if (k === "preset") { const p = tsPresets().find((x) => x.id === v); if (p) { layer.style = "custom"; layer.ts = { ...TS_DEFAULT, ...p.ts }; if (p.font) layer.font = p.font; else delete layer.font; rebuild(); commit(); draw(); return false; } }
+      if (k === "prop") { tsProp = v; return true; }
+      if (k === "col") { const ck = TS_PROPS.find((x) => x[0] === tsProp)[2]; layer.ts = { ...ts(), [ck]: v };
+        const P = TS_PROPS.find((x) => x[0] === tsProp); if (P[3] && v && !layer.ts[tsProp]) layer.ts[tsProp] = Math.round(P[3] / 3); }
+      if (k === "save") {
+        const list = tsPresets(), id = `p${Date.now().toString(36)}`;
+        list.push({ id, name: `Мой стиль ${list.length + 1}`, ts: ts(), font: layer.font || "" });
+        try { localStorage.setItem(TS_PRESETS_KEY, JSON.stringify(list.slice(-30))); ui.toast("Пресет сохранён: он в ряду стилей"); } catch { ui.toast("Не удалось сохранить"); }
+        rebuild(); return false;
+      }
+      if (k === "delp") { const on = presetOn(); if (on) { localStorage.setItem(TS_PRESETS_KEY, JSON.stringify(tsPresets().filter((x) => x.id !== on.id))); ui.toast("Пресет удалён"); rebuild(); } return false; }
       if (k === "font") { const f = TEXT_FONTS.find((x) => x.id === v); if (v) layer.font = v; else delete layer.font;
         if (f?.family) document.fonts?.load?.(fontCss(f, 40), "Аa").then(() => draw()).catch(() => {}); }
       if (k === "arc") { const n = Number(v); if (n) layer.arc = n; else { delete layer.arc; delete layer.arcSpin; } }
@@ -3883,7 +3950,12 @@ function openTextStyles(layer) {
       if (k === "spin") { const n = Number(v); if (n) { layer.arcSpin = n; if (Math.abs(layer.arc || 0) < 360) layer.arc = 360; } else delete layer.arcSpin; }
       return true;
     },
-    reset: () => { layer.style = "neon"; for (const k of ["font", "arc", "arcSpin", "refl", "echo3"]) delete layer[k]; },
+    input: (e) => {
+      if (e.target.id === "ts-amt") { layer.ts = { ...ts(), [tsProp]: Number(e.target.value) }; const v = $("#ts-amt-v"); if (v) v.textContent = layer.ts[tsProp] || "нет"; draw(); return false; }
+      if (e.target.id === "ts-own") { const ck = TS_PROPS.find((x) => x[0] === tsProp)[2]; layer.ts = { ...ts(), [ck]: e.target.value }; draw(); return false; }
+      return false;
+    },
+    reset: () => { layer.style = "neon"; for (const k of ["font", "arc", "arcSpin", "refl", "echo3", "ts"]) delete layer[k]; },
   });
 }
 
