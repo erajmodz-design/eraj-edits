@@ -34,6 +34,8 @@ Occlusion (owner: «в аниме рука прикрывает»): partly cover
 fit is unclean; fully covered = the frame glides on with its last speed and 11x11 templates from the last good frame are
 looked for (NCC) every frame, found again = the hidden frames are filled smoothly; gives up after 2.5 s. Tests: 11 frames
 fully covered -> found 3 frames after the hand left, 1.2 px; half covered -> never lost; guitar clip with a fake hand 0.5 s -> all 120 frames.
+LATER (owner 2026-12-04, «MobileSAM его, но не сейчас»): add MobileSAM (Apache 2.0, ~40 MB, downloaded on first use, not in
+the APK) = tap an object -> mask; then maybe NanoTrack (~2 MB) for the tracker, MI-GAN (MIT) for erase/fill. Never AGPL (Ultralytics YOLO).
 No neural net needed (owner asked). Next: owner's «собрать APK?», then the EFFECTS screen.
 
 ## REFERENCE REELS Eframe must be able to make (owner 2026-12-04, «запомни эти ролики, их тоже нужно добавить»)
