@@ -5953,7 +5953,7 @@ const EFX_PV = { gblur: { amt: 70 }, dblur: { amt: 80, ang: 0 }, rblur: { amt: 7
   lkey: { lvl: 35 }, emask: { w: 70, h: 45 }, pcheck: { amt: 55, n: 6 }, prepeat: { sc: 30, rad: 32 }, tilt3d: { rx: 45 }, reflect: { pos: 82 } };
 function efxTile(id) {   // the effect on a glossy ball over a grid (owner: previews on a simple object, never a character)
   if (efxTiles.has(id)) return efxTiles.get(id);
-  const solo = id === "shadow" || id === "stroke" || id === "reflect", base = efxBall(solo), e = newEfx(id);
+  const solo = ["shadow", "stroke", "reflect", "iglow", "electric", "rough", "clines", "rshadow", "choke", "feather", "fillb", "lrepeat", "scatter", "prepeat"].includes(id), base = efxBall(solo), e = newEfx(id);
   Object.assign(e.p, EFX_PV[id] || {});   // stronger settings for the picture only, so a 120 px tile shows what the effect does
   const o = efxRender(base, [e], 0.37, (x, k) => x.p[k], false);
   const c = document.createElement("canvas"); c.width = c.height = 120;
