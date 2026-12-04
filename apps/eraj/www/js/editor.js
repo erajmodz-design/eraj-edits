@@ -5451,9 +5451,9 @@ async function grabFrame(at) {
 function trTile(fa, fb, tr) {
   const w = fa.width, h = fa.height, o = document.createElement("canvas"); o.width = w; o.height = h;
   const x = o.getContext("2d");
-  drawTr(x, fa, { tr, side: "out", s: 0.55 }, false);
+  drawTr(x, fa, { tr, side: "out", u: 0.85, du: 0.25 }, false);
   x.save(); x.beginPath(); x.rect(w / 2, 0, w / 2, h); x.clip();
-  drawTr(x, fb, { tr, side: "in", s: 0.55 }, false);
+  drawTr(x, fb, { tr, side: "in", u: 0.12, du: 0.12 }, false);
   x.restore();
   x.fillStyle = "#0E0F12"; x.fillRect(w / 2 - 1, 0, 2, h);
   return o.toDataURL("image/jpeg", 0.72);
@@ -5469,7 +5469,7 @@ async function openTrWin(b) {
   b.tr = keep;
   const park = () => seek(Math.max(0, b.start - (b.tr?.dur ?? 0.4) / 2 - 0.05), { scroll: true });   // just before the transition: a clean frame
   await park();
-  const DURS = [0.2, 0.4, 0.6, 1];
+  const DURS = [0.2, 0.3, 0.4, 0.6];   // pro: short (Blurrr AMV: ~4 frames out, ~8 in)
   const tiles = () => TRANSITIONS.filter((x) => trCat === "all" || x.cat === trCat);
   const imgs = new Map();
   const imgOf = (x) => { if (!imgs.has(x.id)) imgs.set(x.id, trTile(fa, fb, x)); return imgs.get(x.id); };
@@ -5477,7 +5477,7 @@ async function openTrWin(b) {
   const playIt = () => {   // the picture plays the transition once, then the line comes back to the cut
     if (!b.tr) return;
     clearTimeout(trPlayTimer);
-    const half = b.tr.dur / 2 + 0.35;
+    const half = b.tr.dur / 2 + 0.5;
     seek(b.start - half, { scroll: true }).then(() => {
       play();
       trPlayTimer = setTimeout(() => { pause(); park(); }, half * 2000);

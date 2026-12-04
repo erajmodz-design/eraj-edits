@@ -5,101 +5,104 @@
    Hard ease: slow at the ends, fastest at the cut, and the blur follows that speed, so the cut hides in the motion. */
 import { bfxRender, isBfxCanvas } from "./blurfx.js";
 
-/** Each preset: cat, name, why, f(s, side) -> look. s = 0 far from the cut, 1 at the cut (already eased).
- *  look: tx, ty (parts of the frame, wraps around), sc (scale), rot (deg), sx (horizontal squash for flips),
- *  blur {type, amt, ang, rgb}, rgb (split 0-100), flash (white 0-1), dark (black 0-1), iris (open part 0-1),
- *  wipe (covered part 0-1 + ang), glitch (0-1), echo (0-1). */
-const dirB = (amt, ang) => ({ type: "dir", amt, ang });
+/* PRO recipe (owner 2026-12-04: «переходы на детском уровне», measured on the Blurrr AMV frame by frame):
+   - short: the piece before the cut moves only ~4 frames, the next one lands in ~8;
+   - A accelerates into the cut (u³), B arrives fast and settles (expo decay), lands with a small shake;
+   - blur is never keyed by hand: it follows the real speed of the move between two frames (zoom / sideways / spin);
+   - the flash is an exposure burst in the colours of the frame (additive), not a white rectangle.
+   f(u, side) -> look. A side: u 0 -> 1 up to the cut. B side: u 0 at the cut -> 1 when settled.
+   look: sc, tx, ty (parts of the frame, wraps), rot (deg), exp (exposure 0-2), white, dark (0-1), rgbK (colour split
+   from speed), rgb, glitch, burn, sh (shake size). */
 const sideK = (side) => (side === "out" ? 1 : -1);
-export const TR_CATS = [["all", "Все"], ["zoom", "Зум"], ["swipe", "Свайп"], ["rot", "Вращение"], ["light", "Свет"], ["glitch", "Глитч"], ["mask", "Маска"], ["3d", "3D"]];
+const acc = (u) => u * u * u;                         // A: slow, then explosive at the cut
+const dec = (u) => Math.pow(1 - u, 3);                // B: from full to nothing, fast first
+const land = (u) => Math.exp(-5.5 * u) * Math.cos(u * 7.5);   // B: arrives, passes a little, settles
+const pos = (x) => Math.max(0, x);
+const zoomIO = (ka, kb, extra = {}) => (u, side) => side === "out"
+  ? { sc: 1 + ka * acc(u), exp: 0.7 * Math.pow(u, 4), ...extra }
+  : { sc: 1 + kb * pos(land(u)), exp: 0.8 * dec(u), sh: 0.014, ...extra };
+const whip = (dx, dy) => (u, side) => side === "out"
+  ? { tx: dx * 0.9 * acc(u), ty: dy * 0.9 * acc(u), exp: 0.25 * Math.pow(u, 4) }
+  : { tx: -dx * 0.9 * land(u), ty: -dy * 0.9 * land(u), exp: 0.3 * dec(u), sh: 0.01 };
+export const TR_CATS = [["all", "Все"], ["zoom", "Зум"], ["whip", "Хлыст"], ["rot", "Вращение"], ["light", "Свет"], ["hit", "Удар"], ["glitch", "Глитч"]];
 export const TRANSITIONS = [
-  // Зум
-  { id: "zhit", cat: "zoom", name: "Зум-удар", why: "Кадр влетает в камеру и выходит из неё: самый частый переход в эдитах",
-    f: (s, side) => ({ sc: side === "out" ? 1 + s * 0.9 : 1 + s * 0.6, blur: { type: "zoom", amt: s * 95 } }) },
-  { id: "zrgb", cat: "zoom", name: "Зум + RGB", why: "Зум-удар с цветным разрывом на стыке",
-    f: (s, side) => ({ sc: side === "out" ? 1 + s * 0.8 : 1 + s * 0.5, blur: { type: "zoom", amt: s * 90, rgb: 70 } }) },
-  { id: "hyper", cat: "zoom", name: "Гиперпрыжок", why: "Очень сильный зум с копиями: прыжок в новую сцену",
-    f: (s, side) => ({ sc: 1 + s * (side === "out" ? 1.6 : 1), blur: { type: "zoom", amt: s * 100, rgb: 40 }, echo: s }) },
-  { id: "zrot", cat: "zoom", name: "Спин-зум", why: "Зум и поворот в одну сторону: по движению кадра",
-    f: (s, side) => ({ sc: 1 + s * 0.7, rot: sideK(side) * s * 35, blur: { type: "spin", amt: s * 70 } }) },
-  { id: "zback", cat: "zoom", name: "Отдаление", why: "Камера отъезжает назад, новый кадр приезжает из глубины",
-    f: (s, side) => ({ sc: side === "out" ? 1 + s * 0.25 : 1 + s * 1.2, blur: { type: "zoom", amt: s * 80 } }) },
-  // Свайп
-  { id: "swl", cat: "swipe", name: "Свайп влево", why: "Кадр уезжает влево со смазом, новый въезжает справа",
-    f: (s) => ({ tx: -s * 0.9, blur: dirB(s * 100, 0) }) },
-  { id: "swr", cat: "swipe", name: "Свайп вправо", why: "То же в другую сторону: по направлению движения в кадре",
-    f: (s) => ({ tx: s * 0.9, blur: dirB(s * 100, 0) }) },
-  { id: "swu", cat: "swipe", name: "Свайп вверх", why: "Взлёт, прыжок, взгляд вверх",
-    f: (s) => ({ ty: -s * 0.9, blur: dirB(s * 100, 90) }) },
-  { id: "swd", cat: "swipe", name: "Свайп вниз", why: "Падение, удар сверху, приземление",
-    f: (s) => ({ ty: s * 0.9, blur: dirB(s * 100, 90) }) },
-  { id: "dash", cat: "swipe", name: "Рывок", why: "Короткий резкий сдвиг с сильным смазом и толчком зума",
-    f: (s) => ({ tx: -s * 0.35, sc: 1 + s * 0.2, blur: dirB(s * 100, 0) }) },
-  { id: "diag", cat: "swipe", name: "Диагональ", why: "Свайп по диагонали: динамичнее прямого",
-    f: (s) => ({ tx: -s * 0.7, ty: -s * 0.5, blur: dirB(s * 100, 35) }) },
-  // Вращение
-  { id: "turn", cat: "rot", name: "Поворот", why: "Кадр поворачивается на стыке: ставь в сторону движения",
-    f: (s, side) => ({ rot: sideK(side) * s * 90, sc: 1 + s * 0.3, blur: { type: "spin", amt: s * 90 } }) },
-  { id: "whirl", cat: "rot", name: "Вихрь", why: "Сильный вихрь: смена сцены, магия, удар",
-    f: (s, side) => ({ rot: sideK(side) * s * 180, sc: 1 + s * 0.5, blur: { type: "spin", amt: s * 100, rgb: 30 } }) },
-  { id: "roll", cat: "rot", name: "Кувырок", why: "Полный оборот с зумом: эффектный переход на дроп",
-    f: (s, side) => ({ rot: sideK(side) * s * 360, sc: 1 + s * 0.8, blur: { type: "spin", amt: s * 100 } }) },
-  // Свет
-  { id: "flash", cat: "light", name: "Вспышка", why: "Белая вспышка на стыке: на удар бита",
-    f: (s) => ({ flash: Math.pow(s, 1.5) }) },
-  { id: "flzoom", cat: "light", name: "Вспышка-зум", why: "Вспышка и толчок зума: самый сильный акцент",
-    f: (s) => ({ flash: Math.pow(s, 1.3), sc: 1 + s * 0.35, blur: { type: "zoom", amt: s * 60 } }) },
-  { id: "burn", cat: "light", name: "Засвет", why: "Тёплый засвет плёнки: мягкая смена сцены",
-    f: (s) => ({ burn: Math.pow(s, 1.2) }) },
-  { id: "dip", cat: "light", name: "Через чёрное", why: "Короткое затемнение: пауза, смена настроения",
-    f: (s) => ({ dark: Math.pow(s, 0.8) }) },
-  { id: "white", cat: "light", name: "В белое", why: "Мягко уходит в белый и выходит из него",
-    f: (s) => ({ flash: Math.pow(s, 0.8) }) },
-  // Глитч
-  { id: "rgbtear", cat: "glitch", name: "RGB-разрыв", why: "Цвет разрывается на стыке",
-    f: (s) => ({ rgb: s * 100, tx: (Math.random() - 0.5) * 0.04 * s }) },
-  { id: "blocks", cat: "glitch", name: "Блоки", why: "Кадр рвётся на полосы: сбой, хакерская сцена",
-    f: (s) => ({ glitch: s, rgb: s * 60 }) },
-  { id: "noise", cat: "glitch", name: "Помехи", why: "Помехи ТВ и дрожь: старый экран, крипота",
-    f: (s) => ({ glitch: s * 0.6, rgb: s * 40, tv: s, tx: (Math.random() - 0.5) * 0.03 * s }) },
-  // Маска
-  { id: "iris", cat: "mask", name: "Круг", why: "Кадр сжимается в круг, новый раскрывается из круга",
-    f: (s) => ({ iris: 1 - s }) },
-  { id: "wipe", cat: "mask", name: "Шторка", why: "Чёрная шторка закрывает кадр и открывает новый",
-    f: (s, side) => ({ wipe: s, wang: side === "out" ? 0 : 180 }) },
-  { id: "wdiag", cat: "mask", name: "Разрез", why: "Шторка по диагонали: резче и современнее",
-    f: (s, side) => ({ wipe: s, wang: side === "out" ? 35 : 215 }) },
-  // 3D
-  { id: "flip", cat: "3d", name: "Переворот", why: "Кадр переворачивается как карточка",
-    f: (s) => ({ sx: Math.max(0.02, 1 - s), dark: s * 0.4 }) },
-  { id: "cube", cat: "3d", name: "Куб", why: "Кадры поворачиваются гранями куба",
-    f: (s, side) => ({ sx: Math.max(0.02, 1 - s * 0.98), tx: sideK(side) * -s * 0.5, dark: s * 0.5, noWrap: 1 }) },
-  { id: "tunnel", cat: "3d", name: "Туннель", why: "Пролёт сквозь кадр: копии уходят в глубину",
-    f: (s, side) => ({ sc: 1 + s * (side === "out" ? 2.2 : 1.2), echo: s, blur: { type: "zoom", amt: s * 85 } }) },
+  { id: "zhit", cat: "zoom", name: "Зум-удар", why: "Влетает в кадр и выходит из него со смазом по скорости и засветом", f: zoomIO(1.5, 1) },
+  { id: "zrgb", cat: "zoom", name: "Зум RGB", why: "Зум-удар, цвет рвётся там, где движение быстрее всего", f: zoomIO(1.5, 1, { rgbK: 0.8 }) },
+  { id: "zspin", cat: "zoom", name: "Зум-спин", why: "Зум с поворотом в одну сторону: новый кадр докручивается и встаёт", f: (u, side) => side === "out"
+    ? { sc: 1 + 1.1 * acc(u), rot: 28 * acc(u), exp: 0.5 * Math.pow(u, 4) }
+    : { sc: 1 + 0.8 * pos(land(u)), rot: -28 * land(u), exp: 0.6 * dec(u), sh: 0.012 } },
+  { id: "zpunch", cat: "zoom", name: "Толчок", why: "Короткий толчок зума без ухода: акцент на бит внутри сцены", f: (u, side) => side === "out"
+    ? { sc: 1 + 0.25 * acc(u) } : { sc: 1 + 0.35 * pos(land(u)), exp: 0.35 * dec(u), sh: 0.02 } },
+  { id: "whl", cat: "whip", name: "Хлыст ←", why: "Резкий свайп влево, новый кадр влетает и пружинит", f: whip(-1, 0) },
+  { id: "whr", cat: "whip", name: "Хлыст →", why: "Резкий свайп вправо: по движению в кадре", f: whip(1, 0) },
+  { id: "whu", cat: "whip", name: "Хлыст ↑", why: "Взлёт, прыжок, взгляд вверх", f: whip(0, -1) },
+  { id: "whd", cat: "whip", name: "Хлыст ↓", why: "Падение, удар сверху, приземление", f: whip(0, 1) },
+  { id: "smear", cat: "whip", name: "Смаз", why: "Свайп по диагонали с зумом: самый динамичный", f: (u, side) => side === "out"
+    ? { tx: -0.7 * acc(u), ty: -0.35 * acc(u), sc: 1 + 0.5 * acc(u), exp: 0.3 * Math.pow(u, 4) }
+    : { tx: 0.7 * land(u), ty: 0.35 * land(u), sc: 1 + 0.4 * pos(land(u)), exp: 0.35 * dec(u), sh: 0.012 } },
+  { id: "spin", cat: "rot", name: "Спин", why: "Кадр раскручивается в смаз, новый докручивается и встаёт", f: (u, side) => side === "out"
+    ? { rot: 120 * acc(u), sc: 1 + 0.35 * acc(u) } : { rot: -120 * land(u), sc: 1 + 0.3 * pos(land(u)), exp: 0.3 * dec(u), sh: 0.01 } },
+  { id: "spinr", cat: "rot", name: "Спин ←", why: "То же в другую сторону", f: (u, side) => side === "out"
+    ? { rot: -120 * acc(u), sc: 1 + 0.35 * acc(u) } : { rot: 120 * land(u), sc: 1 + 0.3 * pos(land(u)), exp: 0.3 * dec(u), sh: 0.01 } },
+  { id: "flash", cat: "light", name: "Вспышка", why: "Кадр пересвечивается в своих цветах и проявляется новый", f: (u, side) => side === "out"
+    ? { exp: 1.7 * u * u, sc: 1 + 0.12 * acc(u) } : { exp: 1.7 * dec(u), sc: 1 + 0.12 * dec(u), sh: 0.008 } },
+  { id: "strobe", cat: "light", name: "Строб", why: "Белый и чёрный кадр подряд: жёсткий удар на дроп", f: (u, side) => side === "out"
+    ? (u > 0.7 ? { white: 1 } : { exp: u * 1.2 }) : (u < 0.12 ? { dark: 1 } : { exp: 1.2 * dec(u), sc: 1 + 0.2 * pos(land(u)), sh: 0.02 }) },
+  { id: "burn", cat: "light", name: "Засвет", why: "Тёплый засвет плёнки поверх пересвета", f: (u, side) => side === "out"
+    ? { burn: u * u, exp: 0.8 * u * u } : { burn: dec(u), exp: 0.8 * dec(u) } },
+  { id: "dip", cat: "light", name: "Чёрный кадр", why: "Короткое затемнение: пауза перед сильной сценой", f: (u, side) => side === "out"
+    ? { dark: Math.pow(u, 2) } : { dark: dec(u) } },
+  { id: "impact", cat: "hit", name: "Удар", why: "Кадр сменяется на ударе: тряска, толчок, засвет", f: (u, side) => side === "out"
+    ? { sc: 1 + 0.15 * acc(u) } : { sc: 1 + 0.4 * pos(land(u)), exp: 0.7 * dec(u), sh: 0.045, rgbK: 0.6 } },
+  { id: "quake", cat: "hit", name: "Землетрясение", why: "Сильная тряска на стыке и после него", f: (u, side) => side === "out"
+    ? { sh: 0.03 * u, sc: 1 + 0.1 * u } : { sh: 0.06, sc: 1 + 0.12 * dec(u), exp: 0.4 * dec(u) } },
+  { id: "glitch", cat: "glitch", name: "Глитч", why: "Кадр рвётся на полосы и цвет: сбой", f: (u, side) => side === "out"
+    ? { glitch: u * u, rgb: 90 * u * u } : { glitch: dec(u), rgb: 90 * dec(u), sh: 0.01 } },
+  { id: "rgbtear", cat: "glitch", name: "RGB-разрыв", why: "Цвет разъезжается на стыке и собирается", f: (u, side) => side === "out"
+    ? { rgb: 100 * u * u, sc: 1 + 0.08 * u } : { rgb: 100 * dec(u), sh: 0.012 } },
 ];
-export const trById = (id) => TRANSITIONS.find((x) => x.id === id);
-const ease = (x) => x * x * x;   // hard graph: slow far from the cut, fastest at it
+// old projects: the removed «детские» ones fall back to the closest pro one (owner: убрать нахрен)
+const OLD = { hyper: "zhit", zrot: "zspin", zback: "zhit", swl: "whl", swr: "whr", swu: "whu", swd: "whd", dash: "whl", diag: "smear",
+  turn: "spin", whirl: "spin", roll: "spin", flzoom: "flash", white: "flash", blocks: "glitch", noise: "glitch",
+  iris: "zhit", wipe: "whl", wdiag: "smear", flip: "spin", cube: "whl", tunnel: "zhit" };
+export const trById = (id) => TRANSITIONS.find((x) => x.id === id) || TRANSITIONS.find((x) => x.id === OLD[id]);
+const A_PART = 0.35;   // of the length: 0.4 s = 0.14 s leaving + 0.26 s landing
 
-/** Which half of which transition this layer is in at time t: { tr, side, s } or null. */
+/** Which half of which transition this layer is in at time t: { tr, side, u, du } or null. */
 export function trStateOf(l, t, layers, fps) {
   const near = 1.5 / fps;
   if (l.tr && trById(l.tr.id)) {   // B: arrives
-    const half = Math.min(l.tr.dur / 2, l.duration);
+    const half = Math.min(l.tr.dur * (1 - A_PART), l.duration);
     const k = t - l.start;
-    if (k >= 0 && k < half) return { tr: trById(l.tr.id), side: "in", s: ease(1 - k / half) };
+    if (k >= 0 && k < half) return { tr: trById(l.tr.id), side: "in", u: k / half, du: 1 / (fps * half) };
   }
   const end = l.start + l.duration;
   if (t <= end && t > end - 3) {   // A: leaves, if the piece right after it on its row has a transition
     const lane = l.lane || l.id;
     const b = layers.find((x) => x !== l && x.tr && Math.abs(x.start - end) < near && (x.lane || x.id) === lane && trById(x.tr.id));
     if (b) {
-      const half = Math.min(b.tr.dur / 2, l.duration);
+      const half = Math.min(b.tr.dur * A_PART, l.duration);
       const k = end - t;
-      if (k < half) return { tr: trById(b.tr.id), side: "out", s: ease(1 - k / half) };
+      if (k < half) return { tr: trById(b.tr.id), side: "out", u: 1 - k / half, du: 1 / (fps * half) };
     }
   }
   return null;
 }
+
+/** Speed blur: how far the look moved since the previous frame -> blur type and strength (0-100). */
+function speedBlur(L, P) {
+  const z = Math.abs(Math.log(L.sc || 1) - Math.log(P.sc || 1)) * 260;
+  const dx = (L.tx || 0) - (P.tx || 0), dy = (L.ty || 0) - (P.ty || 0), m = Math.hypot(dx, dy) * 420;
+  const r = Math.abs((L.rot || 0) - (P.rot || 0)) * 5;
+  const best = Math.max(z, m, r);
+  if (best < 1) return null;
+  const amt = Math.min(100, best);
+  const rgb = Math.min(100, amt * (L.rgbK || 0));
+  if (best === m) return { type: "dir", amt, ang: (Math.atan2(dy, dx) * 180) / Math.PI, rgb };
+  if (best === r) return { type: "spin", amt, rgb };
+  return { type: "zoom", amt, rgb };
+}
+const shake = (u, size, k) => size ? size * Math.exp(-4 * u) * Math.sin(u * 61 + k * 2.1) : 0;
 
 let tc = null, tc2 = null;
 const canv = (c, w, h) => { if (!c || c.width !== w || c.height !== h) { c = document.createElement("canvas"); c.width = w; c.height = h; } return c; };
@@ -107,7 +110,13 @@ const canv = (c, w, h) => { if (!c || c.width !== w || c.height !== h) { c = doc
 /** Draws `pic` (the layer drawn alone on a frame-size transparent canvas) into ctx with the transition's look. */
 export function drawTr(ctx, pic, st, lite) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
-  const L = st.tr.f(st.s, st.side);
+  const u = Math.max(0, Math.min(1, st.u)), du = st.du || 0.2;
+  const L = st.tr.f(u, st.side), P = st.tr.f(Math.max(0, u - du), st.side);
+  L.blur = speedBlur(L, P);
+  if (L.sh) {   // shake: strongest at the cut, dies away from it
+    const w = st.side === "out" ? 1 - u : u;
+    L.tx = (L.tx || 0) + shake(w, L.sh, 1); L.ty = (L.ty || 0) + shake(w, L.sh, 2); L.rot = (L.rot || 0) + shake(w, L.sh * 60, 3);
+  }
   const blur = L.blur && L.blur.amt > 0.5 ? L.blur : null;
   // Lag at joints (owner 2026-12-04): every frame copied the whole picture and sent it to the GPU at full size.
   // While playing the copy is half size (4x less to upload; the GL pass is half size anyway); when nothing goes to the
@@ -128,7 +137,7 @@ export function drawTr(ctx, pic, st, lite) {
   if (blur) img = bfxRender(img, { type: blur.type, ang: blur.ang || 0, rgb: blur.rgb || 0, cx: 0.5, cy: 0.5 }, blur.amt, lite, img === tc);
   else if (L.rgb > 0.5) img = bfxRender(img, { type: "rgb", ang: 0 }, L.rgb, lite, img === tc);
   if (blur && L.rgb > 0.5) { tc2 = canv(tc2, img.width, img.height); const t2 = tc2.getContext("2d"); t2.globalCompositeOperation = "copy"; t2.drawImage(img, 0, 0); img = bfxRender(tc2, { type: "rgb", ang: 0 }, L.rgb, lite, true); }
-  const sc = L.sc || 1, rot = ((L.rot || 0) * Math.PI) / 180, sx = L.sx ?? 1;
+  const sc = Math.max(1, L.sc || 1), rot = ((L.rot || 0) * Math.PI) / 180, sx = L.sx ?? 1;
   const cover = Math.abs(Math.cos(rot)) + Math.abs(Math.sin(rot)) * Math.max(W / H, H / W);
   ctx.save();
   if (L.iris != null && L.iris < 1) {   // circle: outside is black
@@ -142,6 +151,15 @@ export function drawTr(ctx, pic, st, lite) {
     ctx.restore();
   };
   const ox = (L.tx || 0) * W, oy = (L.ty || 0) * H;
+  const drawAll = () => {   // the frame + copies a whole zoomed frame away where a slide would leave an empty edge
+    draw1(ox, oy);
+    if (L.noWrap) return;
+    const SW = W * sc * cover * Math.abs(sx), SH = H * sc * cover;
+    const nx = Math.abs(ox) > (SW - W) / 2 + 0.5 ? -Math.sign(ox) * SW : 0, ny = Math.abs(oy) > (SH - H) / 2 + 0.5 ? -Math.sign(oy) * SH : 0;
+    if (nx) draw1(ox + nx, oy);
+    if (ny) draw1(ox, oy + ny);
+    if (nx && ny) draw1(ox + nx, oy + ny);
+  };
   if (L.glitch > 0.02) {   // horizontal strips shifted sideways
     const n = 9, seed = Math.floor(performance.now() / 70);
     for (let i = 0; i < n; i++) {
@@ -149,13 +167,14 @@ export function drawTr(ctx, pic, st, lite) {
       ctx.save(); ctx.beginPath(); ctx.rect(0, y0, W, hh); ctx.clip(); draw1(ox + off, oy); if (!L.noWrap) { draw1(ox + off - W, oy); draw1(ox + off + W, oy); } ctx.restore();
     }
   } else {
-    draw1(ox, oy);
-    if (!L.noWrap && (ox || oy)) {   // slides wrap around: the frame never shows an empty edge
-      if (ox) draw1(ox - Math.sign(ox) * W, oy);
-      if (oy) draw1(ox, oy - Math.sign(oy) * H);
-      if (ox && oy) draw1(ox - Math.sign(ox) * W, oy - Math.sign(oy) * H);
-    }
+    drawAll();
   }
+  if (L.exp > 0.01) {   // exposure: the frame added onto itself, burns to white in its own colours
+    ctx.globalCompositeOperation = "lighter";
+    for (let e = L.exp; e > 0.01; e -= 1) { ctx.globalAlpha = Math.min(1, e); drawAll(); }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+  }
+  if (L.white > 0) { ctx.globalAlpha = Math.min(1, L.white); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
   if (L.echo > 0.02) {   // copies flying out of the frame
     ctx.globalCompositeOperation = "screen";
     for (let k = 1; k <= 3; k++) {
