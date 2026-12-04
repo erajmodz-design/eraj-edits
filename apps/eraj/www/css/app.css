@@ -2070,3 +2070,20 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .mb-ctl .mw-ch button { flex: 1 0 auto; }
 .mb-one .mk-hint { margin: 6px 16px 2px; min-height: 14px; text-wrap: balance; }
 .mw-ch.mw-scroll button { padding: 0 12px; flex: 1 0 auto; }
+/* Кривая скорости like CapCut (2026-12-04) */
+.spc-tabs { display: flex; gap: 6px; justify-content: center; margin: 2px 0 6px; }
+.spc-tabs button { height: 28px; padding: 0 14px; border-radius: 14px; background: #222329; color: #b5ad9f; font: 500 12px Roboto, system-ui, sans-serif; }
+.spc-tabs button.on { background: #e6cfa2; color: #1b1813; }
+.spc { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 0 12px; min-width: 0; }
+.spc-top { display: flex; align-items: center; justify-content: space-between; font: 400 12px Roboto, system-ui, sans-serif; color: #928a7d; }
+.spc-top b { color: #f3efe4; font-weight: 600; }
+.spc-del { height: 26px; padding: 0 10px; border-radius: 13px; background: #222329; color: #e0675a; font: 500 11.5px Roboto, system-ui, sans-serif; transition: opacity .2s; }
+.spc-del.off { opacity: .3; pointer-events: none; }
+.spc-g { width: 100%; height: 96px; flex: 0 0 96px; border-radius: 10px; background: #111216; touch-action: none; }
+.spc-g .spc-l { fill: #928a7d; font: 9px Roboto, system-ui, sans-serif; }
+.spc-g .spc-one { stroke: #ffffff26; stroke-dasharray: 4 4; }
+.spc-g .spc-now { stroke: #f3efe4aa; stroke-width: 1; }
+.spc-g .spc-c { fill: none; stroke: #e2c99c; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.spc-g .spc-p { fill: #1b1813; stroke: #f3efe4; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.spc-g .spc-p.sel { fill: #e6cfa2; }
+.spc-pre { padding-bottom: 2px; }

@@ -1545,6 +1545,8 @@ function renderTransform() {
   if (def.rig) { box.classList.add("rigc"); box.innerHTML = rigCenter(html); bindTfControls(); bindRig(); paintTransform(true); return; }
   box.classList.remove("rigc");
   if (def.view === "pad") html += `<div id="tf-pad" class="tf-pad"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span>${def.hint}</span></div>`;
+  if (def.view === "speed") html += `<div class="spc-tabs"><button data-spc="plain" class="${tfItem.scurve ? "" : "on"}">Обычная</button><button data-spc="curve" class="${tfItem.scurve ? "on" : ""}">Кривая</button></div>`;
+  if (def.view === "speed" && tfItem.scurve) { box.innerHTML = html + spcHtml(); bindTfControls(); bindSpc(); paintTransform(true); return; }
   if (def.view === "speed") html += `<div class="spd-modes">${SPD_MODES.map(([id, name, ic]) => `<button data-spm="${id}" class="${id === tfSpeedMode ? "on" : ""}" aria-label="${name}">${ic}</button>`).join("")}</div>
     <div class="spd"><b id="spd-v"></b><div class="spd-row"><i class="spd-ico">${SPD_SLOW}</i>
     <div class="spd-track"><input type="range" id="spd-r" min="-1" max="1" step="0.005"><div class="spd-ticks">${[0.1, 0.25, 0.5, 1, 2, 4, 10].map((v) => `<i style="left:${((Math.log10(v) + 1) / 2) * 100}%"><em>${v}×</em></i>`).join("")}</div></div>
@@ -1708,6 +1710,7 @@ function paintTransform(scroll = true) {
     const ch = tfChannel(sc.dataset.dial); sc._programmatic = true; sc.scrollLeft = (ch.get() - ch.min) * ch.per;
   });
   if (tfTool === "rotate" && !tfCurve) paintRotDial(tfChannel("rotation").get());
+  if (tfTool === "speed" && !tfCurve && tfItem.scurve) paintSpc();
   if (tfTool === "speed" && !tfCurve && $("#spd-r")) {
     const v = speedAt(tfItem, local);
     $("#spd-v").textContent = `${v.toFixed(2)}×`;
@@ -1763,6 +1766,77 @@ function applySpeedMode(l, b) {
   }
 }
 
+/* ---------- Кривая скорости like CapCut (owner 2026-12-04): points on a 0.1×-10× graph over the whole clip, ready curves,
+   length before -> after. Stored as l.scurve = { pts: [[u 0..1, speed]], span (source seconds), name }; turned into speed
+   keys at u × length, the length chosen so the whole source piece plays (length = span / mean speed). ---------- */
+const SPC_PRESETS = [["own", "Своя", [[0, 1], [0.25, 1], [0.5, 1], [0.75, 1], [1, 1]]],
+  ["montage", "Монтаж", [[0, 0.6], [0.2, 0.6], [0.35, 3], [0.65, 3], [0.8, 0.6], [1, 0.6]]],
+  ["hero", "Герой", [[0, 2.5], [0.35, 2.5], [0.5, 0.3], [0.65, 2.5], [1, 2.5]]],
+  ["bullet", "Пуля", [[0, 2], [0.35, 2], [0.45, 0.2], [0.6, 0.2], [0.7, 2], [1, 2]]],
+  ["jump", "Прыжок", [[0, 1], [0.3, 1], [0.4, 4], [0.55, 0.3], [0.7, 1], [1, 1]]],
+  ["in", "Вход", [[0, 5], [0.35, 1], [1, 1]]], ["out", "Выход", [[0, 1], [0.65, 1], [1, 5]]]];
+let spcSel = -1;
+const spcY = (v) => 1 - (Math.log10(clampN(v, 0.1, 10)) + 1) / 2;   // 0 = top (10×), 1 = bottom (0.1×)
+const spcV = (y) => Math.round(Math.pow(10, (1 - clampN(y, 0, 1)) * 2 - 1) * 100) / 100;
+/** Mean speed over the curve (with the same easing the keys use). */
+function spcMean(pts) {
+  const keys = pts.map(([u, v]) => ({ t: u, v })); let acc = 0; const N = 400;
+  for (let i = 0; i < N; i++) acc += getProp({ kf: { speed: keys } }, "speed", (i + 0.5) / N);
+  return acc / N;
+}
+function applySpc(l) {
+  const c = l.scurve, D = Math.max(MIN_CLIP, c.span / Math.max(0.05, spcMean(c.pts)));
+  l.kf ??= {}; l.kf.speed = c.pts.map(([u, v]) => ({ t: u * D, v })); delete l.speed; l.duration = D;
+}
+function spcHtml() {
+  const c = tfItem.scurve;
+  return `<div class="spc"><div class="spc-top"><span id="spc-len"></span><button class="spc-del" data-spcx="del">Удалить точку</button></div>
+    <svg id="spc-g" class="spc-g"></svg>
+    <div class="mw-ch mw-scroll spc-pre">${SPC_PRESETS.map(([id, n]) => `<button data-spcp="${id}" class="${c.name === id ? "on" : ""}">${n}</button>`).join("")}</div></div>`;
+}
+function paintSpc() {
+  const g = $("#spc-g"); if (!g || !tfItem?.scurve) return;
+  const c = tfItem.scurve, W = g.clientWidth || 320, H = g.clientHeight || 130, pad = 10;
+  g.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const X = (u) => pad + u * (W - 2 * pad), Y = (v) => pad + spcY(v) * (H - 2 * pad);
+  const keys = c.pts.map(([u, v]) => ({ t: u, v }));
+  let d = ""; for (let i = 0; i <= 120; i++) { const u = i / 120; d += `${i ? "L" : "M"}${X(u).toFixed(1)} ${Y(getProp({ kf: { speed: keys } }, "speed", u)).toFixed(1)}`; }
+  const line = clampN(localOf(tfItem) / (tfItem.duration || 1), 0, 1);
+  g.innerHTML = `<text x="${W - pad - 4}" y="${pad + 9}" class="spc-l" text-anchor="end">10×</text><text x="${W - pad - 4}" y="${H - pad - 3}" class="spc-l" text-anchor="end">0.1×</text>
+    <line x1="${pad}" x2="${W - pad}" y1="${Y(1)}" y2="${Y(1)}" class="spc-one"/><text x="${W - pad - 4}" y="${Y(1) - 4}" class="spc-l" text-anchor="end">1×</text>
+    <line x1="${X(line)}" x2="${X(line)}" y1="${pad}" y2="${H - pad}" class="spc-now"/>
+    <path d="${d}" class="spc-c"/>${c.pts.map(([u, v], i) => `<circle cx="${X(u)}" cy="${Y(v)}" r="7" class="spc-p ${i === spcSel ? "sel" : ""}" data-sp="${i}"/>`).join("")}`;
+  const len = $("#spc-len");
+  if (len) len.innerHTML = `Длина ${(c.span).toFixed(1)} с → <b>${tfItem.duration.toFixed(1)} с</b>${spcSel >= 0 ? ` · ${c.pts[spcSel][1].toFixed(2)}×` : ""}`;
+  $(".spc-del")?.classList.toggle("off", !(spcSel > 0 && spcSel < c.pts.length - 1));
+}
+function bindSpc() {
+  const g = $("#spc-g"); if (!g) return;
+  let drag = null;
+  const at = (e) => { const r = g.getBoundingClientRect(); return [clampN((e.clientX - r.left - 10) / (r.width - 20), 0, 1), clampN((e.clientY - r.top - 10) / (r.height - 20), 0, 1)]; };
+  g.addEventListener("pointerdown", (e) => {
+    const c = tfItem.scurve, [u, y] = at(e); g.setPointerCapture(e.pointerId); pause();
+    let i = e.target.dataset?.sp != null ? Number(e.target.dataset.sp) : -1;
+    if (i < 0) {   // a tap on the line adds a point there
+      const keys = c.pts.map(([a, v]) => ({ t: a, v })), v = getProp({ kf: { speed: keys } }, "speed", u);
+      if (Math.abs(spcY(v) - y) > 0.18) { spcSel = -1; paintSpc(); return; }
+      i = c.pts.findIndex(([a]) => a > u); if (i < 0) i = c.pts.length;
+      c.pts.splice(i, 0, [u, v]); c.name = "own"; ui.buzz();
+    }
+    spcSel = i; drag = { i }; paintSpc();
+  });
+  g.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const c = tfItem.scurve, [u, y] = at(e), i = drag.i, n = c.pts.length;
+    const lo = i === 0 ? 0 : c.pts[i - 1][0] + 0.02, hi = i === n - 1 ? 1 : c.pts[i + 1][0] - 0.02;
+    let v = spcV(y); if (Math.abs(v - 1) < 0.06) v = 1;   // sticks to 1×
+    c.pts[i] = [i === 0 ? 0 : i === n - 1 ? 1 : clampN(u, lo, hi), v]; c.name = "own";
+    applySpc(tfItem); paintSpc(); draw();
+  });
+  const up = () => { if (!drag) return; drag = null; applySpc(tfItem); commit(); renderTimeline(); renderKeyMarks(); paintSpc(); draw(); };
+  g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up);
+  paintSpc();
+}
 const SPD_SLOW = '<svg viewBox="0 0 24 24"><path d="M3 15h1.5a5 5 0 0 1 4.9-4h3.2a5 5 0 0 1 4.9 4H20a1.5 1.5 0 0 0 0-3h-.5"/><path d="M6 15v3M16 15v3"/><path d="M19.5 12a2 2 0 1 0 0-4"/></svg>';
 const SPD_FAST = '<svg viewBox="0 0 24 24"><path d="M13 16a3 3 0 0 1 2.24 5"/><path d="M18 12h.01"/><path d="M18 21h-8a4 4 0 0 1-4-4 7 7 0 0 1 7-7h.2L9.6 6.4a1 1 0 1 1 2.8-2.8L15.8 7h.2c3.3 0 6 2.7 6 6v1a2 2 0 0 1-2 2h-1a3 3 0 0 0-3 3"/><path d="M20 8.54V4a2 2 0 1 0-4 0v3"/></svg>';
 
@@ -1999,6 +2073,21 @@ function setupTransformPanel() {
       if (v !== null && v !== true && Number.isFinite(n)) { ch.set(n); commit(); draw(); paintTransform(true); }
       return;
     }
+    const spc = e.target.closest("[data-spc],[data-spcp],[data-spcx]");
+    if (spc && tfItem) {
+      ui.buzz(); const it = tfItem;
+      if (spc.dataset.spc === "curve" && !it.scurve) {   // the curve keeps the whole piece of video that plays now
+        const span = srcTime(it, it.duration) - (it.in || 0);
+        it.scurve = { pts: structuredClone(SPC_PRESETS[0][2]), span, name: "own" }; spcSel = -1; applySpc(it);
+      } else if (spc.dataset.spc === "plain" && it.scurve) {
+        const span = it.scurve.span; delete it.scurve; if (it.kf) delete it.kf.speed; delete it.speed; it.duration = Math.max(MIN_CLIP, span);
+      } else if (spc.dataset.spcp) {
+        const pr = SPC_PRESETS.find((x) => x[0] === spc.dataset.spcp); it.scurve.pts = structuredClone(pr[2]); it.scurve.name = pr[0]; spcSel = -1; applySpc(it);
+      } else if (spc.dataset.spcx === "del" && it.scurve && spcSel > 0 && spcSel < it.scurve.pts.length - 1) {
+        it.scurve.pts.splice(spcSel, 1); it.scurve.name = "own"; spcSel = -1; applySpc(it);
+      } else return;
+      commit(); renderTimeline(); renderKeyMarks(); draw(); return renderTransform();
+    }
     const spm = e.target.closest("[data-spm]");
     if (spm) {
       ui.buzz(); tfSpeedMode = spm.dataset.spm;
@@ -2055,6 +2144,12 @@ function setupTransformPanel() {
       const n = clampN(Math.max(2, s.from.n || (s.from.c === "random" ? 8 : 4)) + (v === "steps+" ? 1 : -1), 2, 30);
       eachSegKey(s, (k) => { k.n = n; });
       commit(); draw(); return renderTfCurve();
+    }
+    if (v === "star" && tfTool === "speed") {   // owner 2026-12-04: the star did nothing here - on Скорость it keys the speed
+      if (tfItem.scurve) return ui.toast("В «Кривой» точки ставятся на графике");
+      const local = localOf(tfItem), on = toggleKeyProp(tfItem, "speed", local, project.fps);
+      commit(); draw(); paintTransform(true); renderKeyMarks(); updateKfButton(); $("#tf-star")?.classList.toggle("on", on);
+      return;
     }
     if (v === "star") {   // the star key: one key for every section at once (owner 2026-12-01)
       const local = localOf(tfItem);
@@ -2228,7 +2323,7 @@ function updateKfButton() {
   btn.classList.toggle("on", !!(usable && hasBaseKeyAt(item, localOf(item), project.fps)));
   btn.setAttribute("aria-label", btn.classList.contains("on") ? "Удалить ключ" : "Добавить ключ");
   const ts = $("#tf-star");
-  if (ts) ts.classList.toggle("on", !!(usable && hasBaseKeyAt(item, localOf(item), project.fps)));
+  if (ts) ts.classList.toggle("on", !!(usable && (tfItem === item && tfTool === "speed" ? hasKeyAt(item, localOf(item), project.fps, "speed") : hasBaseKeyAt(item, localOf(item), project.fps))));
 }
 /** Key marks for the row: star keys (item.bk, every section) as stars, section keys as diamonds. */
 function markTimes(item) {
