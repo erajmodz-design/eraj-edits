@@ -171,6 +171,7 @@ export function openEditor(p) {
    Every video of 20 s or longer gets a 540p copy made by the phone (ProxyPlugin); one at a time, a small pill shows the
    progress over the picture. The editor switches to the copy when it is ready; the export keeps the original. */
 const PX_MIN = 20;
+const galleryUris = new Map();   // file name -> the gallery item it was added from (the copy reads it directly)
 let pxBusy = false;
 async function ensureProxies() {
   if (!isNative || !Proxy || pxBusy || !project) return;
@@ -191,14 +192,14 @@ async function ensureProxies() {
       pill.querySelector("b").textContent = "0%"; pill.querySelector("em").style.width = "0%";
       try {
         const blob = await getMedia(x.mediaId);
-        const { path } = await Proxy.make({ id: x.mediaId, name: x.name || "", size: blob?.size || 0, height: 540 });
+        const { path } = await Proxy.make({ id: x.mediaId, uri: galleryUris.get(x.name) || "", name: x.name || "", size: blob?.size || 0, height: 540 });
         setProxy(x.mediaId, { url: fileUrl(path) });
         swapToProxy(x.mediaId);
         ui.toast("Лёгкая копия готова: перемотка без лагов");
       } catch (err) {
         console.warn("proxy failed", err);
         setProxy(x.mediaId, { failed: true });   // not asked again for this video
-        ui.toast(String(err.message || err).slice(0, 90));
+        ui.dialog({ title: "Лёгкая копия не получилась", text: `${x.name || "Видео"}: ${err.message || err}\nМонтировать можно и так, просто медленнее. Пришли скрин этого окна.`, ok: "Понятно" });
       }
     }
   } finally {
@@ -545,8 +546,23 @@ function syncLayerVideos(isPlaying) {
     const isAudio = l.type === "audio";
     if (!isAudio && (l.type !== "media" || l.kind !== "video")) continue;
     const el = layerEls.get(l.id);
-    if (!el) { if (layerActive(l, t)) layerElement(l); continue; }
-    if (!layerActive(l, t)) { if (!el.paused) el.pause(); continue; }
+    // PRE-ROLL (owner 2026-12-04 screen recording: playback stalled ~0.5 s at every cut). Each piece after a cut has its own
+    // player, and it was created and seeked only when the line reached it. Now the next piece (starting within 1.5 s) gets
+    // its player early, parked on its first frame, so the cut only has to press play.
+    const soon = !isAudio && l.start > t && l.start - t < 1.5;
+    if (!el) { if (layerActive(l, t) || soon) layerElement(l); continue; }
+    if (soon && !layerActive(l, t)) {
+      if (!el.paused) el.pause();
+      const first = l.freeze ? l.in : Math.min(srcTime(l, 0), l.srcDuration - 0.001);
+      if (!el.seeking && Math.abs(el.currentTime - first) > 0.5 / project.fps) el.currentTime = first;
+      continue;
+    }
+    if (!layerActive(l, t)) {
+      if (!el.paused) el.pause();
+      // far from the line: free the player (phones have few video decoders; 10 pieces = 10 players of one 1080p file)
+      if (!isAudio && isPlaying && (t > l.start + l.duration + 1 || l.start - t > 4) && layerEls.size > 3) { el.removeAttribute("src"); el.load(); layerEls.delete(l.id); }
+      continue;
+    }
     const vol = soundVol(l, t - l.start, l.duration);   // up to 200 %, fades of the sound (owner 2026-12-03)
     if (isAudio) setElVol(el, vol);
     else { el.muted = !!el._noSound || !!l.hidden || !!l.muted || !l.hasAudio || vol === 0 || !!l.freeze; setElVol(el, vol); el.playbackRate = Math.max(0.1, Math.min(10, speedAt(l, t - l.start))); }   // video rows play their own sound
@@ -556,7 +572,7 @@ function syncLayerVideos(isPlaying) {
     if (l.freeze) { if (!el.paused) el.pause(); if (Math.abs(el.currentTime - target) > 0.5 / project.fps) el.currentTime = target; continue; }
     if (isPlaying) {
       if (el.paused) {
-        el.currentTime = target;
+        if (Math.abs(el.currentTime - target) > 0.15) el.currentTime = target;   // a pre-rolled piece already stands there: no second seek
         // the phone may refuse to start a video with sound: then play it muted rather than leave it frozen
         // only a real "sound not allowed" mutes it; any other refusal (a seek or pause racing the start, common after the end
         // on Android) is retried with sound - it used to mute the row forever (owner 2026-12-01: sound gone on replay)
@@ -2733,6 +2749,7 @@ async function addFromGallery(it) {
   let file;
   try {
     const { path } = await Gallery.copy({ uri: it.uri, name: it.name || "media" });
+    if (it.name) galleryUris.set(it.name, it.uri);
     const blob = await (await fetch(fileUrl(path))).blob();
     file = new File([blob], it.name || "media", { type: it.mime || blob.type });
   } catch (err) {
