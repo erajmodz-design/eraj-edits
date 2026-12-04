@@ -2995,6 +2995,7 @@ const MK_MODES = [["add", "Добавить", '<circle cx="9" cy="12" r="6"/><ci
   ["isect", "Пересечь", '<path d="M12 7.2a6 6 0 0 1 0 9.6a6 6 0 0 1 0-9.6z" fill="currentColor"/><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>']];
 const MK_LAYER_IC = '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5" />';
 function openMask(item) {
+  moreLater("mask", item);
   const sheet = $("#sheet-pick"), body = $("#pick-body");
   const fps = project.fps, local = () => localOf(item);
   let sel = 0, penSel = -1;   // selected mask (number, or "matte" for Маска слоем) and selected pen point
@@ -3383,6 +3384,7 @@ function frameIsEmpty(c) {
 }
 function fadeLoop() { draw(); if (lookFading()) requestAnimationFrame(fadeLoop); }
 function openFilters(item) {
+  moreLater("fx", item);
   const sheet = $("#sheet-pick"), body = $("#pick-body");
   const keep = item.adjust;   // thumbnails show this frame without the object's own filter
   item.adjust = { ...(keep || {}) }; delete item.adjust.look; delete item.adjust.cube; draw();
@@ -4171,6 +4173,7 @@ const ADJ_IC = {
 };
 let adjPick = "brightness";
 function openAdjust(target) {
+  moreLater("adjust", target, "#ss-body");
   target.adjust ??= {};
   const sheet = $("#sheet-slider");
   const val = (d) => Math.round(getProp(target, "adj." + d.key, localOf(target)));
@@ -4178,7 +4181,7 @@ function openAdjust(target) {
   $("#ss-title").textContent = "Настроить";
   const body = $("#ss-body");
   const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-  body.innerHTML = `<div class="adj-head"><b>Настроить</b><button data-adjact="reset">Сброс</button><button data-adjact="all">Ко всем</button>
+  body.innerHTML = `<div class="adj-head"><b>Настроить</b><button data-adjact="reset">Сброс</button>
       <button class="adj-ok" data-adjact="done" aria-label="Готово">${OK}</button></div>
     <div class="adj-sl" id="adj-sl"><div class="adj-top"><span id="adj-name"></span><b id="adj-num"></b></div>
     <input type="range" class="range adj-range" id="adj-range" step="1"></div>
@@ -4349,6 +4352,85 @@ function openTrim(clip, start) {
 /* ---------- one window like Громкость for simple settings (owner 2026-12-03: Затемнение, Граница): the object's row stays
  * visible above it, star key, Сброс, ✓; `paint` refreshes the numbers, `row` draws a hint on the object's bar ---------- */
 let rowPaint = null;
+/* ••• in every window (owner 2026-12-04, like Alight Motion): copy this section, paste it onto another object,
+   or apply it to every object that has this section. Each section = some fields + its keys (kf/bk). */
+const ADJ_LOOK = ["look", "lookAmt", "cube", "cubeAmt"];
+const filtKeys = (x) => [...ADJ_LOOK, ...Object.keys(FILTERS.find((f) => f.id === x?.filter)?.a || {})];
+const visual = (x) => x.type !== "audio";
+const SEC = {
+  fx: { name: "Фильтры", kf: (k) => k === "adj.lookAmt" || k === "adj.cubeAmt", open: (x) => openFilters(x),
+    get: (x) => ({ filter: x.filter, adjust: Object.fromEntries(filtKeys(x).filter((k) => x.adjust?.[k] != null).map((k) => [k, x.adjust[k]])) }),
+    put: (x, d) => { const a = { ...(x.adjust || {}) }; for (const k of filtKeys(x)) delete a[k]; x.adjust = { ...a, ...d.adjust }; x.filter = d.filter; } },
+  adjust: { name: "Настроить", kf: (k) => k.startsWith("adj.") && k !== "adj.lookAmt" && k !== "adj.cubeAmt", open: (x) => openAdjust(x),
+    get: (x) => ({ adjust: Object.fromEntries(Object.entries(x.adjust || {}).filter(([k]) => !ADJ_LOOK.includes(k))) }),
+    put: (x, d) => { const keep = Object.fromEntries(ADJ_LOOK.filter((k) => x.adjust?.[k] != null).map((k) => [k, x.adjust[k]])); x.adjust = { ...d.adjust, ...keep }; } },
+  mask: { name: "Маска", fields: ["mask", "masks"], kf: (k) => /^mask\d*\./.test(k), open: (x) => openMask(x) },
+  fade: { name: "Затемнение", fields: ["fadeIn", "fadeOut"], open: (x) => openFadeWin(x) },
+  border: { name: "Граница", fields: ["border"], kf: (k) => k.startsWith("border."), open: (x) => openBorderWin(x) },
+  fliprot: { name: "Отразить и повернуть", fields: ["flipX", "flipY", "rotation"], kf: (k) => k === "rotation", open: (x) => openFlipRot(x) },
+  volume: { name: "Громкость", fields: ["volume", "afIn", "afOut", "muted"], kf: (k) => k === "volume", open: (x) => openVolume(x),
+    can: (x) => x.type === "audio" || x.kind === "video" },
+  mblur: { name: "Моушн-блюр", fields: ["mblur", "bfx"], kf: (k) => k.startsWith("bfx."), open: (x) => openMBlurWin(x) },
+};
+let secClip = null;   // { sec, data } — the copied section
+function secCopy(id, x) {
+  const S = SEC[id], keys = {};
+  for (const box of ["kf", "bk"]) for (const [k, v] of Object.entries(x[box] || {})) if (S.kf?.(k)) (keys[box] ??= {})[k] = v;
+  const data = S.get ? S.get(x) : Object.fromEntries((S.fields || []).map((f) => [f, x[f]]));
+  return structuredClone({ data, keys });
+}
+function secPut(id, x, c) {
+  const S = SEC[id], d = structuredClone(c);
+  if (S.put) S.put(x, d.data); else for (const f of S.fields) { if (d.data[f] === undefined) delete x[f]; else x[f] = d.data[f]; }
+  for (const box of ["kf", "bk"]) {
+    if (x[box]) for (const k of Object.keys(x[box])) if (S.kf?.(k)) delete x[box][k];
+    if (d.keys[box]) x[box] = { ...(x[box] || {}), ...d.keys[box] };
+  }
+}
+const moreLater = (id, item, sel = "#pick-body") => queueMicrotask(() => {
+  const body = $(sel); if (!body) return;
+  body._more = { id, item, title: body.dataset.title };
+  if (!body._moreObs) { body._moreObs = new MutationObserver(() => addMoreBtn(body)); body._moreObs.observe(body, { childList: true, subtree: true }); }
+  addMoreBtn(body);
+});
+function addMoreBtn(body) {
+  const m = body._more, head = body.querySelector(":scope > .fx-head, :scope > .adj-head");
+  if (!m || !head || head.querySelector(".more-b") || (body.dataset.title || "") !== (m.title || "")) return;
+  const ok = head.querySelector(".adj-ok"); if (!ok) return;
+  ok.insertAdjacentHTML("beforebegin", `<button class="more-b" aria-label="Ещё"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>`);
+  head.querySelector(".more-b").addEventListener("click", (e) => { e.stopPropagation(); ui.buzz(); moreMenu(e.currentTarget, m.id, m.item); });
+}
+function moreMenu(btn, id, item) {
+  document.querySelector(".more-menu")?.remove();
+  const S = SEC[id], can = S.can || visual, n = [...project.clips, ...project.layers].filter((x) => x !== item && can(x)).length;
+  const pasteOk = secClip?.id === id;
+  const IC = { copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+    paste: '<path d="M9 4h6v3H9z"/><path d="M15 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/>',
+    all: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' };
+  const row = (a, ic, t, off) => `<button data-mm="${a}" ${off ? "disabled" : ""}><svg viewBox="0 0 24 24">${IC[ic]}</svg><span>${t}</span></button>`;
+  const menu = document.createElement("div");
+  menu.className = "more-menu";
+  menu.innerHTML = `<small>${escapeHtml(S.name)}</small>${row("copy", "copy", "Копировать")}${row("paste", "paste", "Вставить", !pasteOk)}${row("all", "all", `Применить ко всем${n ? ` · ${n}` : ""}`, !n)}`;
+  document.body.appendChild(menu);
+  const r = btn.getBoundingClientRect(), mh = menu.offsetHeight, mw = menu.offsetWidth;
+  menu.style.left = `${Math.max(8, Math.min(innerWidth - mw - 8, r.right - mw))}px`;
+  menu.style.top = `${r.top - mh - 8 > 8 ? r.top - mh - 8 : r.bottom + 8}px`;   // opens upward, over the picture
+  const close = () => { menu.classList.add("out"); setTimeout(() => menu.remove(), 160); document.removeEventListener("pointerdown", outside, true); };
+  const outside = (e) => { if (!menu.contains(e.target)) close(); };
+  setTimeout(() => document.addEventListener("pointerdown", outside, true));
+  menu.onclick = (e) => {
+    const a = e.target.closest("[data-mm]")?.dataset.mm; if (!a) return;
+    ui.buzz(); close();
+    if (a === "copy") { secClip = { id, ...secCopy(id, item) }; return ui.toast(`${S.name}: скопировано`); }
+    const c = a === "paste" ? secClip : secCopy(id, item);
+    const to = a === "paste" ? [item] : [...project.clips, ...project.layers].filter((x) => x !== item && can(x));
+    to.forEach((x) => secPut(id, x, c));
+    commit(); draw(); renderKeyMarks(); renderTimeline();
+    if (a === "paste") S.open(item);
+    ui.toast(a === "paste" ? `${S.name}: вставлено` : `${S.name} → ещё ${to.length}`);
+  };
+}
+
 function openMkWindow(item, { title, html, paint, click, input, row, reset }) {
   const sheet = $("#sheet-pick"), body = $("#pick-body"), fps = project.fps, local = () => localOf(item);
   const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -4393,6 +4475,7 @@ const rangeP = (el) => el.style.setProperty("--p", `${((el.value - el.min) / (el
 
 /* Затемнение: in from black / out to black, quick seconds, the dark ends drawn on the row */
 function openFadeWin(it) {
+  moreLater("fade", it);
   const len = isClipItem(it) ? clipLength(it) : it.duration, max = Math.max(0.1, Math.min(5, len / 2));
   const QS = [0, 0.3, 0.5, 1, 2].filter((q) => q <= max);
   const card = (k, name) => `<div class="mw-card"><span class="mw-l">${name}</span><input type="range" class="range" data-fk="${k}" min="0" max="${max}" step="0.05"><em id="mw-${k}"></em>
@@ -4418,6 +4501,7 @@ function openFadeWin(it) {
 /* Граница: thickness, rounding (quick values each) and the colour, which the old window could not choose */
 const BORDER_COLORS = ["#ffffff", "#000000", "#ff1f3d", "#e2c99c", "#38bdf8", "#a855f7", "#22c55e", "#ffd21f"];
 function openBorderWin(it) {
+  moreLater("border", it);
   const B = () => (it.border ??= { c: "#ffffff", w: 0, r: 0 });
   const sl = (k, name, max, unit, qs) => `<div class="mw-card"><span class="mw-l">${name}</span><input type="range" class="range" data-bk="${k}" min="0" max="${max}" step="1"><em id="mw-${k}"></em>
     <div class="mw-ch">${qs.map((q) => `<button data-bq="${k}:${q}">${q ? q + unit : "Нет"}</button>`).join("")}</div></div>`;
@@ -4456,6 +4540,7 @@ function openBorderWin(it) {
  * number and a ruler turned by the finger that catches 0/90/180 with a buzz; the star keys it ---------- */
 let flipTab = "flip";
 function openFlipRot(item) {
+  moreLater("fliprot", item);
   const sheet = $("#sheet-pick"), body = $("#pick-body"), fps = project.fps, local = () => localOf(item);
   const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const FL = '<svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M9 7L3 17h6z"/><path d="M15 7l6 10h-6z" stroke-dasharray="2 2"/></svg>';
@@ -4560,6 +4645,7 @@ function paintVolRow() {
   bar.insertAdjacentHTML("beforeend", `<svg class="vol-wave" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><path class="vw" d="${wave}"/><path class="vl" d="${line}"/></svg>`);
 }
 function openVolume(item) {
+  moreLater("volume", item);
   const sheet = $("#sheet-pick"), body = $("#pick-body"), fps = project.fps;
   const clip = isClipItem(item), len = () => (clip ? clipLength(item) : item.duration), local = () => localOf(item);
   const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -5163,6 +5249,7 @@ function mbOwn() {   // strict: only known keys with numbers / known words survi
     thr: num(p?.thr, 0, 100, 0), rgb: num(p?.rgb, 0, 100, 0), edge: p?.edge === "mirror" ? "mirror" : "clamp" }));
 }
 function openMBlurWin(it) {
+  moreLater("mblur", it);
   const isVid = it.type === "media" && it.kind === "video";
   const M = () => (it.mblur ??= { on: true, keys: true, inner: isVid, amt: 100, shutter: 180, phase: "center", q: "auto", max: 12 });   // 120° / 8 % was too weak to see (self-review 2026-12-04)
   const chip = (k, n, on, dis) => `<button data-mb="${k}" class="${on ? "on" : ""}" ${dis ? "disabled" : ""}>${n}</button>`;

@@ -2173,3 +2173,17 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .star-btn.on .star-ico path, #tf-star.on .star-ico path { fill: #d8bd8a !important; stroke: #d8bd8a !important; }
 .star-btn.on .star-ico, #tf-star.on .star-ico { filter: drop-shadow(0 0 3px #d8bd8a55); }
 .mk-star.on { color: #d8bd8a; }
+
+/* ••• menu in every window: Копировать / Вставить / Применить ко всем (owner 2026-12-04) */
+.more-b { width: 34px; height: 34px; margin-right: 6px; border-radius: 50%; display: grid; place-items: center; background: #24252b !important; box-shadow: inset 0 0 0 1px #ffffff12; padding: 0 !important; color: #d9d3c7; }
+.more-b svg { width: 20px; height: 20px; fill: currentColor; stroke: none; }
+.more-menu { position: fixed; z-index: 90; min-width: 214px; padding: 6px; border-radius: 16px; background: #1c1d22; box-shadow: 0 12px 34px #000a, inset 0 0 0 1px #ffffff14;
+  transform-origin: top right; animation: mmIn .18s cubic-bezier(.2,.9,.3,1) both; }
+.more-menu.out { animation: mmOut .15s ease both; }
+.more-menu small { display: block; padding: 6px 10px 4px; color: #928a7d; font: 500 11.5px Roboto, system-ui, sans-serif; }
+.more-menu button { display: flex; align-items: center; gap: 12px; width: 100%; height: 44px; padding: 0 10px; border-radius: 11px; color: #f3efe4; font: 500 14.5px Roboto, system-ui, sans-serif; background: none; text-align: left; transition: background .15s, scale .12s; }
+.more-menu button:active { background: #ffffff10; scale: .97; }
+.more-menu button:disabled { color: #5d5850; }
+.more-menu svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; flex: none; }
+@keyframes mmIn { from { opacity: 0; transform: scale(.92) translateY(6px); } }
+@keyframes mmOut { to { opacity: 0; transform: scale(.96); } }
