@@ -113,6 +113,17 @@ bulge/warp, neural cut-out of a person, content-aware fill.
 Have (0.21.13 code): beat cuts by hand, Шейк, glow, RGB shift, motion blur, masks, joint transitions, 39 efx incl. glitch/vhs.
 Missing for 5-7: beat marks (auto flash/zoom on beats), Колдовать (eyes only), mask transitions with fire/slash edge,
 text animation presets, Twixtor (frame interpolation).
+8-11 (owner 2026-12-04 night, watched with Gemini):
+8. instagram.com/reel/Dc9VxF4CPLe (Akaza/Hakuji): beat cuts, eye glow, shake, zoom, motion blur, blue/orange grade, white flash -> black.
+9. instagram.com/reel/DMVJyEfohqn (Demon Slayer AMV 33 s): eye glow, KINETIC TEXT PINNED BY TRACKING, beat zoom-shakes,
+   flashes, halftone overlay, text with motion blur, scroll transitions, glitch, glowing blades, round logo pop outro.
+10. instagram.com/reel/DdhaYheOFQe (AE tutorial): runner cut out (roto) + NEON SPEED TRAIL, chromatic displacement,
+    lightning + particles, appears on the drop.
+11. instagram.com/reel/DZck3eAIkFV (Audi wrap): LIQUID/FLUID transition from a title, beat cuts, dutch-angle whip pans,
+    masked details, selective colour (yellow headlights).
+Have now (code): beat marks + flash/zoom/shake, motion blur, halftone, glitch, chroma, colour accent, masks, tracking, whip.
+Missing for 8-11: Колдовать (eye glow), text pinned to a tracker + text animations, person cut-out (neural), neon trail /
+particles / lightning, liquid transition, scroll transition check.
 
 # Продолжение Eframe (handoff, 2026-11-30)
 
