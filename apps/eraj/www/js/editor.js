@@ -57,6 +57,7 @@ const getClip = () => (sel?.type === "clip" ? project.clips.find((c) => c.id ===
 const getLayer = () => (sel?.type === "layer" ? project.layers.find((l) => l.id === sel.id) : null);
 
 const ICON = {
+  autocut: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14M15 5v14M3 9.5h2M3 14.5h2M19 9.5h2M19 14.5h2"/>',
   beat: '<path d="M2 12h3l2.5-7 4 14 3.5-10 2 5 1.5-2H22"/>',
   trjoint: '<path d="M4 8h12l-3-3M20 16H8l3 3"/>',
   fxlayer: '<path d="M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4z"/><path d="M4 19h16"/><path d="M7 16v6M17 16v6" stroke-dasharray="2 2"/>',
@@ -899,6 +900,18 @@ function stalled(el) {
 }
 
 /* ---------- timeline ---------- */
+/** Beat marks stay on the music bar after «Найти биты» (owner 2026-12-04: «он должен оставить эти следы», like CapCut). */
+function beatTicks(l) {
+  if (l.type !== "audio" || !l.beats?.list?.length) return "";
+  const on = new Set(projectBeats(project.layers).map((x) => Math.round(x * 100))), sp = l.speed || 1;
+  let h = "";
+  for (const [s0] of l.beats.list) {
+    const tt = l.start + (s0 - (l.in || 0)) / sp;
+    if (tt < l.start || tt > l.start + l.duration) continue;
+    h += `<i class="bar-beat${on.has(Math.round(tt * 100)) ? " on" : ""}" style="left:${(tt - l.start) * pxPerSec}px"></i>`;
+  }
+  return h;
+}
 function renderTimeline() {
   $("#screen-editor").classList.toggle("empty-project", !project?.clips.length && !project?.layers.length);
   if (!project) return;
@@ -931,7 +944,7 @@ function renderTimeline() {
       : l.drawing ? "Рисунок" : l.fit ? (l.kind === "video" ? "Видео" : "Фото") : "Наложение";
     const bg = l.type === "media" ? `background-image:url(${l.thumb})` : "";
     const thumb = l.type === "media" && l.thumb ? `<i class="lthumb" style="background-image:url(${l.thumb})"></i>` : `<i class="lthumb ico">${svg(ICO[l.type] || "media")}</i>`;
-    return { thumb, html: `<div class="lbar ${l.type} ${on ? "sel" : ""} ${on && l.id !== lastSelDrawn ? "fresh-sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${l.rev ? `<i class="rev-mark">${svg("reverse")}</i>` : ""}${label}</span>${revJob?.lid === l.id && revJob.hidden ? revBadge() : ""}${on && l.id !== trEditId ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>` };
+    return { thumb, html: `<div class="lbar ${l.type} ${on ? "sel" : ""} ${on && l.id !== lastSelDrawn ? "fresh-sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${l.rev ? `<i class="rev-mark">${svg("reverse")}</i>` : ""}${label}</span>${revJob?.lid === l.id && revJob.hidden ? revBadge() : ""}${beatTicks(l)}${on && l.id !== trEditId ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>` };
   };
   $("#layer-rows").innerHTML = rows.map(({ key, items }) => {
     const first = items[0], on = items.some((l) => sel?.type === "layer" && sel.id === l.id), bars = items.map(barOf);
@@ -4729,7 +4742,7 @@ function openBeatsWin(l) {
     tap.classList.toggle("live", !!beatWin?.tapping); tap.innerHTML = beatWin?.tapping ? "Тап!" : `${IC("plus")}Тап в ритм`;
     b.querySelectorAll("[data-btm]").forEach((x) => x.classList.toggle("on", x.dataset.btm === (l.beats?.mode || "2")));
     b.querySelector(".bt-n").textContent = n ? `${on} из ${n} меток · тап по точке на линейке убирает её` : "Найди биты или тапай в ритм музыки";
-    b.querySelector(".bt-g").classList.toggle("off", !on);
+    b.querySelectorAll(".bt-g").forEach((g) => g.classList.toggle("off", !on));
   };
   const ruler = () => { renderTimeline(); };
   openBeatsWin._repaint = () => { const b = $("#pick-body"); if (beatWin?.l === l && b?.querySelector(".bt-find")) paintB(b); };
@@ -4740,10 +4753,23 @@ function openBeatsWin(l) {
       <div class="bt-row"><button class="bt-find" data-bt="find"></button><button class="bt-tap" data-bt="tap"></button></div>
       <div class="bt-chips">${BEAT_MODES.map(([k, n]) => `<button data-btm="${k}">${n}</button>`).join("")}</div>
       <div class="bt-g">${BEAT_ACTS.map(([k, n, ic]) => `<button data-bta="${k}"><i>${svg(ic)}</i>${n}</button>`).join("")}</div>
+      <span class="bt-h">Подогнать видео под биты</span>
+      <div class="bt-g bt-fit">${BEAT_FIT.map(([k, n, ic]) => `<button data-btf="${k}"><i>${svg(ic)}</i>${n}</button>`).join("")}</div>
       <p class="bt-n"></p></div>`,
     paint: paintB,
     click: (e) => {
       const a = e.target.closest("[data-bt]")?.dataset.bt, m = e.target.closest("[data-btm]")?.dataset.btm, act = e.target.closest("[data-bta]")?.dataset.bta;
+      const fit = e.target.closest("[data-btf]")?.dataset.btf;
+      if (fit) {
+        stopTap();
+        const marks = projectBeats(project.layers).filter((x) => x >= l.start - 1e-6 && x <= l.start + l.duration + 1e-6);
+        if (!marks.length) { ui.toast("Сначала найди биты"); return false; }
+        const r = fit === "auto" ? autoCutBeats(l, marks) : fitToBeats(marks, fit === "speed");
+        if (!r) { ui.toast(fit === "auto" ? "Нет видео для нарезки" : "Нет видео рядом с метками"); return false; }
+        commit(); renderTimeline(); draw();
+        ui.toast(fit === "auto" ? `Нарезано: ${r} кусков на биты` : fit === "speed" ? `Скорость подогнана: ${r} кусков` : `Обрезано под биты: ${r} кусков`);
+        return true;
+      }
       if (a === "find") {
         if (beatWin?.tapping) { stopTap(); return true; }
         if (busy) return false;
@@ -4810,6 +4836,82 @@ function cutAtBeats(marks) {
   }
   if (n) commit();
   return n;
+}
+/* ---------- Подогнать под биты (owner 2026-12-04: «подгонять кадры по бит», chose all three) ---------- */
+const BEAT_FIT = [["trim", "Обрезать", "trim"], ["speed", "Скоростью", "speed"], ["auto", "Авто-нарезка", "autocut"]];
+/** Rows of video/picture pieces, each sorted by start. */
+function mediaRuns() {
+  const by = new Map();
+  for (const x of project.layers) if (x.type === "media" && !x.hidden) { const k = laneOf(x); if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
+  return [...by.values()].map((a) => a.sort((p, q) => p.start - q.start));
+}
+/** Moves every local key of a piece: t -> f(t). */
+function mapKeys(l, f) {
+  const walk = (kf) => { if (kf && typeof kf === "object") for (const k of Object.keys(kf)) if (Array.isArray(kf[k])) kf[k] = kf[k].map((key) => ("t" in key ? { ...key, t: f(key.t) } : "time" in key ? { ...key, time: f(key.time) } : key)); };
+  walk(l.kf); walk(l.bk);
+}
+/** Each row's pieces go end to end from the first one, and every joint lands on a beat mark:
+    byTrim = the end is cut (or a picture stretched) to the nearest mark; bySpeed = the piece plays faster/slower to fit. */
+function fitToBeats(marks, bySpeed) {
+  const MIN = 0.15;
+  let n = 0;
+  for (const run of mediaRuns()) {
+    if (!run.some((x) => x.start + x.duration > marks[0] - 1e-6 && x.start < marks[marks.length - 1])) continue;   // row nowhere near the music
+    let cur = run[0].start;
+    for (const p of run) {
+      const d = p.duration, sp = p.speed || 1, isVid = p.kind === "video";
+      const varSpeed = (p.kf?.speed || []).length > 0;
+      const room = isVid && p.srcDuration ? (p.srcDuration - (p.in || 0)) / sp : 1e9;   // longest this piece can be at its speed
+      const ok = (m) => {
+        const len = m - cur;
+        if (len < MIN) return false;
+        if (bySpeed && isVid && !varSpeed) { const ns = sp * (d / len); return ns >= 0.25 && ns <= 4; }
+        return len <= room + 1e-6;
+      };
+      let best = null;
+      const last = marks[marks.length - 1];
+      if (cur + d > last + 0.5) { p.start = cur; cur = p.start + p.duration; continue; }   // runs past the music: keep its length
+      for (const m of marks) if (ok(m) && (best == null || Math.abs(m - (cur + d)) < Math.abs(best - (cur + d)))) best = m;
+      p.start = cur;
+      if (best != null) {
+        const len = best - cur;
+        if (bySpeed && isVid && !varSpeed) {
+          const k = len / d; p.speed = sp * (d / len); if (Math.abs(p.speed - 1) < 1e-3) delete p.speed;
+          mapKeys(p, (t) => t * k);
+        }
+        p.duration = len; n++;
+      }
+      cur = p.start + p.duration;
+    }
+  }
+  return n;
+}
+/** One long video -> a new piece on every beat gap, taken from places spread evenly through the video, in order. */
+function autoCutBeats(music, marks) {
+  const vids = project.layers.filter((x) => x.type === "media" && x.kind === "video" && !x.hidden && x.srcDuration > 0);
+  if (!vids.length) return 0;
+  const sel = getLayer(), src = sel && vids.includes(sel) ? sel : vids.reduce((a, b) => (b.srcDuration > a.srcDuration ? b : a));
+  const cuts = [music.start, ...marks.filter((m) => m > music.start + 0.15)];
+  const segs = [];
+  for (let i = 0; i < cuts.length - 1 && segs.length < 240; i++) segs.push([cuts[i], cuts[i + 1] - cuts[i]]);
+  if (!segs.length) return 0;
+  const total = segs.reduce((s, x) => s + x[1], 0), D = src.srcDuration, N = segs.length;
+  const gap = total < D ? (D - total) / N : 0;
+  const fam = ui.uid(), lane = ui.uid(), oldLane = laneOf(src);   // the cuts get their own row: other videos of that row stay as they are
+  const tpl = structuredClone(src);
+  for (const k of ["kf", "bk", "tr", "anim", "rev", "revCache", "fam"]) delete tpl[k];
+  delete tpl.speed; tpl.fadeIn = 0; tpl.fadeOut = 0; tpl.freeze = false;
+  const out = [];
+  let pos = 0;
+  segs.forEach(([st, len], i) => {
+    const inn = total < D ? pos + i * gap : (i / N) * Math.max(0, D - len);
+    pos += total < D ? len : 0;
+    out.push({ ...structuredClone(tpl), id: ui.uid(), fam, lane, start: st, duration: Math.min(len, D), in: Math.max(0, Math.min(inn, D - 0.05)) });
+  });
+  const at = project.layers.indexOf(src);
+  project.layers = project.layers.filter((x) => !(x.type === "media" && x.mediaId === src.mediaId && laneOf(x) === oldLane));
+  project.layers.splice(Math.min(at, project.layers.length), 0, ...out);
+  return out.length;
 }
 document.addEventListener("click", (e) => {   // tap a dot on the ruler while «Метки бита» is open = remove that mark
   const d = e.target.closest?.("[data-bdot]");

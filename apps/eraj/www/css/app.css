@@ -2331,3 +2331,9 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .bt-efx[hidden], .bf-col[hidden] { display: none !important; }
 .mw-row .bt-tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #928a7d88; pointer-events: none; }
 .mw-row .bt-tick.on { background: #e2c99c; }
+/* beat marks stay on the music bar (owner 2026-12-04) */
+.lbar .bar-beat { position: absolute; bottom: 3px; width: 2px; height: 9px; margin-left: -1px; border-radius: 1px; background: #928a7d99; pointer-events: none; z-index: 1; }
+.lbar .bar-beat.on { background: #e8c76a; height: 12px; box-shadow: 0 0 0 1px #1b181355; }
+.bt-h { display: block; margin: 12px 0 8px; font: 500 12px Roboto, system-ui, sans-serif; color: #928a7d; }
+.bt-g.bt-fit { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.bt-g.bt-fit i { width: 100%; }
