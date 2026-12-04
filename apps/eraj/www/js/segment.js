@@ -5,7 +5,7 @@
 import { getMedia } from "./media.js";
 import { fastFrames, slowFrames } from "./trackrun.js";
 
-const S = 512;   // model input: frames fit into 512 px (0.4 s/frame here, ~1 s on a phone), padded right/bottom
+const S = 512, LO = 115, HI = 165;   // mask 0..255: below LO = background, above HI = hero, a short soft ramp between   // model input: frames fit into 512 px (0.4 s/frame here, ~1 s on a phone), padded right/bottom
 let eng = null;
 
 const plugin = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.Segment;
@@ -82,14 +82,24 @@ export async function runCut(l, { a = 0, b = 0, fps = 12, onStep, stop }) {
   const id = `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const cv = document.createElement("canvas"), tc = document.createElement("canvas");
   tc.width = 48; tc.height = 27;
-  let prev = null, prevBlob = null, n = 0, w = 0, h = 0, started = performance.now(), reused = 0;
+  let prev = null, prevBlob = null, n = 0, w = 0, h = 0, started = performance.now(), reused = 0, ran = 0, found = 0, cover = 0;
   const one = async (src, sw, sh, i, p) => {
     if (cv.width !== sw || cv.height !== sh) { cv.width = sw; cv.height = sh; }
     cv.getContext("2d").drawImage(src, 0, 0, sw, sh);
     const th = thumb(cv, tc);
     let blob;
     if (prev && diff(prev, th) < 1.2) { blob = prevBlob; reused++; }   // anime holds a drawing for 2-3 frames: same mask, no model run
-    else { const r = await e.run(cv); w = r.w; h = r.h; blob = await maskPng(r); }
+    else {
+      const r = await e.run(cv); w = r.w; h = r.h;
+      let on = 0;
+      for (let q = 0; q < r.m.length; q++) {   // owner 2026-12-05 «фон не убрался»: weak 20-60 % guesses made the whole frame see-through, not cut
+        const v = r.m[q], o = v <= LO ? 0 : v >= HI ? 255 : Math.round(((v - LO) / (HI - LO)) * 255);
+        r.m[q] = o; if (o > 127) on++;
+      }
+      cover += on / r.m.length; ran++;
+      if (on / r.m.length > 0.01) found++;
+      blob = await maskPng(r);
+    }
     prev = th; prevBlob = blob;
     await putMask(`${id}:${i}`, blob);
     n = i + 1;
@@ -100,7 +110,7 @@ export async function runCut(l, { a = 0, b = 0, fps = 12, onStep, stop }) {
     const k = Math.min(1, S / Math.max(bm.width, bm.height));
     await one(bm, Math.round(bm.width * k), Math.round(bm.height * k), 0, 1);
     bm.close?.();
-    return { id, fps: 0, s0: 0, n: 1, w, h, on: true };
+    return { id, fps: 0, s0: 0, n: 1, w, h, on: true, found, ran, cover: cover / Math.max(1, ran) };
   }
   let src;
   try { src = await fastFrames(l.mediaId, a, b, S); }
@@ -115,7 +125,7 @@ export async function runCut(l, { a = 0, b = 0, fps = 12, onStep, stop }) {
     next = i + 1;
   }
   if (!n) throw new Error("кадры не прочитались");
-  return { id, fps, s0: a, n, w, h, on: true, reused };
+  return { id, fps, s0: a, n, w, h, on: true, reused, found, ran, cover: cover / Math.max(1, ran) };
 }
 
 /* ---------- drawing: the mask for a source second, from memory (loaded in the background) ---------- */
@@ -163,4 +173,13 @@ export function applyCut(pic, cut, s, pw, ph) {
   x.drawImage(m, 0, 0, W, H);
   x.filter = "none"; x.globalCompositeOperation = "source-over";
   return scr;
+}
+
+/** the mask of this source second as a small picture (white = hero) for the window, or null while it loads */
+export function cutThumb(cut, s, c) {
+  const m = cutMaskAt(cut, s); if (!m) return false;
+  const k = Math.min(c.width / m.width, c.height / m.height), w = m.width * k, h = m.height * k, x = c.getContext("2d");
+  x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(m, (c.width - w) / 2, (c.height - h) / 2, w, h);
+  return true;
 }

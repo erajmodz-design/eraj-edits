@@ -35,7 +35,7 @@ function bfxScratch(c) {
 }
 const mbOpts = (l) => ({ max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, smooth: l.mblur.smooth ?? 2, protect: l.mblur.protect, thr: l.mblur.thr, rgb: l.mblur.rgb, edge: l.mblur.edge });
 const mbShow = { id: null, arrows: false, brush: false, hold: false };
-import { runCut, deleteCut, freeCutEngine, setCutRedraw } from "./segment.js";
+import { runCut, deleteCut, freeCutEngine, setCutRedraw, cutThumb } from "./segment.js";
 import { lutLibrary, importCube, loadCube, forgetCube, setCubeReady } from "./luts.js";
 
 const $ = (s) => document.querySelector(s);
@@ -6566,6 +6566,7 @@ function openCutWin(l) {
       ${v ? `<div class="mw-ch">${CUT_FPS.map(([f, n]) => `<button data-cf="${f}">${n}</button>`).join("")}</div>` : ""}
       <button class="cut-go" data-cu="go"><b>Вырезать героя</b><em id="cut-est">${estimate()}</em></button></div>`;
     return `<div class="mw-body cut">
+      <div class="cut-top"><canvas id="cut-th" width="160" height="90"></canvas><p id="cut-info"></p></div>
       <div class="mw-ch"><button data-ci="0">Герой</button><button data-ci="1">Фон</button><button data-cu="off" class="cut-off">${l.cut.on ? "Выкл" : "Вкл"}</button></div>
       <div class="cut-soft"><span>Мягкость края</span><input type="range" class="range" id="cut-soft" min="0" max="6" step="0.5"><em id="cut-soft-v"></em></div>
       <div class="mw-ch"><button data-cu="hero">Текст за героем</button><button data-cu="redo">Заново</button><button data-cu="del">Убрать</button></div></div>`;
@@ -6578,6 +6579,10 @@ function openCutWin(l) {
     b.querySelectorAll("[data-ci]").forEach((x) => x.classList.toggle("on", !!l.cut?.on && Number(x.dataset.ci) === (l.cut.inv ? 1 : 0)));
     const off = b.querySelector(".cut-off"); if (off) { off.textContent = l.cut.on ? "Выкл" : "Вкл"; off.classList.toggle("on", !l.cut.on); }
     const r = b.querySelector("#cut-soft"); if (r && document.activeElement !== r) r.value = l.cut.soft || 0;
+    const th = b.querySelector("#cut-th");
+    if (th && l.cut?.n) { const s0 = l.cut.fps ? srcTime(l, Math.max(0, Math.min(l.duration, t - l.start))) : 0; if (!cutThumb(l.cut, s0, th)) setTimeout(() => sheetIs() && paint(b), 300); }
+    const inf = b.querySelector("#cut-info");
+    if (inf && l.cut) inf.textContent = l.cut.ran ? (l.cut.found ? `Что увидел ИИ (белое = герой). Герой найден в ${l.cut.found} из ${l.cut.ran} кадров` : "ИИ не нашёл персонажа: тёмная сцена или толпа. Возьми кадр, где герой крупно") : "Что увидел ИИ (белое = герой)";
     const sv = b.querySelector("#cut-soft-v"); if (sv) sv.textContent = (l.cut?.soft || 0) ? `${l.cut.soft}` : "резко";
   };
   const shared = (id) => project.layers.some((x) => x !== l && x.cut?.id === id);
@@ -6592,7 +6597,7 @@ function openCutWin(l) {
       if (cut) {
         if (old?.id && !shared(old.id)) deleteCut(old.id);
         l.cut = { ...cut, inv: old?.inv || false, soft: old?.soft ?? 1 };
-        commit(); ui.toast(cut.reused ? `Готово. Повторы кадров пропущены: ${cut.reused}` : "Герой вырезан");
+        commit(); ui.toast(!cut.found ? "ИИ не нашёл персонажа на этой сцене" : cut.reused ? `Готово. Повторы кадров пропущены: ${cut.reused}` : "Герой вырезан");
       }
     } catch (err) { console.error(err); ui.toast(String(err?.message || err).slice(0, 80)); }
     freeCutEngine();
