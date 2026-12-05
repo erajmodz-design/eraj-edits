@@ -534,6 +534,15 @@ function mediaSource(el) {
   return el._seen && el.videoWidth ? { img: el, w: el.videoWidth, h: el.videoHeight } : null;   // seeking: keep the last picture, no black flash
 }
 
+/* owner 2026-12-05 «перед запуском плеера чёрный фон»: until a video has decoded its first frame, its saved thumbnail stands
+   in (blurry for a moment instead of black) */
+const posters = new Map();
+function posterSource(l) {
+  if (!l.thumb || layerEls.get(l.id)?._seen) return null;
+  let im = posters.get(l.thumb);
+  if (!im) { im = new Image(); im.onload = () => { if (!playing) draw(); }; im.src = l.thumb; posters.set(l.thumb, im); if (posters.size > 40) posters.delete(posters.keys().next().value); }
+  return im.complete && im.naturalWidth ? { img: im, w: l.w || im.naturalWidth, h: l.h || im.naturalHeight } : null;
+}
 /** Picture of another row with the same file (the other half after a cut), used until a new row's own video is ready. */
 function twinSource(l) {
   for (const o of project.layers) {
@@ -555,7 +564,7 @@ function draw() {
   const main = layout(project.clips).total;
   if (t < main || (t === main && main > 0 && !playing)) {
     const hit = locate(project.clips, Math.min(t, main - 1e-4));
-    const src = hit && mediaSource(elements.get(hit.clip.mediaId));
+    const src = hit && (mediaSource(elements.get(hit.clip.mediaId)) || (!elements.get(hit.clip.mediaId)?._seen && hit.clip.thumb ? posterSource({ ...hit.clip, id: "_" }) : null));
     if (src) drawMain(ctx, hit.clip, src, hit.local, W, H);
   }
   const selLayer = getLayer();
@@ -564,7 +573,7 @@ function draw() {
   const srcOf = (l) => {
     let src = l.type === "media" ? mediaSource(layerEls.get(l.id)) : null;
     if (l.type === "media" && !src) src = twinSource(l);   // split/copy: borrow the twin's picture while its own video loads
-    if (l.type === "media" && !src) layerElement(l);
+    if (l.type === "media" && !src) { layerElement(l); src = posterSource(l); }
     return src;
   };
   for (const l of project.layers) {
