@@ -6323,6 +6323,21 @@ function openMineFile() {
   };
   inp.click();
 }
+/* «Мои» tab on the home screen (owner 2026-12-05 «добавить ещё меню Мои»): everything he saved, delete, share as .eframe */
+export function mineData() {
+  return { fx: myFxList().map((x) => x.n), tr: myTrList().map((x) => x.n), blur: myBlur().map((x) => x.name),
+    text: tsPresets().map((x, i) => String(x.name || x.n || `Мой стиль ${i + 1}`).slice(0, 40)) };
+}
+export function mineDelete(kind, i) {
+  const cut = (a) => a.filter((_, j) => j !== i);
+  try {
+    if (kind === "fx") myFxSave(cut(myFxList()));
+    else if (kind === "tr") myTrSave(cut(myTrList()));
+    else if (kind === "blur") localStorage.setItem("eframe.myBlur", JSON.stringify(cut(myBlur())));
+    else if (kind === "text") localStorage.setItem(TS_PRESETS_KEY, JSON.stringify(cut(tsPresets())));
+  } catch { ui.toast("Не удалилось"); }
+}
+export { shareMine, openMineFile };
 function openEfxWin(it, start) {
   pause();
   it.efx ??= [];

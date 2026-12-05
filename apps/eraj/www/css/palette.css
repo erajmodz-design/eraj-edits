@@ -218,3 +218,13 @@
 /* the header button keeps the neutral colour in every section; coloured tool icons a bit bigger than line icons */
 .export-btn { background: #ebe7df !important; color: #15161a !important; }
 .obj-grid-tiles button svg.ci { width: 25px !important; height: 25px !important; }
+/* «Мои» tab */
+.mine-acts { display: flex; gap: 8px; margin: 4px 0 6px; }
+.mine-btn { flex: 1; height: 42px; border-radius: 21px; background: var(--acc); color: #15161a; font: 500 14px Roboto, system-ui, sans-serif; transition: scale .12s; }
+.mine-btn.ghost { background: #1d1e24; color: #f3efe4; box-shadow: inset 0 0 0 1px #ffffff14; }
+.mine-btn:active { scale: .96; }
+.mine-body h3 small { color: #928a7d; font-weight: 400; margin-left: 4px; }
+.mine-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mine-del { width: 34px; height: 34px; color: #e0675a; }
+.mine-del svg { width: 18px; height: 18px; }
+.mine-empty span { color: #928a7d; font-size: 13px; }

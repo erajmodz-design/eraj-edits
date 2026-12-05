@@ -1,6 +1,6 @@
 /* Eframe: launch intro, project list, new-project settings, editor, export, app settings. */
 import { docHtml } from "./docs.js";
-import { initEditor, openEditor as showEditor, closeEditor, togglePlay, closeSliderSheet, currentProject, mainAction, editorBack, openAddPanel, addText, openAutoCut } from "./editor.js";
+import { initEditor, openEditor as showEditor, closeEditor, togglePlay, closeSliderSheet, currentProject, mainAction, editorBack, openAddPanel, addText, openAutoCut, mineData, mineDelete, shareMine, openMineFile } from "./editor.js";
 import { projectDuration } from "./timeline.js";
 import { initExport, openExport, startRender } from "./export.js";
 import { deleteMedia, forgetMedia } from "./media.js";
@@ -89,7 +89,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 /* ---------- navigation (with Android back button) ---------- */
 const navStack = ["home"];
 function show(screen) {
-  for (const s of ["home", "editor", "settings", "doc"]) {
+  for (const s of ["home", "editor", "settings", "doc", "mine"]) {
     const el = $(`#screen-${s}`);
     el.classList.toggle("hidden", s !== screen);
     if (s !== screen) el.classList.remove("no-enter");   // safe only while hidden: removing it on screen restarts the animation
@@ -126,7 +126,7 @@ let pushRun = null;
 function pushAnim(under, over, reverse, fromX = 0, done) {
   pushRun?.finish();
   const a = $(`#screen-${under}`), b = $(`#screen-${over}`), dim = $("#nav-dim");
-  for (const s of ["home", "editor", "settings", "doc"]) if (s !== under && s !== over) $(`#screen-${s}`).classList.add("hidden");
+  for (const s of ["home", "editor", "settings", "doc", "mine"]) if (s !== under && s !== over) $(`#screen-${s}`).classList.add("hidden");
   a.classList.remove("hidden"); b.classList.remove("hidden");
   a.style.zIndex = 1; dim.style.zIndex = 2; b.style.zIndex = 3; dim.hidden = false;
   const w = innerWidth, x0 = reverse ? fromX : w, x1 = reverse ? w : 0;
@@ -479,6 +479,10 @@ document.addEventListener("click", async (e) => {
   else if (a === "close-sheet") $("#sheet-new").classList.add("hidden");
   else if (a === "create-project") createProject();
   else if (a === "open-settings") { renderSettings(); go("settings"); }
+  else if (a === "open-mine") { renderMine(); go("mine"); }
+  else if (a === "mine-share") shareMine();
+  else if (a === "mine-load") openMineFile();
+  else if (a === "mine-del") { mineDelete(el.dataset.kind, Number(el.dataset.i)); renderMine(); }
   else if (a === "open-doc") { const d = docHtml(el.dataset.doc); if (d) { $("#doc-title").textContent = d.title; $("#doc-body").innerHTML = d.html; $("#doc-body").scrollTop = 0; go("doc"); } }
   else if (a === "back") back();
   else if (a === "soon") toast(el.dataset.soon || "Скоро");
@@ -612,3 +616,17 @@ document.addEventListener("pointerdown", (e) => {
     }
   }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"], attributeOldValue: true });
 })();
+
+/* «Мои» (owner 2026-12-05): saved effects, transitions, blur templates and text styles in one place; names are user text -> escaped */
+function renderMine() {
+  const d = mineData(), esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const DEL = '<svg viewBox="0 0 24 24"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>';
+  const part = (k, title, list, how) => `<h3>${title} <small>${list.length}</small></h3><div class="card">${list.length
+    ? list.map((n, i) => `<div class="row mine-row"><span>${esc(n)}</span><button class="icon-btn mine-del" data-action="mine-del" data-kind="${k}" data-i="${i}" aria-label="Удалить">${DEL}</button></div>`).join("")
+    : `<div class="row mine-empty"><span>${how}</span></div>`}</div>`;
+  $("#mine-body").innerHTML = `<div class="mine-acts"><button class="mine-btn" data-action="mine-share">Поделиться файлом</button><button class="mine-btn ghost" data-action="mine-load">Загрузить .eframe</button></div>`
+    + part("fx", "Эффекты", d.fx, "Сохрани стопку в окне Эффекты → •••")
+    + part("tr", "Переходы", d.tr, "Сохрани переход в окне Переходы → ★")
+    + part("blur", "Моушн-блюр", d.blur, "Сохрани схему в окне Моушн-блюр")
+    + part("text", "Стили текста", d.text, "Сохрани стиль в окне Стиль текста");
+}
