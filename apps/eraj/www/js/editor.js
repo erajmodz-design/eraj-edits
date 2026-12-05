@@ -7255,6 +7255,7 @@ function openMagicWin(l) {
       <div class="mw-ch mw-scroll">${MAGIC_TYPES.map(([k, n]) => `<button data-mgy="${k}">${n}</button>`).join("")}</div>
       <div class="mw-sw">${MAGIC_COLORS.map((c) => `<button data-mgc="${c}" style="background:${c}" aria-label="Цвет"></button>`).join("")}<label class="mw-pick" aria-label="Свой цвет"><input type="color" data-mgcc></label></div>
       ${[["amt", "Сила", 0, 200], ["size", "Размер", 1, 40], ["fill", "Заливка", 0, 100], ...(M()?.type === "trail" ? [["tlen", "Длина", 2, 16], ["tgap", "Шаг", 1, 6]] : []), ...(["beam", "spikes", "cross"].includes(M()?.type) ? [["rlen", "Длина лучей", 10, 200], ["rang", "Угол", -180, 180], ...(M()?.type !== "beam" ? [["rn", "Лучей", 2, 24]] : [])] : [])].map(([k, n, a, b]) => `<div class="cut-soft"><span>${n}</span><input type="range" class="range" data-mgr="${k}" min="${a}" max="${b}" step="1"><em data-mgv="${k}"></em></div>`).join("")}
+      ${M()?.type === "beam" ? '<div class="mw-ch"><button data-mg="both">В обе стороны</button></div>' : ""}
       <p class="mg-sub">Появление</p>
       <div class="mw-ch">${MAGIC_APPEAR.map(([k, n]) => `<button data-mga="${k}">${n}</button>`).join("")}</div>
       <div class="mw-ch"><button data-mg="flicker">Мерцание</button><button data-mg="pulse">Пульс</button><button data-mg="t0">Старт с линии</button></div>
@@ -7470,6 +7471,7 @@ function openMagicWin(l) {
     b.querySelectorAll("[data-mgc]").forEach((x) => x.classList.toggle("on", x.dataset.mgc === m.color));
     b.querySelectorAll("[data-mga]").forEach((x) => x.classList.toggle("on", x.dataset.mga === m.appear));
     b.querySelector('[data-mg="flicker"]')?.classList.toggle("on", !!m.flicker);
+    b.querySelector('[data-mg="both"]')?.classList.toggle("on", !!m.both);
     b.querySelector('[data-mg="pulse"]')?.classList.toggle("on", !!m.pulse);
     b.querySelectorAll("[data-mgr]").forEach((r) => { if (document.activeElement !== r) r.value = getProp(l, pre() + r.dataset.mgr, local()); });
     b.querySelectorAll("[data-mgv]").forEach((e) => { e.textContent = Math.round(getProp(l, pre() + e.dataset.mgv, local())); });
@@ -7530,7 +7532,7 @@ function openMagicWin(l) {
       if (a === "follow") { if (!run) follow(); return false; }
       if (a === "stop") { if (run) run.stop = true; return false; }
       if (!m) return false;
-      if (a === "flicker" || a === "pulse") { m[a] = !m[a]; draw(); return true; }
+      if (a === "flicker" || a === "pulse" || a === "both") { m[a] = !m[a]; draw(); return true; }
       if (a === "spin") { m.sym = { size: 100, text: "✦", mode: "on", ...(m.sym || {}) }; m.sym.spin = !m.sym.spin; draw(); return true; }
       if (a === "t0") { m.t0 = Math.max(0, Math.min(l.duration, t - l.start)); draw(); return true; }
       if (a === "off") { m.off = !m.off; draw(); rebuild(); commit(); return false; }

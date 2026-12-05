@@ -15,6 +15,7 @@ export const MAGIC_PRESETS = [
   ["flash", "Белый удар", { type: "rays", color: "#ffffff", amt: 150, size: 12, fill: 40, appear: "flash", flicker: false, pulse: false }],
   ["haze", "Тёмная дымка", { type: "haze", color: "#b84dff", amt: 100, size: 14, fill: 70, appear: "grow", flicker: true, pulse: false }],
   ["gold", "Золотой контур", { type: "edge", color: "#ffd23f", amt: 120, size: 10, fill: 30, appear: "flash", flicker: false, pulse: true }],
+  ["eyebeam", "Луч из глаз", { type: "beam", color: "#ffd23f", amt: 140, size: 10, fill: 40, rlen: 90, rang: 0, both: false, appear: "grow", flicker: false, pulse: false }],
   ["pillar", "Столб света", { type: "beam", color: "#ffd23f", amt: 130, size: 12, fill: 40, rlen: 90, rang: -90, appear: "grow", flicker: false, pulse: false }],
   ["sparkle", "Блеск в глазах", { type: "cross", color: "#ffffff", amt: 120, size: 8, fill: 30, rlen: 70, rang: 0, rn: 4, appear: "flash", flicker: false, pulse: true }],
   ["fan", "Веер лучей", { type: "spikes", color: "#3df5ff", amt: 110, size: 10, fill: 40, rlen: 70, rang: -90, rn: 12, appear: "grow", flicker: false, pulse: false }],
@@ -98,9 +99,9 @@ export function drawMagic(c, mg, s, local, bw, bh, over = null) {
     }
     // straight rays (owner 2026-12-05: «прямые, а не по бокам <>»): Столб = the zone stretched into a column of light,
     // Веер = thin straight lines out of every part of the zone (each eye), Крест = anime sparkle (+ / ×) on every part
-    case "beam": {
-      const L = ((mg.rlen ?? 80) / 100) * Math.max(W, H) * 0.5, an = ((mg.rang ?? -90) * Math.PI) / 180, st = 18;
-      for (let i = st; i >= 1; i--) { const k = i / st; blurred(A, sz * (0.25 + k * 0.9), 0.5 * (1 - k) + 0.05, Math.cos(an) * L * k, Math.sin(an) * L * k); }
+    case "beam": {   // a straight beam out of each part of the zone; mg.both = both ways (owner 2026-12-05: «этот, но прямой»)
+      const L = ((mg.rlen ?? 80) / 100) * Math.max(W, H) * 0.5, an = ((mg.rang ?? -90) * Math.PI) / 180, st = 24;
+      for (const dir of mg.both ? [1, -1] : [1]) for (let i = st; i >= 1; i--) { const k = i / st; blurred(A, sz * (0.15 + k * 0.35), 0.55 * (1 - k * 0.85), dir * Math.cos(an) * L * k, dir * Math.sin(an) * L * k); }
       blurred(A, sz * 0.6, 0.9); blurred(A, sz * 0.2, 0.7); break;
     }
     case "spikes": case "cross": {
