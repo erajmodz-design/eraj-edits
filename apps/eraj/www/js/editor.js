@@ -40,6 +40,7 @@ const mbOpts = (l) => ({ max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, sm
 const mbShow = { id: null, arrows: false, brush: false, hold: false };
 import { runCut, deleteCut, freeCutEngine, setCutRedraw, cutThumb, runTap, tapPrepare, tapMask, tapMaskMulti, tapForget, freeSam } from "./segment.js";
 import { MAGIC_TYPES, MAGIC_COLORS, MAGIC_APPEAR, MAGIC_PRESETS, SYM_MODES, magicDefaults, magicZoneBox } from "./magic.js";
+import { cicon, TOOL_SEC } from "./cicons.js";
 import { lutLibrary, importCube, loadCube, forgetCube, setCubeReady } from "./luts.js";
 
 const $ = (s) => document.querySelector(s);
@@ -159,6 +160,7 @@ App?.addListener?.("appStateChange", (st) => { if (!st?.isActive) stopForBackgro
 App?.addListener?.("pause", stopForBackground);
 
 export function initEditor(api) {
+  { const sp = document.getElementById("sheet-pick"); if (sp) new MutationObserver(() => secIdle()).observe(sp, { attributes: true, attributeFilter: ["class"] }); }
   ui = api;
   window.__ef = { get t() { return t; }, els: layerEls, get layers() { return project?.layers || []; } };   // read-only hook for the playback tests
   setCubeReady(() => { if (!playing) draw(); });
@@ -1369,7 +1371,7 @@ function updateSelBar() {
   $("#obj-move").innerHTML = `<div class="cut-row">${q[0] ? btn(q[0]) : ""}${cuts.map(btn).join("")}${q.slice(1).map(btn).join("")}${keyBtn}<i class="cut-sep"></i>${glues.map(btn).join("")}</div>`;
   bar.innerHTML = tools.map(([id, ic, name, kind]) => kind === "magic"
     ? `<button data-tool="magic" class="magic"><img src="img/mark-clear.svg" alt=""><span>${name}</span></button>`
-    : `<button data-tool="${id}" class="${kind || ""}">${svg(ic)}<span>${name}</span>${kind === "soon" ? "<i>скоро</i>" : ""}</button>`).join("");
+    : `<button data-tool="${id}" class="${kind || ""}">${cicon({ twixtor: "twixtor", bop: "bop" }[id] || ic, svg(ic))}<span>${name}</span>${kind === "soon" ? "<i>скоро</i>" : ""}</button>`).join("");
 }
 
 function setupPinch() {
@@ -1866,7 +1868,7 @@ function setupRigStage() {
 }
 
 function openTransform(item) {
-  pause();
+  pause(); setSec("edit");
   tfItem = item; tfCurve = false;
   if (!TF_TOOLS[tfTool]) tfTool = "move";
   closeAddPanel();
@@ -1883,7 +1885,7 @@ function openTransform(item) {
 
 function closeTransform() {
   if ($("#tf-panel").classList.contains("hidden")) return false;
-  $("#tf-panel").classList.add("hidden");
+  $("#tf-panel").classList.add("hidden"); setTimeout(secIdle, 0);
   $("#tf-top").classList.add("hidden");
   $("#tf-menu").classList.add("hidden");
   $("#screen-editor").classList.remove("tf-mode", "tf-clip", "tf-layer");
@@ -3966,7 +3968,7 @@ function openPick(title, html) {
   if (!wasOpen) $("#pick-body").querySelectorAll(".pick-grid, .filter-grid, .tpl-grid, .color-grid").forEach(stagger);
   $("#sheet-pick").classList.remove("hidden");
 }
-const closePick = () => { const s = $("#sheet-pick"); s.classList.add("hidden"); s._onHide?.(); s._onHide = null; };
+const closePick = () => { const s = $("#sheet-pick"); s.classList.add("hidden"); s._onHide?.(); s._onHide = null; setTimeout(secIdle, 0); };
 
 let edit3D = null; // layer being edited in the 3D picker, or null when adding
 const thumbs3D = new Map();
@@ -4177,11 +4179,15 @@ function onPick(e) {
   }
 }
 
+/* section colours (owner 2026-12-05): the window of a tool takes its section's colour; back on the main screen = neutral */
+const setSec = (k) => { if (k) document.documentElement.dataset.sec = k; else delete document.documentElement.dataset.sec; };
+const secIdle = () => { if ($("#sheet-pick").classList.contains("hidden") && $("#tf-panel").classList.contains("hidden")) setSec(null); };
 async function onSelTool(e) {
   const b = e.target.closest("[data-tool]");
   if (!b || !project) return;
   ui.buzz();   // no pause here: only ▶, catching the line, dragging the picture or a key/transform screen stop the video (owner)
   const tool = b.dataset.tool;
+  if (TOOL_SEC[tool]) setSec(TOOL_SEC[tool]);
   if (tool === "close") return select(null);
   if (b.classList.contains("soon")) return ui.toast(`«${b.querySelector("span").textContent}» — скоро`);
   if (tool === "magic") { const L = getLayer(); return L && L.type !== "audio" && L.type !== "fx" ? openMagicWin(L) : ui.toast("Колдовать работает на видео, фото, тексте и фигурах"); }
