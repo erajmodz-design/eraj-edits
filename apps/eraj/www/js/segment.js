@@ -263,7 +263,7 @@ export async function tapMask(taps) {
   return (await samEngine()).mask(taps.map(([u, v, lb]) => [u * f.cv.width, v * f.cv.height, lb]), f.ow, f.oh, false);
 }
 export function tapForget() { tapFrame = null; }
-const union = (a, b) => { if (!a) return b; for (let i = 0; i < a.m.length; i++) if (b.m[i] > a.m[i]) a.m[i] = b.m[i]; return a; };
+const union = (a, b) => { if (!b) return a; if (!a) return b; for (let i = 0; i < a.m.length; i++) if (b.m[i] > a.m[i]) a.m[i] = b.m[i]; return a; };
 /** Перо (owner 2026-12-05): a zone drawn by hand = polygon [[u,v]...] -> mask at w x h, no AI */
 function penMask(pts, w, h) {
   const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d");

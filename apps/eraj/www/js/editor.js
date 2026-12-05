@@ -7349,7 +7349,8 @@ function openMagicWin(l) {
     }));
   };
   const status = (tx) => { const el = $("#cut-st"); if (el) el.textContent = tx; };
-  const ask = async () => {
+  const ask = () => { if (tap) tap.pending = askNow(); return tap?.pending; };
+  const askNow = async () => {
     if (!tap) return;
     const objs = zonesOf(tap);
     if (!objs.length) { tap.maskCv = null; tap.ok = false; paintOv(); return; }
@@ -7357,7 +7358,8 @@ function openMagicWin(l) {
     try {
       if (!tap.ready) { status("ИИ смотрит кадр…"); await tapPrepare(l, tap.s); tap.ready = true; }
       const r = await tapMaskMulti(objs);
-      if (!tap || my !== tap.seq || !r) return;
+      if (!tap || my !== tap.seq) return;
+      if (!r) { tap.ok = false; status("ИИ не нашёл зону. Тапни в центр глаза или возьми «Клетки» / «Перо»"); return; }   // was silent (owner 2026-12-05)
       const c = Object.assign(document.createElement("canvas"), { width: r.w, height: r.h }), cx = c.getContext("2d"), im = cx.createImageData(r.w, r.h);
       for (let i = 0; i < r.m.length; i++) { const j = i * 4; im.data[j] = im.data[j + 1] = im.data[j + 2] = 255; im.data[j + 3] = r.m[i]; }
       cx.putImageData(im, 0, 0); tap.maskCv = c; tap.ok = true;
@@ -7432,6 +7434,10 @@ function openMagicWin(l) {
   const putGlow = (g) => { const i = magicIdx, ls = magicList(l); if (i === 0) l.magic = g; else { l.magics = ls.slice(1); l.magics[i - 1] = g; } };
   const follow = async () => {
     if (tap?.tool === "pen") closePen();
+    if (!tap?.ok && tap && zonesOf(tap).length) {   // pressed while the AI is still thinking: wait for it (owner 2026-12-05 got «Сначала тапни» after 4 taps)
+      status("ИИ ещё смотрит кадр…"); for (let w = 0; w < 6 && tap && !tap.ok; w++) { const pd = tap.pending; await pd?.catch?.(() => {}); if (tap?.pending === pd) break; }
+      if (tap && !tap.ok) { if (!zonesOf(tap).length) return; status("ИИ не нашёл зону. Тапни в центр глаза или возьми «Клетки» / «Перо»"); return; }
+    }
     if (!tap?.ok) { ui.toast(tap?.tool === "pen" ? "Сначала нарисуй зону пером" : tap?.tool === "box" ? "Поставь рамку" : "Сначала тапни по глазу"); return; }
     const [a, b] = cutRange(l), objs = zonesOf(tap), t0 = tap.s, keep = tap.extend ? M() : null, body = tap.body;
     run = { stop: false }; const tp = tap; tap = null; paintOv(); rebuild();
