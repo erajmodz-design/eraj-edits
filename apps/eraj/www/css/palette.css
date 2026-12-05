@@ -159,3 +159,21 @@
 .tbar-ch button { flex: 0 0 auto; height: 30px; padding: 0 14px; border-radius: 15px; background: #1f2026; color: #f3efe4; font: 500 13px Roboto, sans-serif; }
 #screen-editor.tb-mode { padding-bottom: var(--tb-h, 110px); }
 #screen-editor.tb-mode .obj-panel, #screen-editor.tb-mode .fab, #screen-editor.tb-mode .timeline, #screen-editor.tb-mode .transport, #screen-editor.tb-mode .add-panel { display: none !important; }
+/* ★ Мои переходы (2026-12-05) */
+.tr-tiles button { position: relative; }
+.tr-del { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 10px; background: #0e0f12cc; color: #f3efe4; font: 11px/20px Roboto, sans-serif; font-style: normal; text-align: center; }
+.tr-new span { color: #e6cfa2; }
+.tr-mytabs { margin-top: 2px; }
+#tr-my .mw-ch { margin-top: 0; }
+.tr-save { background: #e6cfa2 !important; color: #1b1813 !important; }
+.tr-row .tr-durs { overflow-x: auto; scrollbar-width: none; }
+.tr-row .tr-durs button { flex: 0 0 auto; }
+#tr-my .mw-ch { padding-top: 0; padding-bottom: 0; gap: 5px; align-items: center; }
+#tr-my .mw-ch button { flex: 0 0 auto; min-width: 0; padding: 0 12px; }
+#tr-my .mw-l { font-size: 12px; color: #928a7d; min-width: 58px; flex: 0 0 auto; }
+#tr-my .tr-mytabs button { flex: 1 1 0; }
+.tr-row .tr-durs button { min-width: 46px; padding: 0 8px; }
+.efb-my { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 0 16px 6px; }
+.efb-my button { flex: 0 0 auto; position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 30px 0 12px; border-radius: 12px; background: #1f2026; color: #f3efe4; font: 500 13px Roboto, sans-serif; }
+.efb-my button em { font-style: normal; color: #928a7d; font-size: 11px; }
+.efb-my .tr-del { top: 10px; right: 6px; }

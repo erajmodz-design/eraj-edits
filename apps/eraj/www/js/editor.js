@@ -17,7 +17,7 @@ import { isNative, Media, Gallery, App, Proxy } from "./native.js";
 import { reverseMedia } from "./reverse.js";
 import { velFrames, forgetVelMedia } from "./mbframes.js";
 import { flowBlur, flowLive } from "./flowblur.js";
-import { TRANSITIONS, TR_CATS, trById, trStateOf, drawTr, trWarm } from "./transitions.js";
+import { TRANSITIONS, TR_CATS, trById, trOf, myTr, myClean, MY_DEF, trStateOf, drawTr, trWarm } from "./transitions.js";
 import { FX_KINDS, FX_ORDER, FX_SOON, newFxLayer, applyFx, fxDefaults } from "./fxlayers.js";
 import { bfxOn, bfxRender, bfxWarm, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset, SCH_START, SCH_MID, SCH_END, SCH_DEF, schemeKeys, schemeEase, schemeName } from "./blurfx.js";
 import { BEAT_MODES, BEAT_ACTS, beatsFromUrl, pickBeats, projectBeats, rulerBeats, applyBeatLayer } from "./beats.js";
@@ -988,7 +988,7 @@ function renderTimeline() {
     const byTime = [...items].sort((a, b) => a.start - b.start);   // joints between pieces end to end (CapCut's transition marks)
     const isSel = (x) => sel?.type === "layer" && sel.id === x.id;   // the selected piece shows its trim handles there instead
     const joints = byTime.slice(1).filter((l, i) => Math.abs(byTime[i].start + byTime[i].duration - l.start) < 1.5 / project.fps && ((!isSel(l) && !isSel(byTime[i])) || l.id === trEditId))
-      .map((l) => `<button class="ljoint ${l.tr && trById(l.tr.id) ? "has-tr" : ""}" data-joint="${l.id}" style="left:${half + l.start * pxPerSec}px" aria-label="Переход">${l.tr && trById(l.tr.id) ? svg("trjoint") : "<i></i>"}</button>`).join("");
+      .map((l) => `<button class="ljoint ${trOf(l.tr) ? "has-tr" : ""}" data-joint="${l.id}" style="left:${half + l.start * pxPerSec}px" aria-label="Переход">${trOf(l.tr) ? svg("trjoint") : "<i></i>"}</button>`).join("");
     return `<div class="lrow ${on ? "cur" : ""} ${items.every((l) => l.hidden) ? "off" : ""} ${fresh.has(key) ? "row-in" : ""}" data-row="${key}">
       <div class="lhead"><button class="leye" data-eye="${first.id}" aria-label="Показать или скрыть">${svg(first.hidden ? "eyeoff" : "eye")}</button>${bars[0].thumb}</div>
       ${bars.map((b) => b.html).join("")}${joints}
@@ -6160,6 +6160,16 @@ function efxFmt(P, v) {
 }
 const EFX_COLORS = ["#ffffff", "#000000", "#ff1f3d", "#ffb84d", "#ffd21f", "#22c55e", "#38bdf8", "#8b5cf6", "#ff4fd8", "#e2c99c"];
 
+/* ★ Мои эффекты (owner 2026-12-05): a stack of effects saved under a name and put on any object; strict checks on read */
+function myFxList() {
+  try { const a = JSON.parse(localStorage.getItem("eframe.myFx") || "[]"); if (!Array.isArray(a)) return [];
+    return a.slice(0, 60).filter((x) => x && typeof x.n === "string" && Array.isArray(x.efx)).map((x) => ({ n: x.n.slice(0, 30),
+      efx: x.efx.slice(0, 12).filter((e) => e && EFFECTS[e.id]).map((e) => ({ id: e.id, on: e.on !== false,
+        p: Object.fromEntries(EFFECTS[e.id].params.map((q) => { const v = e.p?.[q[0]]; return [q[0], q[5] === "col" ? (/^#[0-9a-f]{6}$/i.test(v) ? v : q[4]) : (Number.isFinite(v) ? Math.min(Math.max(v, Math.min(q[2], q[3])), Math.max(q[2], q[3], q[4])) : q[4])]; })) })) }))
+      .filter((x) => x.efx.length); }
+  catch { return []; }
+}
+const myFxSave = (a) => { try { localStorage.setItem("eframe.myFx", JSON.stringify(a)); } catch { ui.toast("Не сохранилось: память переполнена"); } };
 function openEfxWin(it, start) {
   pause();
   it.efx ??= [];
@@ -6173,7 +6183,7 @@ function openEfxWin(it, start) {
   const BACK = `<button class="efx-ib" data-ef="back" aria-label="Назад"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>`;
   const stackHtml = () => head(`<button class="efx-ib" data-mw="done" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`, "Эффекты",
       `<button class="efx-ib" data-ef="menu" aria-label="Ещё">•••</button><button class="adj-ok" data-mw="done" aria-label="Готово">${OKI}</button>`)
-    + (menu ? `<div class="efx-menu"><button data-ef="copy">Копировать эффекты</button><button data-ef="paste" ${efxClip ? "" : "disabled"}>Вставить</button><button data-ef="all">Применить ко всем</button><button data-ef="clear" class="danger" ${it.efx.length ? "" : "disabled"}>Удалить все</button></div>` : "")
+    + (menu ? `<div class="efx-menu"><button data-ef="copy">Копировать эффекты</button><button data-ef="paste" ${efxClip ? "" : "disabled"}>Вставить</button><button data-ef="all">Применить ко всем</button><button data-ef="mysave" ${it.efx.length ? "" : "disabled"}>★ Сохранить в Мои</button><button data-ef="clear" class="danger" ${it.efx.length ? "" : "disabled"}>Удалить все</button></div>` : "")
     + `<div class="efx-list">${it.efx.map((e) => `<div class="efx-row ${e.on === false ? "off" : ""}" data-uid="${e.uid}">
         <span class="efx-grip" data-grip="${e.uid}" aria-label="Перетащить">⋮⋮</span><img class="efx-ic" src="${efxTile(e.id)}" alt="">
         <span class="efx-nm"><b>${escapeHtml(EFFECTS[e.id]?.name || e.id)}</b><span>${escapeHtml(efxSum(e))}</span></span>
@@ -6192,8 +6202,9 @@ function openEfxWin(it, start) {
       return hits.length ? `<div class="efb-list">${hits.map(rowHtml).join("")}</div>` : `<p class="efx-empty">Ничего не нашлось</p>`;
     }
     if (efxCat !== "all") return `<div class="efb-list">${EFX_ORDER.filter((id) => EFFECTS[id].cat === efxCat).map(rowHtml).join("")}</div>`;
-    const rec = efxRecent().filter((id) => EFFECTS[id]);
-    return (rec.length ? `<p class="efb-h">Недавние</p><div class="efb-recent">${rec.map((id) => `<button data-efadd="${id}"><img src="${efxTile(id)}" alt=""><span>${escapeHtml(efxShort(id))}</span></button>`).join("")}</div>` : "")
+    const rec = efxRecent().filter((id) => EFFECTS[id]), my = myFxList();
+    return (my.length ? `<p class="efb-h">★ Мои</p><div class="efb-my">${my.map((x, i) => `<button data-efmy="${i}">★ ${escapeHtml(x.n)}<em>${x.efx.length}</em><i class="tr-del" data-efmydel="${i}" aria-label="Удалить">✕</i></button>`).join("")}</div>` : "")
+      + (rec.length ? `<p class="efb-h">Недавние</p><div class="efb-recent">${rec.map((id) => `<button data-efadd="${id}"><img src="${efxTile(id)}" alt=""><span>${escapeHtml(efxShort(id))}</span></button>`).join("")}</div>` : "")
       + `<div class="efb-cats">${EFX_CATS.filter((c) => c[0] !== "all").map(([k, n], i) => `<button data-efcat="${k}" style="--i:${i}"><img src="${efxTile(EFX_CAT_ART[k])}" alt=""><b>${escapeHtml(n)}</b><span>${EFX_ORDER.filter((id) => EFFECTS[id].cat === k).length}</span></button>`).join("")}</div>`;
   };
   const catHtml = () => head(BACK, efxCat !== "all" && !efxQ ? catName(efxCat) : "Добавить эффект", "")
@@ -6287,6 +6298,18 @@ function openEfxWin(it, start) {
         for (const l of project.layers) if (l !== it && l.type !== "audio" && l.type !== "fx") { l.efx = it.efx.map((e) => ({ ...JSON.parse(JSON.stringify(e)), uid: newEfx(e.id).uid })); n++; }
         menu = false; ui.toast(n ? `Эффекты на ${n} объектах` : "Других объектов нет"); render(body, true); return true;
       }
+      if (a === "mysave" && it.efx.length) {
+        const a2 = myFxList(); menu = false; render(body, true);
+        ui.dialog({ title: "Сохранить в Мои", input: `Мои эффекты ${a2.length + 1}`, ok: "Сохранить" }).then((n) => {
+          if (!n || !String(n).trim()) return;
+          a2.push({ n: String(n).trim().slice(0, 30), efx: it.efx.map((e) => ({ id: e.id, on: e.on !== false, p: { ...e.p } })) }); myFxSave(a2); ui.toast("Сохранено в ★ Мои: «＋ Добавить эффект»");
+        });
+        return false;
+      }
+      const md = ev.target.closest("[data-efmydel]");
+      if (md) { const a2 = myFxList(); a2.splice(+md.dataset.efmydel, 1); myFxSave(a2); ui.toast("Удалено из Мои"); render(body, true); return false; }
+      const my = ev.target.closest("[data-efmy]");
+      if (my) { const x = myFxList()[+my.dataset.efmy]; if (x) { for (const e of x.efx) it.efx.push({ ...newEfx(e.id), on: e.on, p: { ...e.p } }); efxWarm(x.efx.map((e) => e.id)); ui.toast(`«${x.n}» добавлено`); go("stack", -1); render(body, true); } return true; }
       if (a === "clear") { for (const box of [it.kf, it.bk]) if (box) for (const k of Object.keys(box)) if (k.startsWith("e.")) delete box[k]; it.efx = []; menu = false; render(body, true); return true; }
       if (a === "del") { const e = E(); for (const box of [it.kf, it.bk]) if (box) for (const k of Object.keys(box)) if (k.startsWith(`e.${e.uid}.`)) delete box[k];
         it.efx = it.efx.filter((x) => x !== e); go("stack", -1); render(body, true); return true; }
@@ -6331,6 +6354,24 @@ function trTile(fa, fb, tr) {   // one picture: the moment the next piece lands 
   drawTr(o.getContext("2d"), fb, tr.mix ? { tr, side: "in", u: 0.45, du: 0.12, prev: fa } : { tr, side: "in", u: tr.dur ? 0.25 : 0.06, du: 0.12 }, false);
   return o.toDataURL("image/jpeg", 0.72);
 }
+/* ★ Мои переходы: the owner's own transitions, kept on the phone; strict checks on read (never trust stored data) */
+function myTrList() {
+  try { const a = JSON.parse(localStorage.getItem("eframe.myTr") || "[]"); if (!Array.isArray(a)) return [];
+    return a.slice(0, 60).filter((x) => x && typeof x.n === "string").map((x) => ({ n: x.n.slice(0, 30), c: myClean(x.c), dur: Math.min(2, Math.max(0.1, Number(x.dur) || 0.4)) })); }
+  catch { return []; }
+}
+const myTrSave = (a) => { try { localStorage.setItem("eframe.myTr", JSON.stringify(a)); } catch { ui.toast("Не сохранилось: память переполнена"); } };
+const MY_PARTS = {
+  mv: ["Движение", [["none", "Нет"], ["zoom", "Зум"], ["zout", "Отдаление"], ["slide", "Сдвиг"], ["whip", "Хлыст"], ["spin", "Вращение"]]],
+  dir: ["Куда", [["l", "←"], ["r", "→"], ["u", "↑"], ["d", "↓"]]],
+  amt: ["Сила", [[1, "Слабо"], [2, "Средне"], [3, "Сильно"]]],
+  st: ["Старт", [["sharp", "Резкий"], ["smooth", "Плавный"]]],
+  en: ["Конец", [["spring", "Пружина"], ["smooth", "Плавно"], ["sharp", "Резко"]]],
+  li: ["Свет", [["none", "Нет"], ["flash", "Вспышка"], ["white", "Белый кадр"], ["dark", "Чёрный кадр"]]],
+  fx: ["Кадр", [["none", "Нет"], ["manga", "Манга"], ["neg", "Негатив"], ["contour", "Контур"], ["half", "Полутон"]]],
+};
+const MY_TABS = [["mv", "Движение", ["mv", "dir", "amt"]], ["sch", "Старт · Конец", ["st", "en"]], ["li", "Свет и кадр", ["li", "fx", "tog"]]];
+let myTrTab = "mv";
 async function openTrWin(b) {
   pause();
   const a = prevPiece(b);
@@ -6345,8 +6386,22 @@ async function openTrWin(b) {
   const DURS = [0.2, 0.3, 0.4, 0.6, 0.8, 1.2];   // pro: short (Blurrr AMV: ~4 frames out, ~8 in)
   const tiles = () => TRANSITIONS.filter((x) => trCat === "all" || x.cat === trCat);
   const imgs = new Map();
-  const imgOf = (x) => { if (!imgs.has(x.id)) imgs.set(x.id, trTile(fa, fb, x)); return imgs.get(x.id); };
-  const stripHtml = () => tiles().map((x) => `<button data-trp="${x.id}"><img src="${imgOf(x)}" alt=""><span>${escapeHtml(x.name)}</span></button>`).join("");
+  const imgOf = (x, key = x.id) => { if (!imgs.has(key)) imgs.set(key, trTile(fa, fb, x)); return imgs.get(key); };
+  const myImg = (c) => imgOf(myTr(c), "my:" + JSON.stringify(myClean(c)));
+  const stripHtml = () => trCat === "my"
+    ? `<button data-trnew="1" class="tr-new"><img src="${myImg(b.tr?.id === "my" ? b.tr.c : MY_DEF)}" alt=""><span>＋ Свой</span></button>`
+      + myTrList().map((x, i) => `<button data-trmy="${i}"><img src="${myImg(x.c)}" alt=""><span>★ ${escapeHtml(x.n)}</span><i class="tr-del" data-trmydel="${i}" aria-label="Удалить">✕</i></button>`).join("")
+    : tiles().map((x) => `<button data-trp="${x.id}"><img src="${imgOf(x)}" alt=""><span>${escapeHtml(x.name)}</span></button>`).join("");
+  const myHtml = () => {
+    if (trCat !== "my" || b.tr?.id !== "my") return "";
+    const c = myClean(b.tr.c), tab = MY_TABS.find((x) => x[0] === myTrTab) || MY_TABS[0];
+    const row = (k) => k === "tog" ? `<div class="mw-ch"><span class="mw-l">Ещё</span><button data-trtog="sh" class="${c.sh ? "on" : ""}">Тряска</button><button data-trtog="rgb" class="${c.rgb ? "on" : ""}">RGB-сдвиг</button></div>`
+      : k === "dir" && c.mv !== "slide" && c.mv !== "whip" ? ""
+      : `<div class="mw-ch mw-scroll"><span class="mw-l">${MY_PARTS[k][0]}</span>${MY_PARTS[k][1].map(([v, n]) => `<button data-trset="${k}:${v}" class="${c[k] === v ? "on" : ""}">${n}</button>`).join("")}</div>`;
+    return `<div class="mw-ch mg-tabs tr-mytabs">${MY_TABS.map(([k, n]) => `<button data-trtab="${k}" class="${k === tab[0] ? "on" : ""}">${n}</button>`).join("")}</div>${tab[2].map(row).join("")}`;
+  };
+  const reH = () => requestAnimationFrame(() => { const h2 = $("#sheet-pick .sheet")?.offsetHeight; if (h2) { $("#screen-editor").style.setProperty("--mk-h", `${h2}px`); fitStage(); renderTimeline(); } });
+  const reStrip = () => { const st = document.querySelector("#pick-body .tr-tiles"); if (st) { const sl = st.scrollLeft; st.innerHTML = stripHtml(); st.scrollLeft = sl; } };
   const playIt = () => {   // the picture plays the transition once, then the line comes back to the cut
     if (!b.tr) return;
     clearTimeout(trPlayTimer);
@@ -6362,22 +6417,44 @@ async function openTrWin(b) {
   openMkWindow(b, {
     title: "Переход",
     html: `<div class="mw-body trw">
-      <div class="fx-tags tr-cats">${TR_CATS.map(([k, n]) => `<button data-trc="${k}">${n}</button>`).join("")}</div>
+      <div class="fx-tags tr-cats"><button data-trc="my">★ Мои</button>${TR_CATS.map(([k, n]) => `<button data-trc="${k}">${n}</button>`).join("")}</div>
       <div class="bfx-tiles fx-tiles tr-tiles">${stripHtml()}</div>
+      <div id="tr-my"></div>
       <div class="tr-row"><div class="mw-ch tr-durs">${DURS.map((d) => `<button data-trd="${d}">${String(d).replace(".", ",")} с</button>`).join("")}</div>
-        <button class="tr-all" data-trall="1">Ко всем стыкам</button></div>
+        <button class="tr-all" data-trall="1">Ко всем стыкам</button><button class="tr-all tr-save" data-trsave="1">★ В Мои</button></div>
       <p class="mk-hint" id="tr-hint"></p></div>`,
     paint: (body) => {
       body.querySelectorAll("[data-trc]").forEach((x) => x.classList.toggle("on", x.dataset.trc === trCat));
       body.querySelectorAll("[data-trp]").forEach((x) => x.classList.toggle("on", x.dataset.trp === b.tr?.id));
       body.querySelectorAll("[data-trd]").forEach((x) => x.classList.toggle("on", Math.abs(+x.dataset.trd - (b.tr?.dur ?? 0.4)) < 1e-6));
       body.querySelector(".tr-all").disabled = !b.tr;
-      const tr = b.tr && trById(b.tr.id);
-      body.querySelector("#tr-hint").textContent = tr ? tr.why : "Выбери переход: он проиграется на картинке";
+      const mine = trCat === "my" && b.tr?.id === "my";
+      body.querySelector(".tr-save").classList.toggle("hidden", !mine);
+      body.querySelector("[data-trnew]")?.classList.toggle("on", mine);
+      const box = body.querySelector("#tr-my"), mh = myHtml(); if (box.dataset.h !== mh) { box.innerHTML = mh; box.dataset.h = mh; reH(); }
+      const tr = trOf(b.tr);
+      body.querySelector("#tr-hint").textContent = trCat === "my" && !mine ? "«＋ Свой» — собери переход из частей. ★ — твои сохранённые" : tr ? tr.why : "Выбери переход: он проиграется на картинке";
     },
     click: (e) => {
       const c = e.target.closest("[data-trc]");
       if (c) { trCat = c.dataset.trc; const st = document.querySelector("#pick-body .tr-tiles"); st.innerHTML = stripHtml(); st.scrollLeft = 0; return true; }
+      if (e.target.closest("[data-trmydel]")) { const i = +e.target.closest("[data-trmydel]").dataset.trmydel, a = myTrList(); a.splice(i, 1); myTrSave(a); reStrip(); ui.toast("Удалено из Мои"); return true; }
+      if (e.target.closest("[data-trnew]")) { if (b.tr?.id !== "my") b.tr = { id: "my", dur: b.tr?.dur ?? 0.4, c: { ...MY_DEF } }; renderTimeline(); playIt(); return true; }
+      const my = e.target.closest("[data-trmy]");
+      if (my) { const x = myTrList()[+my.dataset.trmy]; if (x) { b.tr = { id: "my", dur: x.dur, c: { ...x.c } }; renderTimeline(); playIt(); } return true; }
+      const tt = e.target.closest("[data-trtab]"); if (tt) { myTrTab = tt.dataset.trtab; return true; }
+      const ts = e.target.closest("[data-trset]");
+      if (ts && b.tr?.id === "my") { const [k, v] = ts.dataset.trset.split(":"); b.tr.c = myClean({ ...b.tr.c, [k]: k === "amt" ? +v : v }); reStrip(); playIt(); return true; }
+      const tg = e.target.closest("[data-trtog]");
+      if (tg && b.tr?.id === "my") { const k = tg.dataset.trtog; b.tr.c = myClean({ ...b.tr.c, [k]: b.tr.c[k] ? 0 : 1 }); reStrip(); playIt(); return true; }
+      if (e.target.closest("[data-trsave]") && b.tr?.id === "my") {
+        const a = myTrList();
+        ui.dialog({ title: "Сохранить в Мои", input: `Мой переход ${a.length + 1}`, ok: "Сохранить" }).then((n) => {
+          if (!n || !String(n).trim()) return;
+          a.push({ n: String(n).trim().slice(0, 30), c: myClean(b.tr.c), dur: b.tr.dur }); myTrSave(a); reStrip(); ui.toast("Сохранено в ★ Мои");
+        });
+        return false;
+      }
       const p = e.target.closest("[data-trp]");
       if (p) { b.tr = { id: p.dataset.trp, dur: trById(p.dataset.trp)?.dur ?? (b.tr && !trById(b.tr.id)?.dur ? b.tr.dur : 0.4) }; renderTimeline(); playIt(); return true; }
       const d = e.target.closest("[data-trd]");

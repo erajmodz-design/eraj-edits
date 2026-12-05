@@ -194,26 +194,78 @@ export const TRANSITIONS = [
 // old projects: the removed «детские» ones fall back to the closest pro one (owner: убрать нахрен)
 const OLD = { zrot: "zspin", swl: "whl", swr: "whr", swu: "whu", swd: "whd", diag: "smear", blocks: "glitch" };
 export const trById = (id) => TRANSITIONS.find((x) => x.id === id) || TRANSITIONS.find((x) => x.id === OLD[id]);
+/* Свой переход (owner 2026-12-05: «раздел где можно создать собственные переходы и сохранить в Мои»): built from parts,
+   kept inside the joint itself (B.tr = { id: "my", dur, c }) so a project opens the same on any phone.
+   c: mv (none|zoom|zout|slide|whip|spin), dir (l|r|u|d), amt 1-3, st (sharp|smooth) = Старт, en (spring|smooth|sharp) = Конец,
+   li (none|flash|white|dark), fx (none|manga|neg|contour|half), sh 0|1 (тряска), rgb 0|1 */
+export const MY_DEF = { mv: "zoom", dir: "l", amt: 2, st: "sharp", en: "spring", li: "flash", fx: "none", sh: 1, rgb: 0 };
+const MY_OPT = { mv: ["none", "zoom", "zout", "slide", "whip", "spin"], dir: ["l", "r", "u", "d"], st: ["sharp", "smooth"], en: ["spring", "smooth", "sharp"], li: ["none", "flash", "white", "dark"], fx: ["none", "manga", "neg", "contour", "half"] };
+/** strict copy of a custom transition's parts (data from storage or a file is never trusted) */
+export function myClean(c) {
+  const o = { ...MY_DEF };
+  if (c && typeof c === "object") for (const k of Object.keys(MY_DEF)) {
+    const v = c[k];
+    if (MY_OPT[k]) { if (MY_OPT[k].includes(v)) o[k] = v; }
+    else if (k === "amt") { if ([1, 2, 3].includes(v)) o[k] = v; }
+    else if (v === 0 || v === 1) o[k] = v;
+  }
+  return o;
+}
+const myCache = new Map();
+export function myTr(c0) {
+  const c = myClean(c0), key = JSON.stringify(c);
+  if (myCache.has(key)) return myCache.get(key);
+  const A = [0.5, 1, 1.6][c.amt - 1], D = { l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1] }[c.dir];
+  const STY = { manga: 1, neg: 5, contour: 3, half: 4 }[c.fx];
+  const move = (p, k) => c.mv === "zoom" ? { sc: 1 + 0.6 * A * p } : c.mv === "zout" ? { sc: Math.max(0.3, 1 - 0.35 * A * p) }
+    : c.mv === "slide" || c.mv === "whip" ? { tx: k * D[0] * (c.mv === "whip" ? 0.45 : 0.3) * A * p, ty: k * D[1] * (c.mv === "whip" ? 0.45 : 0.3) * A * p }
+    : c.mv === "spin" ? { rot: k * 70 * A * p } : {};
+  const tr = { id: "my", cat: "my", name: "Свой", why: "Свой переход: поменяй части ниже, он сразу проиграется", ap: c.st === "sharp" ? 0.3 : 0.45, rgbK: c.rgb ? 0.7 : 0,
+    f: (u, side, fr) => {
+      if (side === "out") {
+        const p = c.st === "sharp" ? acc(u) : smooth(u);
+        const L = { ...move(p, 1) };
+        if (c.li === "flash") L.exp = 0.7 * A * Math.pow(u, 4);
+        if (c.li === "white" && fr < 1) L.white = 1;
+        if (c.li === "dark" && fr < 2) L.dark = 1;
+        if (STY && fr < 1) L.style = STY;
+        if (c.rgb) L.rgbK = 0.7;
+        return L;
+      }
+      const q = c.en === "spring" ? land(u) : c.en === "smooth" ? 1 - smooth(u) : dec(u);
+      const L = { ...move(c.mv === "zoom" ? pos(q) * 0.85 : q, -1) };
+      if (c.li === "flash") L.exp = 0.8 * A * dec(u);
+      if (c.li === "white" && fr < 1) L.white = 0.9;
+      if (c.li === "dark" && fr < 1) L.dark = 1;
+      if (STY && fr < 2) { L.style = STY; if (fr >= 1) L.styleAmt = 2 - fr; }
+      if (c.sh) L.sh = 0.012 * A;
+      if (c.rgb) L.rgbK = 0.7;
+      return L;
+    } };
+  myCache.set(key, tr); return tr;
+}
+/** the transition a joint uses: a built-in one by id, or its own parts */
+export const trOf = (t) => (!t ? null : t.id === "my" ? myTr(t.c) : trById(t.id));
 const A_PART = 0.35;   // of the length: 0.4 s = 0.14 s leaving + 0.26 s landing
 
 /** Which half of which transition this layer is in at time t: { tr, side, u, du } or null. */
 export function trStateOf(l, t, layers, fps) {
   const near = 1.5 / fps;
-  if (l.tr && trById(l.tr.id)) {   // B: arrives
+  if (l.tr && trOf(l.tr)) {   // B: arrives
     // tiny pieces (owner 2026-12-04, auto-cut on beats): a 0.4 s transition on a 0.12 s piece ran on EVERY frame and lagged;
     // each half may take at most 35 % of its piece, so 30 % of every piece is plain
-    const half = Math.min(l.tr.dur * (1 - (trById(l.tr.id).ap ?? A_PART)), l.duration * 0.35);
+    const half = Math.min(l.tr.dur * (1 - (trOf(l.tr).ap ?? A_PART)), l.duration * 0.35);
     const k = t - l.start;
-    if (k >= 0 && k < half) return { tr: trById(l.tr.id), side: "in", u: k / half, du: 1 / (fps * half), key: l.id };
+    if (k >= 0 && k < half) return { tr: trOf(l.tr), side: "in", u: k / half, du: 1 / (fps * half), key: l.id };
   }
   const end = l.start + l.duration;
   if (t <= end && t > end - 3) {   // A: leaves, if the piece right after it on its row has a transition
     const lane = l.lane || l.id;
-    const b = layers.find((x) => x !== l && x.tr && Math.abs(x.start - end) < near && (x.lane || x.id) === lane && trById(x.tr.id));
+    const b = layers.find((x) => x !== l && x.tr && Math.abs(x.start - end) < near && (x.lane || x.id) === lane && trOf(x.tr));
     if (b) {
-      const half = Math.min(b.tr.dur * (trById(b.tr.id).ap ?? A_PART), l.duration * 0.35);
+      const half = Math.min(b.tr.dur * (trOf(b.tr).ap ?? A_PART), l.duration * 0.35);
       const k = end - t;
-      if (k < half) return { tr: trById(b.tr.id), side: "out", u: 1 - k / half, du: 1 / (fps * half), key: b.id };
+      if (k < half) return { tr: trOf(b.tr), side: "out", u: 1 - k / half, du: 1 / (fps * half), key: b.id };
     }
   }
   return null;
