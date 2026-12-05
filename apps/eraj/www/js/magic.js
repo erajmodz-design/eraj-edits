@@ -110,7 +110,7 @@ export function drawMagic(c, mg, s, local, bw, bh, over = null) {
     case "torch": {   // owner 2026-12-05 «как фонарик»: a cone of light out of every eye, widening and fading forward
       const an = ((mg.rang ?? 0) * Math.PI) / 180, L = ((mg.rlen ?? 80) / 100) * Math.max(W, H) * 0.6, half = (Math.max(3, Math.min(70, mg.rw ?? 22)) * Math.PI) / 360;
       const [R, r] = cv(5, W, H);
-      for (const b of blobs(m)) {
+      for (const b of steadyBlobs(mg, m)) {
         for (const dir of mg.both ? [0, Math.PI] : [0]) {
           const a = an + dir, x0 = b.x, y0 = b.y, w0 = b.s * 0.35;
           const ex = x0 + Math.cos(a) * L, ey = y0 + Math.sin(a) * L, wl = w0 + Math.tan(half) * L, nx = -Math.sin(a), ny = Math.cos(a);
@@ -130,7 +130,7 @@ export function drawMagic(c, mg, s, local, bw, bh, over = null) {
       if (pw > 0.01) {
         const n = Math.round(Math.max(2, Math.min(24, mg.rn ?? 8))), base = ((mg.rang ?? -90) * Math.PI) / 180, k = (mg.rlen ?? 80) / 100, M0 = Math.max(W, H);
         const [R, r] = cv(5, W, H); r.lineCap = "round";
-        for (const b of blobs(m)) {
+        for (const b of steadyBlobs(mg, m)) {
           const gap = b.s * 0.9, len = M0 * 0.25 * k, wd = Math.max(0.8, b.s * 0.07);
           for (let i = 0; i < n; i++) {
             const a = base + (i / n) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a), ln = i % 2 ? len * 0.6 : len;
@@ -148,7 +148,7 @@ export function drawMagic(c, mg, s, local, bw, bh, over = null) {
       const base = ((mg.rang ?? (cross ? 0 : -90)) * Math.PI) / 180, k = (mg.rlen ?? 80) / 100, M0 = Math.max(W, H);
       const [R, r] = cv(5, W, H);
       r.fillStyle = col; r.lineCap = "round";
-      for (const b of blobs(m)) {
+      for (const b of steadyBlobs(mg, m)) {
         if (cross) {   // anime sparkle: thin needles out of each eye, long/short in turn
           const L = Math.max(b.s * 1.2, M0 * 0.09 * k), wd = Math.max(0.8, b.s * 0.07);
           for (let i = 0; i < n; i++) {
@@ -217,8 +217,26 @@ function blobs(m) {   // separate parts of the zone (two eyes = two blobs): cent
       for (const k of [j - 1, j + 1, j - GW, j + GW]) if (k >= 0 && k < GW * GH && !seen[k] && Math.abs((k % GW) - px) <= 1 && d[k * 4 + 3] >= 60) { seen[k] = 1; st.push(k); } }
     if (n >= 1) r.push({ x: ((sx / n + 0.5) / GW) * m.width, y: ((sy / n + 0.5) / GH) * m.height, s: Math.max((x1 - x0 + 1) / GW * m.width, (y1 - y0 + 1) / GH * m.height), n });
   }
-  r.sort((a, b) => b.n - a.n); r = r.slice(0, 6);
+  r.sort((a, b) => b.n - a.n);
+  const big = r[0]?.n || 0; r = r.filter((q) => q.n >= Math.max(2, big * 0.2)).slice(0, 4);   // specks of the mask are not eyes (rays jumped all over, owner 2026-12-05)
   blobsOf.set(m, r); return r;
+}
+/* rays hold on to their eye: each blob is matched to the nearest one of the last frame and eased towards it */
+const anchors = new Map();
+function steadyBlobs(mg, m) {
+  const now = blobs(m), key = mg.id || "obj", prev = anchors.get(key);
+  if (!prev || prev.list.length !== now.length) { const list = now.map((b) => ({ ...b })); anchors.set(key, { list, m }); return list; }
+  if (prev.m === m) return prev.list;
+  const used = new Set();
+  const list = now.map((b) => {
+    let best = null, bd = Infinity;
+    prev.list.forEach((q, i) => { if (used.has(i)) return; const d = Math.hypot(q.x - b.x, q.y - b.y); if (d < bd) { bd = d; best = i; } });
+    if (best == null || bd > Math.max(m.width, m.height) * 0.15) return { ...b };   // far = a new place (scene cut): jump
+    used.add(best); const q = prev.list[best];
+    return { ...b, x: q.x + (b.x - q.x) * 0.55, y: q.y + (b.y - q.y) * 0.55, s: q.s + (b.s - q.s) * 0.4 };
+  });
+  anchors.set(key, { list, m }); if (anchors.size > 24) anchors.delete(anchors.keys().next().value);
+  return list;
 }
 function symbolMask(m, sym, local) {
   const W = m.width, H = m.height, [c, x] = cv(11, W, H);
