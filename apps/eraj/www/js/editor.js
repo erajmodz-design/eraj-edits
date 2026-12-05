@@ -7759,7 +7759,7 @@ function openSubsWin(l) {
       <div class="mw-ch">${SUB_LANGS.map(([k, n]) => `<button data-sl="${k}">${n}</button>`).join("")}</div>
       <div class="mw-ch">${SUB_SIZES.map(([, , n], i) => `<button data-sz="${i}">${n}</button>`).join("")}</div>
       <button class="cut-go" data-sb="go"><b>Сделать субтитры</b><em>без интернета</em></button>
-      <p class="cut-h">Первый раз скачается ИИ (~80 МБ, нужен интернет), дальше работает без сети. Текст можно поправить и сменить стиль.</p></div>`;
+      <p class="cut-h">В первый раз скачается ИИ (~80 МБ).</p></div>`;
   const paint = (b) => {
     b.querySelectorAll("[data-sl]").forEach((x) => x.classList.toggle("on", x.dataset.sl === subLang));
     b.querySelectorAll("[data-sz]").forEach((x) => x.classList.toggle("on", Number(x.dataset.sz) === subSize));
@@ -8100,4 +8100,37 @@ async function acClick(e) {
     }
   } catch (err) { console.error(err); ui.toast(`Не получилось: ${String(err?.message || err).slice(0, 60)}`); }
   finally { if (acState) { acState.busy = ""; acPaint(); } }
+}
+
+/* Главная «Субтитры» (owner 2026-12-05, п.7: «только раздел автосубтитров»): a small card like Авто-нарезка -
+   add a video or music, then «Сделать субтитры» opens the Автосубтитры window on it. */
+let sbTick = 0;
+export function openSubsStart() {
+  if (!project) return;
+  let el = $("#sb-card");
+  if (!el) {
+    el = document.createElement("div"); el.id = "sb-card"; el.className = "ac-card"; $("#screen-editor").appendChild(el);
+    el.addEventListener("click", (e) => {
+      const a = e.target.closest("[data-sb2]")?.dataset.sb2; if (!a) return; ui.buzz();
+      if (a === "close") return sbClose();
+      if (a === "addv") return openAddPanel("media");
+      if (a === "adda") return openAddPanel("sound");
+      if (a === "go") { const l = sbTarget(); if (!l) return; sbClose(); select({ type: "layer", id: l.id }); setSec("sound"); openSubsWin(l); }
+    });
+  }
+  el.classList.remove("hidden"); el._sig = "";
+  clearInterval(sbTick); sbTick = setInterval(sbPaint, 500); sbPaint();
+}
+const sbTarget = () => project?.layers.find((x) => !x.hidden && ((x.type === "media" && x.kind === "video") || x.type === "audio"));
+function sbClose() { clearInterval(sbTick); $("#sb-card")?.classList.add("hidden"); }
+function sbPaint() {
+  const el = $("#sb-card"); if (!el) return;
+  if (!project || $("#screen-editor").classList.contains("hidden")) return sbClose();
+  el.classList.toggle("under", !$("#add-panel").classList.contains("hidden"));
+  const l = sbTarget(), sig = l ? l.id : "-";
+  if (sig === el._sig) return; el._sig = sig;
+  el.innerHTML = `<div class="ac-head"><b>Автосубтитры</b><button data-sb2="close" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <p class="ac-h">ИИ услышит речь и сам поставит текст по времени</p>
+    <div class="ac-steps"><button data-sb2="addv" class="${l?.type === "media" ? "ok" : ""}">${l?.type === "media" ? "✓ Видео" : "+ Видео"}</button><button data-sb2="adda" class="${l?.type === "audio" ? "ok" : ""}">${l?.type === "audio" ? "✓ Звук" : "+ Звук"}</button></div>
+    <button class="ac-go" data-sb2="go"${l ? "" : " disabled"}>Сделать субтитры</button>`;
 }
