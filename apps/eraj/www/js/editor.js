@@ -472,6 +472,13 @@ function makeVideo(url) {
   return el;
 }
 
+const blackCv = document.createElement("canvas"); blackCv.width = blackCv.height = 4;
+const blackX = blackCv.getContext("2d", { willReadFrequently: true });
+const lum = (src) => { blackX.clearRect(0, 0, 4, 4); blackX.drawImage(src, 0, 0, 4, 4); const d = blackX.getImageData(0, 0, 4, 4).data; let m = 0; for (let i = 0; i < 64; i += 4) m += d[i] + d[i + 1] + d[i + 2]; return m / 48; };
+/** the video shows (near) black while the still we hold has a picture: the decoder has not given a real frame yet */
+function vidBlack(el, still) {
+  try { if (still._lum == null) still._lum = lum(still); return still._lum > 12 && lum(el) < 4; } catch { return false; }
+}
 /** play() that never shows black: Android WebView draws a starting video as black/stale for up to ~0.9 s (owner's
  *  recording 2026-12-04: 0.86 s black after ▶). A still of the current frame is shown until the first new frame arrives. */
 function startVid(el) {
@@ -481,12 +488,19 @@ function startVid(el) {
     const k = Math.min(1, 720 / Math.max(el.videoWidth, el.videoHeight));
     const c = el._still ?? document.createElement("canvas");
     c.width = Math.round(el.videoWidth * k); c.height = Math.round(el.videoHeight * k);
-    try { c.getContext("2d").drawImage(el, 0, 0, c.width, c.height); el._still = c; el._holdStill = true; } catch { el._holdStill = false; }
+    try { c.getContext("2d").drawImage(el, 0, 0, c.width, c.height); c._lum = null; el._still = c; el._holdStill = true; } catch { el._holdStill = false; }
   }
+  // owner 2026-12-05 (still black on ▶ in 0.21.25): the first «new» frame on his phone can itself be an empty black one,
+  // so the still is released only when the frame really has a picture (a 4x4 sample), or after 1.4 s (his black lasted 0.86 s)
   const release = () => { el._holdStill = false; draw(); };
-  if (el.requestVideoFrameCallback) el.requestVideoFrameCallback(release);
-  else el.addEventListener("playing", () => setTimeout(release, 120), { once: true });
-  setTimeout(() => { if (el._holdStill) release(); }, 1500);   // never hold forever
+  const check = () => {
+    if (!el._holdStill) return;
+    if (performance.now() - el._startAt > 1400 || !el._still || !vidBlack(el, el._still)) return release();
+    if (el.requestVideoFrameCallback) el.requestVideoFrameCallback(check); else setTimeout(check, 60);
+  };
+  if (el.requestVideoFrameCallback) el.requestVideoFrameCallback(check);
+  else el.addEventListener("playing", () => setTimeout(check, 120), { once: true });
+  setTimeout(() => { if (el._holdStill) release(); }, 1500);   // never hold forever (a real cut to black shows after 1.4 s at most)
   return el.play();
 }
 
