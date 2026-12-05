@@ -2514,3 +2514,15 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .doc-item { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-top: 10px; }
 .doc-item b { display: block; font-size: 15px; margin-bottom: 6px; }
 .doc-item p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; text-wrap: pretty; }
+
+/* Колдовать 2026-12-05: search + glows in one row, 3 tabs, Настройки scroll inside (window stays compact) */
+.mg-head { display: flex; gap: 8px; align-items: center; }
+.mg-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border-radius: 17px; background: #1b1c22; border: 1px solid var(--line); }
+.mg-search svg { width: 16px; height: 16px; fill: none; stroke: #928a7d; stroke-width: 2; flex-shrink: 0; }
+.mg-search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: #f3efe4; font: inherit; font-size: 13.5px; }
+.mg-search input::-webkit-search-cancel-button { filter: invert(.6); }
+.mg-glows { display: flex; gap: 4px; flex-shrink: 0; max-width: 46%; overflow-x: auto; scrollbar-width: none; }
+.mg-glows button { height: 34px; min-width: 38px; padding: 0 9px; border-radius: 17px; font-size: 12.5px; }
+.mg-set { max-height: 236px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; scrollbar-width: none; }
+.mg-sub { margin: 4px 2px -2px; color: #928a7d; font-size: 11.5px; text-transform: uppercase; letter-spacing: 1px; }
+.mg-tpls button[hidden], .mg-none[hidden] { display: none !important; }

@@ -7186,7 +7186,7 @@ function openCutWin(l) {
 /* ---------- Колдовать (owner's design 2026-12-03, built 2026-12-05): zones by taps, frames with cells (several), a hand-drawn
    pen shape; followed through the video by MobileSAM (segment.js runTap), magic.js makes them glow. Several glows per object
    (item.magic + item.magics), keys on Сила / Размер / Заливка, templates with a live preview on the owner's own frame. ---------- */
-let magicTab = "tpl", magicIdx = 0;
+let magicTab = "tpl", magicIdx = 0, mgQuery = "";   // owner 2026-12-05: search + 3 tabs (Эффекты / Настройки / Зона)
 /* frame shapes (owner 2026-12-05 «другие виды сеток»): the square asks the AI what is inside, other shapes are the zone itself */
 const MG_SHAPES = [["rect", "Квадрат · ИИ"], ["oval", "Овал"], ["diamond", "Ромб"], ["hex", "Шестиугольник"], ["star", "Звезда"]];
 function shapePoly(b) {
@@ -7224,8 +7224,11 @@ function openMagicWin(l) {
   const pre = () => magicPre(magicIdx), local = () => localOf(l), fps = project.fps;
   const plural = (n) => (n % 10 === 1 && n % 100 !== 11 ? "" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "а" : "ов");
   const est = () => { if (!v) return ""; const [a, b] = cutRange(l), n = Math.ceil((b - a) * 12), sec = Math.ceil(n * 1.7); return `${n} кадр${plural(n)} · ≈ ${sec > 90 ? Math.ceil(sec / 60) + " мин" : sec + " сек"}`; };
-  const list = () => `<div class="mw-ch mw-scroll mg-list">${magicList(l).map((_, i) => `<button data-mgi="${i}" class="${i === magicIdx ? "on" : ""}">✦ Свечение ${i + 1}</button>`).join("")}<button data-mgi="new" class="${magicIdx >= magicList(l).length ? "on" : ""}">+ Ещё свечение</button></div>`;
-  const tabs = () => `<div class="mw-ch mg-tabs">${[["tpl", "Шаблоны"], ["glow", "Свечение"], ["zone", "Зона"], ["sym", "Символ"], ["appear", "Появление"]].map(([k, n]) => `<button data-mgt="${k}">${n}</button>`).join("")}</div>`;
+  if (!["tpl", "glow", "zone"].includes(magicTab)) magicTab = "glow";   // old tabs Символ/Появление live in Настройки now
+  const chips = () => `<div class="mg-glows">${magicList(l).map((_, i) => `<button data-mgi="${i}" class="${i === magicIdx ? "on" : ""}">✦${i + 1}</button>`).join("")}<button data-mgi="new" class="${magicIdx >= magicList(l).length ? "on" : ""}" aria-label="Ещё свечение">+</button></div>`;
+  const list = () => `<div class="mg-head"><label class="mg-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input id="mg-q" type="search" placeholder="Поиск эффекта" autocomplete="off" value="${escapeHtml(mgQuery)}"></label>${chips()}</div>`;
+  const tabs = () => `<div class="mw-ch mg-tabs">${[["tpl", "Эффекты"], ["glow", "Настройки"], ["zone", "Зона"]].map(([k, n]) => `<button data-mgt="${k}">${n}</button>`).join("")}</div>`;
+  const hit = (n) => !mgQuery.trim() || n.toLowerCase().includes(mgQuery.trim().toLowerCase());
   const tapHint = () => tap.tool === "box" ? "Двигай рамки и углы. «+ Рамка» — ещё одна клетка" : tap.tool === "pen" ? "Веди пальцем по краю зоны или ставь точки тапами" : tap.body ? "Тапни по телу героя: 2-3 тапа — голова, тело, ноги" : "Тапни по глазу. Каждый тап — новая зона: тапни и второй глаз";
   const html = () => {
     if (run) return `<div class="trk"><div class="trk-run"><b id="cut-pc">Веду зону… 0 %</b><div class="trk-bar"><i id="cut-bar"></i></div>
@@ -7246,20 +7249,21 @@ function openMagicWin(l) {
       <div class="mw-ch"><button data-mg="box">Клетки</button><button data-mg="pen">Перо</button><button data-mg="body">Весь герой</button><button data-mg="obj">Весь кадр</button></div></div>`;
     const m = M();
     if (magicTab === "tpl") return `<div class="mw-body cut">${list()}${tabs()}
-      <div class="mg-tpls">${MAGIC_PRESETS.map(([k, n]) => `<button data-mgp="${k}"><canvas data-tplc="${k}" width="120" height="120"></canvas><span>${n}</span></button>`).join("")}</div>
-      <p class="cut-h">Тап — поставить. Настроить силу, цвет и размер — вкладка «Свечение»</p></div>`;
-    if (magicTab === "sym") return `<div class="mw-body cut">${list()}${tabs()}
-      <div class="mg-symrow"><button class="mg-symbtn" data-mg="symedit"><b id="mg-sym-v"></b><span>Нажми и напиши</span></button><button data-mg="spin">Вращение</button></div>
-      <div class="mw-ch">${SYM_MODES.map(([k, n]) => `<button data-mgsm="${k}">${n}</button>`).join("")}</div>
-      <div class="cut-soft"><span>Размер символа</span><input type="range" class="range" id="mg-symsize" min="30" max="300" step="5"><em id="mg-symsize-v"></em></div></div>`;
-    if (magicTab === "glow") return `<div class="mw-body cut">${list()}${tabs()}
+      <div class="mg-tpls">${MAGIC_PRESETS.map(([k, n]) => `<button data-mgp="${k}" data-mgn="${n}"${hit(n) ? "" : " hidden"}><canvas data-tplc="${k}" width="120" height="120"></canvas><span>${n}</span></button>`).join("")}${MAGIC_TYPES.map(([k, n]) => `<button data-mgp="t:${k}" data-mgn="${n} вид"${hit(n + " вид") ? "" : " hidden"}><canvas data-tplc="t:${k}" width="120" height="120"></canvas><span>${n}</span></button>`).join("")}</div>
+      <p class="cut-h mg-none"${MAGIC_PRESETS.some(([, n]) => hit(n)) || MAGIC_TYPES.some(([, n]) => hit(n + " вид")) ? " hidden" : ""}>Ничего не нашлось</p></div>`;
+    if (magicTab === "glow") return `<div class="mw-body cut">${list()}${tabs()}<div class="mg-set">
       <div class="mw-ch mw-scroll">${MAGIC_TYPES.map(([k, n]) => `<button data-mgy="${k}">${n}</button>`).join("")}</div>
       <div class="mw-sw">${MAGIC_COLORS.map((c) => `<button data-mgc="${c}" style="background:${c}" aria-label="Цвет"></button>`).join("")}<label class="mw-pick" aria-label="Свой цвет"><input type="color" data-mgcc></label></div>
-      ${[["amt", "Сила", 0, 200], ["size", "Размер", 1, 40], ["fill", "Заливка", 0, 100], ...(M()?.type === "trail" ? [["tlen", "Длина", 2, 16], ["tgap", "Шаг", 1, 6]] : [])].map(([k, n, a, b]) => `<div class="cut-soft"><span>${n}</span><input type="range" class="range" data-mgr="${k}" min="${a}" max="${b}" step="1"><em data-mgv="${k}"></em></div>`).join("")}</div>`;
-    if (magicTab === "appear") return `<div class="mw-body cut">${list()}${tabs()}
+      ${[["amt", "Сила", 0, 200], ["size", "Размер", 1, 40], ["fill", "Заливка", 0, 100], ...(M()?.type === "trail" ? [["tlen", "Длина", 2, 16], ["tgap", "Шаг", 1, 6]] : []), ...(["beam", "spikes", "cross"].includes(M()?.type) ? [["rlen", "Длина лучей", 10, 200], ["rang", "Угол", -180, 180], ...(M()?.type !== "beam" ? [["rn", "Лучей", 2, 24]] : [])] : [])].map(([k, n, a, b]) => `<div class="cut-soft"><span>${n}</span><input type="range" class="range" data-mgr="${k}" min="${a}" max="${b}" step="1"><em data-mgv="${k}"></em></div>`).join("")}
+      <p class="mg-sub">Появление</p>
       <div class="mw-ch">${MAGIC_APPEAR.map(([k, n]) => `<button data-mga="${k}">${n}</button>`).join("")}</div>
       <div class="mw-ch"><button data-mg="flicker">Мерцание</button><button data-mg="pulse">Пульс</button><button data-mg="t0">Старт с линии</button></div>
-      <p class="cut-h" id="mg-t0"></p></div>`;
+      <p class="cut-h" id="mg-t0"></p>
+      <p class="mg-sub">Символ</p>
+      <div class="mw-ch">${SYM_MODES.map(([k, n]) => `<button data-mgsm="${k}">${n}</button>`).join("")}</div>
+      ${m.sym?.mode ? `<div class="mg-symrow"><button class="mg-symbtn" data-mg="symedit"><b id="mg-sym-v"></b><span>Нажми и напиши</span></button><button data-mg="spin">Вращение</button></div>
+      <div class="cut-soft"><span>Размер символа</span><input type="range" class="range" id="mg-symsize" min="30" max="300" step="5"><em id="mg-symsize-v"></em></div>` : ""}
+    </div></div>`;
     if (m.obj) return `<div class="mw-body cut">${list()}${tabs()}
       <p class="cut-h">${isObj ? "Светится весь объект по своей форме." : "Светится весь кадр по его форме (PNG и вырезанный герой — по контуру)."}</p>
       <div class="mw-ch">${isObj ? "" : '<button data-mg="tap">Выбрать зону</button>'}<button data-mg="off">${m.off ? "Вкл" : "Выкл"}</button><button data-mg="del">Убрать</button></div></div>`;
@@ -7288,7 +7292,7 @@ function openMagicWin(l) {
     for (const st of ["kf", "bk"]) for (const k of MG_KEYS) { const p = pre() + k; if (l[st]?.[p]) { (keys[st] ??= {})[p] = l[st][p]; delete l[st][p]; } }
     try {
       for (const cv of cvs) {
-        const pr = MAGIC_PRESETS.find((q) => q[0] === cv.dataset.tplc)[2];
+        const pr = cv.dataset.tplc.startsWith("t:") ? { type: cv.dataset.tplc.slice(2), color: keep.color, amt: Math.max(110, keep.amt ?? 90), size: keep.size ?? 14 } : MAGIC_PRESETS.find((q) => q[0] === cv.dataset.tplc)[2];
         Object.assign(m, pr, { appear: "now", flicker: false, pulse: false, t0: 0, off: false });
         draw();
         const x = cv.getContext("2d"); x.clearRect(0, 0, cv.width, cv.height); x.drawImage(c, rx, ry, side, side, 0, 0, cv.width, cv.height);
@@ -7456,7 +7460,7 @@ function openMagicWin(l) {
     b.querySelectorAll("[data-mgsh]").forEach((x) => x.classList.toggle("on", (tap?.boxes[tap.sel]?.[4] || tap?.shape || "rect") === x.dataset.mgsh));
     if (!m) return;
     b.querySelectorAll("[data-mgy]").forEach((x) => x.classList.toggle("on", x.dataset.mgy === m.type));
-    b.querySelectorAll("[data-mgp]").forEach((x) => { const pr = MAGIC_PRESETS.find((q) => q[0] === x.dataset.mgp)[2]; x.classList.toggle("on", ["type", "color"].every((k) => m[k] === pr[k])); });
+    b.querySelectorAll("[data-mgp]").forEach((x) => { const k = x.dataset.mgp, pr = k.startsWith("t:") ? { type: k.slice(2), color: m.color } : MAGIC_PRESETS.find((q) => q[0] === k)[2]; x.classList.toggle("on", ["type", "color"].every((q) => m[q] === pr[q])); });
     const sy = m.sym || {}, si = b.querySelector("#mg-sym-v");
     if (si) si.textContent = sy.text || "✦";
     b.querySelectorAll("[data-mgsm]").forEach((x) => x.classList.toggle("on", x.dataset.mgsm === (sy.mode || "")));
@@ -7469,7 +7473,7 @@ function openMagicWin(l) {
     b.querySelector('[data-mg="pulse"]')?.classList.toggle("on", !!m.pulse);
     b.querySelectorAll("[data-mgr]").forEach((r) => { if (document.activeElement !== r) r.value = getProp(l, pre() + r.dataset.mgr, local()); });
     b.querySelectorAll("[data-mgv]").forEach((e) => { e.textContent = Math.round(getProp(l, pre() + e.dataset.mgv, local())); });
-    const t0 = b.querySelector("#mg-t0"); if (t0) t0.textContent = `Магия начинается на ${fmtTime(l.start + (Number(m.t0) || 0))}. Поставь линию и нажми «Старт с линии»`;
+    const t0 = b.querySelector("#mg-t0"); if (t0) t0.textContent = `Магия начинается на ${fmtTime(l.start + (Number(m.t0) || 0), fps)}. Поставь линию и нажми «Старт с линии»`;
     const th = b.querySelector("#cut-th");
     if (th && m.n) { const s0 = m.fps ? srcTime(l, Math.max(0, Math.min(l.duration, t - l.start))) : 0; if (!cutThumb(m, s0, th)) setTimeout(() => sheetIs() && paint(b), 300); }
     const inf = b.querySelector("#cut-info");
@@ -7488,12 +7492,12 @@ function openMagicWin(l) {
       const md = e.target.closest("[data-mgm]")?.dataset.mgm;
       if (md) { tap.mode = md; return true; }
       const m = M();
-      const ty = e.target.closest("[data-mgy]")?.dataset.mgy; if (ty && m) { const was = m.type; m.type = ty; draw(); if ((was === "trail") !== (ty === "trail")) { rebuild(); return false; } return true; }   // Длина/Шаг show only for Шлейф
+      const ty = e.target.closest("[data-mgy]")?.dataset.mgy; if (ty && m) { const was = m.type; m.type = ty; draw(); const g = (x) => (x === "trail" ? 1 : ["beam", "spikes", "cross"].includes(x) ? x : 0); if (g(was) !== g(ty)) { rebuild(); return false; } return true; }   // Длина/Шаг show only for Шлейф
       const co = e.target.closest("[data-mgc]")?.dataset.mgc; if (co && m) { m.color = co; draw(); return true; }
       const ap = e.target.closest("[data-mga]")?.dataset.mga; if (ap && m) { m.appear = ap; draw(); return true; }
       const pr = e.target.closest("[data-mgp]")?.dataset.mgp;
-      if (pr && m) { const P = MAGIC_PRESETS.find((q) => q[0] === pr)[2]; dropKeys(l, MG_KEYS.map((k) => pre() + k)); Object.assign(m, P); draw(); commit(); paint($("#pick-body")); ui.buzz(); ui.toast("Шаблон стоит. Подкрутить — «Свечение»"); return false; }
-      const sm = e.target.closest("[data-mgsm]")?.dataset.mgsm; if (sm != null && m) { m.sym = { size: 100, text: "✦", ...(m.sym || {}), mode: sm }; draw(); return true; }
+      if (pr && m) { const P = pr.startsWith("t:") ? { type: pr.slice(2) } : MAGIC_PRESETS.find((q) => q[0] === pr)[2]; if (!pr.startsWith("t:")) dropKeys(l, MG_KEYS.map((k) => pre() + k)); /* a «вид» tile only changes the type */ Object.assign(m, P); draw(); commit(); paint($("#pick-body")); ui.buzz(); ui.toast("Стоит. Подкрутить — «Настройки»"); return false; }
+      const sm = e.target.closest("[data-mgsm]")?.dataset.mgsm; if (sm != null && m) { const had = !!m.sym?.mode; m.sym = { size: 100, text: "✦", ...(m.sym || {}), mode: sm }; draw(); if (had !== !!sm) { rebuild(); return false; } return true; }
       const a = e.target.closest("[data-mg]")?.dataset.mg;
       const tl = e.target.closest("[data-mgtool]")?.dataset.mgtool;
       if (tl && tap) { if (tap.tool === "pen") closePen(); tap.tool = tl; if (tl === "box" && !tap.boxes.length) { tap.boxes.push([0.35, 0.3, 0.65, 0.7, tap.shape || "rect"]); tap.sel = 0; } rebuild(); ask(); return false; }
@@ -7538,6 +7542,14 @@ function openMagicWin(l) {
       return false;
     },
     input: (e) => {
+      if (e.target.id === "mg-q") {   // search: filters the Эффекты tiles in place (no rebuild: the keyboard stays)
+        mgQuery = e.target.value;
+        if (magicTab !== "tpl") { magicTab = "tpl"; rebuild(); const q = $("#mg-q"); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } return true; }
+        const b = $("#pick-body"), w = mgQuery.trim().toLowerCase(); let any = false;
+        b.querySelectorAll("[data-mgn]").forEach((x) => { const on = !w || x.dataset.mgn.toLowerCase().includes(w); x.hidden = !on; any ||= on; });
+        const none = b.querySelector(".mg-none"); if (none) none.hidden = any;
+        return true;
+      }
       const k = e.target.dataset.mgr; if (k && M()) { const val = Number(e.target.value); setProp(l, pre() + k, val, local(), fps); const em = $(`[data-mgv="${k}"]`); if (em) em.textContent = val; draw(); return true; }
       const cc = e.target.matches?.("[data-mgcc]"); if (cc && M()) { M().color = e.target.value; draw(); return true; }
       if (e.target.id === "mg-sym" && M()) { const m = M(); m.sym = { size: 100, ...(m.sym || {}), text: e.target.value.slice(0, 12) }; if (!m.sym.mode && m.sym.text) m.sym.mode = "on"; draw(); return true; }

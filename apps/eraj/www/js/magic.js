@@ -3,7 +3,7 @@
    Контур, Дымка, plus Заливка (the zone takes the colour) and how it appears (Сразу / Вспышка / Разгорается, Мерцание, Пульс). */
 import { cutMaskAt } from "./segment.js";
 
-export const MAGIC_TYPES = [["even", "Ровное"], ["trail", "Шлейф"], ["rays", "Лучи"], ["edge", "Контур"], ["stroke", "Обводка"], ["haze", "Дымка"]];
+export const MAGIC_TYPES = [["even", "Ровное"], ["trail", "Шлейф"], ["rays", "Лучи"], ["beam", "Столб"], ["spikes", "Веер"], ["cross", "Крест"], ["edge", "Контур"], ["stroke", "Обводка"], ["haze", "Дымка"]];
 export const MAGIC_COLORS = ["#ff1f3d", "#ff7a1a", "#ffd23f", "#3df5ff", "#3d7bff", "#b84dff", "#ffffff", "#3dff7a"];
 export const MAGIC_APPEAR = [["now", "Сразу"], ["flash", "Вспышка"], ["grow", "Разгорается"]];
 /* Готовые шаблоны (owner 2026-12-05) from the reference reels watched with Gemini (docs: REFERENCE REELS 6, 8, 9):
@@ -15,6 +15,9 @@ export const MAGIC_PRESETS = [
   ["flash", "Белый удар", { type: "rays", color: "#ffffff", amt: 150, size: 12, fill: 40, appear: "flash", flicker: false, pulse: false }],
   ["haze", "Тёмная дымка", { type: "haze", color: "#b84dff", amt: 100, size: 14, fill: 70, appear: "grow", flicker: true, pulse: false }],
   ["gold", "Золотой контур", { type: "edge", color: "#ffd23f", amt: 120, size: 10, fill: 30, appear: "flash", flicker: false, pulse: true }],
+  ["pillar", "Столб света", { type: "beam", color: "#ffd23f", amt: 130, size: 12, fill: 40, rlen: 90, rang: -90, appear: "grow", flicker: false, pulse: false }],
+  ["sparkle", "Блеск в глазах", { type: "cross", color: "#ffffff", amt: 120, size: 8, fill: 30, rlen: 70, rang: 0, rn: 4, appear: "flash", flicker: false, pulse: true }],
+  ["fan", "Веер лучей", { type: "spikes", color: "#3df5ff", amt: 110, size: 10, fill: 40, rlen: 70, rang: -90, rn: 12, appear: "grow", flicker: false, pulse: false }],
   ["ice", "Ледяные лучи", { type: "rays", color: "#3df5ff", amt: 130, size: 14, fill: 60, appear: "grow", flicker: false, pulse: false }],
   ["fire", "Огненный шлейф", { type: "trail", color: "#ff7a1a", amt: 120, size: 14, fill: 70, appear: "flash", flicker: true, pulse: false }],
   ["toxic", "Ядовитый", { type: "haze", color: "#3dff7a", amt: 110, size: 16, fill: 65, appear: "grow", flicker: false, pulse: true }],
@@ -93,6 +96,37 @@ export function drawMagic(c, mg, s, local, bw, bh, over = null) {
       const rk = mg.obj ? 0.025 : 0.09; for (let i = 1; i <= 14; i++) blurred(A, sz * 0.3, (mg.obj ? 0.3 : 0.5) * (1 - i / 15), 0, 0, 1 + i * rk * (sz / 10));
       blurred(A, sz * 0.6, 0.9); blurred(A, sz * 0.2, 0.7); break;
     }
+    // straight rays (owner 2026-12-05: «прямые, а не по бокам <>»): Столб = the zone stretched into a column of light,
+    // Веер = thin straight lines out of every part of the zone (each eye), Крест = anime sparkle (+ / ×) on every part
+    case "beam": {
+      const L = ((mg.rlen ?? 80) / 100) * Math.max(W, H) * 0.5, an = ((mg.rang ?? -90) * Math.PI) / 180, st = 18;
+      for (let i = st; i >= 1; i--) { const k = i / st; blurred(A, sz * (0.25 + k * 0.9), 0.5 * (1 - k) + 0.05, Math.cos(an) * L * k, Math.sin(an) * L * k); }
+      blurred(A, sz * 0.6, 0.9); blurred(A, sz * 0.2, 0.7); break;
+    }
+    case "spikes": case "cross": {
+      const cross = mg.type === "cross", n = Math.round(Math.max(2, Math.min(24, mg.rn ?? (cross ? 4 : 8))));
+      const base = ((mg.rang ?? (cross ? 0 : -90)) * Math.PI) / 180, k = (mg.rlen ?? 80) / 100, M0 = Math.max(W, H);
+      const [R, r] = cv(5, W, H);
+      r.fillStyle = col; r.lineCap = "round";
+      for (const b of blobs(m)) {
+        if (cross) {   // anime sparkle: thin needles out of each eye, long/short in turn
+          const L = Math.max(b.s * 1.2, M0 * 0.09 * k), wd = Math.max(0.8, b.s * 0.07);
+          for (let i = 0; i < n; i++) {
+            const a = base + (i / n) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a), len = i % 2 ? L * 0.55 : L;
+            r.beginPath(); r.moveTo(b.x - dy * wd, b.y + dx * wd); r.lineTo(b.x + dx * len, b.y + dy * len); r.lineTo(b.x + dy * wd, b.y - dx * wd); r.closePath(); r.fill();
+          }
+        } else {   // Веер: lines start just outside the eye (no white pile-up on the face) and fade out
+          const gap = b.s * 0.7, len = M0 * 0.35 * k, wd = Math.max(0.8, sz * 0.12);
+          for (let i = 0; i < n; i++) {
+            const a = base + (i / n) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
+            const g = r.createLinearGradient(b.x + dx * gap, b.y + dy * gap, b.x + dx * (gap + len), b.y + dy * (gap + len));
+            g.addColorStop(0, col); g.addColorStop(1, col + "00");
+            r.strokeStyle = g; r.lineWidth = wd; r.beginPath(); r.moveTo(b.x + dx * gap, b.y + dy * gap); r.lineTo(b.x + dx * (gap + len), b.y + dy * (gap + len)); r.stroke();
+          }
+        }
+      }
+      blurred(R, sz * 0.35, 0.6); blurred(R, 0, 0.9); blurred(A, sz * 0.8, 0.9); blurred(A, sz * 0.25, 0.8); break;
+    }
     case "edge": {   // only the outline glows
       const [E, e] = cv(4, W, H);
       e.filter = `blur(${Math.max(1, sz * 0.25).toFixed(1)}px)`; e.drawImage(A, 0, 0); e.drawImage(A, 0, 0); e.filter = "none";
@@ -133,14 +167,15 @@ export function drawMagic(c, mg, s, local, bw, bh, over = null) {
 const blobsOf = new WeakMap();
 function blobs(m) {   // separate parts of the zone (two eyes = two blobs): centre and size, on a 64x36 grid
   let r = blobsOf.get(m); if (r) return r;
-  const GW = 64, GH = 36, [, x] = cv(10, GW, GH); x.drawImage(m, 0, 0, GW, GH);
+  const GW = m.width >= m.height ? 96 : Math.max(24, Math.round(96 * m.width / m.height)), GH = m.width >= m.height ? Math.max(24, Math.round(96 * m.height / m.width)) : 96;   // keeps the aspect: a portrait mask lost small eyes on 64x36
+  const [, x] = cv(10, GW, GH); x.drawImage(m, 0, 0, GW, GH);
   const d = x.getImageData(0, 0, GW, GH).data, seen = new Uint8Array(GW * GH); r = [];
   for (let i = 0; i < GW * GH; i++) {
-    if (seen[i] || d[i * 4 + 3] < 90) continue;
+    if (seen[i] || d[i * 4 + 3] < 60) continue;
     const st = [i]; seen[i] = 1; let n = 0, sx = 0, sy = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
     while (st.length) { const j = st.pop(), px = j % GW, py = (j / GW) | 0; n++; sx += px; sy += py; x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
-      for (const k of [j - 1, j + 1, j - GW, j + GW]) if (k >= 0 && k < GW * GH && !seen[k] && Math.abs((k % GW) - px) <= 1 && d[k * 4 + 3] >= 90) { seen[k] = 1; st.push(k); } }
-    if (n >= 2) r.push({ x: ((sx / n + 0.5) / GW) * m.width, y: ((sy / n + 0.5) / GH) * m.height, s: Math.max((x1 - x0 + 1) / GW * m.width, (y1 - y0 + 1) / GH * m.height), n });
+      for (const k of [j - 1, j + 1, j - GW, j + GW]) if (k >= 0 && k < GW * GH && !seen[k] && Math.abs((k % GW) - px) <= 1 && d[k * 4 + 3] >= 60) { seen[k] = 1; st.push(k); } }
+    if (n >= 1) r.push({ x: ((sx / n + 0.5) / GW) * m.width, y: ((sy / n + 0.5) / GH) * m.height, s: Math.max((x1 - x0 + 1) / GW * m.width, (y1 - y0 + 1) / GH * m.height), n });
   }
   r.sort((a, b) => b.n - a.n); r = r.slice(0, 6);
   blobsOf.set(m, r); return r;
