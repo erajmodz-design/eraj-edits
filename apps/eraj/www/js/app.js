@@ -1,6 +1,6 @@
 /* Eframe: launch intro, project list, new-project settings, editor, export, app settings. */
 import { docHtml } from "./docs.js";
-import { initEditor, openEditor as showEditor, closeEditor, togglePlay, closeSliderSheet, currentProject, mainAction, editorBack, openAddPanel, addText } from "./editor.js";
+import { initEditor, openEditor as showEditor, closeEditor, togglePlay, closeSliderSheet, currentProject, mainAction, editorBack, openAddPanel, addText, openAutoCut } from "./editor.js";
 import { projectDuration } from "./timeline.js";
 import { initExport, openExport, startRender } from "./export.js";
 import { deleteMedia, forgetMedia } from "./media.js";
@@ -340,6 +340,7 @@ function createProject() {
   openEditor(p.id);
   const q = quickStart; quickStart = null;
   if (q === "subs") setTimeout(() => addText("subs"), 350);
+  else if (q === "cut") setTimeout(() => openAutoCut(), 350);
   else if (q) setTimeout(() => openAddPanel(q), 350);
 }
 

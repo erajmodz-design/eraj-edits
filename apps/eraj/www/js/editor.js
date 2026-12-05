@@ -22,6 +22,7 @@ import { BOP_DEF, bopOn, bopFrame } from "./bop.js";
 import { TRANSITIONS, TR_CATS, trById, trOf, myTr, myClean, MY_DEF, trStateOf, drawTr, trWarm, trSnap, TRS_ST, TRS_MID, TRS_EN } from "./transitions.js";
 import { FX_KINDS, FX_ORDER, FX_SOON, newFxLayer, applyFx, fxDefaults } from "./fxlayers.js";
 import { bfxOn, bfxRender, bfxWarm, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset, SCH_START, SCH_MID, SCH_END, SCH_DEF, schemeKeys, schemeEase, schemeName } from "./blurfx.js";
+import { findScenes } from "./scenes.js";
 import { BEAT_MODES, BEAT_ACTS, beatsFromUrl, pickBeats, projectBeats, rulerBeats, applyBeatLayer } from "./beats.js";
 import { EFFECTS, EFX_CATS, EFX_CAT_ART, EFX_ORDER, newEfx, efxDefaults, efxRender, efxWarm, efxActive, efxGetter, applyEfxLayer } from "./effects.js";
 let bfxCv = null;
@@ -7987,4 +7988,81 @@ function openPinWin(L) {
       return true; },
     reset: () => { delete L.pin; },
   });
+}
+
+/* ---------- «Обрезка» from the home screen (owner 2026-12-05, «оба режима, переключатель»): По биту = the existing
+   Авто-нарезка under the music's beats; По сценам = split every video where the scene changes (scenes.js). A small card at
+   the bottom; «+ Видео» / «+ Музыка» open the usual add panel. ---------- */
+let acState = null;
+export function openAutoCut() {
+  if (!project) return;
+  acState = { mode: "beat", busy: "", sig: "" };
+  let el = $("#ac-card");
+  if (!el) {
+    el = document.createElement("div"); el.id = "ac-card"; el.className = "ac-card"; $("#screen-editor").appendChild(el);
+    el.addEventListener("click", acClick);
+  }
+  el.classList.remove("hidden");
+  clearInterval(acTick); acTick = setInterval(acPaint, 500);
+  acPaint();
+}
+let acTick = 0;
+function acClose() { clearInterval(acTick); acState = null; $("#ac-card")?.classList.add("hidden"); }
+function acPaint() {
+  const el = $("#ac-card");
+  if (!el || !acState) return;
+  if (!project || $("#screen-editor").classList.contains("hidden")) return acClose();
+  el.classList.toggle("under", !$("#add-panel").classList.contains("hidden"));
+  const vids = project.layers.filter((x) => x.type === "media" && x.kind === "video" && !x.hidden);
+  const music = project.layers.find((x) => x.type === "audio" && !x.hidden);
+  const beat = acState.mode === "beat", ready = vids.length && (!beat || music);
+  const sig = [acState.mode, vids.length, !!music, acState.busy].join("|");
+  if (sig === acState.sig) return;
+  acState.sig = sig;
+  el.innerHTML = `<div class="ac-head"><b>Авто-нарезка</b><button data-ac="close" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="ac-seg"><button data-ac="beat" class="${beat ? "on" : ""}">По биту</button><button data-ac="scene" class="${beat ? "" : "on"}">По сценам</button></div>
+    <p class="ac-h">${beat ? "Куски видео встанут под каждый бит музыки" : "Видео разрежется там, где меняется сцена"}</p>
+    <div class="ac-steps"><button data-ac="addv" class="${vids.length ? "ok" : ""}">${vids.length ? `✓ Видео: ${vids.length}` : "+ Видео"}</button>${beat ? `<button data-ac="adda" class="${music ? "ok" : ""}">${music ? "✓ Музыка" : "+ Музыка"}</button>` : ""}</div>
+    <button class="ac-go" data-ac="go"${ready && !acState.busy ? "" : " disabled"}>${acState.busy ? escapeHtml(acState.busy) : "Нарезать"}</button>`;
+}
+async function acClick(e) {
+  const a = e.target.closest("[data-ac]")?.dataset.ac;
+  if (!a || !acState) return;
+  ui.buzz();
+  if (a === "close") { if (acState.busy) acState.stop = true; return acClose(); }
+  if (acState.busy) return;
+  if (a === "beat" || a === "scene") { acState.mode = a; return acPaint(); }
+  if (a === "addv") return openAddPanel("media");
+  if (a === "adda") return openAddPanel("sound");
+  if (a !== "go") return;
+  pause(); select(null);
+  const vids = project.layers.filter((x) => x.type === "media" && x.kind === "video" && !x.hidden);
+  try {
+    if (acState.mode === "beat") {
+      const music = project.layers.find((x) => x.type === "audio" && !x.hidden);
+      if (!music?.beats?.list?.length) {
+        acState.busy = "Ищу биты…"; acPaint();
+        const list = await beatsFromUrl(await mediaUrl(music.mediaId));
+        if (!list.length) { ui.toast("Битов не нашлось: поставь метки в «Биты» на музыке"); return; }
+        music.beats = { ...(music.beats || {}), list, mode: music.beats?.mode || "all", v: (music.beats?.v || 0) + 1 };
+      }
+      const marks = projectBeats(project.layers);
+      const n = autoCutBeats(music, marks);
+      commit(); renderTimeline(); draw();
+      ui.toast(n ? `Нарезано: ${n} кусков на биты` : "Нечего резать"); if (n) acClose();
+    } else {
+      const times = [];
+      for (let i = 0; i < vids.length && !acState?.stop; i++) {
+        const l = vids[i], sp = l.speed || 1, inn = l.in || 0;
+        const cuts = await findScenes(l.mediaId, { from: inn, to: inn + l.duration * sp, stop: () => acState?.stop,
+          onStep: (p) => { if (acState) { acState.busy = `Ищу сцены… ${Math.round(((i + p) / vids.length) * 100)} %`; acPaint(); } } });
+        for (const s of cuts) times.push(l.start + (s - inn) / sp);
+      }
+      if (!acState || acState.stop) return;
+      const n = cutAtBeats(times.sort((p, q) => p - q));
+      renderTimeline(); draw();
+      ui.toast(n ? `Разрезано по сценам: +${n} кусков` : "Смен сцен не нашлось"); if (n) acClose();
+    }
+  } catch (err) { console.error(err); ui.toast(`Не получилось: ${String(err?.message || err).slice(0, 60)}`); }
+  finally { if (acState) { acState.busy = ""; acPaint(); } }
 }

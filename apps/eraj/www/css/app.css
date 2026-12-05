@@ -2526,3 +2526,19 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .mg-set { max-height: 236px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; scrollbar-width: none; }
 .mg-sub { margin: 4px 2px -2px; color: #928a7d; font-size: 11.5px; text-transform: uppercase; letter-spacing: 1px; }
 .mg-tpls button[hidden], .mg-none[hidden] { display: none !important; }
+
+/* Авто-нарезка card (2026-12-05) */
+.ac-card { position: absolute; left: 10px; right: 10px; bottom: calc(10px + var(--safe-bottom)); z-index: 60; background: #17181d; border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 9px; box-shadow: 0 10px 30px #000a; animation: acIn .22s cubic-bezier(.2,.9,.25,1); }
+.ac-card.hidden, .ac-card.under { display: none; }
+@keyframes acIn { from { transform: translateY(14px); opacity: 0; } }
+.ac-head { display: flex; align-items: center; justify-content: space-between; }
+.ac-head b { font-size: 16px; }
+.ac-head button { width: 30px; height: 30px; display: grid; place-items: center; }
+.ac-head svg { width: 18px; height: 18px; fill: none; stroke: #b5ad9f; stroke-width: 2; }
+.ac-seg, .ac-steps { display: flex; gap: 8px; }
+.ac-seg button, .ac-steps button { flex: 1; height: 36px; border-radius: 18px; background: #22232a; border: 1px solid var(--line); font-size: 13.5px; }
+.ac-seg button.on { background: #e6cfa22e; border-color: #e6cfa2; color: #f3efe4; }
+.ac-steps button.ok { color: #e6cfa2; }
+.ac-h { margin: 0; color: #928a7d; font-size: 13px; text-wrap: balance; }
+.ac-go { height: 44px; border-radius: 22px; background: #e6cfa2; color: #1b1813; font-weight: 600; font-size: 15px; }
+.ac-go[disabled] { opacity: .45; }
