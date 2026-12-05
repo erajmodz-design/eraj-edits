@@ -2278,6 +2278,18 @@ function countTo(el, to, unit) {
 
 /* curve view inside the screen: types, presets, Bézier graph, segment name with ‹ › */
 const nearT = (a, b) => Math.abs(a - b) < 0.5 / project.fps;
+/* owner 2026-12-05 «ключи есть, а пишет нужны»: keys set with the STAR live in item.bk, the section curve only read item.kf.
+   When the section has no two keys of its own but the star has, those star keys become the section's keys (same values). */
+function starToSection(item, tool) {
+  const props = toolKeys(tool, item);
+  if (props.some((p) => item.kf?.[p]?.length >= 2)) return true;
+  const got = props.filter((p) => item.bk?.[p]?.length >= 2);
+  if (!got.length) return false;
+  item.kf ??= {};
+  for (const p of got) { item.kf[p] = item.bk[p].map((k) => ({ ...k })); delete item.bk[p]; }
+  if (item.bk && !Object.keys(item.bk).length) delete item.bk;
+  commit(); return true;
+}
 function tfSeg() {
   const props = toolKeys(tfTool).filter((p) => tfItem.kf?.[p]?.length >= 2);
   if (!props.length) return null;
@@ -2554,7 +2566,7 @@ function setupTransformPanel() {
       return menu.classList.toggle("hidden");
     }
     if (v === "curves") {
-      if (!tfCurve && !tfSeg()) return needKeysDialog();   // like Alight Motion: a window instead of an empty graph
+      if (!tfCurve && !tfSeg() && !(starToSection(tfItem, tfTool) && tfSeg())) return needKeysDialog();   // like Alight Motion: a window instead of an empty graph
       tfCurve = !tfCurve; paintTransform._seg = null; return renderTransform();
     }
     if (v === "link") { tfLink = !tfLink; tfActive = "w"; return renderTransform(); }
@@ -2620,7 +2632,8 @@ const needKeysDialog = () => ui.dialog({ title: "Требуются ключев
 /** "Кривые" tool: needs two keys (Alight Motion asks the same), then opens the curve view of the transform screen. */
 function openCurvesTool(item) {
   pause();
-  const keyed = Object.keys(TF_TOOLS).filter((tool) => !TF_TOOLS[tool].rig).find((tool) => toolKeys.call(null, tool, item).some((p) => item.kf?.[p]?.length >= 2));
+  const keyed = Object.keys(TF_TOOLS).filter((tool) => !TF_TOOLS[tool].rig).find((tool) => toolKeys.call(null, tool, item).some((p) => item.kf?.[p]?.length >= 2))
+    || Object.keys(TF_TOOLS).filter((tool) => !TF_TOOLS[tool].rig).find((tool) => starToSection(item, tool));
   if (!keyed) return needKeysDialog();
   tfTool = keyed;
   openTransform(item);
