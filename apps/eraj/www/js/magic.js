@@ -9,7 +9,7 @@ export const MAGIC_APPEAR = [["now", "Сразу"], ["flash", "Вспышка"],
 /* Готовые шаблоны (owner 2026-12-05) from the reference reels watched with Gemini (docs: REFERENCE REELS 6, 8, 9):
    Akaza's red eyes with a trail and flicker, the red->neon-blue technique glow, the white flash on the drop, a demon haze. */
 export const MAGIC_PRESETS = [
-  ["speed", "Спидфорс", { type: "trail", color: "#3d7bff", amt: 130, size: 10, fill: 25, tlen: 7, tgap: 3, appear: "now", flicker: false, pulse: false }],
+  ["speed", "Спидфорс", { type: "trail", color: "#3d7bff", amt: 130, size: 10, fill: 25, tlen: 7, tgap: 3, bolt: 4, appear: "now", flicker: false, pulse: false }],
   ["akaza", "Красный демон", { type: "trail", color: "#ff1f3d", amt: 110, size: 12, fill: 75, appear: "flash", flicker: true, pulse: false }],
   ["neon", "Неон-синий", { type: "even", color: "#3df5ff", amt: 120, size: 16, fill: 85, appear: "grow", flicker: false, pulse: true }],
   ["flash", "Белый удар", { type: "rays", color: "#ffffff", amt: 150, size: 12, fill: 40, appear: "flash", flicker: false, pulse: false }],
@@ -66,6 +66,41 @@ function centre(m) {   // where the zone is (for rays): mean of the mask on a 48
   if (typeof ImageBitmap !== "undefined" && m instanceof ImageBitmap) centres.set(m, r); return r;
 }
 
+/* Молнии по контуру (owner 2026-12-05, runner reel «+ молнии по контуру героя»): short jagged bolts jump out of the
+   zone's edge, a new set every 2 frames; coloured body + white core, branches. */
+const edgeCache = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+function edgePts(m) {
+  let r = edgeCache && typeof m === "object" && !(m instanceof HTMLCanvasElement) ? edgeCache.get(m) : null; if (r) return r;
+  const gw = 96, gh = Math.max(8, Math.round((96 * m.height) / m.width)), [, x] = cv(10, gw, gh); x.drawImage(m, 0, 0, gw, gh);
+  const d = x.getImageData(0, 0, gw, gh).data, on = (i, j) => i >= 0 && j >= 0 && i < gw && j < gh && d[(j * gw + i) * 4 + 3] > 110;
+  const pts = []; let sx = 0, sy = 0, n = 0;
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) if (on(i, j)) { sx += i; sy += j; n++; if (!on(i - 1, j) || !on(i + 1, j) || !on(i, j - 1) || !on(i, j + 1)) pts.push([(i + 0.5) / gw, (j + 0.5) / gh]); }
+  r = { pts, c: n ? [(sx / n + 0.5) / gw, (sy / n + 0.5) / gh] : [0.5, 0.5] };
+  if (edgeCache && typeof ImageBitmap !== "undefined" && m instanceof ImageBitmap) edgeCache.set(m, r);
+  return r;
+}
+function bolts(m, count, col, sz, local) {
+  const W = m.width, H = m.height, [R, r] = cv(11, W, H), E = edgePts(m);
+  if (!E.pts.length) return [R];
+  let seed = Math.floor((local || 0) * 15) * 9301 + 49297;
+  const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  r.lineCap = r.lineJoin = "round";
+  const bolt = (x, y, ang, L, depth) => {
+    const segs = 7, P = [[x, y]];
+    for (let k = 1; k <= segs; k++) { const t = k / segs, j = (rnd() - 0.5) * L * 0.32 * (k < segs ? 1 : 0.3); P.push([x + Math.cos(ang) * L * t - Math.sin(ang) * j, y + Math.sin(ang) * L * t + Math.cos(ang) * j]); }
+    for (const [w, c] of [[Math.max(2, sz * 0.42), col], [Math.max(1, sz * 0.13), "#ffffff"]]) {
+      r.strokeStyle = c; r.lineWidth = w * (depth ? 0.6 : 1); r.beginPath(); P.forEach(([a, b], i) => (i ? r.lineTo(a, b) : r.moveTo(a, b))); r.stroke();
+    }
+    if (depth < 1 && rnd() < 0.55) { const q = P[2 + Math.floor(rnd() * 3)]; bolt(q[0], q[1], ang + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.5), L * 0.5, depth + 1); }
+  };
+  for (let i = 0; i < count; i++) {
+    const [u, v] = E.pts[Math.floor(rnd() * E.pts.length)], x = u * W, y = v * H;
+    const out = Math.atan2(v - E.c[1], (u - E.c[0]) * (W / H) || 1e-6);
+    bolt(x, y, out + (rnd() - 0.5) * 1.2, (0.05 + rnd() * 0.07) * Math.max(W, H) + sz * 2, 0);
+  }
+  return [R];
+}
+
 /** Draws the magic of layer `mg` for source second `s` into ctx `c`, centred on 0,0 over a bw x bh picture box. */
 export function drawMagic(c, mg, s, local, bw, bh, over = null) {
   const lvl = magicLevel(mg, local);
@@ -94,7 +129,10 @@ export function drawMagic(c, mg, s, local, bw, bh, over = null) {
         const f = 1 - (i - 0.5) / (n + 0.5), T = tint(p, col, 3);
         blurred(T, sz * (0.4 + (i / n) * 0.9), 0.35 * f); blurred(T, 0, 0.7 * f);   // crisp copy on top of its glow: copies read apart
       }
-      blurred(A, sz, 0.9); blurred(A, sz * 0.3, 0.8); break;
+      blurred(A, sz, 0.9); blurred(A, sz * 0.3, 0.8);
+      const nb = Math.round(Math.max(0, Math.min(12, mg.bolt ?? 0)));
+      if (nb) { const [R] = bolts(m, nb, col, sz, local); blurred(R, sz * 0.7, 0.9); blurred(R, 0, 1); }
+      break;
     }
     case "rays": {   // streaks flying out from the zone's middle
       const rk = mg.obj ? 0.025 : 0.09; for (let i = 1; i <= 14; i++) blurred(A, sz * 0.3, (mg.obj ? 0.3 : 0.5) * (1 - i / 15), 0, 0, 1 + i * rk * (sz / 10));
