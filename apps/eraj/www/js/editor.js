@@ -7243,7 +7243,7 @@ function openMagicWin(l) {
     if (magicTab === "glow") return `<div class="mw-body cut">${list()}${tabs()}
       <div class="mw-ch mw-scroll">${MAGIC_TYPES.map(([k, n]) => `<button data-mgy="${k}">${n}</button>`).join("")}</div>
       <div class="mw-sw">${MAGIC_COLORS.map((c) => `<button data-mgc="${c}" style="background:${c}" aria-label="Цвет"></button>`).join("")}<label class="mw-pick" aria-label="Свой цвет"><input type="color" data-mgcc></label></div>
-      ${[["amt", "Сила", 0, 200], ["size", "Размер", 1, 40], ["fill", "Заливка", 0, 100]].map(([k, n, a, b]) => `<div class="cut-soft"><span>${n}</span><input type="range" class="range" data-mgr="${k}" min="${a}" max="${b}" step="1"><em data-mgv="${k}"></em></div>`).join("")}</div>`;
+      ${[["amt", "Сила", 0, 200], ["size", "Размер", 1, 40], ["fill", "Заливка", 0, 100], ...(M()?.type === "trail" ? [["tlen", "Длина", 2, 16], ["tgap", "Шаг", 1, 6]] : [])].map(([k, n, a, b]) => `<div class="cut-soft"><span>${n}</span><input type="range" class="range" data-mgr="${k}" min="${a}" max="${b}" step="1"><em data-mgv="${k}"></em></div>`).join("")}</div>`;
     if (magicTab === "appear") return `<div class="mw-body cut">${list()}${tabs()}
       <div class="mw-ch">${MAGIC_APPEAR.map(([k, n]) => `<button data-mga="${k}">${n}</button>`).join("")}</div>
       <div class="mw-ch"><button data-mg="flicker">Мерцание</button><button data-mg="pulse">Пульс</button><button data-mg="t0">Старт с линии</button></div>
@@ -7476,7 +7476,7 @@ function openMagicWin(l) {
       const md = e.target.closest("[data-mgm]")?.dataset.mgm;
       if (md) { tap.mode = md; return true; }
       const m = M();
-      const ty = e.target.closest("[data-mgy]")?.dataset.mgy; if (ty && m) { m.type = ty; draw(); return true; }
+      const ty = e.target.closest("[data-mgy]")?.dataset.mgy; if (ty && m) { const was = m.type; m.type = ty; draw(); if ((was === "trail") !== (ty === "trail")) { rebuild(); return false; } return true; }   // Длина/Шаг show only for Шлейф
       const co = e.target.closest("[data-mgc]")?.dataset.mgc; if (co && m) { m.color = co; draw(); return true; }
       const ap = e.target.closest("[data-mga]")?.dataset.mga; if (ap && m) { m.appear = ap; draw(); return true; }
       const pr = e.target.closest("[data-mgp]")?.dataset.mgp;
