@@ -17,7 +17,7 @@ import { isNative, Media, Gallery, App, Proxy, Filesystem, Share } from "./nativ
 import { reverseMedia } from "./reverse.js";
 import { velFrames, forgetVelMedia } from "./mbframes.js";
 import { flowBlur, flowLive } from "./flowblur.js";
-import { TRANSITIONS, TR_CATS, trById, trOf, myTr, myClean, MY_DEF, trStateOf, drawTr, trWarm, trSnap } from "./transitions.js";
+import { TRANSITIONS, TR_CATS, trById, trOf, myTr, myClean, MY_DEF, trStateOf, drawTr, trWarm, trSnap, TRS_ST, TRS_MID, TRS_EN } from "./transitions.js";
 import { FX_KINDS, FX_ORDER, FX_SOON, newFxLayer, applyFx, fxDefaults } from "./fxlayers.js";
 import { bfxOn, bfxRender, bfxWarm, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset, SCH_START, SCH_MID, SCH_END, SCH_DEF, schemeKeys, schemeEase, schemeName } from "./blurfx.js";
 import { BEAT_MODES, BEAT_ACTS, beatsFromUrl, pickBeats, projectBeats, rulerBeats, applyBeatLayer } from "./beats.js";
@@ -6507,6 +6507,7 @@ async function openTrWin(b) {
       <div class="fx-tags tr-cats"><button data-trc="my">★ Мои</button>${TR_CATS.map(([k, n]) => `<button data-trc="${k}">${n}</button>`).join("")}</div>
       <div class="bfx-tiles fx-tiles tr-tiles">${stripHtml()}</div>
       <div id="tr-my"></div>
+      <div class="mw-ch tr-sch" id="tr-sch"></div>
       <div class="tr-row"><div class="mw-ch tr-durs">${DURS.map((d) => `<button data-trd="${d}">${String(d).replace(".", ",")} с</button>`).join("")}</div>
         <button class="tr-all" data-trall="1">Ко всем стыкам</button><button class="tr-all tr-save" data-trsave="1">★ В Мои</button></div>
       <p class="mk-hint" id="tr-hint"></p></div>`,
@@ -6519,6 +6520,10 @@ async function openTrWin(b) {
       body.querySelector(".tr-save").classList.toggle("hidden", !mine);
       body.querySelector("[data-trnew]")?.classList.toggle("on", mine);
       const box = body.querySelector("#tr-my"), mh = myHtml(); if (box.dataset.h !== mh) { box.innerHTML = mh; box.dataset.h = mh; reH(); }
+      const sc = body.querySelector("#tr-sch"), S = b.tr?.sch || {}, gl = !!trOf(b.tr)?.gl;
+      const grp = (k, list, def, lab) => { const v = S[k] || def, n = (list.find((x) => x[0] === v) || list[1])[1]; return `<button data-trsch="${k}" class="${v !== def ? "on" : ""}"><em>${lab}</em>${n}</button>`; };
+      const sh = !b.tr ? "" : grp("st", TRS_ST, "norm", "Старт") + (gl ? "" : grp("mid", TRS_MID, "norm", "Середина")) + grp("en", TRS_EN, "spring", "Конец");
+      if (sc.dataset.h !== sh) { const sl = sc.scrollLeft; sc.innerHTML = sh; sc.dataset.h = sh; sc.scrollLeft = sl; sc.classList.toggle("hidden", !sh); reH(); }
       const tr = trOf(b.tr);
       body.querySelector("#tr-hint").textContent = trCat === "my" && !mine ? "«＋ Свой» — собери переход из частей. ★ — твои сохранённые" : tr ? tr.why : "Выбери переход: он проиграется на картинке";
     },
@@ -6532,6 +6537,9 @@ async function openTrWin(b) {
       if (e.target.closest("[data-trnew]")) { if (b.tr?.id !== "my") b.tr = { id: "my", dur: b.tr?.dur ?? 0.4, c: { ...MY_DEF } }; renderTimeline(); playIt(); return true; }
       const my = e.target.closest("[data-trmy]");
       if (my) { const x = myTrList()[+my.dataset.trmy]; if (x) { b.tr = { id: "my", dur: x.dur, c: { ...x.c } }; renderTimeline(); playIt(); } return true; }
+      const sch = e.target.closest("[data-trsch]");
+      if (sch && b.tr) { const k = sch.dataset.trsch, L = { st: TRS_ST, mid: TRS_MID, en: TRS_EN }[k], d = { st: "norm", mid: "norm", en: "spring" }[k];
+        const i = L.findIndex((x) => x[0] === (b.tr.sch?.[k] || d)); b.tr.sch = { ...(b.tr.sch || {}), [k]: L[(i + 1) % L.length][0] }; playIt(); return true; }
       const tt = e.target.closest("[data-trtab]"); if (tt) { myTrTab = tt.dataset.trtab; return true; }
       const ts = e.target.closest("[data-trset]");
       if (ts && b.tr?.id === "my") { const [k, v] = ts.dataset.trset.split(":"); b.tr.c = myClean({ ...b.tr.c, [k]: k === "amt" ? +v : v }); reStrip(); playIt(); return true; }
@@ -6546,7 +6554,7 @@ async function openTrWin(b) {
         return false;
       }
       const p = e.target.closest("[data-trp]");
-      if (p) { b.tr = { id: p.dataset.trp, dur: trById(p.dataset.trp)?.dur ?? (b.tr && !trById(b.tr.id)?.dur ? b.tr.dur : 0.4) }; renderTimeline(); playIt(); return true; }
+      if (p) { const keep = b.tr?.sch; b.tr = { id: p.dataset.trp, dur: trById(p.dataset.trp)?.dur ?? (b.tr && !trById(b.tr.id)?.dur ? b.tr.dur : 0.4), ...(keep ? { sch: keep } : {}) }; renderTimeline(); playIt(); return true; }
       const d = e.target.closest("[data-trd]");
       if (d) { if (!b.tr) b.tr = { id: "zhit", dur: 0.4 }; b.tr.dur = +d.dataset.trd; playIt(); return true; }
       if (e.target.closest("[data-trall]") && b.tr) {

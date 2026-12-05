@@ -188,3 +188,9 @@
 .mg-symbtn { flex: 1; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border-radius: 14px; background: #0e0f12; border: 1px solid #ffffff1a; color: #f3efe4; text-align: left; }
 .mg-symbtn b { font: 700 20px Roboto, sans-serif; }
 .mg-symbtn span { font: 13px Roboto, sans-serif; color: #928a7d; }
+.tr-sch { padding-top: 0; padding-bottom: 0; gap: 5px; align-items: center; }
+.tr-sch button { flex: 0 0 auto; padding: 0 11px; }
+.tr-sch .mw-l { font-size: 12px; color: #928a7d; flex: 0 0 auto; }
+.tr-sch .sch-sep { flex: 0 0 1px; height: 18px; background: #ffffff1f; margin: 0 4px; }
+.tr-sch button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 40px; line-height: 1.1; font-size: 12.5px; }
+.tr-sch button em { font-style: normal; font-size: 10px; opacity: .65; }

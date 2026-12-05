@@ -307,23 +307,30 @@ export const trOf = (t) => (!t ? null : t.id === "my" ? myTr(t.c) : trById(t.id)
 const A_PART = 0.35;   // of the length: 0.4 s = 0.14 s leaving + 0.26 s landing
 
 /** Which half of which transition this layer is in at time t: { tr, side, u, du } or null. */
+/* Схема на стыке (owner 2026-12-05 «да нужен»: «резкий старт, размытие середина, плавно конец»): tr.sch = { st, mid, en }.
+   Старт = how long/soft the piece before leaves, Середина = how strong the speed blur at the cut, Конец = how the next lands. */
+export const TRS_ST = [["sharp", "Резкий"], ["norm", "Обычный"], ["smooth", "Плавный"]];
+export const TRS_MID = [["none", "Без блюра"], ["norm", "Блюр"], ["strong", "Сильный блюр"]];
+export const TRS_EN = [["sharp", "Резко"], ["spring", "Пружина"], ["smooth", "Плавно"]];
+const K_ST = { sharp: 0.6, norm: 1, smooth: 1.5 }, K_EN = { sharp: 0.6, spring: 1, smooth: 1.7 }, K_MID = { none: 0, norm: 1, strong: 1.9 };
+const schOf = (tr) => ({ st: K_ST[tr?.sch?.st] ? tr.sch.st : "norm", mid: K_MID[tr?.sch?.mid] != null ? tr.sch.mid : "norm", en: K_EN[tr?.sch?.en] ? tr.sch.en : "spring" });
 export function trStateOf(l, t, layers, fps) {
   const near = 1.5 / fps;
   if (l.tr && trOf(l.tr)) {   // B: arrives
     // tiny pieces (owner 2026-12-04, auto-cut on beats): a 0.4 s transition on a 0.12 s piece ran on EVERY frame and lagged;
     // each half may take at most 35 % of its piece, so 30 % of every piece is plain
-    const half = Math.min(l.tr.dur * (1 - (trOf(l.tr).ap ?? A_PART)), l.duration * 0.35);
+    const S = schOf(l.tr), half = Math.min(l.tr.dur * (1 - (trOf(l.tr).ap ?? A_PART)) * K_EN[S.en], l.duration * 0.35);
     const k = t - l.start;
-    if (k >= 0 && k < half) return { tr: trOf(l.tr), side: "in", u: k / half, du: 1 / (fps * half), key: l.id };
+    if (k >= 0 && k < half) { const u = k / half; return { tr: trOf(l.tr), side: "in", u: S.en === "smooth" ? 1 - (1 - u) ** 1.6 * (1 + 0.6 * u) : u, du: 1 / (fps * half), key: l.id, blurK: K_MID[S.mid] }; }
   }
   const end = l.start + l.duration;
   if (t <= end && t > end - 3) {   // A: leaves, if the piece right after it on its row has a transition
     const lane = l.lane || l.id;
     const b = layers.find((x) => x !== l && x.tr && Math.abs(x.start - end) < near && (x.lane || x.id) === lane && trOf(x.tr));
     if (b) {
-      const half = Math.min(b.tr.dur * (trOf(b.tr).ap ?? A_PART), l.duration * 0.35);
+      const S = schOf(b.tr), half = Math.min(b.tr.dur * (trOf(b.tr).ap ?? A_PART) * K_ST[S.st], l.duration * 0.35);
       const k = end - t;
-      if (k < half) return { tr: trOf(b.tr), side: "out", u: 1 - k / half, du: 1 / (fps * half), key: b.id };
+      if (k < half) { const u = 1 - k / half; return { tr: trOf(b.tr), side: "out", u: S.st === "smooth" ? smooth(u) : u, du: 1 / (fps * half), key: b.id, blurK: K_MID[S.mid] }; }
     }
   }
   return null;
@@ -428,6 +435,10 @@ export function drawTr(ctx, pic, st, lite) {
   const uP = st.side === "out" ? Math.max(0, u - du) : Math.min(1, u + du);
   const L = st.tr.f(u, st.side, frOf(u)), P = st.tr.f(uP, st.side, frOf(uP));   // B: compare with the next frame (its first frame had no "before")
   L.blur = speedBlur(L, P);
+  if (st.blurK != null && st.blurK !== 1) {   // Схема: Середина
+    if (!st.blurK) { L.blur = null; L.shutter = 0; }
+    else if (L.blur) { L.blur.amt = Math.min(100, L.blur.amt * st.blurK); L.blur.dist *= st.blurK; if (L.shutter) L.shutter *= st.blurK; }
+  }
   if (L.sh) {   // shake: strongest at the cut, dies away from it
     const w = st.side === "out" ? 1 - u : u;
     L.tx = (L.tx || 0) + shake(w, L.sh, 1); L.ty = (L.ty || 0) + shake(w, L.sh, 2); L.rot = (L.rot || 0) + shake(w, L.sh * 60, 3);
