@@ -1338,7 +1338,7 @@ function updateSelBar() {
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
       ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"], ["bop", "beat", "Голова", layer.bop?.on ? "on" : ""],
-      ["bgcut", "bgcut", "Вырезать героя", layer.cut?.n ? "on" : ""], ["chroma", "chroma", "Хромакей", layer.efx?.some((e) => e.id === "ckey") ? "on" : ""], ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
+      ["bgcut", "bgcut", "Удалить фон", layer.cut?.n ? "on" : ""], ["chroma", "chroma", "Хромакей", layer.efx?.some((e) => e.id === "ckey") ? "on" : ""], ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
       SOON("stab", "stab", "Стабилизация"), ...(v ? [["twixtor", "speed", "Twixtor", layer.twx?.on ? "on" : ""]] : []), v ? ["track", "track", "Захват объекта", layer.trk?.s?.length ? "on" : ""] : ["track", "track", "Захват объекта"],
       ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
       ...(v ? [["autosubs", "autosubs", "Автосубтитры"]] : [])];
@@ -6340,7 +6340,7 @@ function openEfxWin(it, start) {
         <span class="efx-nm"><b>${escapeHtml(EFFECTS[e.id]?.name || e.id)}</b><span>${escapeHtml(efxSum(e))}</span></span>
         <button class="efx-eye" data-eye="${e.uid}" aria-label="Вкл/выкл"><svg viewBox="0 0 24 24">${e.on === false ? '<path d="M3 3l18 18M10.6 6.2A9.6 9.6 0 0 1 12 6c5 0 9 6 9 6a15 15 0 0 1-2.6 3.2M6.2 7.6C4.2 9.2 3 12 3 12s4 6 9 6a8.6 8.6 0 0 0 3.6-.8"/>' : '<path d="M2.5 12S6.5 5.5 12 5.5 21.5 12 21.5 12 17.5 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>'}</svg></button>
         <span class="efx-go">›</span></div>`).join("")}</div>
-      ${it.efx.length ? "" : `<p class="efx-empty">Эффекты складываются стопкой: верхний применяется первым</p>`}
+      
       <button class="efx-add" data-ef="cat">＋ Добавить эффект</button>`;
   // Alight-style browser (owner 2026-12-05, his screenshot of Alight's «Браузер эффектов»): search, recent effects,
   // big category cards with a preview picture; a category = a list where every effect says in one line what it does
@@ -6737,7 +6737,7 @@ function openMBlurWin(it) {
           + `<div class="mw-ch mw-scroll bfx-len"><em>Длина</em>${[0.25, 0.4, 0.6, 1, 1.5].map((v) => `<button data-bpl="${v}" class="${L === v ? "on" : ""}">${String(v).replace(".", ",")} с</button>`).join("")}<button data-bpl="auto" class="${plen == null ? "on" : ""}">Как в шаблоне</button></div>`;
         requestAnimationFrame(() => thumbsOf(ctl));
       }
-      b.querySelector("#mb-hint").textContent = allPre().find((p) => p.id === lastPre)?.why || "Нажми шаблон: он поставит ключи силы с кривой от линии. Потом их можно двигать";
+      b.querySelector("#mb-hint").textContent = allPre().find((p) => p.id === lastPre)?.why || "Шаблон ставит ключи от линии.";
       return;
     }
     if (tab === "sch") {   // Схема: старт / середина / конец (owner 2026-12-05)
@@ -7053,7 +7053,6 @@ function openCutWin(l) {
       <div class="mw-ch"><button data-tm="1">+ Герой</button><button data-tm="0">− Не герой</button><button data-cu="undo">Отменить</button></div>
       <button class="cut-go" data-cu="follow"><b>${v ? "Вести по видео" : "Готово"}</b><em id="cut-est">${v ? estimate(1.6) : ""}</em></button></div>`;
     if (!l.cut?.n) return `<div class="mw-body cut">
-      <p class="cut-h">ИИ уберёт фон и оставит героя. Работает без интернета.</p>
       ${v ? `<div class="mw-ch">${CUT_FPS.map(([f, n]) => `<button data-cf="${f}">${n}</button>`).join("")}</div>` : ""}
       <div class="cut-two"><button class="cut-go" data-cu="tap"><b>Тапнуть по герою</b><em>любой</em></button><button class="cut-alt" data-cu="go"><b>Авто</b><em>аниме</em></button></div></div>`;
     const lost = l.cut.lostAt != null;
@@ -7189,7 +7188,7 @@ function openCutWin(l) {
     run = null; if (sheetIs()) rebuild(); draw();
   };
   openMkWindow(l, {
-    title: "Вырезать героя",
+    title: "Удалить фон",
     html: html(),
     paint,
     onClose: () => { tap = null; tapForget(); ov.classList.add("hidden"); if (run) run.stop = true; },
@@ -7287,7 +7286,7 @@ function openMagicWin(l) {
       <p class="cut-h">Свечение вокруг всего объекта: другой цвет, контур, лучи, дымка.</p>
       <button class="cut-go" data-mg="obj"><b>Добавить свечение</b><em>на весь объект</em></button></div>`;
     if (!M()?.n) return `<div class="mw-body cut">${magicList(l).length ? list() : ""}
-      <p class="cut-h">${magicList(l).length ? "Новое свечение: выбери зону — другой глаз, руки, оружие." : "Светящиеся глаза и магия: тапни по глазам, ИИ выделит их и поведёт по видео."}</p>
+      <p class="cut-h">${magicList(l).length ? "Новое свечение: выбери зону." : "Тапни по зоне — ИИ поведёт её по видео."}</p>
       <button class="cut-go" data-mg="tap"><b>Тапнуть по глазам</b><em>или любой зоне</em></button>
       <div class="mw-ch"><button data-mg="box">Клетки</button><button data-mg="pen">Перо</button><button data-mg="body">Весь герой</button><button data-mg="obj">Весь кадр</button></div></div>`;
     const m = M();
@@ -7683,7 +7682,7 @@ function openBopWin(l) {
     const val = { amt: B.amt, r: Math.round(B.r * 100), body: B.body };
     for (const k of ["amt", "r", "body"]) { const r = b.querySelector(`[data-bp="${k}"]`); if (r) { r.value = val[k]; rangeP(r); b.querySelector(`#bp-${k}`).textContent = k === "amt" ? `${val[k]}°` : `${val[k]}`; } }
     const n = projectBeats(project.layers).filter((x) => x >= l.start && x <= l.start + l.duration).length;
-    b.querySelector(".bp-h").textContent = n ? `${n} битов на этом куске. Тяни точку на шею.` : "Меток бита нет: пока 120 BPM. Поставь «Биты» на музыке. Тяни точку на шею.";
+    b.querySelector(".bp-h").textContent = n ? `${n} битов на этом куске. Тяни точку на шею.` : "Битов нет — пока 120 BPM.";
   };
   openMkWindow(l, {
     title: "Голова",
