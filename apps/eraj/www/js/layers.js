@@ -3,7 +3,7 @@ import { render3D } from "./three3d.js";
 import { drawShape } from "./shapes.js";
 import { animState, loopState } from "./anim.js";
 import { drawFit } from "./timeline.js";
-import { transformAt, layerAt, maskList, getProp, scaleKey, srcTime } from "./keyframes.js";
+import { transformAt, layerAt, maskList, magicList, getProp, scaleKey, srcTime } from "./keyframes.js";
 import { applyCut } from "./segment.js";
 import { drawMagic } from "./magic.js";
 import { drawRigged } from "./rig.js";
@@ -466,7 +466,7 @@ export function drawLayer(ctx, l, W, H, t, source) {
       if (!pic) { /* mask still loading */ }
       else if (l.rig) drawRigged(c, pic, box.w, box.h, l, t - l.start);   // Кости: the picture bends with its skeleton
       else c.drawImage(pic, -box.w / 2, -box.h / 2, box.w, box.h);
-      if (l.magic?.n) { c.filter = "none"; drawMagic(c, l.magic, l.magic.fps ? srcTime(l, t - l.start) : 0, t - l.start, box.w, box.h); }   // Колдовать
+      for (const mg of magicList(l)) if (mg.n) { c.filter = "none"; drawMagic(c, mg, mg.fps ? srcTime(l, t - l.start) : 0, t - l.start, box.w, box.h); }   // Колдовать (several glows)
     }
     c.filter = "none";
    };

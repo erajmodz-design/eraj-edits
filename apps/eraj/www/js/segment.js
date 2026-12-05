@@ -264,8 +264,17 @@ export async function tapMask(taps) {
 }
 export function tapForget() { tapFrame = null; }
 const union = (a, b) => { if (!a) return b; for (let i = 0; i < a.m.length; i++) if (b.m[i] > a.m[i]) a.m[i] = b.m[i]; return a; };
-/** several zones (each its own taps, e.g. two eyes) -> one mask */
-export async function tapMaskMulti(objs) { let u = null; for (const o of objs) if (o.length) u = union(u, await tapMask(o)); return u; }
+/** Перо (owner 2026-12-05): a zone drawn by hand = polygon [[u,v]...] -> mask at w x h, no AI */
+function penMask(pts, w, h) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d");
+  x.fillStyle = "#fff"; x.beginPath(); pts.forEach(([u, v], i) => (i ? x.lineTo(u * w, v * h) : x.moveTo(u * w, v * h))); x.closePath(); x.fill();
+  const d = x.getImageData(0, 0, w, h).data, m = new Uint8Array(w * h);
+  for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3];
+  return { w, h, m };
+}
+const zoneOk = (o) => (o?.pen ? o.pen.length > 2 : o?.length);
+/** several zones (each its own taps, e.g. two eyes; a frame; a pen shape) -> one mask */
+export async function tapMaskMulti(objs) { let u = null; for (const o of objs) if (zoneOk(o)) u = union(u, o.pen ? penMask(o.pen, tapFrame.ow, tapFrame.oh) : await tapMask(o)); return u; }
 
 /* prompts from the last mask: its box and the point farthest from its edge (chamfer distance on a 64-wide grid) */
 function promptsOf(r, W, H) {
@@ -287,7 +296,7 @@ function promptsOf(r, W, H) {
  * Resolves { cut, lostAt (source second or null), stopped }.
  */
 export async function runTap(l, { a, b, t0, taps, objs = null, fps = 12, cut = null, onStep, stop, prefix = "t" }) {
-  objs = (objs || [taps]).filter((o) => o?.length);
+  objs = (objs || [taps]).filter(zoneOk);
   const multi = objs.length > 1;
   const e = await samEngine();
   const id = cut?.id || `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -313,7 +322,8 @@ export async function runTap(l, { a, b, t0, taps, objs = null, fps = 12, cut = n
         let u = null;
         for (let k = 0; k < objs.length; k++) {
           let r;
-          if (!lasts) r = await e.mask(objs[k].map(([uu, vv, lb]) => [uu * cv.width, vv * cv.height, lb]), ow, oh, false);
+          if (!lasts && objs[k].pen) r = penMask(objs[k].pen, ow, oh);
+          else if (!lasts) r = await e.mask(objs[k].map(([uu, vv, lb]) => [uu * cv.width, vv * cv.height, lb]), ow, oh, false);
           else {
             const pr = promptsOf(lasts[k], cv.width, cv.height);
             r = pr ? await e.mask(pr.pts, ow, oh, !multi) : null;

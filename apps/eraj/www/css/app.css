@@ -2468,3 +2468,14 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .ts-tabs button { height: 28px; }
 .ts-own { display: flex; flex-direction: column; gap: 8px; }
 .ts-sw .ts-none { background: #22232a; color: #b5ad9f; font-size: 12px; }
+/* Шаблоны с живым превью (Колдовать, Стиль текста) */
+.mg-tpls, .ts-tpls { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 4px; }
+.mg-tpls::-webkit-scrollbar, .ts-tpls::-webkit-scrollbar { display: none; }
+.mg-tpls button, .ts-tpls button { flex: 0 0 auto; width: 78px; display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 0; color: #b5ad9f; font-size: 10.5px; line-height: 1.15; text-align: center; text-wrap: balance; }
+.ts-tpls button { width: 104px; }
+.mg-tpls canvas, .ts-tpls canvas { width: 74px; height: 74px; border-radius: 12px; background: #17181d; border: 1.5px solid transparent; transition: border-color .15s, transform .15s; }
+.ts-tpls canvas { width: 100px; height: 54px; }
+.mg-tpls button.on canvas, .ts-tpls button.on canvas { border-color: #e6cfa2; }
+.mg-tpls button.on, .ts-tpls button.on { color: #f3efe4; }
+.mg-list button { font-size: 12px; }
+.mg-symrow input { font-size: 16px; }

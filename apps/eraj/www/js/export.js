@@ -456,7 +456,7 @@ async function render(p, o, onProgress) {
         if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
         if (l.type === "fx") { if (l.fx?.kind === "beat") applyBeatLayer(ctx, l, t, projectBeats(p.layers), p.fps || fps, p.background, getProp, false); else if (l.fx?.kind === "efx") applyEfxLayer(ctx, l, t - l.start, getProp, p.background, false); else applyFx(ctx, l, t - l.start, (k) => getProp(l, "fx." + k, t - l.start), fps, p.background, false); continue; }   // Эффект-слой
         if (l.cut?.on && l.cut.n) await cutReady(l.cut, l.cut.fps ? srcTime(l, t - l.start) : 0);
-        if (l.magic?.n) { const ms = l.magic.fps ? srcTime(l, t - l.start) : 0; for (let i = 0; i <= (l.magic.type === "trail" ? 5 : 0); i++) await cutReady(l.magic, ms - i / (l.magic.fps || 1)); }   // Колдовать   // Вырезать героя: this frame's mask in memory first
+        for (const mg of [l.magic, ...(l.magics || [])]) if (mg?.n) { const ms = mg.fps ? srcTime(l, t - l.start) : 0; for (let i = 0; i <= (mg.type === "trail" ? 5 : 0); i++) await cutReady(mg, ms - i / (mg.fps || 1)); }   // Колдовать   // Вырезать героя: this frame's mask in memory first
         const m = l.matte?.id && layers.find((x) => x.id === l.matte.id && x.id !== l.id);
         const sv = srcs.get(l.id);
         const fxA = bfxOn(l) ? getProp(l, "bfx.amt", t - l.start) : 0;   // Блюр-эффект: layer into its own picture, then one GPU pass

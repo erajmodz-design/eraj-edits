@@ -14,8 +14,12 @@ export const MAGIC_PRESETS = [
   ["flash", "Белый удар", { type: "rays", color: "#ffffff", amt: 150, size: 12, fill: 40, appear: "flash", flicker: false, pulse: false }],
   ["haze", "Тёмная дымка", { type: "haze", color: "#b84dff", amt: 100, size: 14, fill: 70, appear: "grow", flicker: true, pulse: false }],
   ["gold", "Золотой контур", { type: "edge", color: "#ffd23f", amt: 120, size: 10, fill: 30, appear: "flash", flicker: false, pulse: true }],
+  ["ice", "Ледяные лучи", { type: "rays", color: "#3df5ff", amt: 130, size: 14, fill: 60, appear: "grow", flicker: false, pulse: false }],
+  ["fire", "Огненный шлейф", { type: "trail", color: "#ff7a1a", amt: 120, size: 14, fill: 70, appear: "flash", flicker: true, pulse: false }],
+  ["toxic", "Ядовитый", { type: "haze", color: "#3dff7a", amt: 110, size: 16, fill: 65, appear: "grow", flicker: false, pulse: true }],
+  ["void", "Фиолетовая обводка", { type: "stroke", color: "#b84dff", amt: 130, size: 8, fill: 20, appear: "flash", flicker: false, pulse: false }],
+  ["white", "Белое сияние", { type: "even", color: "#ffffff", amt: 140, size: 20, fill: 90, appear: "now", flicker: false, pulse: true }],
 ];
-export const MAGIC_SYMBOLS = ["✦", "★", "⚡", "✚", "✕", "◆", "♥", "☠", "十", "◎"];
 export const SYM_MODES = [["", "Нет"], ["on", "Светится на зоне"], ["shape", "Зона = символ"]];
 export const magicDefaults = () => ({ type: "even", color: "#ff1f3d", amt: 90, size: 14, fill: 60, appear: "flash", t0: 0, flicker: false, pulse: false });
 
@@ -35,6 +39,14 @@ export function magicLevel(mg, local) {
 const pool = [];
 const cv = (i, w, h) => { let c = pool[i]; if (!c) c = pool[i] = document.createElement("canvas"); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const x = c.getContext("2d"); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = "source-over"; x.globalAlpha = 1; x.filter = "none"; x.clearRect(0, 0, w, h); return [c, x]; };
 function tint(m, color, i = 1) { const [c, x] = cv(i, m.width, m.height); x.drawImage(m, 0, 0); x.globalCompositeOperation = "source-in"; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height); return c; }
+/** where the zone is at source second s: [u0, v0, u1, v1] in parts of the picture, or null while the mask loads */
+export function magicZoneBox(mg, s) {
+  const m = cutMaskAt(mg, s); if (!m) return null;
+  const [, x] = cv(9, 64, 36); x.drawImage(m, 0, 0, 64, 36);
+  const d = x.getImageData(0, 0, 64, 36).data; let a = 64, b = 36, c = -1, e = -1;
+  for (let i = 0; i < 64 * 36; i++) if (d[i * 4 + 3] > 60) { const px = i % 64, py = Math.floor(i / 64); if (px < a) a = px; if (px > c) c = px; if (py < b) b = py; if (py > e) e = py; }
+  return c < 0 ? [0.4, 0.4, 0.6, 0.6] : [a / 64, b / 36, (c + 1) / 64, (e + 1) / 36];
+}
 const centres = new WeakMap();
 function centre(m) {   // where the zone is (for rays): mean of the mask on a 48x27 grid
   let r = m instanceof HTMLCanvasElement ? null : centres.get(m); if (r) return r;

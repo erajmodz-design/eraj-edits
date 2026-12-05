@@ -114,6 +114,10 @@ export function getProp(item, prop, local) {
   if (prop === "bfx.amt") return item.bfx?.amt ?? 60;     // Блюр-эффект: strength 0-100, keyable (templates = keys)
   if (prop.startsWith("fx.")) return item.fx?.[prop.slice(3)] ?? 0;   // Эффект-слой (fxlayers.js)
   if (prop.startsWith("e.")) { const [, u, k] = prop.split("."); return item.efx?.find((e) => e.uid === u)?.p?.[k] ?? 0; }   // Эффекты (effects.js)
+  const gp = magicProp(prop);
+  if (gp) return magicOf(item, gp[0])?.[gp[1]] ?? MG_DEF[gp[1]] ?? 0;
+  if (prop.startsWith("ts.")) return item.ts?.[prop.slice(3)] ?? TS_NUM[prop.slice(3)] ?? 0;
+  if (prop === "cut.soft") return item.cut?.soft ?? 0;
   const mp = maskProp(prop);
   if (mp) return cloneV(maskOf(item, mp[0])?.[mp[1]] ?? MASK_DEF[mp[1]] ?? 0);
   if (prop.startsWith("bone.")) return item.rig?.ang?.[prop.slice(5)] ?? 0;   // Кости: joint angle in degrees
@@ -127,6 +131,9 @@ const writePlain = (item, prop, value) => {
   else if (prop === "bfx.amt") { item.bfx ??= {}; item.bfx.amt = value; }
   else if (prop.startsWith("fx.")) { item.fx ??= {}; item.fx[prop.slice(3)] = value; }
   else if (prop.startsWith("e.")) { const [, u, k] = prop.split("."); const e = item.efx?.find((x) => x.uid === u); if (e) (e.p ??= {})[k] = value; }
+  else if (magicProp(prop)) { const [i, k] = magicProp(prop), m = magicOf(item, i); if (m) m[k] = value; }
+  else if (prop.startsWith("ts.")) { item.ts ??= {}; item.ts[prop.slice(3)] = value; }
+  else if (prop === "cut.soft") { if (item.cut) item.cut.soft = value; }
   else if (maskProp(prop)) { const [i, k] = maskProp(prop), m = maskOf(item, i); if (m) m[k] = cloneV(value); }
   else if (prop.startsWith("bone.")) { if (item.rig) (item.rig.ang ??= {})[prop.slice(5)] = value; }
   else holder(item)[prop] = value;
@@ -141,6 +148,16 @@ export const MASK_DEF = { x: 0, y: 0, w: 0.6, h: 0.6, rot: 0, feather: 0, round:
 export const maskList = (item) => (item?.mask ? [item.mask, ...(item.masks || [])] : []);
 export const maskOf = (item, i) => (i === 0 ? item?.mask : item?.masks?.[i - 1]);
 export const maskPre = (i) => (i ? `mask${i}.` : "mask.");
+/* Колдовать: several glows per object (owner 2026-12-05): item.magic = the first, item.magics = the rest; props "mg.amt", "mg1.amt" */
+export const magicList = (item) => (item?.magic ? [item.magic, ...(item.magics || [])] : []);
+export const magicOf = (item, i) => (i === 0 ? item?.magic : item?.magics?.[i - 1]);
+export const magicPre = (i) => (i ? `mg${i}.` : "mg.");
+export const MG_KEYS = ["amt", "size", "fill"];
+const MG_DEF = { amt: 90, size: 14, fill: 60 };
+export function magicProp(prop) { const r = /^mg(\d*)\.(\w+)$/.exec(prop); return r ? [r[1] ? Number(r[1]) : 0, r[2]] : null; }
+/* Свой стиль текста: its numbers ride keys too */
+export const TS_KEYS = ["sw", "sh", "gl", "ed"];
+const TS_NUM = { sw: 10, sh: 0, gl: 0, ed: 0 };
 export function maskProp(prop) { const r = /^mask(\d*)\.(\w+)$/.exec(prop); return r ? [r[1] ? Number(r[1]) : 0, r[2]] : null; }
 const maskKeyNames = (m) => (m.type === "pen" ? ["x", "y", "rot", "feather", "op", "exp", "pts"] : m.type === "layer" ? [] : MASK_KEYS);
 const efxKeyProps = (item) => (item.efx || []).flatMap((e) => Object.keys(e.p || {}).filter((k) => typeof e.p[k] === "number").map((k) => `e.${e.uid}.${k}`));
@@ -148,6 +165,9 @@ const baseKeyProps = (item) => item.type === "fx" ? [...Object.keys(item.fx || {
   ...maskList(item).flatMap((m, i) => maskKeyNames(m).map((k) => maskPre(i) + k)),   // the star = every section (owner 2026-12-01)
   ...((item.type === "media" && item.kind === "video") || item.type === "audio" ? ["volume"] : []),
   ...(item.mblur?.on ? ["mb.amt"] : []),
+  ...magicList(item).flatMap((m, i) => MG_KEYS.map((k) => magicPre(i) + k)),   // Колдовать
+  ...(item.type === "text" && item.style === "custom" ? TS_KEYS.map((k) => "ts." + k) : []),
+  ...(item.cut?.n ? ["cut.soft"] : []),
   ...(item.bfx?.on ? ["bfx.amt"] : []),
   ...efxKeyProps(item),   // Эффекты stack
   ...(item.rig ? item.rig.j.filter((j) => j.name).map((j) => "bone." + j.id) : []),
@@ -171,6 +191,10 @@ function keyedAt(l, local) {
   const has = (p) => l.kf?.[p]?.length || l.bk?.[p]?.length;
   if (ADJ_KEYS.some((k) => has("adj." + k))) out.adjust = { ...l.adjust, ...Object.fromEntries(ADJ_KEYS.map((k) => [k, getProp(l, "adj." + k, local)])) };   // keeps Кривые
   if (has("volume")) out.volume = getProp(l, "volume", local);
+  if (l.magic) { const bake = (m, i) => { const ks = MG_KEYS.filter((k) => has(magicPre(i) + k)); return ks.length ? { ...m, ...Object.fromEntries(ks.map((k) => [k, getProp(l, magicPre(i) + k, local)])) } : m; };
+    out.magic = bake(l.magic, 0); if (l.magics?.length) out.magics = l.magics.map((m, i) => bake(m, i + 1)); }
+  if (TS_KEYS.some((k) => has("ts." + k))) out.ts = { ...l.ts, ...Object.fromEntries(TS_KEYS.map((k) => [k, getProp(l, "ts." + k, local)])) };
+  if (l.cut && has("cut.soft")) out.cut = { ...l.cut, soft: getProp(l, "cut.soft", local) };
   if (l.mask) {
     const bake = (m, i) => { const ks = [...MASK_KEYS, "pts"].filter((k) => has(maskPre(i) + k)); return ks.length ? { ...m, ...Object.fromEntries(ks.map((k) => [k, getProp(l, maskPre(i) + k, local)])) } : m; };
     out.mask = bake(l.mask, 0);

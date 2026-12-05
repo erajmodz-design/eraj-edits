@@ -7,7 +7,7 @@ import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } f
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS, TEXT_LOOPS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
-import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt, maskList, maskOf, maskPre, removeMask, penPointsEdit, setTrackCtx, frameQuad, mediaBox } from "./keyframes.js";
+import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt, maskList, maskOf, maskPre, magicList, magicOf, magicPre, MG_KEYS, TS_KEYS, removeMask, penPointsEdit, setTrackCtx, frameQuad, mediaBox } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
 import { loadModel, modelInfo, modelParts, modelBones, modelClips, partPoints, onModelReady, VRM_REST } from "./model3d.js";
 import { putMedia } from "./media.js";
@@ -36,7 +36,7 @@ function bfxScratch(c) {
 const mbOpts = (l) => ({ max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, smooth: l.mblur.smooth ?? 2, protect: l.mblur.protect, thr: l.mblur.thr, rgb: l.mblur.rgb, edge: l.mblur.edge });
 const mbShow = { id: null, arrows: false, brush: false, hold: false };
 import { runCut, deleteCut, freeCutEngine, setCutRedraw, cutThumb, runTap, tapPrepare, tapMask, tapMaskMulti, tapForget, freeSam } from "./segment.js";
-import { MAGIC_TYPES, MAGIC_COLORS, MAGIC_APPEAR, MAGIC_PRESETS, MAGIC_SYMBOLS, SYM_MODES, magicDefaults } from "./magic.js";
+import { MAGIC_TYPES, MAGIC_COLORS, MAGIC_APPEAR, MAGIC_PRESETS, SYM_MODES, magicDefaults, magicZoneBox } from "./magic.js";
 import { lutLibrary, importCube, loadCube, forgetCube, setCubeReady } from "./luts.js";
 
 const $ = (s) => document.querySelector(s);
@@ -3872,7 +3872,7 @@ function open3DPicker(layer) {
 
 /* Стиль текста: compact window over the timeline (owner 2026-12-04, «панель не должна заполнять весь экран»):
    the picture and the text's row stay visible, only as tall as its content. */
-let tsTab = "style", tsProp = "f";
+let tsTab = "tpl", tsProp = "f";
 const TS_PRESETS_KEY = "eframe.textPresets";
 const tsPresets = () => { try { const v = JSON.parse(localStorage.getItem(TS_PRESETS_KEY) || "[]"); return Array.isArray(v) ? v.filter((x) => x && typeof x.id === "string" && typeof x.ts === "object").slice(0, 30) : []; } catch { return []; } };
 const TS_PROPS = [["f", "Заливка", "f", null], ["f2", "Градиент", "f2", null], ["sw", "Обводка", "sc", 40], ["sh", "Тень", "shc", 30], ["gl", "Свечение", "gc", 100], ["ed", "3D", "ec", 30]];
@@ -3880,35 +3880,37 @@ const TS_COLORS = ["#ffffff", "#000000", "#ff1f3d", "#ff7a1a", "#ffe600", "#3df5
 function openTextStyles(layer) {
   const chips = (k, list, cur) => `<div class="tarc">${list.map(([v, n]) => `<button data-ts="${k}:${v}" class="${cur(v) ? "on" : ""}">${n}</button>`).join("")}</div>`;
   const html = () => {
-    const tabs = `<div class="mw-ch ts-tabs">${[["style", "Стиль"], ["font", "Шрифт"], ["form", "Форма"]].map(([k, n]) => `<button data-tst="${k}" class="${tsTab === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
+    const tabs = `<div class="mw-ch ts-tabs">${[["tpl", "Шаблоны"], ["style", "Свой"], ["font", "Шрифт"], ["form", "Форма"]].map(([k, n]) => `<button data-tst="${k}" class="${tsTab === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
     if (tsTab === "font") return `<div class="ts-win">${tabs}<div class="tf-fonts ts-fonts"></div></div>`;
     if (tsTab === "form") return `<div class="ts-win">${tabs}<div class="ts-l">По кругу</div><div class="ts-arc"></div>
       <div class="ts-l">Вращение</div><div class="ts-spin"></div><div class="ts-l">Добавить</div><div class="tarc ts-extra"></div></div>`;
-    return `<div class="ts-win">${tabs}<div class="tarc ts-styles"></div>${layer.style === "custom" ? `<div class="ts-own">
+    if (tsTab === "tpl") return `<div class="ts-win">${tabs}<div class="ts-tpls"></div></div>`;
+    return `<div class="ts-win">${tabs}${layer.style === "custom" ? `<div class="ts-own">
       <div class="tarc ts-props"></div><div class="mw-sw ts-sw"></div>
       <div class="cut-soft ts-amt"><span id="ts-amt-l"></span><input type="range" class="range" id="ts-amt" min="0" max="40" step="1"><em id="ts-amt-v"></em></div>
-      <div class="mw-ch"><button data-ts="save:1">Сохранить как пресет</button><button data-ts="delp:1" class="ts-delp">Удалить пресет</button></div></div>` : ""}</div>`;
+</div>` : ""}</div>`;
   };
   const rebuild = () => { const b = $("#pick-body"), h = b.querySelector(".fx-head"); b.querySelectorAll(":scope > :not(.fx-head)").forEach((n) => n.remove()); h.insertAdjacentHTML("afterend", html()); paint(b);
     requestAnimationFrame(() => { const h2 = $("#sheet-pick .sheet")?.offsetHeight; if (h2) { $("#screen-editor").style.setProperty("--mk-h", `${h2}px`); fitStage(); renderTimeline(); } }); };
   const ts = () => ({ ...TS_DEFAULT, ...(layer.ts || {}) });
   const presetOn = () => tsPresets().find((p) => layer.style === "custom" && JSON.stringify({ ...TS_DEFAULT, ...p.ts }) === JSON.stringify(ts()) && (p.font || "") === (layer.font || ""));
   const paint = (b) => {
-    const st = b.querySelector(".ts-styles");
-    if (st) { const keep = st.scrollLeft, on = presetOn();
-      st.innerHTML = TEXT_STYLES.map((s) => `<button data-ts="style:${s.id}" class="${layer.style === s.id && !(s.id === "custom" && on) ? "on" : ""}">${s.name}</button>`).join("")
-        + tsPresets().map((p) => `<button data-ts="preset:${escapeHtml(p.id)}" class="${on?.id === p.id ? "on" : ""}">★ ${escapeHtml(String(p.name || "Мой стиль")).slice(0, 18)}</button>`).join("");
-      st.scrollLeft = keep; }
+    const st = b.querySelector(".ts-tpls");
+    if (st) { const on = presetOn();
+      if (!st.children.length) { st.innerHTML = TEXT_STYLES.filter((s) => s.id !== "custom").map((s) => `<button data-ts="style:${s.id}"><canvas data-tsc="style:${s.id}" width="200" height="108"></canvas><span>${s.name}</span></button>`).join("")
+        + tsPresets().map((p) => `<button data-ts="preset:${escapeHtml(p.id)}"><canvas data-tsc="preset:${escapeHtml(p.id)}" width="200" height="108"></canvas><span>★ ${escapeHtml(String(p.name || "Мой стиль")).slice(0, 18)}</span></button>`).join("");
+        requestAnimationFrame(() => requestAnimationFrame(tiles)); }
+      st.querySelectorAll("button").forEach((x) => { const [k, v] = x.dataset.ts.split(/:(.*)/s); x.classList.toggle("on", k === "style" ? layer.style === v : on?.id === v); }); }
     const pr = b.querySelector(".ts-props");
     if (pr) {
       const t = ts();
-      pr.innerHTML = TS_PROPS.map(([k, n]) => `<button data-ts="prop:${k}" class="${tsProp === k ? "on" : ""}">${n}</button>`).join("");
+      const keepX = pr.scrollLeft; pr.innerHTML = TS_PROPS.map(([k, n]) => `<button data-ts="prop:${k}" class="${tsProp === k ? "on" : ""}">${n}</button>`).join("")
+        + `<button data-ts="save:1">★ Сохранить</button>` + (presetOn() ? `<button data-ts="delp:1">Удалить пресет</button>` : ""); pr.scrollLeft = keepX;
       const P = TS_PROPS.find((x) => x[0] === tsProp), ck = P[2], cur = t[ck];
       b.querySelector(".ts-sw").innerHTML = (tsProp === "f2" ? `<button data-ts="col:" class="ts-none ${!cur ? "on" : ""}" aria-label="Без градиента">✕</button>` : "")
         + TS_COLORS.map((c) => `<button data-ts="col:${c}" style="background:${c}" class="${cur === c ? "on" : ""}" aria-label="Цвет"></button>`).join("") + `<label class="mw-pick" aria-label="Свой цвет"><input type="color" id="ts-own" value="${/^#[0-9a-f]{6}$/i.test(cur) ? cur : "#ffffff"}"></label>`;
       const am = b.querySelector(".ts-amt"); am.classList.toggle("hidden", !P[3]);
-      if (P[3]) { const r = b.querySelector("#ts-amt"); r.max = P[3]; if (document.activeElement !== r) r.value = t[tsProp]; b.querySelector("#ts-amt-l").textContent = P[1]; b.querySelector("#ts-amt-v").textContent = t[tsProp] ? `${t[tsProp]}` : "нет"; }
-      b.querySelector(".ts-delp")?.classList.toggle("hidden", !presetOn());
+      if (P[3]) { const r = b.querySelector("#ts-amt"), val = Math.round(getProp(layer, "ts." + tsProp, localOf(layer))); r.max = P[3]; if (document.activeElement !== r) r.value = val; b.querySelector("#ts-amt-l").textContent = P[1]; b.querySelector("#ts-amt-v").textContent = val ? `${val}` : "нет"; }
     }
     const f = b.querySelector(".ts-fonts");
     if (f) { const keep = f.scrollLeft;
@@ -3918,6 +3920,30 @@ function openTextStyles(layer) {
     const ex = b.querySelector(".ts-extra"); if (ex) ex.innerHTML = `<button data-ts="refl:1" class="${layer.refl ? "on" : ""}">Отражение</button><button data-ts="echo3:1" class="${layer.echo3 ? "on" : ""}">Эхо-строки</button>`;
     const sp = b.querySelector(".ts-spin"); if (sp) sp.innerHTML = chips("spin", [[0, "Нет"], [25, "Медленно"], [90, "Быстро"], [-40, "Обратно"]], (v) => (layer.arcSpin || 0) === v);
   };
+  /* Шаблоны: every style drawn on the frame under the line, cropped around the text (owner 2026-12-05) */
+  const tiles = () => {
+    const cvs = $("#pick-body")?.querySelectorAll("canvas[data-tsc]"); if (!cvs?.length) return;
+    const c = canvas(), L = layerAt(layer, localOf(layer)), bx = layerBox(c.getContext("2d"), L, c.width, c.height);
+    const cw = Math.min(c.width, Math.max(bx.w * 1.25, c.width * 0.4)), ch = Math.min(c.height, cw * 0.54);
+    const rx = Math.max(0, Math.min(c.width - cw, L.x * c.width - cw / 2)), ry = Math.max(0, Math.min(c.height - ch, L.y * c.height - ch / 2));
+    const keep = { style: layer.style, ts: layer.ts, font: layer.font, anim: layer.anim, tloop: layer.tloop };
+    const fontsWait = [];
+    try {
+      delete layer.anim; delete layer.tloop;
+      for (const cv of cvs) {
+        const [k, v] = cv.dataset.tsc.split(/:(.*)/s);
+        if (k === "style") { layer.style = v; layer.ts = keep.ts; layer.font = keep.font; const so = TEXT_STYLES.find((x) => x.id === v); if (so?.font) { delete layer.font; fontsWait.push(document.fonts?.load?.(`${so.w || 400} 40px "${so.font}"`, "Аa")); } }
+        else { const p = tsPresets().find((x) => x.id === v); if (!p) continue; layer.style = "custom"; layer.ts = { ...TS_DEFAULT, ...p.ts }; layer.font = p.font || keep.font; }
+        if (!layer.font) delete layer.font;
+        draw();
+        const x = cv.getContext("2d"); x.clearRect(0, 0, cv.width, cv.height); x.drawImage(c, rx, ry, cw, ch, 0, 0, cv.width, cv.height);
+      }
+    } finally {
+      for (const [k, v] of Object.entries(keep)) { if (v === undefined) delete layer[k]; else layer[k] = v; }
+      draw();
+    }
+    if (fontsWait.length && !tiles.again) { tiles.again = true; Promise.all(fontsWait).then(() => setTimeout(tiles, 50)).catch(() => {}); }
+  };
   const loadFont = (fam, w) => document.fonts?.load?.(`${w || 400} 40px "${fam}"`, "Аa").then(() => draw()).catch(() => {});
   openMkWindow(layer, {
     title: "Стиль текста",
@@ -3925,14 +3951,14 @@ function openTextStyles(layer) {
     paint,
     click: (e) => {
       const tb = e.target.closest("[data-tst]")?.dataset.tst;
-      if (tb) { tsTab = tb; rebuild(); return false; }
+      if (tb) { tsTab = tb; if (tb === "style" && layer.style !== "custom") { layer.style = "custom"; layer.ts ??= { ...TS_DEFAULT, f: layer.color || "#ffffff" }; commit(); draw(); } rebuild(); return false; }
       const t = e.target.closest("[data-ts]")?.dataset.ts;
       if (!t) return false;
       const [k, v] = t.split(/:(.*)/s);
       if (k === "style") { const was = layer.style; layer.style = v; const so = TEXT_STYLES.find((x) => x.id === v); if (so?.font) loadFont(so.font, so.w);
         if (v === "custom" && !layer.ts) layer.ts = { ...TS_DEFAULT, f: layer.color || "#ffffff" };
-        if ((was === "custom") !== (v === "custom")) { rebuild(); commit(); draw(); return false; } }
-      if (k === "preset") { const p = tsPresets().find((x) => x.id === v); if (p) { layer.style = "custom"; layer.ts = { ...TS_DEFAULT, ...p.ts }; if (p.font) layer.font = p.font; else delete layer.font; rebuild(); commit(); draw(); return false; } }
+        if (tsTab !== "tpl" && (was === "custom") !== (v === "custom")) { rebuild(); commit(); draw(); return false; } }
+      if (k === "preset") { const p = tsPresets().find((x) => x.id === v); if (p) { layer.style = "custom"; layer.ts = { ...TS_DEFAULT, ...p.ts }; dropKeys(layer, TS_KEYS.map((k) => "ts." + k)); if (p.font) layer.font = p.font; else delete layer.font; if (tsTab !== "tpl") rebuild(); commit(); draw(); return true; } }
       if (k === "prop") { tsProp = v; return true; }
       if (k === "col") { const ck = TS_PROPS.find((x) => x[0] === tsProp)[2]; layer.ts = { ...ts(), [ck]: v };
         const P = TS_PROPS.find((x) => x[0] === tsProp); if (P[3] && v && !layer.ts[tsProp]) layer.ts[tsProp] = Math.round(P[3] / 3); }
@@ -3951,11 +3977,11 @@ function openTextStyles(layer) {
       return true;
     },
     input: (e) => {
-      if (e.target.id === "ts-amt") { layer.ts = { ...ts(), [tsProp]: Number(e.target.value) }; const v = $("#ts-amt-v"); if (v) v.textContent = layer.ts[tsProp] || "нет"; draw(); return false; }
+      if (e.target.id === "ts-amt") { const val = Number(e.target.value); layer.ts = ts(); setProp(layer, "ts." + tsProp, val, localOf(layer), project.fps); const v = $("#ts-amt-v"); if (v) v.textContent = val || "нет"; draw(); return false; }
       if (e.target.id === "ts-own") { const ck = TS_PROPS.find((x) => x[0] === tsProp)[2]; layer.ts = { ...ts(), [ck]: e.target.value }; draw(); return false; }
       return false;
     },
-    reset: () => { layer.style = "neon"; for (const k of ["font", "arc", "arcSpin", "refl", "echo3", "ts"]) delete layer[k]; },
+    reset: () => { dropKeys(layer, TS_KEYS.map((k) => "ts." + k)); layer.style = "neon"; for (const k of ["font", "arc", "arcSpin", "refl", "echo3", "ts"]) delete layer[k]; if (tsTab === "style") tsTab = "tpl"; rebuild(); },
   });
 }
 
@@ -4816,6 +4842,10 @@ function moreMenu(btn, id, item) {
   };
 }
 
+/** Сброс in a window also takes away that window's keys (owner 2026-12-05: «Сброс не работает»). */
+function dropKeys(item, props) {
+  for (const st of ["kf", "bk"]) { if (!item[st]) continue; for (const p of props) delete item[st][p]; if (!Object.keys(item[st]).length) delete item[st]; }
+}
 function openMkWindow(item, { title, html, paint, click, input, row, reset, onClose }) {
   const sheet = $("#sheet-pick"), body = $("#pick-body"), fps = project.fps, local = () => localOf(item);
   const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -4829,7 +4859,7 @@ function openMkWindow(item, { title, html, paint, click, input, row, reset, onCl
   body.onclick = (e) => {
     const a = e.target.closest("[data-mw]")?.dataset.mw;
     if (a) { ui.buzz();
-      if (a === "reset") { reset(); refresh(); return commit(); }
+      if (a === "reset") { reset(); refresh(); ui.toast("Сброшено"); return commit(); }
       if (a === "star") { toggleKey(item, local(), fps); commit(); refresh(); updateKfButton(); return; }
       if (a === "done") return closePick(); }
     if (click?.(e)) { ui.buzz(); refresh(); commit(); }
@@ -6731,15 +6761,16 @@ function openCutWin(l) {
     b.querySelectorAll("[data-tm]").forEach((x) => x.classList.toggle("on", tap && Number(x.dataset.tm) === tap.mode));
     b.querySelectorAll("[data-ci]").forEach((x) => x.classList.toggle("on", !!l.cut?.on && Number(x.dataset.ci) === (l.cut.inv ? 1 : 0)));
     const off = b.querySelector(".cut-off"); if (off && l.cut) { off.textContent = l.cut.on ? "Выкл" : "Вкл"; off.classList.toggle("on", !l.cut.on); }
-    const r = b.querySelector("#cut-soft"); if (r && l.cut && document.activeElement !== r) r.value = l.cut.soft || 0;
+    const softNow = l.cut ? getProp(l, "cut.soft", localOf(l)) : 0;
+    const r = b.querySelector("#cut-soft"); if (r && l.cut && document.activeElement !== r) r.value = softNow;
     const th = b.querySelector("#cut-th");
     if (th && l.cut?.n) { const s0 = l.cut.fps ? srcTime(l, Math.max(0, Math.min(l.duration, t - l.start))) : 0; if (!cutThumb(l.cut, s0, th)) setTimeout(() => sheetIs() && paint(b), 300); }
     const inf = b.querySelector("#cut-info");
     if (inf && l.cut) inf.textContent = l.cut.lostAt != null ? `Потерял героя на ${fmtTime(l.start + invSrc(l, l.cut.lostAt))}: смена кадра? Нажми «Тапнуть тут»`
       : l.cut.tap ? "Что видит ИИ (белое = герой)" : l.cut.ran ? (l.cut.found ? `Что увидел ИИ (белое = герой). Герой найден в ${l.cut.found} из ${l.cut.ran} кадров` : "ИИ не нашёл персонажа: попробуй «Тапнуть по герою»") : "Что увидел ИИ (белое = герой)";
-    const sv = b.querySelector("#cut-soft-v"); if (sv) sv.textContent = (l.cut?.soft || 0) ? `${l.cut.soft}` : "резко";
+    const sv = b.querySelector("#cut-soft-v"); if (sv) sv.textContent = softNow ? `${softNow}` : "резко";
   };
-  const shared = (id) => project.layers.some((x) => (x !== l && x.cut?.id === id) || x.magic?.id === id);
+  const shared = (id) => project.layers.some((x) => (x !== l && x.cut?.id === id) || [x.magic, ...(x.magics || [])].some((m) => m?.id === id));
   const progress = ({ p, i, eta }) => { const pc = Math.round(p * 100), el = $("#cut-pc"); if (!el) return;
     el.textContent = `${run?.tap ? "Веду героя" : "Ищу героя"}… ${pc} %`; $("#cut-bar").style.width = `${pc}%`; $("#cut-fr").textContent = `Кадр ${i + 1}`; $("#cut-eta").textContent = eta ? `≈ ${Math.ceil(eta)} сек` : ""; };
   const go = async () => {   // Авто: the anime model, every frame
@@ -6808,57 +6839,107 @@ function openCutWin(l) {
       }
       return false;
     },
-    input: (e) => { if (e.target.id === "cut-soft") { l.cut.soft = Number(e.target.value); draw(); return true; } return false; },
-    reset: () => { if (l.cut) { l.cut.inv = false; l.cut.soft = 1; l.cut.on = true; } },
+    input: (e) => { if (e.target.id === "cut-soft") { setProp(l, "cut.soft", Number(e.target.value), localOf(l), project.fps); draw(); return true; } return false; },
+    reset: () => { if (tap) { tap.taps = []; tap.maskCv = null; tap.seq++; paintOv(); return; } if (l.cut) { dropKeys(l, ["cut.soft"]); l.cut.inv = false; l.cut.soft = 1; l.cut.on = true; } },
   });
   paint($("#pick-body"));
 }
 
-/* ---------- Колдовать (owner's design 2026-12-03, built 2026-12-05): tap the eyes (each tap = a new zone, + / − refine),
-   the zones are followed through the video by MobileSAM (segment.js runTap with several objects), magic.js makes them glow. ---------- */
-let magicTab = "zone";
-const zonesOf = (tap) => [...tap.objs.filter((o) => o.some((p) => p[2] === 1)), ...(tap.box ? [[[tap.box[0], tap.box[1], 2], [tap.box[2], tap.box[3], 3]]] : [])];
+/* ---------- Колдовать (owner's design 2026-12-03, built 2026-12-05): zones by taps, frames with cells (several), a hand-drawn
+   pen shape; followed through the video by MobileSAM (segment.js runTap), magic.js makes them glow. Several glows per object
+   (item.magic + item.magics), keys on Сила / Размер / Заливка, templates with a live preview on the owner's own frame. ---------- */
+let magicTab = "tpl", magicIdx = 0;
+const zonesOf = (tap) => [...tap.objs.filter((o) => o.some((p) => p[2] === 1)), ...tap.boxes.map((b) => [[b[0], b[1], 2], [b[2], b[3], 3]]), ...tap.pens.filter((p) => p.length > 2).map((p) => ({ pen: p }))];
+/** removes glow i, its keys too; later glows' keys shift down */
+function removeGlow(l, i) {
+  const list = magicList(l); list.splice(i, 1);
+  for (const st of ["kf", "bk"]) {
+    const o = l[st]; if (!o) continue;
+    for (const k of MG_KEYS) {
+      delete o[magicPre(i) + k];
+      for (let j = i + 1; j <= list.length; j++) if (o[magicPre(j) + k]) { o[magicPre(j - 1) + k] = o[magicPre(j) + k]; delete o[magicPre(j) + k]; }
+    }
+    if (!Object.keys(o).length) delete l[st];
+  }
+  if (list.length) { l.magic = list[0]; if (list.length > 1) l.magics = list.slice(1); else delete l.magics; } else { delete l.magic; delete l.magics; }
+}
 function openMagicWin(l) {
   const v = l.kind === "video";
-  let run = null, tap = null;   // tap: { objs: [[[u,v,lb]...]...], mode: "new"|"add"|"sub", s, seq, ready, maskCv }
-  const M = () => l.magic;
+  let run = null, tap = null;   // tap: { objs, boxes, sel, pens, penCur, tool: tap|box|pen, mode, s, seq, ready, maskCv }
+  magicIdx = Math.min(magicIdx, magicList(l).length ? magicList(l).length - 1 : 0);
+  const M = () => magicOf(l, magicIdx);
+  const pre = () => magicPre(magicIdx), local = () => localOf(l), fps = project.fps;
   const plural = (n) => (n % 10 === 1 && n % 100 !== 11 ? "" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "а" : "ов");
   const est = () => { if (!v) return ""; const [a, b] = cutRange(l), n = Math.ceil((b - a) * 12), sec = Math.ceil(n * 1.7); return `${n} кадр${plural(n)} · ≈ ${sec > 90 ? Math.ceil(sec / 60) + " мин" : sec + " сек"}`; };
-  const tabs = () => `<div class="mw-ch mg-tabs">${[["zone", "Зона"], ["glow", "Свечение"], ["sym", "Символ"], ["appear", "Появление"]].map(([k, n]) => `<button data-mgt="${k}">${n}</button>`).join("")}</div>`;
+  const list = () => `<div class="mw-ch mw-scroll mg-list">${magicList(l).map((_, i) => `<button data-mgi="${i}" class="${i === magicIdx ? "on" : ""}">✦ Свечение ${i + 1}</button>`).join("")}<button data-mgi="new" class="${magicIdx >= magicList(l).length ? "on" : ""}">+ Ещё свечение</button></div>`;
+  const tabs = () => `<div class="mw-ch mg-tabs">${[["tpl", "Шаблоны"], ["glow", "Свечение"], ["zone", "Зона"], ["sym", "Символ"], ["appear", "Появление"]].map(([k, n]) => `<button data-mgt="${k}">${n}</button>`).join("")}</div>`;
+  const tapHint = () => tap.tool === "box" ? "Двигай рамки и углы. «+ Рамка» — ещё одна клетка" : tap.tool === "pen" ? "Веди пальцем по краю зоны или ставь точки тапами" : tap.body ? "Тапни по телу героя: 2-3 тапа — голова, тело, ноги" : "Тапни по глазу. Каждый тап — новая зона: тапни и второй глаз";
   const html = () => {
     if (run) return `<div class="trk"><div class="trk-run"><b id="cut-pc">Веду зону… 0 %</b><div class="trk-bar"><i id="cut-bar"></i></div>
       <div class="trk-meta"><span id="cut-fr">Кадр 0</span><span id="cut-eta"></span></div></div><button class="trk-stop" data-mg="stop">■ Стоп</button></div>`;
     if (tap) return `<div class="mw-body cut">
-      <div class="mw-ch mg-tabs"><button data-mgtool="tap">Тап</button><button data-mgtool="box">Рамка с клетками</button></div>
-      <p class="cut-h" id="cut-st">${tap.tool === "box" ? "Двигай рамку и углы: ИИ выделит то, что внутри" : tap.body ? "Тапни по телу героя: 2-3 тапа — голова, тело, ноги" : "Тапни по глазу. Каждый тап — новая зона: тапни и второй глаз"}</p>
-      ${tap.tool === "box" ? "" : `<div class="mw-ch"><button data-mgm="new">Новая зона</button><button data-mgm="add">+ К зоне</button><button data-mgm="sub">− Убрать</button><button data-mg="undo">↶</button></div>`}
+      <div class="mw-ch mg-tabs"><button data-mgtool="tap">Тап</button><button data-mgtool="box">Клетки</button><button data-mgtool="pen">Перо</button></div>
+      <p class="cut-h" id="cut-st">${tapHint()}</p>
+      ${tap.tool === "box" ? `<div class="mw-ch"><button data-mg="addbox">+ Рамка</button><button data-mg="delbox">− Убрать рамку</button></div>`
+        : tap.tool === "pen" ? `<div class="mw-ch"><button data-mg="penclose">Замкнуть</button><button data-mg="undo">↶ Назад</button></div>`
+        : `<div class="mw-ch"><button data-mgm="new">Новая зона</button><button data-mgm="add">+ К зоне</button><button data-mgm="sub">− Убрать</button><button data-mg="undo">↶</button></div>`}
       <button class="cut-go" data-mg="follow"><b>${v ? "Вести по видео" : "Готово"}</b><em>${est()}</em></button></div>`;
-    if (!M()?.n) return `<div class="mw-body cut">
-      <p class="cut-h">Светящиеся глаза и магия: тапни по глазам, ИИ выделит их и поведёт по видео.</p>
+    if (!M()?.n) return `<div class="mw-body cut">${magicList(l).length ? list() : ""}
+      <p class="cut-h">${magicList(l).length ? "Новое свечение: выбери зону — другой глаз, руки, оружие." : "Светящиеся глаза и магия: тапни по глазам, ИИ выделит их и поведёт по видео."}</p>
       <button class="cut-go" data-mg="tap"><b>Тапнуть по глазам</b><em>или любой зоне</em></button>
-      <div class="mw-ch"><button data-mg="box">Рамка с клетками</button><button data-mg="body">Весь герой</button></div></div>`;
+      <div class="mw-ch"><button data-mg="box">Клетки</button><button data-mg="pen">Перо</button><button data-mg="body">Весь герой</button></div></div>`;
     const m = M();
-    if (magicTab === "sym") { const sy = m.sym || {}; return `<div class="mw-body cut">${tabs()}
-      <div class="mg-symrow"><input id="mg-sym" maxlength="8" placeholder="Набери символ или слово" autocomplete="off"><button data-mg="spin">Вращение</button></div>
-      <div class="mw-ch mw-scroll mg-syms">${MAGIC_SYMBOLS.map((c) => `<button data-mgs="${c}">${c}</button>`).join("")}</div>
+    if (magicTab === "tpl") return `<div class="mw-body cut">${list()}${tabs()}
+      <div class="mg-tpls">${MAGIC_PRESETS.map(([k, n]) => `<button data-mgp="${k}"><canvas data-tplc="${k}" width="120" height="120"></canvas><span>${n}</span></button>`).join("")}</div>
+      <p class="cut-h">Тап — поставить. Настроить силу, цвет и размер — вкладка «Свечение»</p></div>`;
+    if (magicTab === "sym") return `<div class="mw-body cut">${list()}${tabs()}
+      <div class="mg-symrow"><input id="mg-sym" maxlength="12" placeholder="Напиши символ или слово" autocomplete="off" enterkeyhint="done"><button data-mg="spin">Вращение</button></div>
       <div class="mw-ch">${SYM_MODES.map(([k, n]) => `<button data-mgsm="${k}">${n}</button>`).join("")}</div>
-      <div class="cut-soft"><span>Размер символа</span><input type="range" class="range" id="mg-symsize" min="30" max="300" step="5"><em id="mg-symsize-v"></em></div></div>`; }
-    if (magicTab === "glow") return `<div class="mw-body cut">${tabs()}
-      <div class="mw-ch mw-scroll mg-pre">${MAGIC_PRESETS.map(([k, n]) => `<button data-mgp="${k}">${n}</button>`).join("")}</div>
+      <div class="cut-soft"><span>Размер символа</span><input type="range" class="range" id="mg-symsize" min="30" max="300" step="5"><em id="mg-symsize-v"></em></div></div>`;
+    if (magicTab === "glow") return `<div class="mw-body cut">${list()}${tabs()}
       <div class="mw-ch mw-scroll">${MAGIC_TYPES.map(([k, n]) => `<button data-mgy="${k}">${n}</button>`).join("")}</div>
       <div class="mw-sw">${MAGIC_COLORS.map((c) => `<button data-mgc="${c}" style="background:${c}" aria-label="Цвет"></button>`).join("")}<label class="mw-pick" aria-label="Свой цвет"><input type="color" data-mgcc></label></div>
       ${[["amt", "Сила", 0, 200], ["size", "Размер", 1, 40], ["fill", "Заливка", 0, 100]].map(([k, n, a, b]) => `<div class="cut-soft"><span>${n}</span><input type="range" class="range" data-mgr="${k}" min="${a}" max="${b}" step="1"><em data-mgv="${k}"></em></div>`).join("")}</div>`;
-    if (magicTab === "appear") return `<div class="mw-body cut">${tabs()}
+    if (magicTab === "appear") return `<div class="mw-body cut">${list()}${tabs()}
       <div class="mw-ch">${MAGIC_APPEAR.map(([k, n]) => `<button data-mga="${k}">${n}</button>`).join("")}</div>
       <div class="mw-ch"><button data-mg="flicker">Мерцание</button><button data-mg="pulse">Пульс</button><button data-mg="t0">Старт с линии</button></div>
       <p class="cut-h" id="mg-t0"></p></div>`;
-    return `<div class="mw-body cut">${tabs()}
+    return `<div class="mw-body cut">${list()}${tabs()}
       <div class="cut-top"><canvas id="cut-th" width="160" height="90"></canvas><p id="cut-info"></p></div>
-      <div class="mw-ch">${m.lostAt != null ? '<button data-mg="retap" class="on">Тапнуть тут</button>' : ""}<button data-mg="tap">Перетапать</button><button data-mg="off">${m.off ? "Вкл" : "Выкл"}</button><button data-mg="del">Убрать</button></div></div>`;
+      <div class="mw-ch">${m.lostAt != null ? '<button data-mg="retap" class="on">Тапнуть тут</button>' : ""}<button data-mg="tap">Новая зона</button><button data-mg="off">${m.off ? "Вкл" : "Выкл"}</button><button data-mg="del">Убрать</button></div></div>`;
   };
   const sheetIs = () => $("#sheet-pick")?._target === l && !$("#sheet-pick").classList.contains("hidden");
   const rebuild = () => { const b = $("#pick-body"), h = b.querySelector(".fx-head"); b.querySelectorAll(":scope > :not(.fx-head)").forEach((n) => n.remove()); h.insertAdjacentHTML("afterend", html()); paint(b);
-    requestAnimationFrame(() => { const h2 = $("#sheet-pick .sheet")?.offsetHeight; if (h2) { $("#screen-editor").style.setProperty("--mk-h", `${h2}px`); fitStage(); renderTimeline(); paintOv(); } }); };
+    requestAnimationFrame(() => { const h2 = $("#sheet-pick .sheet")?.offsetHeight; if (h2) { $("#screen-editor").style.setProperty("--mk-h", `${h2}px`); fitStage(); renderTimeline(); paintOv(); if (magicTab === "tpl") tiles(); } }); };
+  /* Шаблоны: each template drawn on the frame under the line, cropped around the zone */
+  let tileT = 0;
+  const tiles = () => {
+    clearTimeout(tileT);
+    const b = $("#pick-body"), cvs = b?.querySelectorAll("canvas[data-tplc]"), m = M();
+    if (!cvs?.length || !m?.n || !sheetIs()) return;
+    const s = m.fps ? srcTime(l, Math.max(0, Math.min(l.duration, t - l.start))) : 0, zb = magicZoneBox(m, s);
+    if (!zb) { tileT = setTimeout(tiles, 300); return; }
+    const c = canvas(), L = layerAt(l, local()), box = mediaBox(L, c.width, c.height);
+    const wpx = (L.sx ?? 1) * box.w, hpx = (L.sy ?? 1) * box.h, cx = L.x * c.width, cy = L.y * c.height;
+    const U = (u) => cx + ((L.flipX ? 1 - u : u) - 0.5) * wpx, V = (vv) => cy + (vv - 0.5) * hpx;
+    const x0 = Math.min(U(zb[0]), U(zb[2])), x1 = Math.max(U(zb[0]), U(zb[2])), y0 = V(zb[1]), y1 = V(zb[3]);
+    let side = Math.max(x1 - x0, y1 - y0) * 2.4; side = Math.min(Math.max(side, c.width * 0.28), c.width, c.height);
+    const rx = Math.max(0, Math.min(c.width - side, (x0 + x1) / 2 - side / 2)), ry = Math.max(0, Math.min(c.height - side, (y0 + y1) / 2 - side / 2));
+    const keep = { ...m }, keys = {};
+    for (const st of ["kf", "bk"]) for (const k of MG_KEYS) { const p = pre() + k; if (l[st]?.[p]) { (keys[st] ??= {})[p] = l[st][p]; delete l[st][p]; } }
+    try {
+      for (const cv of cvs) {
+        const pr = MAGIC_PRESETS.find((q) => q[0] === cv.dataset.tplc)[2];
+        Object.assign(m, pr, { appear: "now", flicker: false, pulse: false, t0: 0, off: false });
+        draw();
+        const x = cv.getContext("2d"); x.clearRect(0, 0, cv.width, cv.height); x.drawImage(c, rx, ry, side, side, 0, 0, cv.width, cv.height);
+      }
+    } finally {
+      for (const k of Object.keys(m)) delete m[k]; Object.assign(m, keep);
+      for (const st of Object.keys(keys)) { l[st] ??= {}; Object.assign(l[st], keys[st]); }
+      draw();
+    }
+  };
   const geo = () => {
     const c = canvas(), r = c.getBoundingClientRect(), wr = $(".stage-wrap").getBoundingClientRect();
     const L = layerAt(l, localOf(l)), box = mediaBox(L, c.width, c.height), k = r.width / c.width;
@@ -6873,31 +6954,37 @@ function openMagicWin(l) {
     if (ov.width !== Math.round(wr.width * dpr) || ov.height !== Math.round(wr.height * dpr)) { ov.width = Math.round(wr.width * dpr); ov.height = Math.round(wr.height * dpr); }
     const x = ov.getContext("2d"), g = geo();
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, ov.width, ov.height); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.translate(g.cx, g.cy); x.rotate(g.rot);
+    const X = (u) => ((g.flip ? 1 - u : u) - 0.5) * g.kx, Y = (vv) => (vv - 0.5) * g.ky;
     if (tap.maskCv) {
       const c = document.createElement("canvas"); c.width = tap.maskCv.width; c.height = tap.maskCv.height;
       const cx = c.getContext("2d"); cx.drawImage(tap.maskCv, 0, 0); cx.globalCompositeOperation = "source-in"; cx.fillStyle = "#e2c99c"; cx.fillRect(0, 0, c.width, c.height);
       x.globalAlpha = 0.75; x.drawImage(c, -g.kx / 2, -g.ky / 2, g.kx, g.ky); x.globalAlpha = 1;
     }
-    if (tap.box) {   // the frame with cells, like Захват объекта
-      const [u0, v0, u1, v1] = tap.box, X = (u) => ((g.flip ? 1 - u : u) - 0.5) * g.kx, Y = (vv) => (vv - 0.5) * g.ky;
-      const xa = Math.min(X(u0), X(u1)), xb = Math.max(X(u0), X(u1)), ya = Y(v0), yb = Y(v1);
+    tap.boxes.forEach(([u0, v0, u1, v1], bi) => {   // frames with cells, like Захват объекта; the chosen one has handles
+      const xa = Math.min(X(u0), X(u1)), xb = Math.max(X(u0), X(u1)), ya = Y(v0), yb = Y(v1), on = bi === tap.sel && tap.tool === "box";
       x.fillStyle = "#e2c99c1f"; x.fillRect(xa, ya, xb - xa, yb - ya);
       x.strokeStyle = "#e2c99c8c"; x.lineWidth = 0.8; x.beginPath();
       for (let i = 1; i < 4; i++) { const fx = xa + ((xb - xa) * i) / 4, fy = ya + ((yb - ya) * i) / 4; x.moveTo(fx, ya); x.lineTo(fx, yb); x.moveTo(xa, fy); x.lineTo(xb, fy); }
-      x.stroke(); x.strokeStyle = "#e2c99c"; x.lineWidth = 1.6; x.strokeRect(xa, ya, xb - xa, yb - ya);
-      for (const [hx, hy] of [[xa, ya], [xb, ya], [xb, yb], [xa, yb]]) { x.beginPath(); x.arc(hx, hy, 8, 0, Math.PI * 2); x.fillStyle = "#f3efe4"; x.fill(); x.lineWidth = 1.5; x.strokeStyle = "#0e0f12"; x.stroke(); }
+      x.stroke(); x.strokeStyle = on ? "#f3efe4" : "#e2c99c"; x.lineWidth = on ? 2 : 1.4; x.strokeRect(xa, ya, xb - xa, yb - ya);
+      if (on) for (const [hx, hy] of [[xa, ya], [xb, ya], [xb, yb], [xa, yb]]) { x.beginPath(); x.arc(hx, hy, 8, 0, Math.PI * 2); x.fillStyle = "#f3efe4"; x.fill(); x.lineWidth = 1.5; x.strokeStyle = "#0e0f12"; x.stroke(); }
+    });
+    const path = (pts, close) => { x.beginPath(); pts.forEach(([u, vv], i) => (i ? x.lineTo(X(u), Y(vv)) : x.moveTo(X(u), Y(vv)))); if (close) x.closePath(); };
+    for (const p of tap.pens) { path(p, true); x.fillStyle = "#e2c99c33"; x.fill(); x.strokeStyle = "#e2c99c"; x.lineWidth = 1.6; x.stroke(); }
+    if (tap.penCur.length) {
+      path(tap.penCur, false); x.strokeStyle = "#f3efe4"; x.lineWidth = 1.8; x.setLineDash([5, 4]); x.stroke(); x.setLineDash([]);
+      if (!tap.free) tap.penCur.forEach(([u, vv], i) => { x.beginPath(); x.arc(X(u), Y(vv), i ? 5 : 7, 0, Math.PI * 2); x.fillStyle = i ? "#f3efe4" : "#e6cfa2"; x.fill(); x.lineWidth = 1.5; x.strokeStyle = "#0e0f12"; x.stroke(); });
     }
     tap.objs.forEach((o, zi) => o.forEach(([u, vv, lb]) => {
-      const px = ((g.flip ? 1 - u : u) - 0.5) * g.kx, py = (vv - 0.5) * g.ky;
+      const px = X(u), py = Y(vv);
       x.beginPath(); x.arc(px, py, 7, 0, Math.PI * 2); x.fillStyle = lb ? "#e6cfa2" : "#e0675a"; x.fill(); x.lineWidth = 2; x.strokeStyle = "#0e0f12"; x.stroke();
       x.fillStyle = "#1b1813"; x.font = "600 9px Roboto, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(lb ? String(zi + 1) : "−", px, py + 0.5);
     }));
   };
-  const status = (t) => { const el = $("#cut-st"); if (el) el.textContent = t; };
+  const status = (tx) => { const el = $("#cut-st"); if (el) el.textContent = tx; };
   const ask = async () => {
     if (!tap) return;
     const objs = zonesOf(tap);
-    if (!objs.length) { tap.maskCv = null; paintOv(); return; }
+    if (!objs.length) { tap.maskCv = null; tap.ok = false; paintOv(); return; }
     const my = ++tap.seq;
     try {
       if (!tap.ready) { status("ИИ смотрит кадр…"); await tapPrepare(l, tap.s); tap.ready = true; }
@@ -6906,35 +6993,56 @@ function openMagicWin(l) {
       const c = Object.assign(document.createElement("canvas"), { width: r.w, height: r.h }), cx = c.getContext("2d"), im = cx.createImageData(r.w, r.h);
       for (let i = 0; i < r.m.length; i++) { const j = i * 4; im.data[j] = im.data[j + 1] = im.data[j + 2] = 255; im.data[j + 3] = r.m[i]; }
       cx.putImageData(im, 0, 0); tap.maskCv = c; tap.ok = true;
-      status(tap.tool === "box" ? "Есть. Двигай рамку, если взял не то" : tap.body ? "Есть. Не всё тело? Тапни ещё (режим «+ К зоне»)" : objs.length < 2 ? "Есть зона 1. Тапни второй глаз — будет зона 2" : `Зон: ${objs.length}. Лишнее — «− Убрать», мало — «+ К зоне»`);
+      status(tap.tool === "box" ? `Рамок: ${tap.boxes.length}. «+ Рамка» — ещё клетка` : tap.tool === "pen" ? `Форм пером: ${tap.pens.length}. Можно нарисовать ещё` : tap.body ? "Есть. Не всё тело? Тапни ещё (режим «+ К зоне»)" : objs.length < 2 ? "Есть зона 1. Тапни второй глаз — будет зона 2" : `Зон: ${objs.length}. Лишнее — «− Убрать», мало — «+ К зоне»`);
       paintOv();
     } catch (err) { console.error(err); status(String(err?.message || err).slice(0, 90)); }
   };
   const uvOf = (e) => { const wr = $(".stage-wrap").getBoundingClientRect(), g = geo(), dx = e.clientX - wr.left - g.cx, dy = e.clientY - wr.top - g.cy;
     const xx = dx * Math.cos(-g.rot) - dy * Math.sin(-g.rot), yy = dx * Math.sin(-g.rot) + dy * Math.cos(-g.rot);
     let u = xx / g.kx + 0.5; if (g.flip) u = 1 - u; return [u, yy / g.ky + 0.5, g]; };
+  const cl = (q) => Math.max(0, Math.min(1, q));
+  const closePen = () => { if (tap.penCur.length > 2) { tap.pens.push(tap.penCur); tap.penCur = []; tap.free = false; paintOv(); ask(); return true; } return false; };
   let drag = null;
   ov.onpointermove = (e) => {
-    if (!drag || !tap?.box) return;
+    if (!drag || !tap) return;
     e.stopPropagation();
-    const [u, vv] = uvOf(e), B = tap.box, cl = (q) => Math.max(0, Math.min(1, q));
+    const [u, vv, g] = uvOf(e);
+    if (drag.pen) {
+      if (!tap.free && Math.hypot((u - drag.u) * g.kx, (vv - drag.v) * g.ky) > 10) { tap.free = true; tap.penCur = [[cl(drag.u), cl(drag.v)]]; }
+      if (tap.free) { const lp = tap.penCur[tap.penCur.length - 1]; if (Math.hypot((u - lp[0]) * g.kx, (vv - lp[1]) * g.ky) > 4) tap.penCur.push([cl(u), cl(vv)]); paintOv(); }
+      return;
+    }
+    const B = tap.boxes[tap.sel]; if (!B) return;
     if (drag.c < 0) { const du = u - drag.u, dv = vv - drag.v, w = drag.b[2] - drag.b[0], h = drag.b[3] - drag.b[1];
-      const nu = Math.max(0, Math.min(1 - w, drag.b[0] + du)), nv = Math.max(0, Math.min(1 - h, drag.b[1] + dv)); tap.box = [nu, nv, nu + w, nv + h]; }
+      const nu = Math.max(0, Math.min(1 - w, drag.b[0] + du)), nv = Math.max(0, Math.min(1 - h, drag.b[1] + dv)); tap.boxes[tap.sel] = [nu, nv, nu + w, nv + h]; }
     else { const xi = drag.c === 0 || drag.c === 3 ? 0 : 2, yi = drag.c < 2 ? 1 : 3; B[xi] = cl(u); B[yi] = cl(vv);
       if (B[2] - B[0] < 0.03) B[xi] = xi ? B[0] + 0.03 : B[2] - 0.03; if (B[3] - B[1] < 0.03) B[yi] = yi === 3 ? B[1] + 0.03 : B[3] - 0.03; }
     paintOv();
   };
-  ov.onpointerup = ov.onpointercancel = () => { if (drag) { drag = null; ask(); } };
+  ov.onpointerup = ov.onpointercancel = (e) => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (d.pen) {
+      if (tap.free) { closePen(); return; }
+      const [u, vv, g] = uvOf(e), f = tap.penCur[0];   // a tap: a point; a tap on the first point closes the shape
+      if (f && tap.penCur.length > 2 && Math.hypot((u - f[0]) * g.kx, (vv - f[1]) * g.ky) < 18) { closePen(); return; }
+      tap.penCur.push([cl(u), cl(vv)]); ui.buzz(); paintOv(); return;
+    }
+    ask();
+  };
   ov.onpointerdown = (e) => {
     if (!tap || run) return;
     e.stopPropagation(); e.preventDefault();
     const [u, vv, g] = uvOf(e);
+    if (tap.tool === "pen") { ov.setPointerCapture(e.pointerId); drag = { pen: true, u, v: vv }; return; }
     if (tap.tool === "box") {
-      const B = tap.box, pts = [[B[0], B[1]], [B[2], B[1]], [B[2], B[3]], [B[0], B[3]]];
-      const c = pts.findIndex(([a, b2]) => Math.hypot((a - u) * g.kx, (b2 - vv) * g.ky) < 26);
       ov.setPointerCapture(e.pointerId);
-      drag = c >= 0 ? { c } : u > B[0] && u < B[2] && vv > B[1] && vv < B[3] ? { c: -1, u, v: vv, b: B.slice() } : null;
-      if (!drag) { const w = B[2] - B[0], h = B[3] - B[1], nu = Math.max(0, Math.min(1 - w, u - w / 2)), nv = Math.max(0, Math.min(1 - h, vv - h / 2)); tap.box = [nu, nv, nu + w, nv + h]; paintOv(); ask(); }
+      const hitC = (B) => [[B[0], B[1]], [B[2], B[1]], [B[2], B[3]], [B[0], B[3]]].findIndex(([a, b2]) => Math.hypot((a - u) * g.kx, (b2 - vv) * g.ky) < 26);
+      const S = tap.boxes[tap.sel];
+      if (S && hitC(S) >= 0) { drag = { c: hitC(S) }; return; }
+      const bi = tap.boxes.findIndex((B) => u > B[0] && u < B[2] && vv > B[1] && vv < B[3]);
+      if (bi >= 0) { tap.sel = bi; drag = { c: -1, u, v: vv, b: tap.boxes[bi].slice() }; paintOv(); return; }
+      if (!tap.boxes.length) { tap.boxes.push([cl(u - 0.12), cl(vv - 0.12), cl(u + 0.12), cl(vv + 0.12)]); tap.sel = 0; paintOv(); ask(); }
       return;
     }
     if (u < 0 || u > 1 || vv < 0 || vv > 1) return;
@@ -6947,14 +7055,16 @@ function openMagicWin(l) {
     pause();
     const [a, b] = cutRange(l);
     const sNow = v ? Math.max(a, Math.min(b, srcTime(l, Math.max(0, Math.min(l.duration, t - l.start))))) : 0;
-    tap = { objs: [], mode: body ? "add" : "new", maskCv: null, s: sNow, seq: 0, ready: false, extend, tool, body, box: tool === "box" ? [0.35, 0.3, 0.65, 0.7] : null };
+    tap = { objs: [], boxes: tool === "box" ? [[0.35, 0.3, 0.65, 0.7]] : [], sel: 0, pens: [], penCur: [], free: false, mode: body ? "add" : "new", maskCv: null, s: sNow, seq: 0, ready: false, extend, tool, body };
     tapForget(); rebuild();
-    status("ИИ смотрит кадр…"); tapPrepare(l, sNow).then(() => { if (!tap) return; tap.ready = true; if (tap.box) ask(); else if (!tap.objs.length) status(tap.body ? "Тапни по телу героя: 2-3 тапа — голова, тело, ноги" : "Тапни по глазу. Каждый тап — новая зона: тапни и второй глаз"); }).catch((err) => status(String(err?.message || err).slice(0, 90)));
+    status("ИИ смотрит кадр…"); tapPrepare(l, sNow).then(() => { if (!tap) return; tap.ready = true; if (tap.boxes.length) ask(); else status(tapHint()); }).catch((err) => status(String(err?.message || err).slice(0, 90)));
   };
   const progress = ({ p, i, eta }) => { const pc = Math.round(p * 100), el = $("#cut-pc"); if (!el) return;
     el.textContent = `Веду зону… ${pc} %`; $("#cut-bar").style.width = `${pc}%`; $("#cut-fr").textContent = `Кадр ${i + 1}`; $("#cut-eta").textContent = eta ? `≈ ${Math.ceil(eta)} сек` : ""; };
+  const putGlow = (g) => { const i = magicIdx, ls = magicList(l); if (i === 0) l.magic = g; else { l.magics = ls.slice(1); l.magics[i - 1] = g; } };
   const follow = async () => {
-    if (!tap?.ok) { ui.toast("Сначала тапни по глазу"); return; }
+    if (tap?.tool === "pen") closePen();
+    if (!tap?.ok) { ui.toast(tap?.tool === "pen" ? "Сначала нарисуй зону пером" : tap?.tool === "box" ? "Поставь рамку" : "Сначала тапни по глазу"); return; }
     const [a, b] = cutRange(l), objs = zonesOf(tap), t0 = tap.s, keep = tap.extend ? M() : null, body = tap.body;
     run = { stop: false }; const tp = tap; tap = null; paintOv(); rebuild();
     const old = M();
@@ -6962,13 +7072,14 @@ function openMagicWin(l) {
       const res = await runTap(l, { a: keep ? t0 : a, b, t0: v ? t0 : 0, objs, fps: keep ? keep.fps : 12, cut: keep, prefix: "m", stop: () => run?.stop, onStep: progress });
       if (res.cut) {
         if (old?.id && old.id !== res.cut.id && !old.shared) deleteCut(old.id);
-        const { id, fps, s0, n, w, h } = res.cut;
-        l.magic = { ...magicDefaults(), ...(old || {}), id, fps, s0, n, w, h, lostAt: res.lostAt ?? null, off: false };
-        if (l.magic.lostAt == null) delete l.magic.lostAt;
-        if (!old) l.magic.t0 = Math.max(0, Math.min(l.duration, t - l.start));
-        if (body && !old) Object.assign(l.magic, { type: "edge", fill: 0 });
-        magicTab = "glow"; commit();
-        ui.toast(res.lostAt != null ? "Зона потеряна на смене кадра: тапни там ещё раз" : "Колдую ✦");
+        const { id, fps: f, s0, n, w, h } = res.cut;
+        const g = { ...magicDefaults(), ...(old || {}), id, fps: f, s0, n, w, h, lostAt: res.lostAt ?? null, off: false };
+        if (g.lostAt == null) delete g.lostAt;
+        if (!old) g.t0 = Math.max(0, Math.min(l.duration, t - l.start));
+        if (body && !old) Object.assign(g, { type: "edge", fill: 0 });
+        putGlow(g);
+        magicTab = old ? magicTab : "tpl"; commit();
+        ui.toast(res.lostAt != null ? "Зона потеряна на смене кадра: тапни там ещё раз" : "Колдую ✦ — выбери шаблон");
       }
     } catch (err) { console.error(err); ui.toast(String(err?.message || err).slice(0, 80)); tap = tp; }
     freeSam();
@@ -6981,10 +7092,9 @@ function openMagicWin(l) {
     b.querySelectorAll("[data-mgtool]").forEach((x) => x.classList.toggle("on", tap?.tool === x.dataset.mgtool));
     if (!m) return;
     b.querySelectorAll("[data-mgy]").forEach((x) => x.classList.toggle("on", x.dataset.mgy === m.type));
-    b.querySelectorAll("[data-mgp]").forEach((x) => { const pr = MAGIC_PRESETS.find((q) => q[0] === x.dataset.mgp)[2]; x.classList.toggle("on", Object.keys(pr).every((k) => m[k] === pr[k])); });
+    b.querySelectorAll("[data-mgp]").forEach((x) => { const pr = MAGIC_PRESETS.find((q) => q[0] === x.dataset.mgp)[2]; x.classList.toggle("on", ["type", "color"].every((k) => m[k] === pr[k])); });
     const sy = m.sym || {}, si = b.querySelector("#mg-sym");
     if (si && document.activeElement !== si) si.value = sy.text || "";
-    b.querySelectorAll("[data-mgs]").forEach((x) => x.classList.toggle("on", x.dataset.mgs === sy.text));
     b.querySelectorAll("[data-mgsm]").forEach((x) => x.classList.toggle("on", x.dataset.mgsm === (sy.mode || "")));
     b.querySelector('[data-mg="spin"]')?.classList.toggle("on", !!sy.spin);
     const ss = b.querySelector("#mg-symsize"); if (ss && document.activeElement !== ss) ss.value = sy.size ?? 100;
@@ -6993,8 +7103,8 @@ function openMagicWin(l) {
     b.querySelectorAll("[data-mga]").forEach((x) => x.classList.toggle("on", x.dataset.mga === m.appear));
     b.querySelector('[data-mg="flicker"]')?.classList.toggle("on", !!m.flicker);
     b.querySelector('[data-mg="pulse"]')?.classList.toggle("on", !!m.pulse);
-    b.querySelectorAll("[data-mgr]").forEach((r) => { if (document.activeElement !== r) r.value = m[r.dataset.mgr]; });
-    b.querySelectorAll("[data-mgv]").forEach((e) => { e.textContent = m[e.dataset.mgv]; });
+    b.querySelectorAll("[data-mgr]").forEach((r) => { if (document.activeElement !== r) r.value = getProp(l, pre() + r.dataset.mgr, local()); });
+    b.querySelectorAll("[data-mgv]").forEach((e) => { e.textContent = Math.round(getProp(l, pre() + e.dataset.mgv, local())); });
     const t0 = b.querySelector("#mg-t0"); if (t0) t0.textContent = `Магия начинается на ${fmtTime(l.start + (Number(m.t0) || 0))}. Поставь линию и нажми «Старт с линии»`;
     const th = b.querySelector("#cut-th");
     if (th && m.n) { const s0 = m.fps ? srcTime(l, Math.max(0, Math.min(l.duration, t - l.start))) : 0; if (!cutThumb(m, s0, th)) setTimeout(() => sheetIs() && paint(b), 300); }
@@ -7005,32 +7115,42 @@ function openMagicWin(l) {
     title: "Колдовать",
     html: html(),
     paint,
-    onClose: () => { tap = null; tapForget(); ov.classList.add("hidden"); if (run) run.stop = true; },
+    onClose: () => { tap = null; tapForget(); ov.classList.add("hidden"); if (run) run.stop = true; clearTimeout(tileT); },
     click: (e) => {
+      const gi = e.target.closest("[data-mgi]")?.dataset.mgi;
+      if (gi != null) { magicIdx = gi === "new" ? magicList(l).length : Number(gi); tap = null; paintOv(); rebuild(); return false; }
       const tb = e.target.closest("[data-mgt]")?.dataset.mgt;
-      if (tb) { magicTab = tb; rebuild(); return false; }
+      if (tb) { magicTab = tb; rebuild(); if (tb === "sym") { const si = $("#mg-sym"); si?.focus(); } return false; }
       const md = e.target.closest("[data-mgm]")?.dataset.mgm;
       if (md) { tap.mode = md; return true; }
       const m = M();
       const ty = e.target.closest("[data-mgy]")?.dataset.mgy; if (ty && m) { m.type = ty; draw(); return true; }
       const co = e.target.closest("[data-mgc]")?.dataset.mgc; if (co && m) { m.color = co; draw(); return true; }
       const ap = e.target.closest("[data-mga]")?.dataset.mga; if (ap && m) { m.appear = ap; draw(); return true; }
-      const pre = e.target.closest("[data-mgp]")?.dataset.mgp; if (pre && m) { Object.assign(m, MAGIC_PRESETS.find((q) => q[0] === pre)[2]); draw(); rebuild(); commit(); return false; }
-      const sc = e.target.closest("[data-mgs]")?.dataset.mgs; if (sc && m) { m.sym = { size: 100, ...(m.sym || {}), text: sc }; if (!m.sym.mode) m.sym.mode = "on"; draw(); return true; }
+      const pr = e.target.closest("[data-mgp]")?.dataset.mgp;
+      if (pr && m) { const P = MAGIC_PRESETS.find((q) => q[0] === pr)[2]; dropKeys(l, MG_KEYS.map((k) => pre() + k)); Object.assign(m, P); draw(); commit(); paint($("#pick-body")); ui.buzz(); ui.toast("Шаблон стоит. Подкрутить — «Свечение»"); return false; }
       const sm = e.target.closest("[data-mgsm]")?.dataset.mgsm; if (sm != null && m) { m.sym = { size: 100, text: "✦", ...(m.sym || {}), mode: sm }; draw(); return true; }
       const a = e.target.closest("[data-mg]")?.dataset.mg;
       const tl = e.target.closest("[data-mgtool]")?.dataset.mgtool;
-      if (tl && tap) { tap.tool = tl; if (tl === "box" && !tap.box) tap.box = [0.35, 0.3, 0.65, 0.7]; if (tl === "tap") tap.box = null; rebuild(); ask(); return false; }
+      if (tl && tap) { if (tap.tool === "pen") closePen(); tap.tool = tl; if (tl === "box" && !tap.boxes.length) { tap.boxes.push([0.35, 0.3, 0.65, 0.7]); tap.sel = 0; } rebuild(); ask(); return false; }
       if (a === "tap") { startTap(false); return false; }
       if (a === "box") { startTap(false, "box"); return false; }
+      if (a === "pen") { startTap(false, "pen"); return false; }
+      if (a === "addbox" && tap) { const k = tap.boxes.length * 0.06; tap.boxes.push([cl(0.3 + k), cl(0.3 + k), cl(0.5 + k), cl(0.5 + k)]); tap.sel = tap.boxes.length - 1; paintOv(); ask(); return false; }
+      if (a === "delbox" && tap) { if (tap.boxes.length) { tap.boxes.splice(tap.sel, 1); tap.sel = Math.max(0, tap.boxes.length - 1); paintOv(); ask(); } return false; }
+      if (a === "penclose" && tap) { if (!closePen()) ui.toast("Нужно хотя бы 3 точки"); return false; }
       if (a === "body") {   // the hero already cut out: its masks glow, nothing to compute
         const c = l.cut;
-        if (c?.n) { l.magic = { ...magicDefaults(), type: "edge", fill: 0, id: c.id, fps: c.fps, s0: c.s0, n: c.n, w: c.w, h: c.h, shared: true, t0: Math.max(0, Math.min(l.duration, t - l.start)) };
-          magicTab = "glow"; commit(); rebuild(); draw(); ui.toast("Герой светится по контуру ✦"); return false; }
+        if (c?.n) { putGlow({ ...magicDefaults(), type: "edge", fill: 0, id: c.id, fps: c.fps, s0: c.s0, n: c.n, w: c.w, h: c.h, shared: true, t0: Math.max(0, Math.min(l.duration, t - l.start)) });
+          magicTab = "tpl"; commit(); rebuild(); draw(); ui.toast("Герой светится по контуру ✦"); return false; }
         startTap(false, "tap", true); return false;
       }
       if (a === "retap") { seek(l.start + invSrc(l, m.lostAt)).then(() => startTap(true)); return false; }
-      if (a === "undo") { if (tap) { const o = tap.objs[tap.objs.length - 1]; if (o) { o.pop(); if (!o.length) tap.objs.pop(); } paintOv(); ask(); } return false; }
+      if (a === "undo") {
+        if (tap?.tool === "pen") { if (tap.penCur.length) tap.penCur.pop(); else tap.pens.pop(); paintOv(); ask(); }
+        else if (tap) { const o = tap.objs[tap.objs.length - 1]; if (o) { o.pop(); if (!o.length) tap.objs.pop(); } paintOv(); ask(); }
+        return false;
+      }
       if (a === "follow") { if (!run) follow(); return false; }
       if (a === "stop") { if (run) run.stop = true; return false; }
       if (!m) return false;
@@ -7038,19 +7158,29 @@ function openMagicWin(l) {
       if (a === "spin") { m.sym = { size: 100, text: "✦", mode: "on", ...(m.sym || {}) }; m.sym.spin = !m.sym.spin; draw(); return true; }
       if (a === "t0") { m.t0 = Math.max(0, Math.min(l.duration, t - l.start)); draw(); return true; }
       if (a === "off") { m.off = !m.off; draw(); rebuild(); commit(); return false; }
-      if (a === "del") { if (!m.shared && !project.layers.some((x) => x.cut?.id === m.id)) deleteCut(m.id); delete l.magic; commit(); rebuild(); draw(); ui.toast("Магия убрана"); return false; }
+      if (a === "del") {
+        const mine = !m.shared && !project.layers.some((x) => x.cut?.id === m.id || (x !== l && magicList(x).some((q) => q.id === m.id)));
+        if (mine) deleteCut(m.id);
+        removeGlow(l, magicIdx); magicIdx = Math.max(0, magicIdx - 1); commit(); rebuild(); draw(); ui.toast("Свечение убрано"); return false;
+      }
       return false;
     },
     input: (e) => {
-      const k = e.target.dataset.mgr; if (k && M()) { M()[k] = Number(e.target.value); const em = $(`[data-mgv="${k}"]`); if (em) em.textContent = M()[k]; draw(); return true; }
+      const k = e.target.dataset.mgr; if (k && M()) { const val = Number(e.target.value); setProp(l, pre() + k, val, local(), fps); const em = $(`[data-mgv="${k}"]`); if (em) em.textContent = val; draw(); return true; }
       const cc = e.target.matches?.("[data-mgcc]"); if (cc && M()) { M().color = e.target.value; draw(); return true; }
-      if (e.target.id === "mg-sym" && M()) { const m = M(); m.sym = { size: 100, ...(m.sym || {}), text: e.target.value.slice(0, 8) }; if (!m.sym.mode && m.sym.text) m.sym.mode = "on"; draw(); return true; }
+      if (e.target.id === "mg-sym" && M()) { const m = M(); m.sym = { size: 100, ...(m.sym || {}), text: e.target.value.slice(0, 12) }; if (!m.sym.mode && m.sym.text) m.sym.mode = "on"; draw(); return true; }
       if (e.target.id === "mg-symsize" && M()) { const m = M(); m.sym = { text: "✦", mode: "on", ...(m.sym || {}), size: Number(e.target.value) }; draw(); return true; }
       return false;
     },
-    reset: () => { if (M()) Object.assign(l.magic, { type: "even", color: "#ff1f3d", amt: 90, size: 14, fill: 60, appear: "flash", flicker: false, pulse: false }); },
+    reset: () => {
+      if (tap) { tap.objs = []; tap.boxes = []; tap.pens = []; tap.penCur = []; tap.free = false; tap.maskCv = null; tap.ok = false; tap.seq++; paintOv(); status(tapHint()); return; }
+      const m = M(); if (!m) return;
+      dropKeys(l, MG_KEYS.map((k) => pre() + k));
+      Object.assign(m, { type: "even", color: "#ff1f3d", amt: 90, size: 14, fill: 60, appear: "flash", flicker: false, pulse: false }); delete m.sym; rebuild();
+    },
   });
   paint($("#pick-body"));
+  if (magicTab === "tpl") requestAnimationFrame(() => requestAnimationFrame(tiles));
 }
 
 /* ---------- Захват объекта (owner 2026-12-04, mock v2 approved): Точка (move/size/turn) or Плоскость (4 corners with
