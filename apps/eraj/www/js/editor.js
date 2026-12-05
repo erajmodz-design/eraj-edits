@@ -13,11 +13,11 @@ import { loadModel, modelInfo, modelParts, modelBones, modelClips, partPoints, o
 import { putMedia } from "./media.js";
 import { soundVol, volChanges, setElVol, peaksOf, peakAt, VOL_MAX } from "./volume.js";
 import { makeRig, resetTemplate, rigParts, rigProps, isHair, drawRigOverlay, jointNear, partNear, pullTo, paintAt, frameToBox, boxToFrame, setRigRest } from "./rig.js";
-import { isNative, Media, Gallery, App, Proxy } from "./native.js";
+import { isNative, Media, Gallery, App, Proxy, Filesystem, Share } from "./native.js";
 import { reverseMedia } from "./reverse.js";
 import { velFrames, forgetVelMedia } from "./mbframes.js";
 import { flowBlur, flowLive } from "./flowblur.js";
-import { TRANSITIONS, TR_CATS, trById, trOf, myTr, myClean, MY_DEF, trStateOf, drawTr, trWarm } from "./transitions.js";
+import { TRANSITIONS, TR_CATS, trById, trOf, myTr, myClean, MY_DEF, trStateOf, drawTr, trWarm, trSnap } from "./transitions.js";
 import { FX_KINDS, FX_ORDER, FX_SOON, newFxLayer, applyFx, fxDefaults } from "./fxlayers.js";
 import { bfxOn, bfxRender, bfxWarm, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset, SCH_START, SCH_MID, SCH_END, SCH_DEF, schemeKeys, schemeEase, schemeName } from "./blurfx.js";
 import { BEAT_MODES, BEAT_ACTS, beatsFromUrl, pickBeats, projectBeats, rulerBeats, applyBeatLayer } from "./beats.js";
@@ -4918,11 +4918,11 @@ function moreMenu(btn, id, item) {
 
 /* Схема блюра: the last picked scheme is remembered for the session; «★ Мои» = the user's own blur templates (data only) */
 const blurSch = { ...SCH_DEF, type: "dir", len: 0.5 };
-function myBlur() {
-  try { const v = JSON.parse(localStorage.getItem("eframe.myBlur") || "[]"); if (!Array.isArray(v)) return [];
+function myBlur(raw) {
+  try { const v = raw ?? JSON.parse(localStorage.getItem("eframe.myBlur") || "[]"); if (!Array.isArray(v)) return [];
     return v.filter((p) => p && typeof p.id === "string" && Array.isArray(p.keys) && ["dir", "zoom", "spin", "gauss"].includes(p.type))
       .map((p) => ({ id: p.id.slice(0, 20), name: String(p.name || "Мой").slice(0, 40), type: p.type, ang: Number(p.ang) || 0, len: Math.min(3, Math.max(0.1, Number(p.len) || 0.5)), mine: true, why: "Своя схема",
-        keys: p.keys.filter((k) => Array.isArray(k) && typeof k[0] === "number" && typeof k[1] === "number").map(([a, b, e]) => [a, b, Array.isArray(e) ? e.map(Number).slice(0, 4) : e?.c ? { c: String(e.c) } : undefined]) }));
+        keys: p.keys.filter((k) => Array.isArray(k) && typeof k[0] === "number" && typeof k[1] === "number").map(([a, b, e]) => [a, b, Array.isArray(e) ? e.map(Number).slice(0, 4) : KEY_CURVES.includes(e?.c) ? { c: e.c } : undefined]).filter((k) => Number.isFinite(k[0]) && Number.isFinite(k[1])) }));
   } catch { return []; }
 }
 /** Сброс in a window also takes away that window's keys (owner 2026-12-05: «Сброс не работает»). */
@@ -6166,15 +6166,66 @@ function efxFmt(P, v) {
 const EFX_COLORS = ["#ffffff", "#000000", "#ff1f3d", "#ffb84d", "#ffd21f", "#22c55e", "#38bdf8", "#8b5cf6", "#ff4fd8", "#e2c99c"];
 
 /* ★ Мои эффекты (owner 2026-12-05): a stack of effects saved under a name and put on any object; strict checks on read */
-function myFxList() {
-  try { const a = JSON.parse(localStorage.getItem("eframe.myFx") || "[]"); if (!Array.isArray(a)) return [];
+function myFxList(raw) {
+  try { const a = raw ?? JSON.parse(localStorage.getItem("eframe.myFx") || "[]"); if (!Array.isArray(a)) return [];
     return a.slice(0, 60).filter((x) => x && typeof x.n === "string" && Array.isArray(x.efx)).map((x) => ({ n: x.n.slice(0, 30),
-      efx: x.efx.slice(0, 12).filter((e) => e && EFFECTS[e.id]).map((e) => ({ id: e.id, on: e.on !== false,
+      efx: x.efx.slice(0, 12).filter((e) => e && EFFECTS[e.id]).map((e) => ({ id: e.id, on: e.on !== false, keys: myKeysClean(e.keys, EFFECTS[e.id]),
         p: Object.fromEntries(EFFECTS[e.id].params.map((q) => { const v = e.p?.[q[0]]; return [q[0], q[5] === "col" ? (/^#[0-9a-f]{6}$/i.test(v) ? v : q[4]) : (Number.isFinite(v) ? Math.min(Math.max(v, Math.min(q[2], q[3])), Math.max(q[2], q[3], q[4])) : q[4])]; })) })) }))
       .filter((x) => x.efx.length); }
   catch { return []; }
 }
+/* keys of a saved effect: { kf|bk: { param: [{ t, v, e?, c?, n? }] } }, times = seconds from the object's start */
+const KEY_CURVES = ["elastic", "steps", "bounce", "esteps", "random"];
+function myKeysClean(K, D) {
+  if (!K || typeof K !== "object") return undefined;
+  const out = {}, names = new Set(D.params.filter((q) => q[5] !== "col").map((q) => q[0]));
+  for (const st of ["kf", "bk"]) {
+    const box = K[st]; if (!box || typeof box !== "object") continue;
+    for (const [k, arr] of Object.entries(box)) {
+      if (!names.has(k) || !Array.isArray(arr)) continue;
+      const ks = arr.slice(0, 200).filter((q) => q && Number.isFinite(q.t) && Number.isFinite(q.v) && q.t >= 0 && q.t < 3600).map((q) => {
+        const o = { t: q.t, v: q.v };
+        if (Array.isArray(q.e) && q.e.length === 4 && q.e.every(Number.isFinite)) o.e = q.e.slice();
+        if (KEY_CURVES.includes(q.c)) o.c = q.c;
+        if (Number.isInteger(q.n) && q.n > 0 && q.n < 100) o.n = q.n;
+        return o; });
+      if (ks.length) ((out[st] ??= {})[k] = ks);
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 const myFxSave = (a) => { try { localStorage.setItem("eframe.myFx", JSON.stringify(a)); } catch { ui.toast("Не сохранилось: память переполнена"); } };
+/* «Мои» файлом (owner 2026-12-05: share with friends via Telegram): one .eframe file = his effects, transitions and blur
+   templates. It is DATA: read with JSON.parse only, every entry goes through the same strict cleaners as local storage,
+   names are escaped where shown; nothing in it is ever run. */
+async function shareMine() {
+  const data = { kind: "eframe-mine", v: 1, fx: myFxList(), tr: myTrList(), blur: myBlur() };
+  if (!data.fx.length && !data.tr.length && !data.blur.length) return ui.toast("В «Мои» пока пусто");
+  const text = JSON.stringify(data), name = `Eframe-moi-${new Date().toISOString().slice(0, 10)}.eframe`;
+  if (isNative) {
+    try { await Filesystem.writeFile({ path: name, data: text, directory: "CACHE", encoding: "utf8" });
+      const { uri } = await Filesystem.getUri({ path: name, directory: "CACHE" });
+      await Share.share({ title: "Мои эффекты и переходы Eframe", files: [uri] }); }
+    catch (err) { if (!/cancel/i.test(String(err?.message || err))) ui.toast("Не вышло поделиться"); }
+    return;
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.download = name; a.click();
+}
+function openMineFile() {
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".eframe,application/json,application/octet-stream,*/*";
+  inp.onchange = async () => {
+    const f = inp.files?.[0]; if (!f) return;
+    if (f.size > 1024 * 1024) return ui.toast("Файл слишком большой для «Мои»");
+    let d; try { d = JSON.parse(await f.text()); } catch { return ui.toast("Это не файл «Мои» Eframe"); }
+    if (!d || d.kind !== "eframe-mine" || typeof d !== "object") return ui.toast("Это не файл «Мои» Eframe");
+    const fx = myFxList(Array.isArray(d.fx) ? d.fx : []), tr = myTrList(Array.isArray(d.tr) ? d.tr : []), bl = myBlur(Array.isArray(d.blur) ? d.blur : []);
+    myFxSave([...myFxList(), ...fx].slice(0, 60)); myTrSave([...myTrList(), ...tr].slice(0, 60));
+    if (bl.length) localStorage.setItem("eframe.myBlur", JSON.stringify([...bl, ...myBlur()].slice(0, 40)));
+    ui.toast(`Добавлено в «Мои»: ${fx.length} эфф., ${tr.length} перех., ${bl.length} блюр`);
+    document.dispatchEvent(new CustomEvent("eframe-mine"));
+  };
+  inp.click();
+}
 function openEfxWin(it, start) {
   pause();
   it.efx ??= [];
@@ -6188,7 +6239,7 @@ function openEfxWin(it, start) {
   const BACK = `<button class="efx-ib" data-ef="back" aria-label="Назад"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>`;
   const stackHtml = () => head(`<button class="efx-ib" data-mw="done" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`, "Эффекты",
       `<button class="efx-ib" data-ef="menu" aria-label="Ещё">•••</button><button class="adj-ok" data-mw="done" aria-label="Готово">${OKI}</button>`)
-    + (menu ? `<div class="efx-menu"><button data-ef="copy">Копировать эффекты</button><button data-ef="paste" ${efxClip ? "" : "disabled"}>Вставить</button><button data-ef="all">Применить ко всем</button><button data-ef="mysave" ${it.efx.length ? "" : "disabled"}>★ Сохранить в Мои</button><button data-ef="clear" class="danger" ${it.efx.length ? "" : "disabled"}>Удалить все</button></div>` : "")
+    + (menu ? `<div class="efx-menu"><button data-ef="copy">Копировать эффекты</button><button data-ef="paste" ${efxClip ? "" : "disabled"}>Вставить</button><button data-ef="all">Применить ко всем</button><button data-ef="mysave" ${it.efx.length ? "" : "disabled"}>★ Сохранить в Мои</button><button data-ef="myshare">↗ Поделиться «Мои»</button><button data-ef="myopen">Открыть файл «Мои»</button><button data-ef="clear" class="danger" ${it.efx.length ? "" : "disabled"}>Удалить все</button></div>` : "")
     + `<div class="efx-list">${it.efx.map((e) => `<div class="efx-row ${e.on === false ? "off" : ""}" data-uid="${e.uid}">
         <span class="efx-grip" data-grip="${e.uid}" aria-label="Перетащить">⋮⋮</span><img class="efx-ic" src="${efxTile(e.id)}" alt="">
         <span class="efx-nm"><b>${escapeHtml(EFFECTS[e.id]?.name || e.id)}</b><span>${escapeHtml(efxSum(e))}</span></span>
@@ -6307,14 +6358,20 @@ function openEfxWin(it, start) {
         const a2 = myFxList(); menu = false; render(body, true);
         ui.dialog({ title: "Сохранить в Мои", input: `Мои эффекты ${a2.length + 1}`, ok: "Сохранить" }).then((n) => {
           if (!n || !String(n).trim()) return;
-          a2.push({ n: String(n).trim().slice(0, 30), efx: it.efx.map((e) => ({ id: e.id, on: e.on !== false, p: { ...e.p } })) }); myFxSave(a2); ui.toast("Сохранено в ★ Мои: «＋ Добавить эффект»");
+          a2.push({ n: String(n).trim().slice(0, 30), efx: it.efx.map((e) => {
+            const keys = {}, pre = `e.${e.uid}.`;
+            for (const st of ["kf", "bk"]) for (const [k, arr] of Object.entries(it[st] || {})) if (k.startsWith(pre)) (keys[st] ??= {})[k.slice(pre.length)] = JSON.parse(JSON.stringify(arr));
+            return { id: e.id, on: e.on !== false, p: { ...e.p }, keys: Object.keys(keys).length ? keys : undefined }; }) }); myFxSave(a2); ui.toast("Сохранено в ★ Мои: «＋ Добавить эффект»");
         });
         return false;
       }
+      if (a === "myshare") { menu = false; render(body, true); shareMine(); return false; }
+      if (a === "myopen") { menu = false; render(body, true); openMineFile(); return false; }
       const md = ev.target.closest("[data-efmydel]");
       if (md) { const a2 = myFxList(); a2.splice(+md.dataset.efmydel, 1); myFxSave(a2); ui.toast("Удалено из Мои"); render(body, true); return false; }
       const my = ev.target.closest("[data-efmy]");
-      if (my) { const x = myFxList()[+my.dataset.efmy]; if (x) { for (const e of x.efx) it.efx.push({ ...newEfx(e.id), on: e.on, p: { ...e.p } }); efxWarm(x.efx.map((e) => e.id)); ui.toast(`«${x.n}» добавлено`); go("stack", -1); render(body, true); } return true; }
+      if (my) { const x = myFxList()[+my.dataset.efmy]; if (x) { for (const e of x.efx) { const ne = { ...newEfx(e.id), on: e.on, p: { ...e.p } }; it.efx.push(ne);
+          for (const [st, box] of Object.entries(e.keys || {})) for (const [k, arr] of Object.entries(box)) { const ks = arr.filter((q) => q.t <= (it.duration ?? 1e9) + 1e-6); if (ks.length) (it[st] ??= {})[`e.${ne.uid}.${k}`] = ks.map((q) => ({ ...q })); } } efxWarm(x.efx.map((e) => e.id)); ui.toast(`«${x.n}» добавлено`); go("stack", -1); render(body, true); } return true; }
       if (a === "clear") { for (const box of [it.kf, it.bk]) if (box) for (const k of Object.keys(box)) if (k.startsWith("e.")) delete box[k]; it.efx = []; menu = false; render(body, true); return true; }
       if (a === "del") { const e = E(); for (const box of [it.kf, it.bk]) if (box) for (const k of Object.keys(box)) if (k.startsWith(`e.${e.uid}.`)) delete box[k];
         it.efx = it.efx.filter((x) => x !== e); go("stack", -1); render(body, true); return true; }
@@ -6360,8 +6417,8 @@ function trTile(fa, fb, tr) {   // one picture: the moment the next piece lands 
   return o.toDataURL("image/jpeg", 0.72);
 }
 /* ★ Мои переходы: the owner's own transitions, kept on the phone; strict checks on read (never trust stored data) */
-function myTrList() {
-  try { const a = JSON.parse(localStorage.getItem("eframe.myTr") || "[]"); if (!Array.isArray(a)) return [];
+function myTrList(raw) {
+  try { const a = raw ?? JSON.parse(localStorage.getItem("eframe.myTr") || "[]"); if (!Array.isArray(a)) return [];
     return a.slice(0, 60).filter((x) => x && typeof x.n === "string").map((x) => ({ n: x.n.slice(0, 30), c: myClean(x.c), dur: Math.min(2, Math.max(0.1, Number(x.dur) || 0.4)) })); }
   catch { return []; }
 }
@@ -6385,6 +6442,7 @@ async function openTrWin(b) {
   select({ type: "layer", id: b.id });   // its row (both pieces) stays above the window
   const keep = b.tr; b.tr = null;   // frames without the transition itself
   const fa = await grabFrame(b.start - 1 / project.fps), fb = await grabFrame(b.start + 0.02);
+  trSnap(b.id, fa);
   b.tr = keep;
   const park = () => seek(Math.max(0, b.start - (b.tr?.dur ?? 0.4) / 2 - 0.05), { scroll: true });   // just before the transition: a clean frame
   await park();
@@ -6396,6 +6454,7 @@ async function openTrWin(b) {
   const stripHtml = () => trCat === "my"
     ? `<button data-trnew="1" class="tr-new"><img src="${myImg(b.tr?.id === "my" ? b.tr.c : MY_DEF)}" alt=""><span>＋ Свой</span></button>`
       + myTrList().map((x, i) => `<button data-trmy="${i}"><img src="${myImg(x.c)}" alt=""><span>★ ${escapeHtml(x.n)}</span><i class="tr-del" data-trmydel="${i}" aria-label="Удалить">✕</i></button>`).join("")
+      + `<button data-trfile="share" class="tr-file"><b>↗</b><span>Поделиться</span></button><button data-trfile="open" class="tr-file"><b>⇩</b><span>Открыть файл</span></button>`
     : tiles().map((x) => `<button data-trp="${x.id}"><img src="${imgOf(x)}" alt=""><span>${escapeHtml(x.name)}</span></button>`).join("");
   const myHtml = () => {
     if (trCat !== "my" || b.tr?.id !== "my") return "";
@@ -6443,6 +6502,9 @@ async function openTrWin(b) {
     click: (e) => {
       const c = e.target.closest("[data-trc]");
       if (c) { trCat = c.dataset.trc; const st = document.querySelector("#pick-body .tr-tiles"); st.innerHTML = stripHtml(); st.scrollLeft = 0; return true; }
+      const tf = e.target.closest("[data-trfile]")?.dataset.trfile;
+      if (tf === "share") { shareMine(); return false; }
+      if (tf === "open") { openMineFile(); return false; }
       if (e.target.closest("[data-trmydel]")) { const i = +e.target.closest("[data-trmydel]").dataset.trmydel, a = myTrList(); a.splice(i, 1); myTrSave(a); reStrip(); ui.toast("Удалено из Мои"); return true; }
       if (e.target.closest("[data-trnew]")) { if (b.tr?.id !== "my") b.tr = { id: "my", dur: b.tr?.dur ?? 0.4, c: { ...MY_DEF } }; renderTimeline(); playIt(); return true; }
       const my = e.target.closest("[data-trmy]");
@@ -6475,7 +6537,9 @@ async function openTrWin(b) {
     reset: () => { delete b.tr; renderTimeline(); },
   });
   const hide0 = $("#sheet-pick")._onHide;
-  $("#sheet-pick")._onHide = () => { trEditId = null; playStopAt = null; clearTimeout(trPlayTimer); hide0?.(); renderTimeline(); };
+  const onMine = () => reStrip();
+  document.addEventListener("eframe-mine", onMine);
+  $("#sheet-pick")._onHide = () => { document.removeEventListener("eframe-mine", onMine); trEditId = null; playStopAt = null; clearTimeout(trPlayTimer); hide0?.(); renderTimeline(); };
   requestAnimationFrame(() => document.querySelector("#pick-body .tr-tiles [data-trp].on")?.scrollIntoView({ inline: "center", block: "nearest" }));
 }
 

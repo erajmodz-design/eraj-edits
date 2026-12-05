@@ -239,12 +239,12 @@ function glRender(g, from, to, progress, w, h) {
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   return glC;
 }
-let glBlack = null;
 function drawGl(ctx, pic, st, lite) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   if (st.side === "out") { if (st.key) snapPrev(st.key, pic); ctx.drawImage(pic, 0, 0, W, H); return; }
-  let prev = st.prev || snaps.get(st.key)?.c;
-  if (!prev) { glBlack = canv(glBlack, 4, 4); const x = glBlack.getContext("2d"); x.fillStyle = "#000"; x.fillRect(0, 0, 4, 4); prev = glBlack; }
+  // no last frame of the piece before yet (the line was put in the middle without playing): the window's grabbed frame,
+  // else this piece's own frame (never black)
+  const prev = st.prev || snaps.get(st.key)?.c || pic;
   const k = lite ? 0.5 : 1, w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k));
   const u = Math.max(0, Math.min(1, st.u)), e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;   // ease in-out: calm ends, fast middle
   const r = glRender(st.tr.gl, prev, pic, e, w, h);
@@ -373,6 +373,8 @@ function snapPrev(key, pic) {
   if (o.c.width !== pic.width || o.c.height !== pic.height) { o.c.width = pic.width; o.c.height = pic.height; }
   const x = o.c.getContext("2d"); x.globalCompositeOperation = "copy"; x.drawImage(pic, 0, 0); x.globalCompositeOperation = "source-over";
 }
+/** the window grabbed A's last frame anyway: keep it, so scrubbing into the joint shows it before any playback */
+export function trSnap(key, pic) { if (key && pic) snapPrev(key, pic); }
 const canv = (c, w, h) => { if (!c || c.width !== w || c.height !== h) { c = document.createElement("canvas"); c.width = w; c.height = h; } return c; };
 
 /* Дымная шторка (reference breakdown: «Fluid/Smoke Luma Wipe», noise as a luma matte, red tint on the edges).
