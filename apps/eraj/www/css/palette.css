@@ -136,3 +136,9 @@
 .mb-tabs button.on { background: #e6cfa2; color: #1b1813; }
 .mb-pane[hidden] { display: none !important; }
 .mb-pane { display: flex; flex-direction: column; gap: 4px; }
+/* 16 layouts (owner 2026-12-05): two rows that scroll sideways, the window stays as low as before */
+.gr-lays { display: grid; grid-template-columns: none; grid-template-rows: repeat(2, 44px); grid-auto-flow: column; grid-auto-columns: 54px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.gr-lays::-webkit-scrollbar { display: none; }
+.gr-big polygon, .gr-big circle { fill: #24201a; stroke: #3a342b; stroke-width: 1; transition: fill .2s; cursor: pointer; }
+.gr-big polygon.on, .gr-big circle.on { fill: #e6cfa2; stroke: #e6cfa2; }
+.gr-big polygon.on + text, .gr-big circle.on + text { fill: #1b1813; }

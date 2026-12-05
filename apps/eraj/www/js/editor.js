@@ -6665,25 +6665,48 @@ function setupMbBrush() {
 
 /* Сетка (owner 2026-12-03, split screen like FOCUS/PRESSURE reels): pick a layout, tap a cell - the video fills that
    cell (scale to cover + a rectangle mask at the cell). The values before are kept in it.grid.prev for «Сброс». */
+/* a cell = [x, y, w, h] (rectangle), or { o: [x, y, w, h] } (circle inside that box), or { poly: [[u, v], ...] } (any
+   shape, parts of the frame) - owner 2026-12-05: «другие виды сеток» */
+const R3 = 1 / 3;
 const GRID_LAYS = [
   { id: "2v", cells: [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]] },
   { id: "2h", cells: [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]] },
-  { id: "3v", cells: [[0, 0, 1, 1 / 3], [0, 1 / 3, 1, 1 / 3], [0, 2 / 3, 1, 1 / 3]] },
+  { id: "3v", cells: [[0, 0, 1, R3], [0, R3, 1, R3], [0, 2 * R3, 1, R3]] },
+  { id: "3h", cells: [[0, 0, R3, 1], [R3, 0, R3, 1], [2 * R3, 0, R3, 1]] },
   { id: "4", cells: [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]] },
+  { id: "1+2", cells: [[0, 0, 1, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]] },
+  { id: "2+1", cells: [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 1, 0.5]] },
+  { id: "L+2", cells: [[0, 0, 0.5, 1], [0.5, 0, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]] },
+  { id: "4v", cells: [[0, 0, 1, 0.25], [0, 0.25, 1, 0.25], [0, 0.5, 1, 0.25], [0, 0.75, 1, 0.25]] },
+  { id: "6", cells: [0, 1, 2].flatMap((r) => [[0, r * R3, 0.5, R3], [0.5, r * R3, 0.5, R3]]) },
+  { id: "9", cells: [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => [c * R3, r * R3, R3, R3])) },
+  { id: "d2", cells: [{ poly: [[0, 0], [1, 0], [1, 0.38], [0, 0.62]] }, { poly: [[0, 0.62], [1, 0.38], [1, 1], [0, 1]] }] },
+  { id: "d3", cells: [{ poly: [[0, 0], [1, 0], [1, 0.22], [0, 0.42]] }, { poly: [[0, 0.42], [1, 0.22], [1, 0.58], [0, 0.78]] }, { poly: [[0, 0.78], [1, 0.58], [1, 1], [0, 1]] }] },
+  { id: "x", cells: [{ poly: [[0, 0], [1, 0], [0.5, 0.5]] }, { poly: [[1, 0], [1, 1], [0.5, 0.5]] }, { poly: [[1, 1], [0, 1], [0.5, 0.5]] }, { poly: [[0, 1], [0, 0], [0.5, 0.5]] }] },
+  { id: "o", cells: [[0, 0, 1, 1], { o: [0.15, 0.3, 0.7, 0.4] }] },
+  { id: "o2", cells: [[0, 0, 1, 1], { o: [0.1, 0.12, 0.8, 0.36] }, { o: [0.1, 0.52, 0.8, 0.36] }] },
 ];
+/** box [x, y, w, h] of a cell in parts of the frame */
+const cellBox = (c) => Array.isArray(c) ? c : c.o ? c.o : (() => { const xs = c.poly.map((p) => p[0]), ys = c.poly.map((p) => p[1]);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys); return [x0, y0, Math.max(...xs) - x0, Math.max(...ys) - y0]; })();
 const GRID_PROPS = ["x", "y", "scale", "rotation", "sx", "sy"];
 function gridPlace(it, lay, cell, gap) {
   const W = project.width, H = project.height, ctx = canvas().getContext("2d");
   if (!it.grid) it.grid = { prev: { ...Object.fromEntries(GRID_PROPS.map((k) => [k, it[k]])), mask: it.mask, masks: it.masks,
     kf: Object.fromEntries(GRID_PROPS.filter((k) => it.kf?.[k]).map((k) => [k, it.kf[k]])) } };
-  const [cx, cy, cw0, ch0] = GRID_LAYS.find((l) => l.id === lay).cells[cell];
+  const C = GRID_LAYS.find((l) => l.id === lay).cells[cell], [cx, cy, cw0, ch0] = cellBox(C);
   const g = gap / 2, cw = cw0 * W - (cx > 0 ? g : 0) - (cx + cw0 < 0.999 ? g : 0), ch = ch0 * H - (cy > 0 ? g : 0) - (cy + ch0 < 0.999 ? g : 0);
   const mx = cx * W + (cx > 0 ? g : 0) + cw / 2, my = cy * H + (cy > 0 ? g : 0) + ch / 2;
   const s0 = it.scale; it.scale = 1; const b1 = layerBox(ctx, it, W, H); it.scale = s0;
-  const s = Math.max(cw / b1.w, ch / b1.h), base = s * Math.min(b1.w, b1.h);
+  const s = Math.max(cw / b1.w, ch / b1.h), base = s * Math.min(b1.w, b1.h), bw = b1.w * s, bh = b1.h * s;
   for (const k of GRID_PROPS) { if (it.kf) delete it.kf[k]; if (it.bk) delete it.bk[k]; }
   Object.assign(it, { x: mx / W, y: my / H, scale: s, rotation: 0, sx: 1, sy: 1 });
-  it.mask = { type: "rect", mode: "add", x: 0, y: 0, w: cw / base, h: ch / base, rot: 0, feather: 0, round: it.grid.round || 0, op: 100, exp: 0, invert: false, pts: [], grid: 1 };
+  const M0 = { mode: "add", x: 0, y: 0, rot: 0, feather: 0, round: 0, op: 100, exp: 0, invert: false, grid: 1 };
+  if (C.poly) {   // a slanted or triangle cell: the outline as straight pen points around the picture centre (gap shrinks it a little)
+    const k = gap ? 1 - (gap * 1.5) / Math.min(cw, ch) : 1;
+    it.mask = { ...M0, type: "pen", bz: true, w: 1, h: 1, pts: C.poly.map(([u, v]) => [((u * W - mx) * k) / bw, ((v * H - my) * k) / bh, 0, 0]) };
+  } else if (C.o) { const d = Math.min(cw, ch); it.mask = { ...M0, type: "circle", w: d / base, h: d / base, pts: [] }; }
+  else it.mask = { ...M0, type: "rect", w: cw / base, h: ch / base, round: it.grid.round || 0, pts: [] };
   it.masks = [];
   Object.assign(it.grid, { lay, cell, gap });
 }
@@ -6696,9 +6719,14 @@ function gridOff(it) {
 }
 function openGridWin(it) {
   const ar = project.width / project.height;
-  const pic = (lay, big) => `<svg viewBox="0 0 ${big ? 100 * ar : 24 * ar} ${big ? 100 : 24}" class="${big ? "gr-big" : ""}" width="${big ? Math.round(76 * ar) : Math.round(26 * ar)}" height="${big ? 76 : 26}">${lay.cells.map(([x, y, w, h], i) => {
-    const S = big ? 100 : 24, X = x * S * ar, Y = y * S, Ww = w * S * ar, Hh = h * S, p = big ? 2 : 1;
-    return `<rect ${big ? `data-gcell="${i}" ` : ""}x="${X + p}" y="${Y + p}" width="${Ww - 2 * p}" height="${Hh - 2 * p}" rx="${big ? 3 : 1.5}"/>${big ? `<text x="${X + Ww / 2}" y="${Y + Hh / 2}" font-size="${Math.min(Ww, Hh) * 0.42}">${i + 1}</text>` : ""}`; }).join("")}</svg>`;
+  const pic = (lay, big) => `<svg viewBox="0 0 ${big ? 100 * ar : 24 * ar} ${big ? 100 : 24}" class="${big ? "gr-big" : ""}" width="${big ? Math.round(76 * ar) : Math.round(26 * ar)}" height="${big ? 76 : 26}">${lay.cells.map((C, i) => {
+    const [x, y, w, h] = cellBox(C), S = big ? 100 : 24, X = x * S * ar, Y = y * S, Ww = w * S * ar, Hh = h * S, p = big ? 2 : 1, at = big ? `data-gcell="${i}" ` : "";
+    const shape = C.poly ? (() => { const cxp = C.poly.reduce((a, q) => a + q[0], 0) / C.poly.length, cyp = C.poly.reduce((a, q) => a + q[1], 0) / C.poly.length;   // pulled to its centre a little = a gap
+        return `<polygon ${at}points="${C.poly.map(([u, v]) => `${((u + (cxp - u) * 0.04) * S * ar).toFixed(1)},${((v + (cyp - v) * 0.04) * S).toFixed(1)}`).join(" ")}"/>`; })()
+      : C.o ? (() => { const r = Math.min(Ww, Hh) / 2 - p; return `<circle ${at}cx="${X + Ww / 2}" cy="${Y + Hh / 2}" r="${r}"/>`; })()
+      : `<rect ${at}x="${X + p}" y="${Y + p}" width="${Ww - 2 * p}" height="${Hh - 2 * p}" rx="${big ? 3 : 1.5}"/>`;
+    const lx = C.poly ? C.poly.reduce((a, q) => a + q[0], 0) / C.poly.length * S * ar : X + Ww / 2, ly = C.poly ? C.poly.reduce((a, q) => a + q[1], 0) / C.poly.length * S : Y + Hh / 2;
+    return shape + (big ? `<text x="${lx}" y="${ly}" font-size="${Math.min(Ww, Hh, 30) * 0.42}">${i + 1}</text>` : ""); }).join("")}</svg>`;
   let lay = it.grid?.lay || "2v", gap = it.grid?.gap || 0;
   openMkWindow(it, {
     title: "Сетка",
@@ -6922,7 +6950,20 @@ function openCutWin(l) {
    pen shape; followed through the video by MobileSAM (segment.js runTap), magic.js makes them glow. Several glows per object
    (item.magic + item.magics), keys on Сила / Размер / Заливка, templates with a live preview on the owner's own frame. ---------- */
 let magicTab = "tpl", magicIdx = 0;
-const zonesOf = (tap) => [...tap.objs.filter((o) => o.some((p) => p[2] === 1)), ...tap.boxes.map((b) => [[b[0], b[1], 2], [b[2], b[3], 3]]), ...tap.pens.filter((p) => p.length > 2).map((p) => ({ pen: p }))];
+/* frame shapes (owner 2026-12-05 «другие виды сеток»): the square asks the AI what is inside, other shapes are the zone itself */
+const MG_SHAPES = [["rect", "Квадрат · ИИ"], ["oval", "Овал"], ["diamond", "Ромб"], ["hex", "Шестиугольник"], ["star", "Звезда"]];
+function shapePoly(b) {
+  const sh = b[4] || "rect", cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, rx = (b[2] - b[0]) / 2, ry = (b[3] - b[1]) / 2;
+  const ring = (n, f = () => 1, a0 = -Math.PI / 2) => Array.from({ length: n }, (_, i) => { const a = a0 + (i * 2 * Math.PI) / n, r = f(i); return [cx + Math.cos(a) * rx * r, cy + Math.sin(a) * ry * r]; });
+  if (sh === "oval") return ring(36);
+  if (sh === "diamond") return ring(4);
+  if (sh === "hex") return ring(6, () => 1, 0);
+  if (sh === "star") return ring(10, (i) => (i % 2 ? 0.45 : 1));
+  return [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]];
+}
+const zonesOf = (tap) => [...tap.objs.filter((o) => o.some((p) => p[2] === 1)),
+  ...tap.boxes.map((b) => (!b[4] || b[4] === "rect" ? [[b[0], b[1], 2], [b[2], b[3], 3]] : { pen: shapePoly(b) })),
+  ...tap.pens.filter((p) => p.length > 2).map((p) => ({ pen: p }))];
 /** removes glow i, its keys too; later glows' keys shift down */
 function removeGlow(l, i) {
   const list = magicList(l); list.splice(i, 1);
@@ -6953,7 +6994,7 @@ function openMagicWin(l) {
     if (tap) return `<div class="mw-body cut">
       <div class="mw-ch mg-tabs"><button data-mgtool="tap">Тап</button><button data-mgtool="box">Клетки</button><button data-mgtool="pen">Перо</button></div>
       <p class="cut-h" id="cut-st">${tapHint()}</p>
-      ${tap.tool === "box" ? `<div class="mw-ch"><button data-mg="addbox">+ Рамка</button><button data-mg="delbox">− Убрать рамку</button></div>`
+      ${tap.tool === "box" ? `<div class="mw-ch mw-scroll">${MG_SHAPES.map(([k, n]) => `<button data-mgsh="${k}">${n}</button>`).join("")}</div><div class="mw-ch"><button data-mg="addbox">+ Рамка</button><button data-mg="delbox">− Убрать рамку</button></div>`
         : tap.tool === "pen" ? `<div class="mw-ch"><button data-mg="penclose">Замкнуть</button><button data-mg="undo">↶ Назад</button></div>`
         : `<div class="mw-ch"><button data-mgm="new">Новая зона</button><button data-mgm="add">+ К зоне</button><button data-mgm="sub">− Убрать</button><button data-mg="undo">↶</button></div>`}
       <button class="cut-go" data-mg="follow"><b>${v ? "Вести по видео" : "Готово"}</b><em>${est()}</em></button></div>`;
@@ -7033,12 +7074,16 @@ function openMagicWin(l) {
       const cx = c.getContext("2d"); cx.drawImage(tap.maskCv, 0, 0); cx.globalCompositeOperation = "source-in"; cx.fillStyle = "#e2c99c"; cx.fillRect(0, 0, c.width, c.height);
       x.globalAlpha = 0.75; x.drawImage(c, -g.kx / 2, -g.ky / 2, g.kx, g.ky); x.globalAlpha = 1;
     }
-    tap.boxes.forEach(([u0, v0, u1, v1], bi) => {   // frames with cells, like Захват объекта; the chosen one has handles
-      const xa = Math.min(X(u0), X(u1)), xb = Math.max(X(u0), X(u1)), ya = Y(v0), yb = Y(v1), on = bi === tap.sel && tap.tool === "box";
+    tap.boxes.forEach((B, bi) => {   // frames with cells, like Захват объекта; the chosen one has handles
+      const [u0, v0, u1, v1] = B, xa = Math.min(X(u0), X(u1)), xb = Math.max(X(u0), X(u1)), ya = Y(v0), yb = Y(v1), on = bi === tap.sel && tap.tool === "box";
+      const outline = () => { x.beginPath(); shapePoly(B).forEach(([u, vv], i) => (i ? x.lineTo(X(u), Y(vv)) : x.moveTo(X(u), Y(vv)))); x.closePath(); };
+      x.save(); outline(); x.clip();
       x.fillStyle = "#e2c99c1f"; x.fillRect(xa, ya, xb - xa, yb - ya);
       x.strokeStyle = "#e2c99c8c"; x.lineWidth = 0.8; x.beginPath();
       for (let i = 1; i < 4; i++) { const fx = xa + ((xb - xa) * i) / 4, fy = ya + ((yb - ya) * i) / 4; x.moveTo(fx, ya); x.lineTo(fx, yb); x.moveTo(xa, fy); x.lineTo(xb, fy); }
-      x.stroke(); x.strokeStyle = on ? "#f3efe4" : "#e2c99c"; x.lineWidth = on ? 2 : 1.4; x.strokeRect(xa, ya, xb - xa, yb - ya);
+      x.stroke(); x.restore();
+      if (on && B[4] && B[4] !== "rect") { x.setLineDash([3, 3]); x.strokeStyle = "#e2c99c66"; x.lineWidth = 1; x.strokeRect(xa, ya, xb - xa, yb - ya); x.setLineDash([]); }
+      outline(); x.strokeStyle = on ? "#f3efe4" : "#e2c99c"; x.lineWidth = on ? 2 : 1.4; x.stroke();
       if (on) for (const [hx, hy] of [[xa, ya], [xb, ya], [xb, yb], [xa, yb]]) { x.beginPath(); x.arc(hx, hy, 8, 0, Math.PI * 2); x.fillStyle = "#f3efe4"; x.fill(); x.lineWidth = 1.5; x.strokeStyle = "#0e0f12"; x.stroke(); }
     });
     const path = (pts, close) => { x.beginPath(); pts.forEach(([u, vv], i) => (i ? x.lineTo(X(u), Y(vv)) : x.moveTo(X(u), Y(vv)))); if (close) x.closePath(); };
@@ -7087,7 +7132,7 @@ function openMagicWin(l) {
     }
     const B = tap.boxes[tap.sel]; if (!B) return;
     if (drag.c < 0) { const du = u - drag.u, dv = vv - drag.v, w = drag.b[2] - drag.b[0], h = drag.b[3] - drag.b[1];
-      const nu = Math.max(0, Math.min(1 - w, drag.b[0] + du)), nv = Math.max(0, Math.min(1 - h, drag.b[1] + dv)); tap.boxes[tap.sel] = [nu, nv, nu + w, nv + h]; }
+      const nu = Math.max(0, Math.min(1 - w, drag.b[0] + du)), nv = Math.max(0, Math.min(1 - h, drag.b[1] + dv)); tap.boxes[tap.sel] = [nu, nv, nu + w, nv + h, drag.b[4] || "rect"]; }
     else { const xi = drag.c === 0 || drag.c === 3 ? 0 : 2, yi = drag.c < 2 ? 1 : 3; B[xi] = cl(u); B[yi] = cl(vv);
       if (B[2] - B[0] < 0.03) B[xi] = xi ? B[0] + 0.03 : B[2] - 0.03; if (B[3] - B[1] < 0.03) B[yi] = yi === 3 ? B[1] + 0.03 : B[3] - 0.03; }
     paintOv();
@@ -7115,7 +7160,7 @@ function openMagicWin(l) {
       if (S && hitC(S) >= 0) { drag = { c: hitC(S) }; return; }
       const bi = tap.boxes.findIndex((B) => u > B[0] && u < B[2] && vv > B[1] && vv < B[3]);
       if (bi >= 0) { tap.sel = bi; drag = { c: -1, u, v: vv, b: tap.boxes[bi].slice() }; paintOv(); return; }
-      if (!tap.boxes.length) { tap.boxes.push([cl(u - 0.12), cl(vv - 0.12), cl(u + 0.12), cl(vv + 0.12)]); tap.sel = 0; paintOv(); ask(); }
+      if (!tap.boxes.length) { tap.boxes.push([cl(u - 0.12), cl(vv - 0.12), cl(u + 0.12), cl(vv + 0.12), tap.shape || "rect"]); tap.sel = 0; paintOv(); ask(); }
       return;
     }
     if (u < 0 || u > 1 || vv < 0 || vv > 1) return;
@@ -7163,6 +7208,7 @@ function openMagicWin(l) {
     b.querySelectorAll("[data-mgt]").forEach((x) => x.classList.toggle("on", x.dataset.mgt === magicTab));
     b.querySelectorAll("[data-mgm]").forEach((x) => x.classList.toggle("on", tap?.mode === x.dataset.mgm));
     b.querySelectorAll("[data-mgtool]").forEach((x) => x.classList.toggle("on", tap?.tool === x.dataset.mgtool));
+    b.querySelectorAll("[data-mgsh]").forEach((x) => x.classList.toggle("on", (tap?.boxes[tap.sel]?.[4] || tap?.shape || "rect") === x.dataset.mgsh));
     if (!m) return;
     b.querySelectorAll("[data-mgy]").forEach((x) => x.classList.toggle("on", x.dataset.mgy === m.type));
     b.querySelectorAll("[data-mgp]").forEach((x) => { const pr = MAGIC_PRESETS.find((q) => q[0] === x.dataset.mgp)[2]; x.classList.toggle("on", ["type", "color"].every((k) => m[k] === pr[k])); });
@@ -7205,11 +7251,13 @@ function openMagicWin(l) {
       const sm = e.target.closest("[data-mgsm]")?.dataset.mgsm; if (sm != null && m) { m.sym = { size: 100, text: "✦", ...(m.sym || {}), mode: sm }; draw(); return true; }
       const a = e.target.closest("[data-mg]")?.dataset.mg;
       const tl = e.target.closest("[data-mgtool]")?.dataset.mgtool;
-      if (tl && tap) { if (tap.tool === "pen") closePen(); tap.tool = tl; if (tl === "box" && !tap.boxes.length) { tap.boxes.push([0.35, 0.3, 0.65, 0.7]); tap.sel = 0; } rebuild(); ask(); return false; }
+      if (tl && tap) { if (tap.tool === "pen") closePen(); tap.tool = tl; if (tl === "box" && !tap.boxes.length) { tap.boxes.push([0.35, 0.3, 0.65, 0.7, tap.shape || "rect"]); tap.sel = 0; } rebuild(); ask(); return false; }
       if (a === "tap") { startTap(false); return false; }
       if (a === "box") { startTap(false, "box"); return false; }
       if (a === "pen") { startTap(false, "pen"); return false; }
-      if (a === "addbox" && tap) { const k = tap.boxes.length * 0.06; tap.boxes.push([cl(0.3 + k), cl(0.3 + k), cl(0.5 + k), cl(0.5 + k)]); tap.sel = tap.boxes.length - 1; paintOv(); ask(); return false; }
+      const shp = e.target.closest("[data-mgsh]")?.dataset.mgsh;
+      if (shp && tap) { tap.shape = shp; const B = tap.boxes[tap.sel]; if (B) B[4] = shp; paintOv(); ask(); return true; }
+      if (a === "addbox" && tap) { const k = tap.boxes.length * 0.06; tap.boxes.push([cl(0.3 + k), cl(0.3 + k), cl(0.5 + k), cl(0.5 + k), tap.shape || "rect"]); tap.sel = tap.boxes.length - 1; paintOv(); ask(); return false; }
       if (a === "delbox" && tap) { if (tap.boxes.length) { tap.boxes.splice(tap.sel, 1); tap.sel = Math.max(0, tap.boxes.length - 1); paintOv(); ask(); } return false; }
       if (a === "penclose" && tap) { if (!closePen()) ui.toast("Нужно хотя бы 3 точки"); return false; }
       if (a === "body") {   // the hero already cut out: its masks glow, nothing to compute

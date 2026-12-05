@@ -255,6 +255,20 @@ export const EFFECTS = {
   pstripe: { cat: "proc", name: "Полосы", ic: "scan", d: "Бегущие полосы поверх кадра", params: [["amt", "Сила", 0, 100, 40, "", 1], ["n", "Полос", 2, 80, 12, "", 1], ["ang", "Угол", -180, 180, 45, "°", 1], ["spd", "Бег", -10, 10, 1, "", 1], ["w", "Толщина", 5, 95, 50, "%"], ["col", "Цвет", 0, 0, "#ffffff", "col"]],
     body: C(`vec4 b = texture2D(img, uv); float x = dot((uv - 0.5) * asp(), rot2(vec2(1.0, 0.0), p[2] * PI / 180.0)) * p[1] + t * p[3];
       float k = smoothstep(0.02, 0.0, fract(x) - p[4] / 100.0) * p[0] / 100.0; o = vec4(b.rgb * (1.0 - k) + c0 * k, b.a + (1.0 - b.a) * k);`) },
+  gridfx: { cat: "proc", name: "Сетка", ic: "grid", d: "Сетка поверх кадра: линии, точки, кресты или клетки со сдвигом — как в эдитах", params: [["amt", "Сила", 0, 100, 60, "", 1], ["n", "Клеток", 2, 30, 6, "", 1], ["w", "Толщина", 1, 20, 3, "", 1], ["mode", "Вид", 0, 3, 0, "list:Линии|Точки|Кресты|Клетки"], ["spd", "Бег", -5, 5, 0, ""], ["glow", "Свечение", 0, 100, 0, ""], ["col", "Цвет", 0, 0, "#ffffff", "col"]],
+    body: C(`vec2 q = (uv - 0.5) * asp() * p[1] + 0.5 + vec2(t * p[4] * 0.3, 0.0);
+      vec2 id = floor(q), f = fract(q), m = min(f, 1.0 - f);
+      float cpx = res.y / p[1], hw = max(0.5, p[2] * res.y / 1440.0) / cpx, aa = 1.2 / cpx, md = floor(p[3] + 0.5), d;
+      vec2 su = uv;
+      if (md < 0.5) d = min(m.x, m.y);
+      else if (md < 1.5) d = max(length(m) - hw * 1.5, 0.0);
+      else if (md < 2.5) { float arm = 0.16; d = min(m.x < arm ? m.y : 9.0, m.y < arm ? m.x : 9.0); }
+      else { su = uv + (vec2(hash(id), hash(id + 3.7)) - 0.5) * 0.05 * p[0] / 100.0; d = min(m.x, m.y); }
+      vec4 b = tex(su);
+      float k = 1.0 - smoothstep(hw, hw + aa, d);
+      float g = p[5] / 100.0 * 0.7 * exp(-max(d - hw, 0.0) * cpx / (5.0 * res.y / 720.0));
+      float kk = clamp(k + g, 0.0, 1.0) * p[0] / 100.0;
+      o = vec4(b.rgb * (1.0 - kk) + c0 * kk, b.a + (1.0 - b.a) * kk);`) },
   prays: { cat: "proc", name: "Лучи света", ic: "flare", d: "Лучи расходятся из точки: сияние, сила, магия", params: [["amt", "Сила", 0, 150, 70, "", 1], ["n", "Лучей", 3, 60, 18, "", 1], ["cx", "Центр X", 0, 100, 50, "%", 1], ["cy", "Центр Y", 0, 100, 40, "%", 1], ["spd", "Вращение", -5, 5, 0.5, ""], ["col", "Цвет", 0, 0, "#ffe9c4", "col"]],
     body: C(`vec4 b = texture2D(img, uv); vec2 q = (uv - vec2(p[2], p[3]) / 100.0) * asp(); float r = length(q); vec2 dr = q / max(r, 1e-4);
       float a = atan(dr.y, dr.x) + t * p[4] * 0.3, k = pow(0.5 + 0.5 * cos(a * floor(p[1] + 0.5)), 6.0) * (0.6 + 0.4 * noise(vec2(a * 3.0, t)));
