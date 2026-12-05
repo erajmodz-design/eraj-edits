@@ -5889,7 +5889,7 @@ function setupKeyDrag() {
     ghost.className = isStar ? "kf-ghost kf-ghost-star" : "kf-ghost"; ghost.style.left = m.style.left;
     if (isStar) ghost.innerHTML = `<svg viewBox="0 0 24 24"><path d="${STAR_D}"/></svg>`;
     m.parentElement.appendChild(ghost);
-    keyDrag = { m, it, ghost, star: isStar, id: e.pointerId, x: e.clientX, lastX: e.clientX, y: e.clientY, pos: Number(m.dataset.kt), t0: Number(m.dataset.kt), moved: false };
+    keyDrag = { line: t, m, it, ghost, star: isStar, id: e.pointerId, x: e.clientX, lastX: e.clientX, y: e.clientY, pos: Number(m.dataset.kt), t0: Number(m.dataset.kt), moved: false };
   }, true);
   sc.addEventListener("pointermove", (e) => {
     if (!keyDrag || e.pointerId !== keyDrag.id) return;
@@ -5938,7 +5938,7 @@ function setupKeyDrag() {
   }, { capture: true, passive: false });
   const end = (e) => {
     if (!keyDrag || e.pointerId !== keyDrag.id) return;
-    const { it, t0, nt, moved, m: km, ghost, star } = keyDrag;
+    const { it, t0, nt, moved, m: km, ghost, star, line: t0Line } = keyDrag;
     cancelAnimationFrame(keyDrag.auto || 0);
     if (ghost) { ghost.classList.add("gone"); setTimeout(() => ghost.remove(), 200); }
     km?.classList.remove("grab", "drag", "fine");
@@ -5965,7 +5965,7 @@ function setupKeyDrag() {
     }
     ui.buzz();
     commit(); draw();
-    seek(start + nt);
+    seek(t0Line ?? t);   // owner 2026-12-05: the line stays where it was, it never follows the dragged key
   };
   sc.addEventListener("pointerup", end, true);
   sc.addEventListener("pointercancel", end, true);
