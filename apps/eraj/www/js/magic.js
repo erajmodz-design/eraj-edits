@@ -41,6 +41,7 @@ const cv = (i, w, h) => { let c = pool[i]; if (!c) c = pool[i] = document.create
 function tint(m, color, i = 1) { const [c, x] = cv(i, m.width, m.height); x.drawImage(m, 0, 0); x.globalCompositeOperation = "source-in"; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height); return c; }
 /** where the zone is at source second s: [u0, v0, u1, v1] in parts of the picture, or null while the mask loads */
 export function magicZoneBox(mg, s) {
+  if (mg.obj) return [0, 0, 1, 1];
   const m = cutMaskAt(mg, s); if (!m) return null;
   const [, x] = cv(9, 64, 36); x.drawImage(m, 0, 0, 64, 36);
   const d = x.getImageData(0, 0, 64, 36).data; let a = 64, b = 36, c = -1, e = -1;
@@ -58,10 +59,10 @@ function centre(m) {   // where the zone is (for rays): mean of the mask on a 48
 }
 
 /** Draws the magic of layer `mg` for source second `s` into ctx `c`, centred on 0,0 over a bw x bh picture box. */
-export function drawMagic(c, mg, s, local, bw, bh) {
+export function drawMagic(c, mg, s, local, bw, bh, over = null) {
   const lvl = magicLevel(mg, local);
   if (lvl <= 0.001) return;
-  let m = cutMaskAt(mg, s);
+  let m = over || (mg.obj ? null : cutMaskAt(mg, s));   // obj = the object's own shape is the zone (text, shape, 3D, PNG)
   if (!m) return;
   if (mg.sym?.mode && mg.sym.text) m = symbolMask(m, mg.sym, local);
   const W = m.width, H = m.height, amt = (mg.amt ?? 70) / 100, sz = Math.max(1, mg.size ?? 10), col = mg.color || "#ff1f3d";
@@ -76,11 +77,11 @@ export function drawMagic(c, mg, s, local, bw, bh) {
   };
   switch (mg.type) {
     case "trail": {   // the last few frames of the zone stay behind, fading
-      for (let i = 5; i >= 1; i--) { const p = mg.fps ? cutMaskAt(mg, s - i / mg.fps) : null; if (p && p !== m) blurred(tint(p, col, 3), sz * (0.6 + i * 0.25), 0.5 * (1 - i / 6)); }
+      for (let i = 5; i >= 1; i--) { const p = mg.fps && !mg.obj ? cutMaskAt(mg, s - i / mg.fps) : null; if (p && p !== m) blurred(tint(p, col, 3), sz * (0.6 + i * 0.25), 0.5 * (1 - i / 6)); }
       blurred(A, sz, 0.9); blurred(A, sz * 0.3, 0.8); break;
     }
     case "rays": {   // streaks flying out from the zone's middle
-      for (let i = 1; i <= 14; i++) blurred(A, sz * 0.3, 0.5 * (1 - i / 15), 0, 0, 1 + i * 0.09 * (sz / 10));
+      const rk = mg.obj ? 0.025 : 0.09; for (let i = 1; i <= 14; i++) blurred(A, sz * 0.3, (mg.obj ? 0.3 : 0.5) * (1 - i / 15), 0, 0, 1 + i * rk * (sz / 10));
       blurred(A, sz * 0.6, 0.9); blurred(A, sz * 0.2, 0.7); break;
     }
     case "edge": {   // only the outline glows

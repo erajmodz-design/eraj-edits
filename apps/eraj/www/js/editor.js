@@ -4097,7 +4097,7 @@ async function onSelTool(e) {
   const tool = b.dataset.tool;
   if (tool === "close") return select(null);
   if (b.classList.contains("soon")) return ui.toast(`«${b.querySelector("span").textContent}» — скоро`);
-  if (tool === "magic") { const L = getLayer(); return L?.type === "media" && !L.drawing ? openMagicWin(L) : ui.toast("Колдовать работает на видео и фото"); }
+  if (tool === "magic") { const L = getLayer(); return L && L.type !== "audio" && L.type !== "fx" ? openMagicWin(L) : ui.toast("Колдовать работает на видео, фото, тексте и фигурах"); }
   if (tool === "key") return keyframeAction();
   if (tool === "reverse" && getLayer()) return reverseTool(getLayer());
   if (tool === "mblur" && getLayer()) return openMBlurWin(getLayer());
@@ -7009,10 +7009,12 @@ function removeGlow(l, i) {
   if (list.length) { l.magic = list[0]; if (list.length > 1) l.magics = list.slice(1); else delete l.magics; } else { delete l.magic; delete l.magics; }
 }
 function openMagicWin(l) {
-  const v = l.kind === "video";
+  const v = l.kind === "video", isObj = l.type !== "media" || !!l.drawing;   // text, shapes, 3D, drawings: the object itself glows
   let run = null, tap = null;   // tap: { objs, boxes, sel, pens, penCur, tool: tap|box|pen, mode, s, seq, ready, maskCv }
   magicIdx = Math.min(magicIdx, magicList(l).length ? magicList(l).length - 1 : 0);
   const M = () => magicOf(l, magicIdx);
+  const objGlow = () => ({ ...magicDefaults(), type: "even", fill: 0, amt: 100, size: 14, appear: "now", obj: true, n: 1, id: "obj", t0: 0, off: false });
+  if (isObj && !magicList(l).length) { magicIdx = 0; l.magic = objGlow(); magicTab = "tpl"; commit(); }
   const pre = () => magicPre(magicIdx), local = () => localOf(l), fps = project.fps;
   const plural = (n) => (n % 10 === 1 && n % 100 !== 11 ? "" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "а" : "ов");
   const est = () => { if (!v) return ""; const [a, b] = cutRange(l), n = Math.ceil((b - a) * 12), sec = Math.ceil(n * 1.7); return `${n} кадр${plural(n)} · ≈ ${sec > 90 ? Math.ceil(sec / 60) + " мин" : sec + " сек"}`; };
@@ -7029,10 +7031,13 @@ function openMagicWin(l) {
         : tap.tool === "pen" ? `<div class="mw-ch"><button data-mg="penclose">Замкнуть</button><button data-mg="undo">↶ Назад</button></div>`
         : `<div class="mw-ch"><button data-mgm="new">Новая зона</button><button data-mgm="add">+ К зоне</button><button data-mgm="sub">− Убрать</button><button data-mg="undo">↶</button></div>`}
       <button class="cut-go" data-mg="follow"><b>${v ? "Вести по видео" : "Готово"}</b><em>${est()}</em></button></div>`;
+    if (!M()?.n && isObj) return `<div class="mw-body cut">${magicList(l).length ? list() : ""}
+      <p class="cut-h">Свечение вокруг всего объекта: другой цвет, контур, лучи, дымка.</p>
+      <button class="cut-go" data-mg="obj"><b>Добавить свечение</b><em>на весь объект</em></button></div>`;
     if (!M()?.n) return `<div class="mw-body cut">${magicList(l).length ? list() : ""}
       <p class="cut-h">${magicList(l).length ? "Новое свечение: выбери зону — другой глаз, руки, оружие." : "Светящиеся глаза и магия: тапни по глазам, ИИ выделит их и поведёт по видео."}</p>
       <button class="cut-go" data-mg="tap"><b>Тапнуть по глазам</b><em>или любой зоне</em></button>
-      <div class="mw-ch"><button data-mg="box">Клетки</button><button data-mg="pen">Перо</button><button data-mg="body">Весь герой</button></div></div>`;
+      <div class="mw-ch"><button data-mg="box">Клетки</button><button data-mg="pen">Перо</button><button data-mg="body">Весь герой</button><button data-mg="obj">Весь кадр</button></div></div>`;
     const m = M();
     if (magicTab === "tpl") return `<div class="mw-body cut">${list()}${tabs()}
       <div class="mg-tpls">${MAGIC_PRESETS.map(([k, n]) => `<button data-mgp="${k}"><canvas data-tplc="${k}" width="120" height="120"></canvas><span>${n}</span></button>`).join("")}</div>
@@ -7049,6 +7054,9 @@ function openMagicWin(l) {
       <div class="mw-ch">${MAGIC_APPEAR.map(([k, n]) => `<button data-mga="${k}">${n}</button>`).join("")}</div>
       <div class="mw-ch"><button data-mg="flicker">Мерцание</button><button data-mg="pulse">Пульс</button><button data-mg="t0">Старт с линии</button></div>
       <p class="cut-h" id="mg-t0"></p></div>`;
+    if (m.obj) return `<div class="mw-body cut">${list()}${tabs()}
+      <p class="cut-h">${isObj ? "Светится весь объект по своей форме." : "Светится весь кадр по его форме (PNG и вырезанный герой — по контуру)."}</p>
+      <div class="mw-ch">${isObj ? "" : '<button data-mg="tap">Выбрать зону</button>'}<button data-mg="off">${m.off ? "Вкл" : "Выкл"}</button><button data-mg="del">Убрать</button></div></div>`;
     return `<div class="mw-body cut">${list()}${tabs()}
       <div class="cut-top"><canvas id="cut-th" width="160" height="90"></canvas><p id="cut-info"></p></div>
       <div class="mw-ch">${m.lostAt != null ? '<button data-mg="retap" class="on">Тапнуть тут</button>' : ""}<button data-mg="tap">Новая зона</button><button data-mg="off">${m.off ? "Вкл" : "Выкл"}</button><button data-mg="del">Убрать</button></div></div>`;
@@ -7064,7 +7072,7 @@ function openMagicWin(l) {
     if (!cvs?.length || !m?.n || !sheetIs()) return;
     const s = m.fps ? srcTime(l, Math.max(0, Math.min(l.duration, t - l.start))) : 0, zb = magicZoneBox(m, s);
     if (!zb) { tileT = setTimeout(tiles, 300); return; }
-    const c = canvas(), L = layerAt(l, local()), box = mediaBox(L, c.width, c.height);
+    const c = canvas(), L = layerAt(l, local()), box = isObj ? { w: c.width * 0.25, h: c.height * 0.06 } : mediaBox(L, c.width, c.height);
     const wpx = (L.sx ?? 1) * box.w, hpx = (L.sy ?? 1) * box.h, cx = L.x * c.width, cy = L.y * c.height;
     const U = (u) => cx + ((L.flipX ? 1 - u : u) - 0.5) * wpx, V = (vv) => cy + (vv - 0.5) * hpx;
     const x0 = Math.min(U(zb[0]), U(zb[2])), x1 = Math.max(U(zb[0]), U(zb[2])), y0 = V(zb[1]), y1 = V(zb[3]);
@@ -7268,7 +7276,7 @@ function openMagicWin(l) {
     onClose: () => { tap = null; tapForget(); ov.classList.add("hidden"); if (run) run.stop = true; clearTimeout(tileT); },
     click: (e) => {
       const gi = e.target.closest("[data-mgi]")?.dataset.mgi;
-      if (gi != null) { magicIdx = gi === "new" ? magicList(l).length : Number(gi); tap = null; paintOv(); rebuild(); return false; }
+      if (gi != null) { magicIdx = gi === "new" ? magicList(l).length : Number(gi); tap = null; if (gi === "new" && isObj) { putGlow(objGlow()); magicTab = "tpl"; commit(); draw(); } paintOv(); rebuild(); return false; }
       const tb = e.target.closest("[data-mgt]")?.dataset.mgt;
       if (tb) { magicTab = tb; rebuild(); if (tb === "sym") { const si = $("#mg-sym"); si?.focus(); } return false; }
       const md = e.target.closest("[data-mgm]")?.dataset.mgm;
@@ -7291,6 +7299,7 @@ function openMagicWin(l) {
       if (a === "addbox" && tap) { const k = tap.boxes.length * 0.06; tap.boxes.push([cl(0.3 + k), cl(0.3 + k), cl(0.5 + k), cl(0.5 + k), tap.shape || "rect"]); tap.sel = tap.boxes.length - 1; paintOv(); ask(); return false; }
       if (a === "delbox" && tap) { if (tap.boxes.length) { tap.boxes.splice(tap.sel, 1); tap.sel = Math.max(0, tap.boxes.length - 1); paintOv(); ask(); } return false; }
       if (a === "penclose" && tap) { if (!closePen()) ui.toast("Нужно хотя бы 3 точки"); return false; }
+      if (a === "obj") { putGlow(objGlow()); magicTab = "tpl"; commit(); rebuild(); draw(); return false; }
       if (a === "body") {   // the hero already cut out: its masks glow, nothing to compute
         const c = l.cut;
         if (c?.n) { putGlow({ ...magicDefaults(), type: "edge", fill: 0, id: c.id, fps: c.fps, s0: c.s0, n: c.n, w: c.w, h: c.h, shared: true, t0: Math.max(0, Math.min(l.duration, t - l.start)) });
@@ -7328,7 +7337,7 @@ function openMagicWin(l) {
       if (tap) { tap.objs = []; tap.boxes = []; tap.pens = []; tap.penCur = []; tap.free = false; tap.maskCv = null; tap.ok = false; tap.seq++; paintOv(); status(tapHint()); return; }
       const m = M(); if (!m) return;
       dropKeys(l, MG_KEYS.map((k) => pre() + k));
-      Object.assign(m, { type: "even", color: "#ff1f3d", amt: 90, size: 14, fill: 60, appear: "flash", flicker: false, pulse: false }); delete m.sym; rebuild();
+      Object.assign(m, { type: "even", color: "#ff1f3d", amt: 90, size: 14, fill: m.obj ? 0 : 60, appear: m.obj ? "now" : "flash", flicker: false, pulse: false }); delete m.sym; rebuild();
     },
   });
   paint($("#pick-body"));

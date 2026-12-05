@@ -11,6 +11,13 @@ import { renderModel } from "./model3d.js";
 import { applyGL, needsGL } from "./glfx.js";
 import { squareTo, homApply } from "./track.js";
 
+let objCv = null;
+function objPaint(c, l, W, box, t, st) {
+  if (l.type === "text") drawText(c, l, W, box);
+  else if (l.type === "shape") drawShape(c, l, box.w, box.h);
+  else if (l.type === "shape3d") c.drawImage(render3D(l, t - l.start, box.w * st.scale), -box.w / 2, -box.h / 2, box.w, box.h);
+  else if (l.type === "model3d") { const cv = renderModel(l, t - l.start, box.w * st.scale); if (cv) c.drawImage(cv, -box.w / 2, -box.h / 2, box.w, box.h); }
+}
 export const TEXT_STYLES = [
   { id: "classic", name: "Классика" },
   { id: "neon", name: "Неон" },
@@ -455,10 +462,16 @@ export function drawLayer(ctx, l, W, H, t, source) {
       x.restore();
       c.drawImage(graded(tc, pw, ph, l.adjust, seedOf(t), l.id), -pw / 2, -ph / 2, pw, ph);
     }
-    else if (l.type === "text") drawText(c, l, W, box);
-    else if (l.type === "shape") drawShape(c, l, box.w, box.h);
-    else if (l.type === "shape3d") c.drawImage(render3D(l, t - l.start, box.w * st.scale), -box.w / 2, -box.h / 2, box.w, box.h);
-    else if (l.type === "model3d") { const cv = renderModel(l, t - l.start, box.w * st.scale); if (cv) c.drawImage(cv, -box.w / 2, -box.h / 2, box.w, box.h); }
+    else if (l.type !== "media") objPaint(c, l, W, box, t, st);
+    if (l.type !== "media") {   // Колдовать on text/shapes/3D (owner 2026-12-05 «свечения не только глазу»): the object itself is the zone
+      const og = magicList(l).filter((mg) => mg.n && mg.obj && !mg.off);
+      if (og.length) {
+        const pw = Math.ceil(box.w * 1.6 + 40), ph = Math.ceil(box.h * 1.6 + 40), k = Math.min(1, 1024 / Math.max(pw, ph));
+        objCv ??= document.createElement("canvas"); objCv.width = Math.ceil(pw * k); objCv.height = Math.ceil(ph * k);
+        const x = objCv.getContext("2d"); x.save(); x.translate(objCv.width / 2, objCv.height / 2); x.scale(k, k); objPaint(x, l, W, box, t, st); x.restore();
+        for (const mg of og) { c.filter = "none"; drawMagic(c, mg, 0, t - l.start, pw, ph, objCv); }
+      }
+    }
     else {
       c.filter = filterOf(l.adjust, W);
       let pic = graded(source.img, Math.min(box.w, W * 1.5), Math.min(box.h, H * 1.5), l.adjust, seedOf(t), l.id);
@@ -466,7 +479,7 @@ export function drawLayer(ctx, l, W, H, t, source) {
       if (!pic) { /* mask still loading */ }
       else if (l.rig) drawRigged(c, pic, box.w, box.h, l, t - l.start);   // Кости: the picture bends with its skeleton
       else c.drawImage(pic, -box.w / 2, -box.h / 2, box.w, box.h);
-      for (const mg of magicList(l)) if (mg.n) { c.filter = "none"; drawMagic(c, mg, mg.fps ? srcTime(l, t - l.start) : 0, t - l.start, box.w, box.h); }   // Колдовать (several glows)
+      for (const mg of magicList(l)) if (mg.n && !mg.off && (!mg.obj || pic)) { c.filter = "none"; drawMagic(c, mg, mg.fps ? srcTime(l, t - l.start) : 0, t - l.start, box.w, box.h, mg.obj ? pic : null); }   // Колдовать (several glows)
     }
     c.filter = "none";
    };
