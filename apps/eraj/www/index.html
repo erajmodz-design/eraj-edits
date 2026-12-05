@@ -51,13 +51,6 @@
       <button data-plus="xml"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9.5 13l-2 2 2 2M14.5 13l2 2-2 2"/></svg><span><b>Импорт XML</b><small>Пресет Alight Motion · скоро</small></span></button>
       <button data-plus="tpl"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="13" height="18" rx="2"/><path d="M4 6v12"/></svg><span><b>Из шаблона</b><small>Готовая анимация</small></span></button>
     </div>
-    <nav class="bottom-nav">
-      <button class="nav-btn on" data-action="nav-home"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Проекты</span></button>
-      <button class="nav-btn" data-action="open-exports"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/></svg><span>Экспорты</span></button>
-      <button class="nav-plus" data-action="plus-menu" aria-label="Создать"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-      <button class="nav-btn" data-action="open-mine"><svg viewBox="0 0 24 24"><path d="M12 2.2l3 6.1 6.7 1-4.85 4.7 1.15 6.7L12 17.5l-6 3.2 1.15-6.7L2.3 9.3l6.7-1z"/></svg><span>Мои</span></button>
-      <button class="nav-btn" data-action="open-settings"><svg class="gear" viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Настройки</span></button>
-    </nav>
   </section>
 
   <!-- Editor -->
@@ -225,7 +218,7 @@
   </section>
 
   <!-- Settings -->
-  <section id="screen-exports" class="screen hidden">
+  <section id="screen-exports" class="screen tabbed hidden">
     <header class="topbar">
       <button class="icon-btn" data-action="back" aria-label="Назад">
         <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
@@ -237,7 +230,7 @@
     <div class="ex-player hidden" id="ex-player"><video id="ex-video" playsinline controls></video>
       <div class="ex-pbar"><button class="mine-btn ghost" data-action="ex-close">Закрыть</button><button class="mine-btn" data-action="ex-share">Поделиться</button></div></div>
   </section>
-  <section id="screen-mine" class="screen hidden">
+  <section id="screen-mine" class="screen tabbed hidden">
     <header class="topbar">
       <button class="icon-btn" data-action="back" aria-label="Назад">
         <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
@@ -247,6 +240,13 @@
     </header>
     <div class="settings-body mine-body" id="mine-body"></div>
   </section>
+  <nav class="bottom-nav" id="dock">
+      <button class="nav-btn on" data-action="nav-home" data-tab-nav="home"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Проекты</span></button>
+      <button class="nav-btn" data-action="open-exports" data-tab-nav="exports"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/></svg><span>Экспорты</span></button>
+      <button class="nav-plus" data-action="plus-menu" aria-label="Создать"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="nav-btn" data-action="open-mine" data-tab-nav="mine"><svg viewBox="0 0 24 24"><path d="M12 2.2l3 6.1 6.7 1-4.85 4.7 1.15 6.7L12 17.5l-6 3.2 1.15-6.7L2.3 9.3l6.7-1z"/></svg><span>Мои</span></button>
+      <button class="nav-btn" data-action="open-settings" data-tab-nav="settings"><svg class="gear" viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Настройки</span></button>
+    </nav>
   <section id="screen-doc" class="screen hidden">
     <header class="topbar">
       <button class="icon-btn" data-action="back" aria-label="Назад">
@@ -257,7 +257,7 @@
     </header>
     <div class="settings-body doc-body" id="doc-body"></div>
   </section>
-  <section id="screen-settings" class="screen hidden">
+  <section id="screen-settings" class="screen tabbed hidden">
     <header class="topbar">
       <button class="icon-btn" data-action="back" aria-label="Назад">
         <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>

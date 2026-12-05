@@ -95,7 +95,38 @@ function show(screen) {
     if (s !== screen) el.classList.remove("no-enter");   // safe only while hidden: removing it on screen restarts the animation
   }
 }
+/* tabs: Проекты · Экспорты · Мои · Настройки share one dock; switching = cross-fade + a short slide towards the tapped side */
+const TABS = ["home", "exports", "mine", "settings"];
+let tabRun = null;
+function syncDock(top = navStack[navStack.length - 1]) {
+  const d = $("#dock"); if (!d) return;
+  d.classList.toggle("off", !TABS.includes(top));
+  d.querySelectorAll("[data-tab-nav]").forEach((b) => b.classList.toggle("on", b.dataset.tabNav === top));
+}
+function tabTo(name) {
+  const from = navStack[navStack.length - 1];
+  if (from === name || !TABS.includes(from)) { if (!TABS.includes(from)) { navStack.splice(0, navStack.length, ...(name === "home" ? ["home"] : ["home", name])); show(name); syncDock(); } return; }
+  tabRun?.();
+  navStack.splice(0, navStack.length, ...(name === "home" ? ["home"] : ["home", name]));
+  if (name === "home") renderHome();
+  syncDock();
+  const a = $(`#screen-${from}`), b = $(`#screen-${name}`), dir = TABS.indexOf(name) > TABS.indexOf(from) ? 1 : -1;
+  for (const s of ["home", "editor", "settings", "doc", "mine", "exports"]) if (s !== from && s !== name) $(`#screen-${s}`).classList.add("hidden");
+  b.classList.add("no-enter"); a.classList.remove("hidden"); b.classList.remove("hidden");
+  a.style.zIndex = 1; b.style.zIndex = 2;
+  const o = { duration: 230, easing: "cubic-bezier(.2,.8,.2,1)", fill: "both" };
+  const an = [
+    a.animate([{ opacity: 1, transform: "translateX(0)" }, { opacity: 0, transform: `translateX(${-dir * 28}px)` }], { ...o, duration: 170 }),
+    b.animate([{ opacity: 0, transform: `translateX(${dir * 36}px)` }, { opacity: 1, transform: "translateX(0)" }], o),
+  ];
+  let done = false;
+  const end = () => { if (done) return; done = true; an.forEach((x) => x.cancel()); a.style.zIndex = b.style.zIndex = ""; a.classList.add("hidden"); if (tabRun === end) tabRun = null; };
+  tabRun = end;
+  an[1].finished.then(end, () => {});
+}
 function go(screen) {
+  if (TABS.includes(screen) && TABS.includes(navStack[navStack.length - 1])) return tabTo(screen);
+  syncDock(screen);
   const from = navStack[navStack.length - 1];
   navStack.push(screen);
   pushAnim(from, screen, false);
@@ -109,6 +140,7 @@ function back() {
   const openSheet = document.querySelector(".sheet-backdrop:not(.hidden)");
   if (openSheet) return openSheet.classList.add("hidden");
   if (!$("#plus-menu").classList.contains("hidden")) { $("#screen-home").classList.remove("plus-open"); return $("#plus-menu").classList.add("hidden"); }
+  if (navStack.length === 2 && TABS.includes(navStack[1])) return tabTo("home");   // a tab: back = Проекты
   if (navStack.length > 1) return popScreen();
   App?.exitApp();
 }
@@ -116,6 +148,7 @@ function popScreen(fromX = 0) {
   const leaving = navStack.pop();
   const top = navStack[navStack.length - 1];
   if (top === "home") renderHome();
+  syncDock(top);
   pushAnim(top, leaving, true, fromX, () => { if (leaving === "editor" && navStack[navStack.length - 1] !== "editor") closeEditor(); });
 }
 
@@ -156,7 +189,7 @@ function pushAnim(under, over, reverse, fromX = 0, done) {
 (() => {
   let drag = null, snapping = false;
   document.addEventListener("pointerdown", (e) => {
-    if (navStack.length < 2 || e.clientX > 22 || pushRun || snapping || document.querySelector(".sheet-backdrop:not(.hidden)") || !$("#dialog").classList.contains("hidden")) return;
+    if (navStack.length < 2 || (navStack.length === 2 && TABS.includes(navStack[1])) || e.clientX > 22 || pushRun || snapping || document.querySelector(".sheet-backdrop:not(.hidden)") || !$("#dialog").classList.contains("hidden")) return;
     if (!$("#render").classList.contains("hidden") || e.target.closest("#stage, .stage, .tf-pad, .tf-panel, .dial, .curve-panel, .tl-scroll, .add-panel, .obj-panel")) return;
     drag = { x: e.clientX, t: performance.now(), dx: 0, on: false, id: e.pointerId };
   }, true);
@@ -477,12 +510,12 @@ document.addEventListener("click", async (e) => {
   if (a === "sel-cancel") setSelecting(false);
   if (a === "sel-delete") deleteSelected();
   if (a === "pa-select") { $("#sheet-actions").classList.add("hidden"); selected.add(actionId); setSelecting(true); }
-  if (a === "plus-menu") $("#plus-menu").classList.toggle("hidden");
+  if (a === "plus-menu") { if (navStack[navStack.length - 1] !== "home") tabTo("home"); $("#plus-menu").classList.toggle("hidden"); }
   $("#screen-home").classList.toggle("plus-open", !$("#plus-menu").classList.contains("hidden"));
   if (a === "home-sort") $("#sort-menu").classList.toggle("hidden");
   if (a === "home-search") { $("#search-row").classList.remove("hidden"); $("#home-search").focus(); }
   if (a === "home-search-close") { $("#search-row").classList.add("hidden"); $("#home-search").value = ""; homeQuery = ""; renderHome(); }
-  if (a === "nav-home") $("#proj-scroll").scrollTo({ top: 0, behavior: "smooth" });
+  if (a === "nav-home") { if (navStack[navStack.length - 1] === "home") $("#proj-scroll").scrollTo({ top: 0, behavior: "smooth" }); else tabTo("home"); }
   else if (a === "close-sheet") $("#sheet-new").classList.add("hidden");
   else if (a === "create-project") createProject();
   else if (a === "open-settings") { renderSettings(); go("settings"); }
