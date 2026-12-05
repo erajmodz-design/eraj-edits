@@ -18,7 +18,7 @@ import { reverseMedia } from "./reverse.js";
 import { velFrames, forgetVelMedia } from "./mbframes.js";
 import { flowBlur, flowLive } from "./flowblur.js";
 import { twxOn, sfOf, twxWindow, twxFrame, sourceFps } from "./twixtor.js";
-import { BOP_DEF, bopOn, bopFrame } from "./bop.js";
+import { BOP_DEF, BOP_SHAPES, bopZones, bopOn, bopFrame } from "./bop.js";
 import { TRANSITIONS, TR_CATS, trById, trOf, myTr, myClean, MY_DEF, trStateOf, drawTr, trWarm, trSnap, TRS_ST, TRS_MID, TRS_EN } from "./transitions.js";
 import { FX_KINDS, FX_ORDER, FX_SOON, newFxLayer, applyFx, fxDefaults } from "./fxlayers.js";
 import { bfxOn, bfxRender, bfxWarm, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset, SCH_START, SCH_MID, SCH_END, SCH_DEF, schemeKeys, schemeEase, schemeName } from "./blurfx.js";
@@ -606,7 +606,7 @@ function draw() {
       if (out) src = out;
     }
     if (bopOn(l) && !(bopWin && bopWin.hold && bopWin.l === l)) { const demo = bopWin?.l === l && !playing;   // window open on pause: it keeps bopping at 120 BPM so every change is seen
-      src = bopFrame(src, l.bop, demo ? performance.now() / 1000 : t, demo ? null : projectBeats(project.layers), l.id, playing || demo ? 960 : 1280); }   // Голова: nod on the beat
+      src = bopFrame(src, l.bop, demo ? performance.now() / 1000 : t, demo ? null : projectBeats(project.layers), l.id, playing || demo ? 960 : 1280); }   // Вайб: zones nod on the beat
     // Блюр-эффект (blurfx.js): the layer is drawn into a frame-size picture first, then smeared in one GPU pass
     const fxA = bfxOn(l) && !(mbShow.hold && mbShow.id === l.id) ? getProp(l, "bfx.amt", t - l.start) : 0;
     const trS = trStateOf(l, t, project.layers, project.fps);   // Переход на стыке: this piece's half of it
@@ -1338,7 +1338,7 @@ function updateSelBar() {
       ["filters", "filter", "Фильтры"], ["grid", "grid", "Сетка", layer.grid ? "on" : ""], ...(v ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
-      ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"], ["bop", "beat", "Голова", layer.bop?.on ? "on" : ""],
+      ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"], ["bop", "beat", "Вайб", layer.bop?.on ? "on" : ""],
       ["bgcut", "bgcut", "Удалить фон", layer.cut?.n ? "on" : ""], ["chroma", "chroma", "Хромакей", layer.efx?.some((e) => e.id === "ckey") ? "on" : ""], ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
       SOON("stab", "stab", "Стабилизация"), ...(v ? [["twixtor", "speed", "Twixtor", layer.twx?.on ? "on" : ""]] : []), v ? ["track", "track", "Захват объекта", layer.trk?.s?.length ? "on" : ""] : ["track", "track", "Захват объекта"],
       ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
@@ -7652,16 +7652,18 @@ function invSrc(V, st) {
 const SUB_LANGS = [["russian", "Русский"], ["english", "English"], ["japanese", "日本語"], ["auto", "Авто"]];
 const SUB_SIZES = [[1, 1, "По слову"], [2, 4, "2-4 слова"], [5, 9, "Фразы"]];
 let subLang = "russian", subSize = 1;
-/* Голова (owner 2026-12-05): dot on the neck, the head nods / tilts on every beat (bop.js) */
-let bopWin = null;   // { l, hold, raf } while the window is open: paused preview keeps bopping so the settings are seen
+/* Вайб, was «Голова» (owner 2026-12-05): zones (oval/square/star/heart, pen, AI tap; up to 4) nod / tilt on every beat
+   around their neck dot (bop.js). «Найти биты» right here: no trip to the music's «Биты» first. */
+let bopWin = null;   // { l, hold, raf, tab, sel, mode: ""|pen|ai, pen } while the window is open
 const BOP_KINDS = [["nod", "Кивок"], ["tilt", "Наклон"], ["both", "Оба"]];
 function openBopWin(l) {
   pause();
   if (!l.bop) l.bop = { ...BOP_DEF };
   else l.bop.on = 1;
   const B = l.bop;
-  bopWin = { l, hold: false, raf: 0 };
-  const loop = () => { if (!bopWin) return; if (!playing) draw(); paintOv(); bopWin.raf = requestAnimationFrame(loop); };
+  bopWin = { l, hold: false, raf: 0, tab: "move", sel: 0, mode: "", pen: null, busy: "" };
+  const W = bopWin;
+  const loop = () => { if (!bopWin) return; if (!playing) draw(); paintOv(); W.raf = requestAnimationFrame(loop); };
   const geo = () => {
     const c = canvas(), r = c.getBoundingClientRect(), wr = $(".stage-wrap").getBoundingClientRect();
     const L = layerAt(l, localOf(l)), box = mediaBox(L, c.width, c.height), k = r.width / c.width;
@@ -7670,52 +7672,188 @@ function openBopWin(l) {
   };
   const toScr = (g, u, v) => { const x = (u - 0.5) * g.kx, y = (v - 0.5) * g.ky; return [g.cx + x * Math.cos(g.rot) - y * Math.sin(g.rot), g.cy + x * Math.sin(g.rot) + y * Math.cos(g.rot)]; };
   const toUv = (g, X, Y) => { const dx = X - g.cx, dy = Y - g.cy, x = dx * Math.cos(-g.rot) - dy * Math.sin(-g.rot), y = dx * Math.sin(-g.rot) + dy * Math.cos(-g.rot); return [x / g.kx + 0.5, y / g.ky + 0.5]; };
+  if (!B.zones?.length) { const g = geo(); B.zones = structuredClone(bopZones(B, g.kx / Math.max(1, g.ky))); }
+  const Z = () => B.zones[Math.min(W.sel, B.zones.length - 1)];
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
   let ov = $("#bop-ov");
   if (!ov) { ov = document.createElementNS("http://www.w3.org/2000/svg", "svg"); ov.id = "bop-ov"; $(".stage-wrap").appendChild(ov); }
   ov.classList.remove("hidden");
+  const pathD = (g, z) => {
+    if (z.sh === "pen" && z.pts?.length) return z.pts.map(([u, v], i) => `${i ? "L" : "M"}${toScr(g, u, v).map((n) => n.toFixed(1)).join(" ")}`).join("") + (z.pts.length > 2 ? "Z" : "");
+    const [x0, y0, x1, y1] = z.b, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2, ry = (y1 - y0) / 2, P = [];
+    if (z.sh === "rect" || z.sh === "ai") P.push([x0, y0], [x1, y0], [x1, y1], [x0, y1]);
+    else if (z.sh === "star") for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, k = i % 2 ? 0.45 : 1; P.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]); }
+    else if (z.sh === "heart") for (let i = 0; i < 40; i++) { const t = (i / 40) * Math.PI * 2, hx = 16 * Math.sin(t) ** 3, hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)); P.push([cx + (hx / 17) * rx, cy + ((hy + 2) / 16) * ry]); }
+    else for (let i = 0; i < 36; i++) { const a = (i / 36) * Math.PI * 2; P.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]); }
+    return P.map(([u, v], i) => `${i ? "L" : "M"}${toScr(g, u, v).map((n) => n.toFixed(1)).join(" ")}`).join("") + "Z";
+  };
   function paintOv() {
-    const g = geo(), [nx, ny] = toScr(g, B.x, B.y), R = B.r * g.ky, [hx, hy] = toScr(g, B.x, B.y - B.r * 0.9);
-    ov.innerHTML = `<circle class="bop-ring" cx="${hx}" cy="${hy}" r="${R}"/><line class="bop-l" x1="${hx}" y1="${hy}" x2="${nx}" y2="${ny}"/>
-      <circle class="bop-dot" cx="${nx}" cy="${ny}" r="9"/><circle class="bop-hit" cx="${nx}" cy="${ny}" r="28"/>`;
+    const g = geo(), zone = W.tab === "zone";
+    let h = "";
+    B.zones.forEach((z, i) => {
+      const on = i === W.sel;
+      h += `<path class="bop-z${on ? " on" : ""}${z.sh === "ai" ? " ai" : ""}" d="${pathD(g, z)}"/>`;
+      if (on && z.sh === "ai" && z.m) { const [ax, ay] = toScr(g, 0, 0), [bx, by] = toScr(g, 1, 1); h += `<image class="bop-ai" href="${z.m}" x="${Math.min(ax, bx)}" y="${Math.min(ay, by)}" width="${Math.abs(bx - ax)}" height="${Math.abs(by - ay)}" preserveAspectRatio="none"/>`; }
+      if (B.zones.length > 1) { const [tx, ty] = toScr(g, z.b[0], z.b[1]); h += `<text class="bop-n" x="${tx + 4}" y="${ty - 4}">${i + 1}</text>`; }
+    });
+    if (W.pen?.length) h += `<path class="bop-z on" d="${W.pen.map(([u, v], i) => `${i ? "L" : "M"}${toScr(g, u, v).join(" ")}`).join("")}"/>`;
+    const z = Z();
+    if (zone && z && !W.mode && z.sh !== "ai") for (const [u, v] of [[z.b[0], z.b[1]], [z.b[2], z.b[1]], [z.b[2], z.b[3]], [z.b[0], z.b[3]]]) { const [hx, hy] = toScr(g, u, v); h += `<rect class="bop-hd" x="${hx - 6}" y="${hy - 6}" width="12" height="12" rx="3"/>`; }
+    if (z && !W.mode) { const [nx, ny] = toScr(g, z.px, z.py); h += `<circle class="bop-dot" cx="${nx}" cy="${ny}" r="9"/>`; }
+    ov.innerHTML = h;
+  }
+  const status = () => { const el = $("#pick-body .bp-h"); if (el) el.textContent = hint(); };
+  async function aiTap(u, v) {
+    W.busy = "ИИ смотрит кадр…"; status();
+    try {
+      const sNow = l.kind === "video" ? srcTime(l, Math.max(0, Math.min(l.duration, t - l.start))) : 0;
+      await tapPrepare(l, sNow); W.busy = "ИИ выделяет…"; status();
+      const r = await tapMask([[u, v, 1]]);
+      let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+      const c = Object.assign(document.createElement("canvas"), { width: r.w, height: r.h }), cx = c.getContext("2d"), im = cx.createImageData(r.w, r.h);
+      for (let i = 0; i < r.m.length; i++) { const j = i * 4; im.data[j] = im.data[j + 1] = im.data[j + 2] = 255; im.data[j + 3] = r.m[i];
+        if (r.m[i] > 127) { const x = i % r.w, y = (i / r.w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+      if (x1 < 0) { W.busy = "ИИ не нашёл. Тапни в центр головы или возьми «Перо»"; status(); return; }
+      cx.putImageData(im, 0, 0);
+      const s2 = Object.assign(document.createElement("canvas"), { width: 160, height: Math.max(16, Math.round((160 * r.h) / r.w)) });
+      s2.getContext("2d").drawImage(c, 0, 0, s2.width, s2.height);
+      const z = Z(); z.sh = "ai"; z.m = s2.toDataURL("image/png"); z.b = [x0 / r.w, y0 / r.h, (x1 + 1) / r.w, (y1 + 1) / r.h];
+      z.px = (z.b[0] + z.b[2]) / 2; z.py = z.b[3]; delete z.pts;
+      W.mode = ""; W.busy = ""; commit(); refreshWin();
+    } catch (err) { console.error(err); W.busy = String(err?.message || err).slice(0, 80); status(); }
   }
   ov.onpointerdown = (e) => {
-    e.preventDefault(); ov.setPointerCapture(e.pointerId);
-    const wr = $(".stage-wrap").getBoundingClientRect(), g = geo();
-    const [nx, ny] = toScr(g, B.x, B.y), off = [e.clientX - wr.left - nx, e.clientY - wr.top - ny];
-    const near = Math.hypot(off[0], off[1]) < 60;
-    bopWin.hold = true;
+    e.preventDefault(); e.stopPropagation(); ov.setPointerCapture(e.pointerId);   // the stage under it must not get the tap (it unselected the object)
+    const wr = $(".stage-wrap").getBoundingClientRect(), g = geo(), X0 = e.clientX - wr.left, Y0 = e.clientY - wr.top, [u0, v0] = toUv(g, X0, Y0);
+    if (W.mode === "ai") { if (!W.busy || !W.busy.startsWith("ИИ с")) aiTap(clamp01(u0), clamp01(v0)); return; }
+    W.hold = true;
+    const end = (fn) => { ov.onpointerup = ov.onpointercancel = () => { ov.onpointermove = ov.onpointerup = ov.onpointercancel = null; W.hold = false; fn?.(); commit(); paintNow(); }; };
+    if (W.mode === "pen") {
+      W.pen = [[u0, v0]];
+      ov.onpointermove = (ev) => { const [u, v] = toUv(g, ev.clientX - wr.left, ev.clientY - wr.top), q = W.pen[W.pen.length - 1]; if (Math.hypot((u - q[0]) * g.kx, (v - q[1]) * g.ky) > 6) W.pen.push([clamp01(u), clamp01(v)]); };
+      end(() => {
+        const P = W.pen; W.pen = null;
+        if (P.length < 4) return;
+        const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]), z = Z();
+        z.sh = "pen"; z.pts = P.map(([u, v]) => [+u.toFixed(4), +v.toFixed(4)]); z.b = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+        z.px = (z.b[0] + z.b[2]) / 2; z.py = z.b[3]; delete z.m; W.mode = "";
+      });
+      return;
+    }
+    let z = Z();
+    const near = (u, v) => { const [x, y] = toScr(g, u, v); return Math.hypot(x - X0, y - Y0); };
+    // neck dot first, then corners (Зона tab), then pick / move a zone
+    let what = z && near(z.px, z.py) < 30 ? "neck" : "";
+    let corner = -1;
+    if (!what && W.tab === "zone" && z && z.sh !== "ai") { const C = [[0, 1], [2, 1], [2, 3], [0, 3]]; corner = C.findIndex(([a, b]) => near(z.b[a], z.b[b]) < 26); if (corner >= 0) what = "corner"; }
+    if (!what) {
+      const inside = (zz) => u0 >= zz.b[0] && u0 <= zz.b[2] && v0 >= zz.b[1] && v0 <= zz.b[3];
+      const hitI = B.zones.findIndex((zz, i) => i === W.sel ? false : inside(zz));
+      if (z && inside(z)) what = W.tab === "zone" && z.sh !== "ai" ? "move" : "";
+      else if (hitI >= 0) { W.sel = hitI; z = Z(); what = W.tab === "zone" && z.sh !== "ai" ? "move" : ""; paintNow(); }
+      else if (W.tab === "move" && z) what = "neck";   // tap anywhere in Движение = put the neck there
+    }
+    if (!what) { end(); return; }
+    const b0 = [...z.b], p0 = z.pts ? z.pts.map((p) => [...p]) : null, n0 = [z.px, z.py];
+    const grab = near(n0[0], n0[1]) < 30;   // finger on the dot: it follows the finger; elsewhere the dot jumps there
     const mv = (ev) => {
-      const X = ev.clientX - wr.left - (near ? off[0] : 0), Y = ev.clientY - wr.top - (near ? off[1] : 0), [u, v] = toUv(g, X, Y);
-      B.x = Math.max(0, Math.min(1, u)); B.y = Math.max(0.05, Math.min(1, v)); paintOv(); draw();
+      const [u, v] = toUv(g, ev.clientX - wr.left, ev.clientY - wr.top), du = u - u0, dv = v - v0;
+      if (what === "neck") { z.px = clamp01(grab ? n0[0] + du : u); z.py = clamp01(grab ? n0[1] + dv : v); }
+      else if (what === "move") {
+        const lim = (d, a, b) => Math.max(-a, Math.min(1 - b, d)), mu = lim(du, b0[0], b0[2]), mvv = lim(dv, b0[1], b0[3]);
+        z.b = [b0[0] + mu, b0[1] + mvv, b0[2] + mu, b0[3] + mvv]; z.px = n0[0] + mu; z.py = n0[1] + mvv;
+        if (p0) z.pts = p0.map(([a, b]) => [a + mu, b + mvv]);
+      } else {
+        const nb = [...b0], ix = corner === 0 || corner === 3 ? 0 : 2, iy = corner < 2 ? 1 : 3;
+        nb[ix] = clamp01(b0[ix] + du); nb[iy] = clamp01(b0[iy] + dv);
+        if (nb[2] - nb[0] < 0.03 || nb[3] - nb[1] < 0.03) return;
+        z.b = nb;
+        const sx = (nb[2] - nb[0]) / (b0[2] - b0[0] || 1), sy = (nb[3] - nb[1]) / (b0[3] - b0[1] || 1);
+        if (p0) z.pts = p0.map(([a, b]) => [nb[0] + (a - b0[0]) * sx, nb[1] + (b - b0[1]) * sy]);
+        z.px = nb[0] + (n0[0] - b0[0]) * sx; z.py = nb[1] + (n0[1] - b0[1]) * sy;
+      }
+      draw();
     };
-    if (!near) mv(e);
-    ov.onpointermove = mv;
-    ov.onpointerup = ov.onpointercancel = () => { ov.onpointermove = ov.onpointerup = ov.onpointercancel = null; bopWin.hold = false; commit(); };
+    if (what === "neck" && !grab) mv(e);
+    ov.onpointermove = mv; end();
   };
+  const hint = () => {
+    if (W.busy) return W.busy;
+    if (W.mode === "pen") return "Обведи пальцем голову или часть героя";
+    if (W.mode === "ai") return "Тапни по голове — ИИ выделит её сам";
+    if (W.tab === "zone") return B.zones.length > 1 ? "Тяни зону и углы. Точка — где шея. Тапни зону, чтобы выбрать" : "Тяни зону и углы, точка — где шея";
+    const n = projectBeats(project.layers).filter((x) => x >= l.start && x <= l.start + l.duration).length;
+    return n ? `${n} битов на этом куске. Точка — на шею` : "Битов нет — нажми «Найти биты». Пока 120 BPM";
+  };
+  async function findBeats() {
+    const music = project.layers.find((x) => x.type === "audio" && !x.hidden && x.start < l.start + l.duration && x.start + x.duration > l.start) || project.layers.find((x) => x.type === "audio" && !x.hidden);
+    if (!music) { ui.toast("Добавь музыку — биты ищутся по ней"); return; }
+    W.busy = "Ищу биты…"; paintNow();
+    try {
+      const list = await beatsFromUrl(await mediaUrl(music.mediaId));
+      if (!bopWin) return;
+      music.beats = { ...(music.beats || {}), list, mode: music.beats?.mode || "all", v: (music.beats?.v || 0) + 1 };
+      commit(); renderTimeline();
+      document.querySelectorAll(".beat-dot").forEach((d, i) => { d.style.animationDelay = `${Math.min(i, 60) * 12}ms`; d.classList.add("pop"); });
+      W.busy = ""; ui.toast(list.length ? `Найдено битов: ${list.length}` : "Битов не нашлось: поставь метки в «Биты» на музыке");
+    } catch (err) { console.error(err); W.busy = ""; ui.toast("Не получилось прочитать музыку"); }
+    paintNow();
+  }
   const sl = (k, name, min, max) => `<div class="mw-card"><span class="mw-l">${name}</span><input type="range" class="range" data-bp="${k}" min="${min}" max="${max}" step="1"><em id="bp-${k}"></em></div>`;
   const paint = (b) => {
+    b.querySelectorAll("[data-bpt]").forEach((x) => x.classList.toggle("on", x.dataset.bpt === W.tab));
+    b.querySelectorAll("[data-bpane]").forEach((x) => x.classList.toggle("hidden", x.dataset.bpane !== W.tab));
     b.querySelectorAll("[data-bk2]").forEach((x) => x.classList.toggle("on", x.dataset.bk2 === B.kind));
     b.querySelectorAll("[data-be]").forEach((x) => x.classList.toggle("on", Number(x.dataset.be) === (B.every || 1)));
-    const val = { amt: B.amt, r: Math.round(B.r * 100), body: B.body };
-    for (const k of ["amt", "r", "body"]) { const r = b.querySelector(`[data-bp="${k}"]`); if (r) { r.value = val[k]; rangeP(r); b.querySelector(`#bp-${k}`).textContent = k === "amt" ? `${val[k]}°` : `${val[k]}`; } }
-    const n = projectBeats(project.layers).filter((x) => x >= l.start && x <= l.start + l.duration).length;
-    b.querySelector(".bp-h").textContent = n ? `${n} битов на этом куске. Тяни точку на шею.` : "Битов нет — пока 120 BPM.";
+    const val = { amt: B.amt, body: B.body };
+    for (const k of ["amt", "body"]) { const r = b.querySelector(`[data-bp="${k}"]`); if (r) { r.value = val[k]; rangeP(r); b.querySelector(`#bp-${k}`).textContent = k === "amt" ? `${val[k]}°` : `${val[k]}`; } }
+    const z = Z();
+    b.querySelector(".bp-zl").innerHTML = B.zones.map((_, i) => `<button data-bz="${i}" class="${i === W.sel ? "on" : ""}">${i + 1}</button>`).join("") +
+      (B.zones.length < 4 ? `<button data-bz="add" aria-label="Ещё зона">+</button>` : "") + (B.zones.length > 1 ? `<button data-bz="del" aria-label="Убрать зону">−</button>` : "");
+    b.querySelectorAll("[data-bsh]").forEach((x) => x.classList.toggle("on", W.mode ? x.dataset.bsh === W.mode : x.dataset.bsh === z?.sh));
+    const fb = b.querySelector('[data-bp2="find"]'); if (fb) fb.classList.toggle("busy", W.busy === "Ищу биты…");
+    b.querySelector(".bp-h").textContent = hint();
   };
+  let lastH = 0;
+  const fitH = () => requestAnimationFrame(() => { const h = $("#sheet-pick .sheet")?.offsetHeight || 0; if (h && h !== lastH) { lastH = h; $("#screen-editor").style.setProperty("--mk-h", `${h}px`); fitStage(); renderTimeline(); } });
+  const refreshWin = () => { const b = $("#pick-body"); if ($("#sheet-pick")._target === l && b.querySelector(".bp-h")) paint(b); paintOv(); fitH(); };
+  const paintNow = refreshWin;
   openMkWindow(l, {
-    title: "Голова",
+    title: "Вайб",
     html: `<div class="mw-body cut">
-      <div class="mw-ch">${BOP_KINDS.map(([k, n]) => `<button data-bk2="${k}">${n}</button>`).join("")}</div>
-      <div class="mw-ch"><button data-be="1">Каждый бит</button><button data-be="2">Через бит</button></div>
-      ${sl("amt", "Сила", 0, 30)}${sl("r", "Голова", 5, 40)}${sl("body", "Тело", 0, 100)}
+      <div class="mw-ch mg-tabs"><button data-bpt="move">Движение</button><button data-bpt="zone">Зона</button></div>
+      <div data-bpane="move">
+        <div class="mw-ch">${BOP_KINDS.map(([k, n]) => `<button data-bk2="${k}">${n}</button>`).join("")}<button data-bp2="find" class="bp-find">Найти биты</button></div>
+        <div class="mw-ch"><button data-be="1">Каждый бит</button><button data-be="2">Через бит</button></div>
+        ${sl("amt", "Сила", 0, 30)}${sl("body", "Тело", 0, 100)}
+      </div>
+      <div data-bpane="zone" class="hidden">
+        <div class="mw-ch bp-zl"></div>
+        <div class="mw-ch mw-scroll">${BOP_SHAPES.map(([k, n]) => `<button data-bsh="${k}">${n}</button>`).join("")}</div>
+      </div>
       <p class="cut-h bp-h"></p></div>`,
     paint,
-    input: (e) => { const k = e.target.dataset.bp; if (!k) return false; const v = Number(e.target.value); if (k === "r") B.r = v / 100; else B[k] = v; return true; },
+    input: (e) => { const k = e.target.dataset.bp; if (!k) return false; B[k] = Number(e.target.value); return true; },
     click: (e) => {
+      const tb = e.target.closest("[data-bpt]")?.dataset.bpt; if (tb) { W.tab = tb; W.mode = ""; W.busy = ""; fitH(); return true; }
       const k = e.target.closest("[data-bk2]")?.dataset.bk2; if (k) { B.kind = k; return true; }
       const ev = e.target.closest("[data-be]")?.dataset.be; if (ev) { B.every = Number(ev); return true; }
+      if (e.target.closest('[data-bp2="find"]')) { if (!W.busy) findBeats(); return false; }
+      const bz = e.target.closest("[data-bz]")?.dataset.bz;
+      if (bz === "add") { const o = B.zones.length * 0.06; B.zones.push({ sh: "oval", b: [0.32 + o, 0.3 + o, 0.52 + o, 0.5 + o], px: 0.42 + o, py: 0.5 + o }); W.sel = B.zones.length - 1; W.mode = ""; return true; }
+      if (bz === "del") { B.zones.splice(W.sel, 1); W.sel = Math.max(0, W.sel - 1); W.mode = ""; return true; }
+      if (bz != null) { W.sel = Number(bz); W.mode = ""; return true; }
+      const sh = e.target.closest("[data-bsh]")?.dataset.bsh;
+      if (sh) {
+        W.busy = "";
+        if (sh === "pen" || sh === "ai") { W.mode = W.mode === sh ? "" : sh; return true; }
+        const z = Z(); W.mode = "";
+        if (z.sh === "pen" || z.sh === "ai") { delete z.pts; delete z.m; }
+        z.sh = sh; return true;
+      }
       return false;
     },
-    reset: () => { l.bop = { ...BOP_DEF, x: B.x, y: B.y }; Object.assign(B, l.bop); },
+    reset: () => { const zs = B.zones; l.bop = { ...BOP_DEF, zones: zs }; Object.assign(B, l.bop); },
     onClose: () => { cancelAnimationFrame(bopWin?.raf); bopWin = null; ov.classList.add("hidden"); ov.onpointerdown = null; draw(); },
   });
   loop();

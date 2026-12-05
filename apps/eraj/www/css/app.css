@@ -2353,7 +2353,7 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .bt .mw-card { margin: 0 0 8px; }
 .bt-efx { width: 100%; height: 40px; border-radius: 20px; background: #22232a; color: #f3efe4; display: flex; align-items: center; justify-content: center; gap: 6px; font: 500 14px Roboto, system-ui, sans-serif; }
 .bt-efx svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
-.ruler .beat-dot { position: absolute; top: 15px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: #6d675d; z-index: 2; transition: transform .16s, opacity .16s; }
+.ruler .beat-dot { position: absolute; top: 12px; width: 11px; height: 11px; margin-left: -5.5px; box-shadow: 0 0 0 1.5px #0e0f12; border-radius: 50%; background: #6d675d; z-index: 2; transition: transform .16s, opacity .16s; }
 .ruler .beat-dot.on { background: var(--acc-3); }
 .ruler .beat-dot.pop { animation: btpop .32s cubic-bezier(.2,1.6,.4,1) backwards; }
 .ruler .beat-dot.gone { transform: scale(0); opacity: 0; }

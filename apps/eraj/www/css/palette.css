@@ -215,6 +215,14 @@
 #bop-ov .bop-l { stroke: color-mix(in srgb, var(--acc-3) 60%, transparent); stroke-width: 1.2; pointer-events: none; }
 #bop-ov .bop-dot { fill: #f3efe4; stroke: #0e0f12; stroke-width: 2; pointer-events: none; }
 #bop-ov .bop-hit { fill: transparent; stroke: none; }
+#bop-ov .bop-z { fill: color-mix(in srgb, var(--acc-3) 6%, transparent); stroke: color-mix(in srgb, var(--acc-3) 55%, transparent); stroke-width: 1.3; stroke-dasharray: 4 4; pointer-events: none; }
+#bop-ov .bop-z.on { fill: color-mix(in srgb, var(--acc-3) 12%, transparent); stroke: var(--acc-3); stroke-dasharray: none; stroke-width: 1.6; }
+#bop-ov .bop-z.ai { fill: none; stroke-dasharray: 3 5; }
+#bop-ov .bop-ai { opacity: .38; pointer-events: none; }
+#bop-ov .bop-hd { fill: #f3efe4; stroke: #0e0f12; stroke-width: 1.5; pointer-events: none; }
+#bop-ov .bop-n { fill: var(--acc-3); font: 700 12px Roboto, sans-serif; pointer-events: none; }
+.bp-find { margin-left: auto; }
+.bp-find.busy { opacity: .55; }
 /* the header button keeps the neutral colour in every section; coloured tool icons a bit bigger than line icons */
 .export-btn { background: #ebe7df !important; color: #15161a !important; }
 .obj-grid-tiles button svg.ci { width: 25px !important; height: 25px !important; }

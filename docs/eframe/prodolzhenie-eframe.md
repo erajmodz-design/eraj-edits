@@ -1,6 +1,7 @@
 # СТАРТ СЛЕДУЮЩЕГО ЧАТА (записано 2026-12-04, владелец: «готовь всё к новому чату»)
 
-- **2026-12-05 (11): APK 0.21.29 (vc100) СОБРАН И ОТПРАВЛЕН:** значки эффектов вместо шаров (js/efxicons.js), низ = Проекты ·
+- **2026-12-05 (12) 2026-12-05 «Вайб» (was Голова, NOT in an APK yet): tabs Движение (Кивок/Наклон/Оба + «Найти биты» right in the window, every/2nd beat, Сила, Тело) and Зона (up to 4 zones, shapes Овал/Квадрат/Звезда/Сердце, Перо = draw by finger, ИИ = tap -> MobileSAM mask; drag zone/corners, dot = neck pivot). bop.js: bop.zones, one GL pass per zone with a soft mask texture; old projects -> one oval. Beat marks on the ruler 7 -> 11 px. Zones are still static (not followed through the video yet). Next APK 0.21.30 vc101 on his «да».
+(11): APK 0.21.29 (vc100) СОБРАН И ОТПРАВЛЕН:** значки эффектов вместо шаров (js/efxicons.js), низ = Проекты ·
   Экспорты (альбом «Eframe» через Gallery.list bucket, просмотр + Поделиться; на телефоне не проверено) · ＋ · Мои (сохранённые
   эффекты/переходы/блюр/стили текста, удалить, .eframe поделиться/загрузить) · Настройки. ДАЛЬШЕ: п.7 (Субтитры, 3D на главной),
   п.8 Голова, шаблоны («Оба»: готовые заготовки + свои) в «＋ → Из шаблона».
