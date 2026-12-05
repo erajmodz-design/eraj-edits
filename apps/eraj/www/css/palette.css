@@ -194,3 +194,11 @@
 .tr-sch .sch-sep { flex: 0 0 1px; height: 18px; background: #ffffff1f; margin: 0 4px; }
 .tr-sch button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 40px; line-height: 1.1; font-size: 12.5px; }
 .tr-sch button em { font-style: normal; font-size: 10px; opacity: .65; }
+
+/* Голова (head bop): neck dot + head ring on the picture */
+#bop-ov { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 60; overflow: hidden; touch-action: none; }
+#bop-ov.hidden { display: none; }
+#bop-ov .bop-ring { fill: #e2c99c14; stroke: #e2c99c; stroke-width: 1.4; stroke-dasharray: 4 4; pointer-events: none; }
+#bop-ov .bop-l { stroke: #e2c99c99; stroke-width: 1.2; pointer-events: none; }
+#bop-ov .bop-dot { fill: #f3efe4; stroke: #0e0f12; stroke-width: 2; pointer-events: none; }
+#bop-ov .bop-hit { fill: transparent; stroke: none; }

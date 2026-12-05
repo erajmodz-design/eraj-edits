@@ -18,6 +18,7 @@ import { reverseMedia } from "./reverse.js";
 import { velFrames, forgetVelMedia } from "./mbframes.js";
 import { flowBlur, flowLive } from "./flowblur.js";
 import { twxOn, sfOf, twxWindow, twxFrame, sourceFps } from "./twixtor.js";
+import { BOP_DEF, bopOn, bopFrame } from "./bop.js";
 import { TRANSITIONS, TR_CATS, trById, trOf, myTr, myClean, MY_DEF, trStateOf, drawTr, trWarm, trSnap, TRS_ST, TRS_MID, TRS_EN } from "./transitions.js";
 import { FX_KINDS, FX_ORDER, FX_SOON, newFxLayer, applyFx, fxDefaults } from "./fxlayers.js";
 import { bfxOn, bfxRender, bfxWarm, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset, SCH_START, SCH_MID, SCH_END, SCH_DEF, schemeKeys, schemeEase, schemeName } from "./blurfx.js";
@@ -575,6 +576,8 @@ function draw() {
       const out = fr?.length >= 8 ? twxFrame(fr, s, sf, l.twx.mode) : null;
       if (out) src = out;
     }
+    if (bopOn(l) && !(bopWin && bopWin.hold && bopWin.l === l)) { const demo = bopWin?.l === l && !playing;   // window open on pause: it keeps bopping at 120 BPM so every change is seen
+      src = bopFrame(src, l.bop, demo ? performance.now() / 1000 : t, demo ? null : projectBeats(project.layers), l.id, playing || demo ? 960 : 1280); }   // Голова: nod on the beat
     // Блюр-эффект (blurfx.js): the layer is drawn into a frame-size picture first, then smeared in one GPU pass
     const fxA = bfxOn(l) && !(mbShow.hold && mbShow.id === l.id) ? getProp(l, "bfx.amt", t - l.start) : 0;
     const trS = trStateOf(l, t, project.layers, project.fps);   // Переход на стыке: this piece's half of it
@@ -1306,7 +1309,7 @@ function updateSelBar() {
       ["filters", "filter", "Фильтры"], ["grid", "grid", "Сетка", layer.grid ? "on" : ""], ...(v ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
-      ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"],
+      ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"], ["bop", "beat", "Голова", layer.bop?.on ? "on" : ""],
       ["bgcut", "bgcut", "Вырезать героя", layer.cut?.n ? "on" : ""], ["chroma", "chroma", "Хромакей", layer.efx?.some((e) => e.id === "ckey") ? "on" : ""], ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
       SOON("stab", "stab", "Стабилизация"), ...(v ? [["twixtor", "speed", "Twixtor", layer.twx?.on ? "on" : ""]] : []), v ? ["track", "track", "Захват объекта", layer.trk?.s?.length ? "on" : ""] : ["track", "track", "Захват объекта"],
       ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
@@ -4139,6 +4142,7 @@ async function onSelTool(e) {
   if (tool === "track" && getLayer()) { const L = getLayer(); return L.type === "media" && L.kind === "video" ? openTrackWin(L) : openPinWin(L); }
   if (tool === "grid" && getLayer()) return openGridWin(getLayer());
   if (tool === "bgcut" && getLayer()?.type === "media") return openCutWin(getLayer());
+  if (tool === "bop" && getLayer()?.type === "media") return openBopWin(getLayer());
   if (tool === "twixtor" && getLayer()?.kind === "video") return openTwxWin(getLayer());
   if (tool === "autosubs" && (getLayer()?.type === "audio" || getLayer()?.kind === "video")) return openSubsWin(getLayer());
   const qt = getLayer();
@@ -7553,6 +7557,74 @@ function invSrc(V, st) {
 const SUB_LANGS = [["russian", "Русский"], ["english", "English"], ["japanese", "日本語"], ["auto", "Авто"]];
 const SUB_SIZES = [[1, 1, "По слову"], [2, 4, "2-4 слова"], [5, 9, "Фразы"]];
 let subLang = "russian", subSize = 1;
+/* Голова (owner 2026-12-05): dot on the neck, the head nods / tilts on every beat (bop.js) */
+let bopWin = null;   // { l, hold, raf } while the window is open: paused preview keeps bopping so the settings are seen
+const BOP_KINDS = [["nod", "Кивок"], ["tilt", "Наклон"], ["both", "Оба"]];
+function openBopWin(l) {
+  pause();
+  if (!l.bop) l.bop = { ...BOP_DEF };
+  else l.bop.on = 1;
+  const B = l.bop;
+  bopWin = { l, hold: false, raf: 0 };
+  const loop = () => { if (!bopWin) return; if (!playing) draw(); paintOv(); bopWin.raf = requestAnimationFrame(loop); };
+  const geo = () => {
+    const c = canvas(), r = c.getBoundingClientRect(), wr = $(".stage-wrap").getBoundingClientRect();
+    const L = layerAt(l, localOf(l)), box = mediaBox(L, c.width, c.height), k = r.width / c.width;
+    return { cx: r.left - wr.left + L.x * c.width * k, cy: r.top - wr.top + L.y * c.height * k, rot: (L.rotation || 0) * Math.PI / 180,
+      kx: (L.sx ?? 1) * k * box.w, ky: (L.sy ?? 1) * k * box.h };
+  };
+  const toScr = (g, u, v) => { const x = (u - 0.5) * g.kx, y = (v - 0.5) * g.ky; return [g.cx + x * Math.cos(g.rot) - y * Math.sin(g.rot), g.cy + x * Math.sin(g.rot) + y * Math.cos(g.rot)]; };
+  const toUv = (g, X, Y) => { const dx = X - g.cx, dy = Y - g.cy, x = dx * Math.cos(-g.rot) - dy * Math.sin(-g.rot), y = dx * Math.sin(-g.rot) + dy * Math.cos(-g.rot); return [x / g.kx + 0.5, y / g.ky + 0.5]; };
+  let ov = $("#bop-ov");
+  if (!ov) { ov = document.createElementNS("http://www.w3.org/2000/svg", "svg"); ov.id = "bop-ov"; $(".stage-wrap").appendChild(ov); }
+  ov.classList.remove("hidden");
+  function paintOv() {
+    const g = geo(), [nx, ny] = toScr(g, B.x, B.y), R = B.r * g.ky, [hx, hy] = toScr(g, B.x, B.y - B.r * 0.9);
+    ov.innerHTML = `<circle class="bop-ring" cx="${hx}" cy="${hy}" r="${R}"/><line class="bop-l" x1="${hx}" y1="${hy}" x2="${nx}" y2="${ny}"/>
+      <circle class="bop-dot" cx="${nx}" cy="${ny}" r="9"/><circle class="bop-hit" cx="${nx}" cy="${ny}" r="28"/>`;
+  }
+  ov.onpointerdown = (e) => {
+    e.preventDefault(); ov.setPointerCapture(e.pointerId);
+    const wr = $(".stage-wrap").getBoundingClientRect(), g = geo();
+    const [nx, ny] = toScr(g, B.x, B.y), off = [e.clientX - wr.left - nx, e.clientY - wr.top - ny];
+    const near = Math.hypot(off[0], off[1]) < 60;
+    bopWin.hold = true;
+    const mv = (ev) => {
+      const X = ev.clientX - wr.left - (near ? off[0] : 0), Y = ev.clientY - wr.top - (near ? off[1] : 0), [u, v] = toUv(g, X, Y);
+      B.x = Math.max(0, Math.min(1, u)); B.y = Math.max(0.05, Math.min(1, v)); paintOv(); draw();
+    };
+    if (!near) mv(e);
+    ov.onpointermove = mv;
+    ov.onpointerup = ov.onpointercancel = () => { ov.onpointermove = ov.onpointerup = ov.onpointercancel = null; bopWin.hold = false; commit(); };
+  };
+  const sl = (k, name, min, max) => `<div class="mw-card"><span class="mw-l">${name}</span><input type="range" class="range" data-bp="${k}" min="${min}" max="${max}" step="1"><em id="bp-${k}"></em></div>`;
+  const paint = (b) => {
+    b.querySelectorAll("[data-bk2]").forEach((x) => x.classList.toggle("on", x.dataset.bk2 === B.kind));
+    b.querySelectorAll("[data-be]").forEach((x) => x.classList.toggle("on", Number(x.dataset.be) === (B.every || 1)));
+    const val = { amt: B.amt, r: Math.round(B.r * 100), body: B.body };
+    for (const k of ["amt", "r", "body"]) { const r = b.querySelector(`[data-bp="${k}"]`); if (r) { r.value = val[k]; rangeP(r); b.querySelector(`#bp-${k}`).textContent = k === "amt" ? `${val[k]}°` : `${val[k]}`; } }
+    const n = projectBeats(project.layers).filter((x) => x >= l.start && x <= l.start + l.duration).length;
+    b.querySelector(".bp-h").textContent = n ? `${n} битов на этом куске. Тяни точку на шею.` : "Меток бита нет: пока 120 BPM. Поставь «Биты» на музыке. Тяни точку на шею.";
+  };
+  openMkWindow(l, {
+    title: "Голова",
+    html: `<div class="mw-body cut">
+      <div class="mw-ch">${BOP_KINDS.map(([k, n]) => `<button data-bk2="${k}">${n}</button>`).join("")}</div>
+      <div class="mw-ch"><button data-be="1">Каждый бит</button><button data-be="2">Через бит</button></div>
+      ${sl("amt", "Сила", 0, 30)}${sl("r", "Голова", 5, 40)}${sl("body", "Тело", 0, 100)}
+      <p class="cut-h bp-h"></p></div>`,
+    paint,
+    input: (e) => { const k = e.target.dataset.bp; if (!k) return false; const v = Number(e.target.value); if (k === "r") B.r = v / 100; else B[k] = v; return true; },
+    click: (e) => {
+      const k = e.target.closest("[data-bk2]")?.dataset.bk2; if (k) { B.kind = k; return true; }
+      const ev = e.target.closest("[data-be]")?.dataset.be; if (ev) { B.every = Number(ev); return true; }
+      return false;
+    },
+    reset: () => { l.bop = { ...BOP_DEF, x: B.x, y: B.y }; Object.assign(B, l.bop); },
+    onClose: () => { cancelAnimationFrame(bopWin?.raf); bopWin = null; ov.classList.add("hidden"); ov.onpointerdown = null; draw(); },
+  });
+  loop();
+}
 /* Twixtor (owner 2026-12-05): Дорисовка (motion) or Смешивание; seen on pause and in the export */
 const TWX_MODES = [["off", "Выкл"], ["flow", "Дорисовка"], ["blend", "Смешивание"]];
 function openTwxWin(l) {

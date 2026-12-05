@@ -20,6 +20,7 @@ let fxCv = null;
 import { srcTime, getProp, setTrackCtx } from "./keyframes.js";
 import { loadModel } from "./model3d.js";
 import { soundVol, volChanges } from "./volume.js";
+import { bopOn, bopFrame } from "./bop.js";
 import { twxOn, sfOf, twxWindow, twxFrame, twxStream } from "./twixtor.js";
 import { isNative, Filesystem, Media, Share } from "./native.js";
 
@@ -462,6 +463,7 @@ async function render(p, o, onProgress) {
         } else if (l.type === "media") src = await bitmap(l.mediaId);
         srcs.set(l.id, src);   // one frame per stream per frame: pictures first, drawing after (a matte needs its picture)
       }
+      { const bt = projectBeats(p.layers); for (const l of layers) { const sr = srcs.get(l.id); if (bopOn(l) && sr && !Array.isArray(sr)) srcs.set(l.id, bopFrame(sr, l.bop, t, bt, l.id, Math.max(width, height))); } }   // Голова
       setTrackCtx(layers, width, height);   // Захват объекта: pinned layers find their video
       for (const l of layers) {
         if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
