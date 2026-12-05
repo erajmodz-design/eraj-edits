@@ -655,7 +655,9 @@ function draw() {
       const lite = playing || performance.now() < mbQuietUntil;
       let pic = useFx ? bfxRender(dc.canvas, l.bfx, fxA, lite) : dc.canvas;
       if (useE) pic = efxRender(pic, l.efx, t - l.start, efxGetter(l, t - l.start, getProp), lite, fxBox(l, t - l.start, W, H));   // Эффекты stack (like Alight Motion)
+      const gco = ctx.globalCompositeOperation; if (l.blend) ctx.globalCompositeOperation = l.blend;   // Наложение survives the effects pass (was lost: drawn source-over)
       if (trS) drawTr(ctx, pic, trS, lite); else ctx.drawImage(pic, 0, 0, ctx.canvas.width, ctx.canvas.height);
+      ctx.globalCompositeOperation = gco;
     }
   }
   if (snapGuides && (snapGuides.v || snapGuides.h)) {

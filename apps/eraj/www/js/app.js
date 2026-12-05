@@ -408,7 +408,7 @@ function importXml() {
     const media = {};
     try { for (const [i, s] of r.slots.entries()) { const id = uid(); media[s.key] = { id, info: await importFile(await slotCard(s, i), id) }; } }
     catch (err) { console.error(err); return toast("Не получилось подготовить слоты"); }
-    const layers = r.layers.map((l) => { const m = media[l.slot]; return { ...l, id: uid(), mediaId: m.id, kind: "image", w: m.info.width, h: m.info.height, thumb: m.info.thumb, srcDuration: m.info.srcDuration }; });
+    const layers = r.layers.map((l) => { const m = media[l.slot]; if (!m) return { ...l, id: uid() }; return { ...l, id: uid(), mediaId: m.id, kind: "image", w: m.info.width, h: m.info.height, thumb: m.info.thumb, srcDuration: m.info.srcDuration }; });
     const now = Date.now();
     const p = { id: uid(), name: r.name || nextName(), aspect, quality: settings.quality, fps, width, height, background: r.background, duration: r.duration,
       layers, slots: r.slots.map((s) => ({ key: s.key, kind: s.kind })), createdAt: now, updatedAt: now };

@@ -491,7 +491,9 @@ async function render(p, o, onProgress) {
         if (dc !== ctx) {
           let pic = useFx ? bfxRender(fxCv, l.bfx, fxA, false) : fxCv;
           if (useE) pic = efxRender(pic, l.efx, t - l.start, efxGetter(l, t - l.start, getProp), false, fxBox(l, t - l.start, width, height));   // Эффекты stack
+          const gco = ctx.globalCompositeOperation; if (l.blend) ctx.globalCompositeOperation = l.blend;   // Наложение survives the effects pass
           if (trS) drawTr(ctx, pic, trS, false); else ctx.drawImage(pic, 0, 0, width, height);
+          ctx.globalCompositeOperation = gco;
         }
       }
 
