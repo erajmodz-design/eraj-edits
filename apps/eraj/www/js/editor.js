@@ -373,14 +373,47 @@ function addLayer(l) {
   seek(l.start + 0.01);
 }
 
+/* ---------- Ввод текста (owner 2026-12-05: «дай дизайн когда печатаешь на клавиатуре, там неудобно»): a bar right above the
+   keyboard, the picture stays visible over it and the text changes there as you type; Enter = new line; ✕ undoes, ✓ keeps;
+   chips under the field open the text's own windows after ✓. */
+function textBar(l, { fresh = false, hint = "Текст" } = {}) {
+  const old = l.text, bar = $("#tbar"), ta = $("#tbar-in"), scr = $("#screen-editor");
+  ta.value = fresh ? "" : old; ta.placeholder = hint;
+  const grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(ta.scrollHeight, 104)}px`; $("#tbar-n").textContent = ta.value.length ? String(ta.value.length) : ""; };
+  const live = () => { l.text = ta.value.trim() ? ta.value.replace(/\s+$/, "") : (fresh ? hint : old); grow(); draw(); };
+  const fit = () => requestAnimationFrame(() => { scr.style.setProperty("--tb-h", `${bar.offsetHeight}px`); fitStage(); });
+  bar.querySelectorAll("[data-tbcase]").forEach((b) => b.classList.toggle("on", false));
+  return new Promise((res) => {
+    const done = (ok, then) => {
+      bar.classList.add("hidden"); scr.classList.remove("tb-mode"); removeEventListener("resize", fit); ta.blur();
+      bar.onclick = ta.oninput = null;
+      if (ok && ta.value.trim()) { l.text = ta.value.replace(/[ \t]+\n/g, "\n").trim(); }
+      else if (fresh) { project.layers.splice(project.layers.indexOf(l), 1); select(null); renderTimeline(); ok = false; }
+      else { l.text = old; ok = false; }
+      requestAnimationFrame(() => { fitStage(); draw(); });
+      res(ok); if (ok) { commit(); if (then) setTimeout(() => layerTool(then, l), 60); }
+    };
+    bar.onclick = (e) => {
+      const b = e.target.closest("button"); if (!b) return; ui.buzz();
+      if (b.dataset.tb === "x") return done(false);
+      if (b.dataset.tb === "ok") return done(true);
+      if (b.dataset.tbgo) return done(true, b.dataset.tbgo);
+      if (b.dataset.tbcase) { const up = ta.value === ta.value.toUpperCase(); ta.value = up ? ta.value.toLowerCase() : ta.value.toUpperCase(); live(); ta.focus(); return; }
+    };
+    ta.oninput = live;
+    scr.classList.add("tb-mode"); bar.classList.remove("hidden"); grow(); fit();
+    addEventListener("resize", fit);
+    setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 60);
+  });
+}
 export async function addText(kind = "text") {
   pause();
-  const text = await ui.dialog({ title: kind === "subs" ? "Субтитр" : "Текст", input: kind === "subs" ? "" : "ERAJ", ok: "Добавить",
-    text: "Новая строка — символ |" });
-  if (!text || !String(text).trim()) return;
-  const value = String(text).replace(/\s*\|\s*/g, "\n").trim();
-  if (kind === "subs") addLayer({ type: "text", text: value, style: "classic", size: 0.062, x: 0.5, y: 0.8, rotation: 0, opacity: 1, duration: 2 });
-  else addLayer({ type: "text", text: value, style: "classic", size: 0.11, x: 0.5, y: 0.45, rotation: 0, opacity: 1, duration: 3 });
+  const subs = kind === "subs", st = Math.min(t, Math.max(0, total() - 0.1));
+  const l = { id: ui.uid(), type: "text", text: subs ? "Субтитр" : "Текст", style: "classic", size: subs ? 0.062 : 0.11, x: 0.5, y: subs ? 0.8 : 0.45, rotation: 0, opacity: 1, duration: subs ? 2 : 3,
+    start: !project.clips.length && !project.layers.length ? 0 : st };
+  project.layers.push(l);   // committed only on ✓, so ✕ leaves no undo step
+  select({ type: "layer", id: l.id }); seek(l.start + 0.01); renderTimeline();
+  await textBar(l, { fresh: true, hint: subs ? "Субтитр" : "Текст" });
 }
 
 /* ---------- preview ---------- */
@@ -4544,9 +4577,7 @@ async function layerTool(tool, l) {
   if (tool === "glow") { l.glow = !l.glow; commit(); return draw(); }
   if (tool === "volume") return openVolume(l);
   if (tool === "edit-text") {
-    const text = await ui.dialog({ title: "Текст", input: l.text.replace(/\n/g, " | "), ok: "Сохранить", text: "Новая строка — символ |" });
-    if (text && String(text).trim()) { l.text = String(text).replace(/\s*\|\s*/g, "\n").trim(); commit(); draw(); }
-    return;
+    pause(); return textBar(l);
   }
   if (tool === "text-style") return openTextStyles(l);
   if (tool === "wbeats") return wordsToBeats(l);

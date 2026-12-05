@@ -284,6 +284,14 @@
     </div>
   </div>
 
+  <!-- Ввод текста над клавиатурой -->
+  <div id="tbar" class="tbar hidden">
+    <div class="tbar-row"><button class="tbar-x" data-tb="x" aria-label="Отмена"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <textarea id="tbar-in" rows="1" maxlength="200" enterkeyhint="enter" autocomplete="off" spellcheck="false"></textarea><em id="tbar-n"></em>
+      <button class="tbar-ok" data-tb="ok" aria-label="Готово"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>
+    <div class="tbar-ch"><button data-tbgo="text-style">Стиль</button><button data-tbgo="color">Цвет</button><button data-tbgo="anim">Анимация</button><button data-tbcase="1">Аа ↔ АА</button></div>
+  </div>
+
   <!-- Simple dialog (rename / confirm) -->
   <div id="dialog" class="dialog-backdrop hidden">
     <div class="dialog">
