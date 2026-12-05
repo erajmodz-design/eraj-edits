@@ -102,10 +102,18 @@ export function drawMagic(c, mg, s, local, bw, bh, over = null) {
     }
     // straight rays (owner 2026-12-05: «прямые, а не по бокам <>»): Столб = the zone stretched into a column of light,
     // Веер = thin straight lines out of every part of the zone (each eye), Крест = anime sparkle (+ / ×) on every part
-    case "beam": {   // a straight beam out of each part of the zone; mg.both = both ways (owner 2026-12-05: «этот, но прямой»)
-      const L = ((mg.rlen ?? 80) / 100) * Math.max(W, H) * 0.5, an = ((mg.rang ?? -90) * Math.PI) / 180, st = 24;
-      for (const dir of mg.both ? [1, -1] : [1]) for (let i = st; i >= 1; i--) { const k = i / st; blurred(A, sz * (0.15 + k * 0.35), 0.55 * (1 - k * 0.85), dir * Math.cos(an) * L * k, dir * Math.sin(an) * L * k); }
-      blurred(A, sz * 0.6, 0.9); blurred(A, sz * 0.2, 0.7); break;
+    case "beam": {   // a straight beam out of each eye; mg.both = both ways (owner 2026-12-05: «этот, но прямой»)
+      // owner 2026-12-05 «прям в глаз»: a narrow ray starting INSIDE the eye (white-hot core + coloured body), not copies of the whole blob
+      const L = ((mg.rlen ?? 80) / 100) * Math.max(W, H) * 0.5, an = ((mg.rang ?? -90) * Math.PI) / 180;
+      const [R, r] = cv(5, W, H); r.lineCap = "round";
+      for (const b of steadyBlobs(mg, m)) for (const dir of mg.both ? [1, -1] : [1]) {
+        const ex = b.x + dir * Math.cos(an) * L, ey = b.y + dir * Math.sin(an) * L;
+        for (const [wk, c0] of [[0.55, col], [0.12, "#ffffff"]]) {
+          const g = r.createLinearGradient(b.x, b.y, ex, ey); g.addColorStop(0, c0); g.addColorStop(0.6, c0 + "99"); g.addColorStop(1, c0 + "00");
+          r.strokeStyle = g; r.lineWidth = Math.max(1, b.s * wk); r.beginPath(); r.moveTo(b.x, b.y); r.lineTo(ex, ey); r.stroke();
+        }
+      }
+      blurred(R, sz * 0.9, 0.6); blurred(R, sz * 0.2, 0.9); blurred(A, sz * 0.8, 0.35); break;
     }
     case "torch": {   // owner 2026-12-05 «как фонарик»: a cone of light out of every eye, widening and fading forward
       const an = ((mg.rang ?? 0) * Math.PI) / 180, L = ((mg.rlen ?? 80) / 100) * Math.max(W, H) * 0.6, half = (Math.max(3, Math.min(70, mg.rw ?? 22)) * Math.PI) / 360;
@@ -120,20 +128,22 @@ export function drawMagic(c, mg, s, local, bw, bh, over = null) {
         }
       }
       blurred(R, sz * 1.2, 0.55); blurred(R, sz * 0.3, 0.6);
-      solid = A; blurred(A, sz * 1.2, 0.5); blurred(A, sz * 0.35, 0.6); break;
+      blurred(A, sz * 0.8, 0.35); blurred(A, sz * 0.3, 0.35); break;
     }
     case "eyes": {   // owner 2026-12-05 (Alight glowing-eye tutorial): the iris filled with flat colour, a white-hot core, a wide glow,
       // and optional straight rays («Лучи» 0-200 %) out of every eye
-      solid = A;
-      blurred(A, sz * 2.4, 0.28); blurred(A, sz * 1.0, 0.4); blurred(A, sz * 0.35, 0.45);   // soft: on light skin «lighter» turns white fast
+      // owner 2026-12-05 «прям в глаз, а не отдельный шар»: no flat disc on top any more - the colour goes INTO the eye
+      // (Заливка below keeps the pupil and the lines), only a thin halo hugs it outside
+      blurred(A, sz * 1.2, 0.2); blurred(A, sz * 0.45, 0.3);
       const pw = (mg.rpow ?? 0) / 100;
       if (pw > 0.01) {
         const n = Math.round(Math.max(2, Math.min(24, mg.rn ?? 8))), base = ((mg.rang ?? -90) * Math.PI) / 180, k = (mg.rlen ?? 80) / 100, M0 = Math.max(W, H);
-        const [R, r] = cv(5, W, H); r.lineCap = "round";
-        for (const b of steadyBlobs(mg, m)) {
-          const gap = b.s * 0.9, len = M0 * 0.25 * k, wd = Math.max(0.8, b.s * 0.07);
+        const [R, r] = cv(5, W, H); r.lineCap = "round"; const all = steadyBlobs(mg, m);
+        for (const b of all) {
+          const gap = b.s * 0.45, len = M0 * 0.25 * k, wd = Math.max(0.8, b.s * 0.07);
           for (let i = 0; i < n; i++) {
             const a = base + (i / n) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a), ln = i % 2 ? len * 0.6 : len;
+            if (towardOther(b, all, dx, dy)) continue;
             const g = r.createLinearGradient(b.x + dx * gap, b.y + dy * gap, b.x + dx * (gap + ln), b.y + dy * (gap + ln));
             g.addColorStop(0, col); g.addColorStop(1, col + "00");
             r.strokeStyle = g; r.lineWidth = wd; r.beginPath(); r.moveTo(b.x + dx * gap, b.y + dy * gap); r.lineTo(b.x + dx * (gap + ln), b.y + dy * (gap + ln)); r.stroke();
@@ -147,8 +157,8 @@ export function drawMagic(c, mg, s, local, bw, bh, over = null) {
       const cross = mg.type === "cross", n = Math.round(Math.max(2, Math.min(24, mg.rn ?? (cross ? 4 : 8))));
       const base = ((mg.rang ?? (cross ? 0 : -90)) * Math.PI) / 180, k = (mg.rlen ?? 80) / 100, M0 = Math.max(W, H);
       const [R, r] = cv(5, W, H);
-      r.fillStyle = col; r.lineCap = "round";
-      for (const b of steadyBlobs(mg, m)) {
+      r.fillStyle = col; r.lineCap = "round"; const all = steadyBlobs(mg, m);
+      for (const b of all) {
         if (cross) {   // anime sparkle: thin needles out of each eye, long/short in turn
           const L = Math.max(b.s * 1.2, M0 * 0.09 * k), wd = Math.max(0.8, b.s * 0.07);
           for (let i = 0; i < n; i++) {
@@ -156,9 +166,10 @@ export function drawMagic(c, mg, s, local, bw, bh, over = null) {
             r.beginPath(); r.moveTo(b.x - dy * wd, b.y + dx * wd); r.lineTo(b.x + dx * len, b.y + dy * len); r.lineTo(b.x + dy * wd, b.y - dx * wd); r.closePath(); r.fill();
           }
         } else {   // Веер: lines start just outside the eye (no white pile-up on the face) and fade out
-          const gap = b.s * 0.7, len = M0 * 0.35 * k, wd = Math.max(0.8, sz * 0.12);
+          const gap = b.s * 0.45, len = M0 * 0.35 * k, wd = Math.max(0.8, sz * 0.12);
           for (let i = 0; i < n; i++) {
             const a = base + (i / n) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
+            if (towardOther(b, all, dx, dy)) continue;
             const g = r.createLinearGradient(b.x + dx * gap, b.y + dy * gap, b.x + dx * (gap + len), b.y + dy * (gap + len));
             g.addColorStop(0, col); g.addColorStop(1, col + "00");
             r.strokeStyle = g; r.lineWidth = wd; r.beginPath(); r.moveTo(b.x + dx * gap, b.y + dy * gap); r.lineTo(b.x + dx * (gap + len), b.y + dy * (gap + len)); r.stroke();
@@ -191,9 +202,13 @@ export function drawMagic(c, mg, s, local, bw, bh, over = null) {
   c.save();
   c.filter = "none";
   const fill = (mg.fill ?? 60) / 100;
-  if (fill > 0) {   // Заливка: the zone takes the colour (keeps its light and shade), then lights up a little
+  if (fill > 0) {   // Заливка: the zone takes the colour INSIDE itself (keeps its pupil, lines, light and shade), then lights up from within
     c.globalCompositeOperation = "color"; c.globalAlpha = Math.min(1, fill); c.drawImage(A, -bw / 2, -bh / 2, bw, bh);
-    c.globalCompositeOperation = "lighter"; c.globalAlpha = Math.min(1, fill * 0.35 * lvl); c.drawImage(A, -bw / 2, -bh / 2, bw, bh);
+    c.globalCompositeOperation = "overlay"; c.globalAlpha = Math.min(1, fill * 0.7); c.drawImage(A, -bw / 2, -bh / 2, bw, bh);
+    const [I, ix] = cv(6, W, H);   // inner light: a blurred copy cut back to the zone's own shape (no ball spilling out)
+    ix.filter = `blur(${Math.max(1, sz * 0.5).toFixed(1)}px)`; ix.drawImage(A, 0, 0); ix.drawImage(A, 0, 0); ix.filter = "none";
+    ix.globalCompositeOperation = "destination-in"; ix.drawImage(m, 0, 0);
+    c.globalCompositeOperation = "lighter"; c.globalAlpha = Math.min(1, fill * 0.45 * lvl); c.drawImage(I, -bw / 2, -bh / 2, bw, bh);
   }
   if (solid) { c.globalCompositeOperation = "source-over"; c.globalAlpha = Math.min(1, amt * Math.min(1, lvl)); c.drawImage(solid, -bw / 2, -bh / 2, bw, bh); }
   c.globalCompositeOperation = "lighter"; c.globalAlpha = Math.min(1, amt * lvl);
@@ -220,6 +235,11 @@ function blobs(m) {   // separate parts of the zone (two eyes = two blobs): cent
   r.sort((a, b) => b.n - a.n);
   const big = r[0]?.n || 0; r = r.filter((q) => q.n >= Math.max(2, big * 0.2)).slice(0, 4);   // specks of the mask are not eyes (rays jumped all over, owner 2026-12-05)
   blobsOf.set(m, r); return r;
+}
+/* a ray from eye b pointing towards another eye (within 60°) would cross the face: skipped */
+function towardOther(b, all, dx, dy) {
+  for (const o of all) { if (o === b) continue; const vx = o.x - b.x, vy = o.y - b.y, d = Math.hypot(vx, vy) || 1; if ((vx * dx + vy * dy) / d > 0.5) return true; }
+  return false;
 }
 /* rays hold on to their eye: each blob is matched to the nearest one of the last frame and eased towards it */
 const anchors = new Map();
