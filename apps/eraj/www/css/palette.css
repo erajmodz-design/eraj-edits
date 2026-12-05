@@ -179,3 +179,12 @@
 .efb-my .tr-del { top: 10px; right: 6px; }
 .tr-file img { display: none; }
 .tr-file b { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 12px; background: #1f2026; color: #e6cfa2; font: 600 24px Roboto, sans-serif; }
+
+.tbar-t { font: 500 12px Roboto, sans-serif; color: #928a7d; padding: 0 4px; }
+.tbar-t:empty { display: none; }
+.tbar.tb-plain .tbar-ch { display: none; }
+#sheet-pick.tb-hide { visibility: hidden !important; }
+#screen-editor.tb-mode.mk-mode { padding-bottom: var(--tb-h, 110px); }
+.mg-symbtn { flex: 1; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border-radius: 14px; background: #0e0f12; border: 1px solid #ffffff1a; color: #f3efe4; text-align: left; }
+.mg-symbtn b { font: 700 20px Roboto, sans-serif; }
+.mg-symbtn span { font: 13px Roboto, sans-serif; color: #928a7d; }

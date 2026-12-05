@@ -378,7 +378,7 @@ function addLayer(l) {
    chips under the field open the text's own windows after ✓. */
 function textBar(l, { fresh = false, hint = "Текст" } = {}) {
   const old = l.text, bar = $("#tbar"), ta = $("#tbar-in"), scr = $("#screen-editor");
-  ta.value = fresh ? "" : old; ta.placeholder = hint;
+  ta.value = fresh ? "" : old; ta.placeholder = hint; $("#tbar-t").textContent = "";
   const grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(ta.scrollHeight, 104)}px`; $("#tbar-n").textContent = ta.value.length ? String(ta.value.length) : ""; };
   const live = () => { l.text = ta.value.trim() ? ta.value.replace(/\s+$/, "") : (fresh ? hint : old); grow(); draw(); };
   const fit = () => requestAnimationFrame(() => { scr.style.setProperty("--tb-h", `${bar.offsetHeight}px`); fitStage(); });
@@ -404,6 +404,29 @@ function textBar(l, { fresh = false, hint = "Текст" } = {}) {
     scr.classList.add("tb-mode"); bar.classList.remove("hidden"); grow(); fit();
     addEventListener("resize", fit);
     setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 60);
+  });
+}
+/** Any short field (Символ, numbers): the same bar over the keyboard, the window under it hides so the picture is seen;
+    live(v) shows each letter at once; resolves the text, or null on ✕ (live gets the old value back). */
+function inputBar({ value = "", title = "", hint = "", max = 200, numeric = false, live = null } = {}) {
+  const bar = $("#tbar"), ta = $("#tbar-in"), scr = $("#screen-editor"), sheet = $("#sheet-pick"), old = String(value);
+  bar.classList.add("tb-plain"); $("#tbar-t").textContent = title; ta.maxLength = max; ta.inputMode = numeric ? "decimal" : "text";
+  ta.value = old; ta.placeholder = hint; sheet.classList.add("tb-hide");
+  const grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(ta.scrollHeight, 104)}px`; $("#tbar-n").textContent = ""; };
+  const fit = () => requestAnimationFrame(() => { scr.style.setProperty("--tb-h", `${bar.offsetHeight}px`); fitStage(); });
+  return new Promise((res) => {
+    const done = (ok) => {
+      bar.classList.add("hidden"); bar.classList.remove("tb-plain"); sheet.classList.remove("tb-hide"); scr.classList.remove("tb-mode");
+      removeEventListener("resize", fit); ta.blur(); bar.onclick = ta.oninput = ta.onkeydown = null; ta.maxLength = 200; ta.inputMode = "text";
+      if (!ok) live?.(old);
+      requestAnimationFrame(() => { fitStage(); draw(); });
+      res(ok ? ta.value.replace(/\n/g, " ").trim() : null);
+    };
+    bar.onclick = (e) => { const b = e.target.closest("[data-tb]"); if (!b) return; ui.buzz(); done(b.dataset.tb === "ok"); };
+    ta.oninput = () => { if (ta.value.includes("\n")) { ta.value = ta.value.replace(/\n/g, ""); return done(true); } grow(); live?.(ta.value); };
+    ta.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); done(true); } };
+    scr.classList.add("tb-mode"); bar.classList.remove("hidden"); grow(); fit(); addEventListener("resize", fit);
+    setTimeout(() => { ta.focus(); ta.select(); }, 60);
   });
 }
 export async function addText(kind = "text") {
@@ -2426,7 +2449,7 @@ function setupTransformPanel() {
     if (num) {
       const c = num.dataset.num, ch = tfChannel(c);
       if (tfTool === "scale" && !tfLink && tfActive !== c) { ui.buzz(); tfActive = c; return renderTransform(); }
-      const v = await ui.dialog({ title: ch.label, input: String(ch.get()), ok: "OK", text: `${ch.min} … ${ch.max}` });
+      const v = await inputBar({ title: ch.label, value: String(ch.get()), hint: `${ch.min} … ${ch.max}`, numeric: true, max: 12 });
       const n = Number(String(v).replace(",", "."));
       if (v !== null && v !== true && Number.isFinite(n)) { ch.set(n); commit(); draw(); paintTransform(true); }
       return;
@@ -7189,7 +7212,7 @@ function openMagicWin(l) {
       <div class="mg-tpls">${MAGIC_PRESETS.map(([k, n]) => `<button data-mgp="${k}"><canvas data-tplc="${k}" width="120" height="120"></canvas><span>${n}</span></button>`).join("")}</div>
       <p class="cut-h">Тап — поставить. Настроить силу, цвет и размер — вкладка «Свечение»</p></div>`;
     if (magicTab === "sym") return `<div class="mw-body cut">${list()}${tabs()}
-      <div class="mg-symrow"><input id="mg-sym" maxlength="12" placeholder="Напиши символ или слово" autocomplete="off" enterkeyhint="done"><button data-mg="spin">Вращение</button></div>
+      <div class="mg-symrow"><button class="mg-symbtn" data-mg="symedit"><b id="mg-sym-v"></b><span>Нажми и напиши</span></button><button data-mg="spin">Вращение</button></div>
       <div class="mw-ch">${SYM_MODES.map(([k, n]) => `<button data-mgsm="${k}">${n}</button>`).join("")}</div>
       <div class="cut-soft"><span>Размер символа</span><input type="range" class="range" id="mg-symsize" min="30" max="300" step="5"><em id="mg-symsize-v"></em></div></div>`;
     if (magicTab === "glow") return `<div class="mw-body cut">${list()}${tabs()}
@@ -7397,8 +7420,8 @@ function openMagicWin(l) {
     if (!m) return;
     b.querySelectorAll("[data-mgy]").forEach((x) => x.classList.toggle("on", x.dataset.mgy === m.type));
     b.querySelectorAll("[data-mgp]").forEach((x) => { const pr = MAGIC_PRESETS.find((q) => q[0] === x.dataset.mgp)[2]; x.classList.toggle("on", ["type", "color"].every((k) => m[k] === pr[k])); });
-    const sy = m.sym || {}, si = b.querySelector("#mg-sym");
-    if (si && document.activeElement !== si) si.value = sy.text || "";
+    const sy = m.sym || {}, si = b.querySelector("#mg-sym-v");
+    if (si) si.textContent = sy.text || "✦";
     b.querySelectorAll("[data-mgsm]").forEach((x) => x.classList.toggle("on", x.dataset.mgsm === (sy.mode || "")));
     b.querySelector('[data-mg="spin"]')?.classList.toggle("on", !!sy.spin);
     const ss = b.querySelector("#mg-symsize"); if (ss && document.activeElement !== ss) ss.value = sy.size ?? 100;
@@ -7424,7 +7447,7 @@ function openMagicWin(l) {
       const gi = e.target.closest("[data-mgi]")?.dataset.mgi;
       if (gi != null) { magicIdx = gi === "new" ? magicList(l).length : Number(gi); tap = null; if (gi === "new" && isObj) { putGlow(objGlow()); magicTab = "tpl"; commit(); draw(); } paintOv(); rebuild(); return false; }
       const tb = e.target.closest("[data-mgt]")?.dataset.mgt;
-      if (tb) { magicTab = tb; rebuild(); if (tb === "sym") { const si = $("#mg-sym"); si?.focus(); } return false; }
+      if (tb) { magicTab = tb; rebuild(); return false; }
       const md = e.target.closest("[data-mgm]")?.dataset.mgm;
       if (md) { tap.mode = md; return true; }
       const m = M();
@@ -7445,6 +7468,11 @@ function openMagicWin(l) {
       if (a === "addbox" && tap) { const k = tap.boxes.length * 0.06; tap.boxes.push([cl(0.3 + k), cl(0.3 + k), cl(0.5 + k), cl(0.5 + k), tap.shape || "rect"]); tap.sel = tap.boxes.length - 1; paintOv(); ask(); return false; }
       if (a === "delbox" && tap) { if (tap.boxes.length) { tap.boxes.splice(tap.sel, 1); tap.sel = Math.max(0, tap.boxes.length - 1); paintOv(); ask(); } return false; }
       if (a === "penclose" && tap) { if (!closePen()) ui.toast("Нужно хотя бы 3 точки"); return false; }
+      if (a === "symedit" && M()) {
+        const m = M(), setSym = (v) => { m.sym = { size: 100, ...(m.sym || {}), text: String(v).slice(0, 12) }; if (!m.sym.mode && m.sym.text) m.sym.mode = "on"; draw(); };
+        inputBar({ title: "Символ", value: m.sym?.text || "", hint: "Символ или слово: 鬼, ✦, СИЛА", max: 12, live: setSym }).then((v) => { if (v != null) setSym(v); commit(); paint($("#pick-body")); });
+        return false;
+      }
       if (a === "obj") { putGlow(objGlow()); magicTab = "tpl"; commit(); rebuild(); draw(); return false; }
       if (a === "body") {   // the hero already cut out: its masks glow, nothing to compute
         const c = l.cut;
