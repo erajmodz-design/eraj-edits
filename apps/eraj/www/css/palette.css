@@ -228,3 +228,15 @@
 .mine-del { width: 34px; height: 34px; color: #e0675a; }
 .mine-del svg { width: 18px; height: 18px; }
 .mine-empty span { color: #928a7d; font-size: 13px; }
+/* «Экспорты» tab */
+.ex-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ex-card { position: relative; aspect-ratio: 9 / 16; border-radius: 12px; overflow: hidden; background: #1d1e24; transition: scale .12s; }
+.ex-card:active { scale: .96; }
+.ex-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ex-card b { position: absolute; right: 6px; bottom: 6px; font: 500 11px Roboto, sans-serif; color: #fff; background: #000a; padding: 1px 5px; border-radius: 6px; }
+.ex-card span { position: absolute; left: 6px; top: 6px; font: 11px Roboto, sans-serif; color: #fff; background: #000a; padding: 1px 5px; border-radius: 6px; }
+.ex-empty { color: #928a7d; font-size: 14px; text-align: center; margin-top: 40px; text-wrap: balance; }
+.ex-player { position: fixed; inset: 0; z-index: 90; background: #000; display: flex; flex-direction: column; animation: revIn .18s ease-out; }
+.ex-player.hidden { display: none; }
+.ex-player video { flex: 1; width: 100%; min-height: 0; object-fit: contain; }
+.ex-pbar { display: flex; gap: 8px; padding: 10px 14px calc(14px + var(--safe-bottom)); }

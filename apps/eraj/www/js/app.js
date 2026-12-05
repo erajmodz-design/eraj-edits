@@ -5,7 +5,7 @@ import { projectDuration } from "./timeline.js";
 import { initExport, openExport, startRender } from "./export.js";
 import { deleteMedia, forgetMedia } from "./media.js";
 import { lutLibrary } from "./luts.js";
-import { App, StatusBar, isNative } from "./native.js";
+import { App, StatusBar, isNative, Gallery, Share } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
@@ -89,7 +89,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 /* ---------- navigation (with Android back button) ---------- */
 const navStack = ["home"];
 function show(screen) {
-  for (const s of ["home", "editor", "settings", "doc", "mine"]) {
+  for (const s of ["home", "editor", "settings", "doc", "mine", "exports"]) {
     const el = $(`#screen-${s}`);
     el.classList.toggle("hidden", s !== screen);
     if (s !== screen) el.classList.remove("no-enter");   // safe only while hidden: removing it on screen restarts the animation
@@ -126,7 +126,7 @@ let pushRun = null;
 function pushAnim(under, over, reverse, fromX = 0, done) {
   pushRun?.finish();
   const a = $(`#screen-${under}`), b = $(`#screen-${over}`), dim = $("#nav-dim");
-  for (const s of ["home", "editor", "settings", "doc", "mine"]) if (s !== under && s !== over) $(`#screen-${s}`).classList.add("hidden");
+  for (const s of ["home", "editor", "settings", "doc", "mine", "exports"]) if (s !== under && s !== over) $(`#screen-${s}`).classList.add("hidden");
   a.classList.remove("hidden"); b.classList.remove("hidden");
   a.style.zIndex = 1; dim.style.zIndex = 2; b.style.zIndex = 3; dim.hidden = false;
   const w = innerWidth, x0 = reverse ? fromX : w, x1 = reverse ? w : 0;
@@ -479,6 +479,10 @@ document.addEventListener("click", async (e) => {
   else if (a === "close-sheet") $("#sheet-new").classList.add("hidden");
   else if (a === "create-project") createProject();
   else if (a === "open-settings") { renderSettings(); go("settings"); }
+  else if (a === "open-exports") { renderExports(); go("exports"); }
+  else if (a === "ex-open") openExport_(el.dataset.i);
+  else if (a === "ex-close") closeExPlayer();
+  else if (a === "ex-share") shareEx();
   else if (a === "open-mine") { renderMine(); go("mine"); }
   else if (a === "mine-share") shareMine();
   else if (a === "mine-load") openMineFile();
@@ -630,3 +634,33 @@ function renderMine() {
     + part("blur", "Моушн-блюр", d.blur, "Сохрани схему в окне Моушн-блюр")
     + part("text", "Стили текста", d.text, "Сохрани стиль в окне Стиль текста");
 }
+
+/* «Экспорты» (owner 2026-12-05 «Проекты > Экспорты > + ...»): the finished videos = the gallery album «Eframe» export.js saves to.
+   Tap = watch here, «Поделиться» = TikTok/Telegram via the share sheet. Nothing is deleted from here (the gallery owns the files). */
+let exItems = [], exCur = null;
+async function renderExports() {
+  const box = $("#ex-body");
+  if (!isNative || !Gallery) { box.innerHTML = '<p class="ex-empty">Готовые видео появятся здесь в приложении на телефоне.</p>'; return; }
+  box.innerHTML = '<p class="ex-empty">Загружаю…</p>';
+  try { exItems = ((await Gallery.list({ kind: "visual", limit: 60, bucket: "Eframe" })).items || []).filter((x) => x.type === "video"); }
+  catch { exItems = []; }
+  if (!exItems.length) { box.innerHTML = '<p class="ex-empty">Пока пусто. Нажми «Экспорт» в проекте — видео появится здесь.</p>'; return; }
+  const fmt = (d) => `${Math.floor(d / 60)}:${String(Math.round(d % 60)).padStart(2, "0")}`;
+  const day = (s) => new Date(s * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+  box.innerHTML = `<div class="ex-grid">${exItems.map((x, i) => `<button class="ex-card" data-action="ex-open" data-i="${i}"><img alt="" data-exid="${x.id}"><b>${fmt(x.duration || 0)}</b><span>${day(x.date)}</span></button>`).join("")}</div>`;
+  try {
+    const { paths } = await Gallery.thumbs({ items: exItems.slice(0, 60).map((x) => ({ id: x.id, type: x.type })) });
+    for (const [id, pth] of Object.entries(paths || {})) { const im = box.querySelector(`img[data-exid="${id}"]`); if (im) im.src = window.Capacitor?.convertFileSrc?.(pth) || pth; }
+  } catch { /* no thumbs: cards stay dark */ }
+}
+async function openExport_(i) {
+  const x = exItems[Number(i)]; if (!x) return;
+  try {
+    const { path } = await Gallery.copy({ uri: x.uri, name: x.name || "eframe.mp4" });
+    exCur = path;
+    const v = $("#ex-video"); v.src = window.Capacitor?.convertFileSrc?.(path) || path;
+    $("#ex-player").classList.remove("hidden"); v.play().catch(() => {});
+  } catch { toast("Не открылось видео"); }
+}
+function closeExPlayer() { const v = $("#ex-video"); v.pause(); v.removeAttribute("src"); v.load(); $("#ex-player").classList.add("hidden"); }
+async function shareEx() { if (!exCur) return; try { await Share.share({ title: "Eframe", files: [exCur.startsWith("file:") ? exCur : "file://" + exCur] }); } catch { /* closed */ } }
