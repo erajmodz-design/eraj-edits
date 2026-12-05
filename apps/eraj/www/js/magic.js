@@ -3,7 +3,7 @@
    Контур, Дымка, plus Заливка (the zone takes the colour) and how it appears (Сразу / Вспышка / Разгорается, Мерцание, Пульс). */
 import { cutMaskAt } from "./segment.js";
 
-export const MAGIC_TYPES = [["even", "Ровное"], ["trail", "Шлейф"], ["rays", "Лучи"], ["beam", "Столб"], ["spikes", "Веер"], ["cross", "Крест"], ["edge", "Контур"], ["stroke", "Обводка"], ["haze", "Дымка"]];
+export const MAGIC_TYPES = [["even", "Ровное"], ["trail", "Шлейф"], ["rays", "Лучи"], ["beam", "Столб"], ["spikes", "Веер"], ["cross", "Крест"], ["eyes", "Глаза"], ["edge", "Контур"], ["stroke", "Обводка"], ["haze", "Дымка"]];
 export const MAGIC_COLORS = ["#ff1f3d", "#ff7a1a", "#ffd23f", "#3df5ff", "#3d7bff", "#b84dff", "#ffffff", "#3dff7a"];
 export const MAGIC_APPEAR = [["now", "Сразу"], ["flash", "Вспышка"], ["grow", "Разгорается"]];
 /* Готовые шаблоны (owner 2026-12-05) from the reference reels watched with Gemini (docs: REFERENCE REELS 6, 8, 9):
@@ -15,6 +15,8 @@ export const MAGIC_PRESETS = [
   ["flash", "Белый удар", { type: "rays", color: "#ffffff", amt: 150, size: 12, fill: 40, appear: "flash", flicker: false, pulse: false }],
   ["haze", "Тёмная дымка", { type: "haze", color: "#b84dff", amt: 100, size: 14, fill: 70, appear: "grow", flicker: true, pulse: false }],
   ["gold", "Золотой контур", { type: "edge", color: "#ffd23f", amt: 120, size: 10, fill: 30, appear: "flash", flicker: false, pulse: true }],
+  ["glowe", "Светящиеся глаза", { type: "eyes", color: "#3df5ff", amt: 100, size: 12, fill: 100, rpow: 0, appear: "now", flicker: false, pulse: false }],
+  ["glowr", "Глаза + лучи", { type: "eyes", color: "#3df5ff", amt: 100, size: 12, fill: 100, rpow: 120, rlen: 90, rn: 8, rang: -90, appear: "grow", flicker: false, pulse: false }],
   ["eyebeam", "Луч из глаз", { type: "beam", color: "#ffd23f", amt: 140, size: 10, fill: 40, rlen: 90, rang: 0, both: false, appear: "grow", flicker: false, pulse: false }],
   ["pillar", "Столб света", { type: "beam", color: "#ffd23f", amt: 130, size: 12, fill: 40, rlen: 90, rang: -90, appear: "grow", flicker: false, pulse: false }],
   ["sparkle", "Блеск в глазах", { type: "cross", color: "#ffffff", amt: 120, size: 8, fill: 30, rlen: 70, rang: 0, rn: 4, appear: "flash", flicker: false, pulse: true }],
@@ -103,6 +105,27 @@ export function drawMagic(c, mg, s, local, bw, bh, over = null) {
       const L = ((mg.rlen ?? 80) / 100) * Math.max(W, H) * 0.5, an = ((mg.rang ?? -90) * Math.PI) / 180, st = 24;
       for (const dir of mg.both ? [1, -1] : [1]) for (let i = st; i >= 1; i--) { const k = i / st; blurred(A, sz * (0.15 + k * 0.35), 0.55 * (1 - k * 0.85), dir * Math.cos(an) * L * k, dir * Math.sin(an) * L * k); }
       blurred(A, sz * 0.6, 0.9); blurred(A, sz * 0.2, 0.7); break;
+    }
+    case "eyes": {   // owner 2026-12-05 (Alight glowing-eye tutorial): the iris filled with flat colour, a white-hot core, a wide glow,
+      // and optional straight rays («Лучи» 0-200 %) out of every eye
+      solid = A;
+      blurred(A, sz * 2.4, 0.28); blurred(A, sz * 1.0, 0.4); blurred(A, sz * 0.35, 0.45);   // soft: on light skin «lighter» turns white fast
+      const pw = (mg.rpow ?? 0) / 100;
+      if (pw > 0.01) {
+        const n = Math.round(Math.max(2, Math.min(24, mg.rn ?? 8))), base = ((mg.rang ?? -90) * Math.PI) / 180, k = (mg.rlen ?? 80) / 100, M0 = Math.max(W, H);
+        const [R, r] = cv(5, W, H); r.lineCap = "round";
+        for (const b of blobs(m)) {
+          const gap = b.s * 0.9, len = M0 * 0.25 * k, wd = Math.max(0.8, b.s * 0.07);
+          for (let i = 0; i < n; i++) {
+            const a = base + (i / n) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a), ln = i % 2 ? len * 0.6 : len;
+            const g = r.createLinearGradient(b.x + dx * gap, b.y + dy * gap, b.x + dx * (gap + ln), b.y + dy * (gap + ln));
+            g.addColorStop(0, col); g.addColorStop(1, col + "00");
+            r.strokeStyle = g; r.lineWidth = wd; r.beginPath(); r.moveTo(b.x + dx * gap, b.y + dy * gap); r.lineTo(b.x + dx * (gap + ln), b.y + dy * (gap + ln)); r.stroke();
+          }
+        }
+        blurred(R, sz * 0.4, 0.45 * pw); blurred(R, 0, Math.min(1, 0.8 * pw));
+      }
+      break;
     }
     case "spikes": case "cross": {
       const cross = mg.type === "cross", n = Math.round(Math.max(2, Math.min(24, mg.rn ?? (cross ? 4 : 8))));

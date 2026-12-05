@@ -7254,7 +7254,7 @@ function openMagicWin(l) {
     if (magicTab === "glow") return `<div class="mw-body cut">${list()}${tabs()}<div class="mg-set">
       <div class="mw-ch mw-scroll">${MAGIC_TYPES.map(([k, n]) => `<button data-mgy="${k}">${n}</button>`).join("")}</div>
       <div class="mw-sw">${MAGIC_COLORS.map((c) => `<button data-mgc="${c}" style="background:${c}" aria-label="Цвет"></button>`).join("")}<label class="mw-pick" aria-label="Свой цвет"><input type="color" data-mgcc></label></div>
-      ${[["amt", "Сила", 0, 200], ["size", "Размер", 1, 40], ["fill", "Заливка", 0, 100], ...(M()?.type === "trail" ? [["tlen", "Длина", 2, 16], ["tgap", "Шаг", 1, 6]] : []), ...(["beam", "spikes", "cross"].includes(M()?.type) ? [["rlen", "Длина лучей", 10, 200], ["rang", "Угол", -180, 180], ...(M()?.type !== "beam" ? [["rn", "Лучей", 2, 24]] : [])] : [])].map(([k, n, a, b]) => `<div class="cut-soft"><span>${n}</span><input type="range" class="range" data-mgr="${k}" min="${a}" max="${b}" step="1"><em data-mgv="${k}"></em></div>`).join("")}
+      ${[["amt", "Сила", 0, 200], ["size", "Размер", 1, 40], ["fill", "Заливка", 0, 100], ...(M()?.type === "trail" ? [["tlen", "Длина", 2, 16], ["tgap", "Шаг", 1, 6]] : []), ...(M()?.type === "eyes" ? [["rpow", "Лучи", 0, 200]] : []), ...(["beam", "spikes", "cross", "eyes"].includes(M()?.type) ? [["rlen", "Длина лучей", 10, 200], ["rang", "Угол", -180, 180], ...(M()?.type !== "beam" ? [["rn", "Лучей", 2, 24]] : [])] : [])].map(([k, n, a, b]) => `<div class="cut-soft"><span>${n}</span><input type="range" class="range" data-mgr="${k}" min="${a}" max="${b}" step="1"><em data-mgv="${k}"></em></div>`).join("")}
       ${M()?.type === "beam" ? '<div class="mw-ch"><button data-mg="both">В обе стороны</button></div>' : ""}
       <p class="mg-sub">Появление</p>
       <div class="mw-ch">${MAGIC_APPEAR.map(([k, n]) => `<button data-mga="${k}">${n}</button>`).join("")}</div>
@@ -7494,7 +7494,7 @@ function openMagicWin(l) {
       const md = e.target.closest("[data-mgm]")?.dataset.mgm;
       if (md) { tap.mode = md; return true; }
       const m = M();
-      const ty = e.target.closest("[data-mgy]")?.dataset.mgy; if (ty && m) { const was = m.type; m.type = ty; draw(); const g = (x) => (x === "trail" ? 1 : ["beam", "spikes", "cross"].includes(x) ? x : 0); if (g(was) !== g(ty)) { rebuild(); return false; } return true; }   // Длина/Шаг show only for Шлейф
+      const ty = e.target.closest("[data-mgy]")?.dataset.mgy; if (ty && m) { const was = m.type; m.type = ty; draw(); const g = (x) => (x === "trail" ? 1 : ["beam", "spikes", "cross", "eyes"].includes(x) ? x : 0); if (g(was) !== g(ty)) { rebuild(); return false; } return true; }   // Длина/Шаг show only for Шлейф
       const co = e.target.closest("[data-mgc]")?.dataset.mgc; if (co && m) { m.color = co; draw(); return true; }
       const ap = e.target.closest("[data-mga]")?.dataset.mga; if (ap && m) { m.appear = ap; draw(); return true; }
       const pr = e.target.closest("[data-mgp]")?.dataset.mgp;
