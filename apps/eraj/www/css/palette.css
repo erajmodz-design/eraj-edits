@@ -248,3 +248,22 @@
 .ex-player.hidden { display: none; }
 .ex-player video { flex: 1; width: 100%; min-height: 0; object-fit: contain; }
 .ex-pbar { display: flex; gap: 8px; padding: 10px 14px calc(14px + var(--safe-bottom)); }
+
+/* «Бас» window */
+.bs-tpl { flex-wrap: wrap; }
+.bs-tpl button i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; box-shadow: 0 0 0 1px #0004; }
+.bs-cols { gap: 8px; }
+.bs-cols button { flex: 0 0 26px; width: 26px; height: 26px; min-width: 0; padding: 0; border-radius: 50%; background: var(--c) !important; box-shadow: 0 0 0 1.5px #0e0f12; }
+.bs-cols button.on { box-shadow: 0 0 0 2px #0e0f12, 0 0 0 3.5px #f3efe4; }
+.bs-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
+.bs-grid .mw-card { min-width: 0; }
+.bs-grid .mw-card .mw-l { min-width: 0; font-size: 12px; }
+.bs-tpl button { display: inline-flex; flex-direction: row; align-items: center; }
+.bs-grid .mw-card { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 6px; padding: 8px 10px; }
+.bs-grid .mw-card .range { grid-column: 1 / -1; grid-row: 2; width: 100%; }
+.bs-grid .mw-card { padding: 4px 8px 2px; row-gap: 0; background: none; }
+.bs-tpl { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.bs-tpl button { flex: 0 0 auto; }
+#pick-body .bs-grid { row-gap: 0; }
+#pick-body .bs-grid .mw-card { padding: 2px 6px 0; margin: 0; min-height: 0; gap: 0; }
+#pick-body .bs-grid .mw-card .range { margin: 2px 0 4px; }

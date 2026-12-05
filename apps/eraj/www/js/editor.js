@@ -18,7 +18,8 @@ import { reverseMedia } from "./reverse.js";
 import { velFrames, forgetVelMedia } from "./mbframes.js";
 import { flowBlur, flowLive } from "./flowblur.js";
 import { twxOn, sfOf, twxWindow, twxFrame, sourceFps } from "./twixtor.js";
-import { BOP_DEF, BOP_SHAPES, bopZones, bopOn, bopFrame } from "./bop.js";
+import { BOP_DEF, BOP_SHAPES, bopZones, bopOn, bopFrame, bopEnv, zoneAt } from "./bop.js";
+import { BASS_DEF, BASS_FORMS, BASS_COLORS, BASS_TPL, bassOn, bassFrame, bassSpec, setBassRedraw } from "./bass.js";
 import { TRANSITIONS, TR_CATS, trById, trOf, myTr, myClean, MY_DEF, trStateOf, drawTr, trWarm, trSnap, TRS_ST, TRS_MID, TRS_EN } from "./transitions.js";
 import { FX_KINDS, FX_ORDER, FX_SOON, newFxLayer, applyFx, fxDefaults } from "./fxlayers.js";
 import { bfxOn, bfxRender, bfxWarm, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset, SCH_START, SCH_MID, SCH_END, SCH_DEF, schemeKeys, schemeEase, schemeName } from "./blurfx.js";
@@ -165,7 +166,8 @@ export function initEditor(api) {
   ui = api;
   window.__ef = { get t() { return t; }, els: layerEls, get layers() { return project?.layers || []; } };   // read-only hook for the playback tests
   setCubeReady(() => { if (!playing) draw(); });
-  setCutRedraw(() => { if (!playing) draw(); });   // Вырезать героя: a mask came from storage
+  setCutRedraw(() => { if (!playing) draw(); });
+  setBassRedraw(() => { if (!playing && project) draw(); });   // «Бас»: the music has been read   // Вырезать героя: a mask came from storage
   $("#file-input").addEventListener("change", onFilesPicked);
   { let lp = 0; const pb = $("#play-btn");
     pb.addEventListener("pointerdown", () => { clearTimeout(lp); lp = setTimeout(() => { lpPlay = true; navigator.vibrate?.(15); copyReport(); }, 700); });
@@ -605,8 +607,13 @@ function draw() {
       const out = fr?.length >= 8 ? twxFrame(fr, s, sf, l.twx.mode) : null;
       if (out) src = out;
     }
-    if (bopOn(l) && !(bopWin && bopWin.hold && bopWin.l === l)) { const demo = bopWin?.l === l && !playing;   // window open on pause: it keeps bopping at 120 BPM so every change is seen
-      src = bopFrame(src, l.bop, demo ? performance.now() / 1000 : t, demo ? null : projectBeats(project.layers), l.id, playing || demo ? 960 : 1280); }   // Вайб: zones nod on the beat
+    if (bopOn(l) && !(bopWin && bopWin.hold && bopWin.l === l && bopWin.kind !== "bass")) { const demo = bopWin?.l === l && bopWin.kind !== "bass" && !playing;   // window open on pause: it keeps bopping at 120 BPM so every change is seen
+      src = bopFrame(src, l.bop, demo ? performance.now() / 1000 : t, demo ? null : projectBeats(project.layers), l.id, playing || demo ? 960 : 1280, l.kind === "video" ? srcTime(l, t - l.start) : null); }   // Вайб: zones nod on the beat
+    if (bassOn(l) && !(bopWin && bopWin.hold && bopWin.l === l && bopWin.kind === "bass")) {   // «Бас»: the zone grows with the music
+      const demo = bopWin?.l === l && bopWin.kind === "bass" && !playing, mus = bassMusic(l), spec = mus ? bassSpec(mus.mediaId, mediaUrl) : null;
+      const tt = demo ? t + ((performance.now() / 1000) % 2) : t, ms = mus ? (tt - mus.start) * (mus.speed || 1) + (mus.in || 0) : null;
+      src = bassFrame(src, l.bass, { ms, spec, beat: bopEnv(tt, projectBeats(project.layers).length ? projectBeats(project.layers) : null), st: l.kind === "video" ? srcTime(l, t - l.start) : null, key: "bs" + l.id, maxSide: playing || demo ? 960 : 1280 });
+    }
     // Блюр-эффект (blurfx.js): the layer is drawn into a frame-size picture first, then smeared in one GPU pass
     const fxA = bfxOn(l) && !(mbShow.hold && mbShow.id === l.id) ? getProp(l, "bfx.amt", t - l.start) : 0;
     const trS = trStateOf(l, t, project.layers, project.fps);   // Переход на стыке: this piece's half of it
@@ -1338,7 +1345,7 @@ function updateSelBar() {
       ["filters", "filter", "Фильтры"], ["grid", "grid", "Сетка", layer.grid ? "on" : ""], ...(v ? [["volume", "volume", "Громкость"], ["freeze", "freeze", "Стоп-кадр"]] : []),
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
-      ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"], ["bop", "beat", "Вайб", layer.bop?.on ? "on" : ""],
+      ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"], ["bop", "beat", "Вайб", layer.bop?.on ? "on" : ""], ["bass", "beat", "Бас", layer.bass?.on ? "on" : ""],
       ["bgcut", "bgcut", "Удалить фон", layer.cut?.n ? "on" : ""], ["chroma", "chroma", "Хромакей", layer.efx?.some((e) => e.id === "ckey") ? "on" : ""], ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
       SOON("stab", "stab", "Стабилизация"), ...(v ? [["twixtor", "speed", "Twixtor", layer.twx?.on ? "on" : ""]] : []), v ? ["track", "track", "Захват объекта", layer.trk?.s?.length ? "on" : ""] : ["track", "track", "Захват объекта"],
       ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
@@ -1372,7 +1379,7 @@ function updateSelBar() {
   $("#obj-move").innerHTML = `<div class="cut-row">${q[0] ? btn(q[0]) : ""}${cuts.map(btn).join("")}${q.slice(1).map(btn).join("")}${keyBtn}<i class="cut-sep"></i>${glues.map(btn).join("")}</div>`;
   bar.innerHTML = tools.map(([id, ic, name, kind]) => kind === "magic"
     ? `<button data-tool="magic" class="magic"><img src="img/mark-clear.svg" alt=""><span>${name}</span></button>`
-    : `<button data-tool="${id}" class="${kind || ""}">${cicon({ twixtor: "twixtor", bop: "bop" }[id] || ic, svg(ic))}<span>${name}</span>${kind === "soon" ? "<i>скоро</i>" : ""}</button>`).join("");
+    : `<button data-tool="${id}" class="${kind || ""}">${cicon({ twixtor: "twixtor", bop: "bop", bass: "bass" }[id] || ic, svg(ic))}<span>${name}</span>${kind === "soon" ? "<i>скоро</i>" : ""}</button>`).join("");
 }
 
 function setupPinch() {
@@ -4199,6 +4206,7 @@ async function onSelTool(e) {
   if (tool === "grid" && getLayer()) return openGridWin(getLayer());
   if (tool === "bgcut" && getLayer()?.type === "media") return openCutWin(getLayer());
   if (tool === "bop" && getLayer()?.type === "media") return openBopWin(getLayer());
+  if (tool === "bass" && getLayer()?.type === "media") return openBopWin(getLayer(), "bass");
   if (tool === "twixtor" && getLayer()?.kind === "video") return openTwxWin(getLayer());
   if (tool === "autosubs" && (getLayer()?.type === "audio" || getLayer()?.kind === "video")) return openSubsWin(getLayer());
   const qt = getLayer();
@@ -7652,16 +7660,23 @@ function invSrc(V, st) {
 const SUB_LANGS = [["russian", "Русский"], ["english", "English"], ["japanese", "日本語"], ["auto", "Авто"]];
 const SUB_SIZES = [[1, 1, "По слову"], [2, 4, "2-4 слова"], [5, 9, "Фразы"]];
 let subLang = "russian", subSize = 1;
+/** the music under this object (its spectrum drives «Бас») */
+function bassMusic(l) {
+  const A = project.layers.filter((x) => x.type === "audio" && !x.hidden);
+  return A.find((x) => x.start < l.start + l.duration && x.start + x.duration > l.start) || A[0] || null;
+}
 /* Вайб, was «Голова» (owner 2026-12-05): zones (oval/square/star/heart, pen, AI tap; up to 4) nod / tilt on every beat
    around their neck dot (bop.js). «Найти биты» right here: no trip to the music's «Биты» first. */
 let bopWin = null;   // { l, hold, raf, tab, sel, mode: ""|pen|ai, pen } while the window is open
 const BOP_KINDS = [["nod", "Кивок"], ["tilt", "Наклон"], ["both", "Оба"]];
-function openBopWin(l) {
+function openBopWin(l, kind = "bop") {
   pause();
-  if (!l.bop) l.bop = { ...BOP_DEF };
+  const BS = kind === "bass";   // «Бас» uses the same zone tools (one zone or the whole object)
+  if (BS) { if (!l.bass) l.bass = structuredClone(BASS_DEF); else l.bass.on = 1; }
+  else if (!l.bop) l.bop = { ...BOP_DEF };
   else l.bop.on = 1;
-  const B = l.bop;
-  bopWin = { l, hold: false, raf: 0, tab: "move", sel: 0, mode: "", pen: null, busy: "" };
+  const B = BS ? l.bass : l.bop;
+  bopWin = { l, kind, hold: false, raf: 0, tab: BS ? "tpl" : "move", sel: 0, mode: "", pen: null, busy: "" };
   const W = bopWin;
   const loop = () => { if (!bopWin) return; if (!playing) draw(); paintOv(); W.raf = requestAnimationFrame(loop); };
   const geo = () => {
@@ -7687,19 +7702,22 @@ function openBopWin(l) {
     else for (let i = 0; i < 36; i++) { const a = (i / 36) * Math.PI * 2; P.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]); }
     return P.map(([u, v], i) => `${i ? "L" : "M"}${toScr(g, u, v).map((n) => n.toFixed(1)).join(" ")}`).join("") + "Z";
   };
+  const stNow = () => (l.kind === "video" ? srcTime(l, Math.max(0, Math.min(l.duration, t - l.start))) : null);
+  const ZS = () => { const st = stNow(); return B.zones.map((z) => zoneAt(z, st)); };   // zones where they are now (followed ones move)
   function paintOv() {
     const g = geo(), zone = W.tab === "zone";
     let h = "";
-    B.zones.forEach((z, i) => {
+    if (BS && B.whole) { ov.innerHTML = ""; return; }
+    ZS().forEach((z, i) => {
       const on = i === W.sel;
       h += `<path class="bop-z${on ? " on" : ""}${z.sh === "ai" ? " ai" : ""}" d="${pathD(g, z)}"/>`;
       if (on && z.sh === "ai" && z.m) { const [ax, ay] = toScr(g, 0, 0), [bx, by] = toScr(g, 1, 1); h += `<image class="bop-ai" href="${z.m}" x="${Math.min(ax, bx)}" y="${Math.min(ay, by)}" width="${Math.abs(bx - ax)}" height="${Math.abs(by - ay)}" preserveAspectRatio="none"/>`; }
       if (B.zones.length > 1) { const [tx, ty] = toScr(g, z.b[0], z.b[1]); h += `<text class="bop-n" x="${tx + 4}" y="${ty - 4}">${i + 1}</text>`; }
     });
     if (W.pen?.length) h += `<path class="bop-z on" d="${W.pen.map(([u, v], i) => `${i ? "L" : "M"}${toScr(g, u, v).join(" ")}`).join("")}"/>`;
-    const z = Z();
+    const z = ZS()[Math.min(W.sel, B.zones.length - 1)];
     if (zone && z && !W.mode && z.sh !== "ai") for (const [u, v] of [[z.b[0], z.b[1]], [z.b[2], z.b[1]], [z.b[2], z.b[3]], [z.b[0], z.b[3]]]) { const [hx, hy] = toScr(g, u, v); h += `<rect class="bop-hd" x="${hx - 6}" y="${hy - 6}" width="12" height="12" rx="3"/>`; }
-    if (z && !W.mode) { const [nx, ny] = toScr(g, z.px, z.py); h += `<circle class="bop-dot" cx="${nx}" cy="${ny}" r="9"/>`; }
+    if (z && !W.mode && !BS) { const [nx, ny] = toScr(g, z.px, z.py); h += `<circle class="bop-dot" cx="${nx}" cy="${ny}" r="9"/>`; }
     ov.innerHTML = h;
   }
   const status = () => { const el = $("#pick-body .bp-h"); if (el) el.textContent = hint(); };
@@ -7717,7 +7735,7 @@ function openBopWin(l) {
       cx.putImageData(im, 0, 0);
       const s2 = Object.assign(document.createElement("canvas"), { width: 160, height: Math.max(16, Math.round((160 * r.h) / r.w)) });
       s2.getContext("2d").drawImage(c, 0, 0, s2.width, s2.height);
-      const z = Z(); z.sh = "ai"; z.m = s2.toDataURL("image/png"); z.b = [x0 / r.w, y0 / r.h, (x1 + 1) / r.w, (y1 + 1) / r.h];
+      const z = Z(); delete z.trk; z.sh = "ai"; z.m = s2.toDataURL("image/png"); z.b = [x0 / r.w, y0 / r.h, (x1 + 1) / r.w, (y1 + 1) / r.h];
       z.px = (z.b[0] + z.b[2]) / 2; z.py = z.b[3]; delete z.pts;
       W.mode = ""; W.busy = ""; commit(); refreshWin();
     } catch (err) { console.error(err); W.busy = String(err?.message || err).slice(0, 80); status(); }
@@ -7725,6 +7743,7 @@ function openBopWin(l) {
   ov.onpointerdown = (e) => {
     e.preventDefault(); e.stopPropagation(); ov.setPointerCapture(e.pointerId);   // the stage under it must not get the tap (it unselected the object)
     const wr = $(".stage-wrap").getBoundingClientRect(), g = geo(), X0 = e.clientX - wr.left, Y0 = e.clientY - wr.top, [u0, v0] = toUv(g, X0, Y0);
+    if (BS && B.whole) return;
     if (W.mode === "ai") { if (!W.busy || !W.busy.startsWith("ИИ с")) aiTap(clamp01(u0), clamp01(v0)); return; }
     W.hold = true;
     const end = (fn) => { ov.onpointerup = ov.onpointercancel = () => { ov.onpointermove = ov.onpointerup = ov.onpointercancel = null; W.hold = false; fn?.(); commit(); paintNow(); }; };
@@ -7735,25 +7754,29 @@ function openBopWin(l) {
         const P = W.pen; W.pen = null;
         if (P.length < 4) return;
         const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]), z = Z();
-        z.sh = "pen"; z.pts = P.map(([u, v]) => [+u.toFixed(4), +v.toFixed(4)]); z.b = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+        delete z.trk; z.sh = "pen"; z.pts = P.map(([u, v]) => [+u.toFixed(4), +v.toFixed(4)]); z.b = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
         z.px = (z.b[0] + z.b[2]) / 2; z.py = z.b[3]; delete z.m; W.mode = "";
       });
       return;
     }
     let z = Z();
+    const shown = () => ZS()[Math.min(W.sel, B.zones.length - 1)];
+    const dropTrk = () => { if (z.trk) { const d = shown(); z.b = d.b; z.px = d.px; z.py = d.py; if (d.pts) z.pts = d.pts; delete z.trk; ui.toast("Слежение сброшено: нажми «Следить» ещё раз"); } };
     const near = (u, v) => { const [x, y] = toScr(g, u, v); return Math.hypot(x - X0, y - Y0); };
     // neck dot first, then corners (Зона tab), then pick / move a zone
-    let what = z && near(z.px, z.py) < 30 ? "neck" : "";
+    let zs = shown();
+    let what = z && !BS && near(zs.px, zs.py) < 30 ? "neck" : "";
     let corner = -1;
-    if (!what && W.tab === "zone" && z && z.sh !== "ai") { const C = [[0, 1], [2, 1], [2, 3], [0, 3]]; corner = C.findIndex(([a, b]) => near(z.b[a], z.b[b]) < 26); if (corner >= 0) what = "corner"; }
+    if (!what && W.tab === "zone" && z && z.sh !== "ai") { const C = [[0, 1], [2, 1], [2, 3], [0, 3]]; corner = C.findIndex(([a, b]) => near(zs.b[a], zs.b[b]) < 26); if (corner >= 0) what = "corner"; }
     if (!what) {
       const inside = (zz) => u0 >= zz.b[0] && u0 <= zz.b[2] && v0 >= zz.b[1] && v0 <= zz.b[3];
-      const hitI = B.zones.findIndex((zz, i) => i === W.sel ? false : inside(zz));
-      if (z && inside(z)) what = W.tab === "zone" && z.sh !== "ai" ? "move" : "";
+      const all = ZS(), hitI = all.findIndex((zz, i) => i === W.sel ? false : inside(zz));
+      if (z && inside(zs)) what = W.tab === "zone" && z.sh !== "ai" ? "move" : "";
       else if (hitI >= 0) { W.sel = hitI; z = Z(); what = W.tab === "zone" && z.sh !== "ai" ? "move" : ""; paintNow(); }
       else if (W.tab === "move" && z) what = "neck";   // tap anywhere in Движение = put the neck there
     }
     if (!what) { end(); return; }
+    dropTrk();
     const b0 = [...z.b], p0 = z.pts ? z.pts.map((p) => [...p]) : null, n0 = [z.px, z.py];
     const grab = near(n0[0], n0[1]) < 30;   // finger on the dot: it follows the finger; elsewhere the dot jumps there
     const mv = (ev) => {
@@ -7777,10 +7800,40 @@ function openBopWin(l) {
     if (what === "neck" && !grab) mv(e);
     ov.onpointermove = mv; end();
   };
+  /* «Следить за героем» (owner 2026-12-05): the zone's frame is tracked through the piece (same tracker as «Захват объекта») */
+  async function follow() {
+    const z = Z(); if (!z) return;
+    const zs = zoneAt(z, stNow()), q0 = [zs.b[0], zs.b[1], zs.b[2], zs.b[1], zs.b[2], zs.b[3], zs.b[0], zs.b[3]];
+    if (z.trk) { z.b = zs.b; z.px = zs.px; z.py = zs.py; if (zs.pts) z.pts = zs.pts; delete z.trk; }
+    const s0 = stNow(), [a, b] = cutRange(l), fps = project.fps, run = (W.run = { stop: false }), all = [];
+    const t0 = performance.now();
+    try {
+      const { runTrack } = await import("./trackrun.js");
+      for (const [to, part, base] of [[b, 0.6, 0], [a, 0.4, 0.6]]) {
+        if (Math.abs(to - s0) < 1 / fps || run.stop) continue;
+        const res = await runTrack(l.mediaId, { from: s0, to, quad: q0, plane: false, fps, stop: () => run.stop,
+          onStep: ({ p }) => { const pc = Math.round((base + p * part) * 100); W.busy = `Слежу за зоной… ${pc} %`; status(); } });
+        if (res.flat) { W.busy = "Мало деталей в зоне: возьми зону побольше, с лицом или краями"; W.run = null; paintNow(); return; }
+        all.push(...res.samples);
+      }
+    } catch (err) { console.error(err); W.busy = "Слежение не вышло: " + String(err?.message || err).slice(0, 60); W.run = null; paintNow(); return; }
+    W.run = null;
+    if (all.length > 1 && bopWin) {
+      all.sort((p, q) => p[0] - q[0]);
+      z.trk = { s: all.map((x) => x.map((v) => +v.toFixed(4))), q0 };
+      commit(); W.busy = ""; ui.toast(`Зона едет за героем · ${((performance.now() - t0) / 1000).toFixed(0)} с`);
+    } else W.busy = run.stop ? "" : "Не получилось проследить";
+    paintNow();
+  }
   const hint = () => {
     if (W.busy) return W.busy;
     if (W.mode === "pen") return "Обведи пальцем голову или часть героя";
     if (W.mode === "ai") return "Тапни по голове — ИИ выделит её сам";
+    if (BS && W.tab === "tpl") return "Шаблон — потом подкрути в «Настройки»";
+    if (BS && W.tab === "set") { const m = bassMusic(l); return !m ? "Добавь музыку: форма растёт по ней. Пока — на бит 120 BPM" : bassSpec(m.mediaId) ? "Форма растёт по музыке, тряска и зум — на бит" : "Читаю музыку…"; }
+    if (BS && W.tab === "zone" && B.whole) return "Весь объект: края его картинки (лого PNG без фона)";
+    if (BS && W.tab === "zone" && !Z()?.trk) return "Обведи круг/лого зоной: её край растёт по музыке";
+    if (W.tab === "zone" && Z()?.trk) return "Зона едет за героем. Сдвинешь её — слежение сбросится";
     if (W.tab === "zone") return B.zones.length > 1 ? "Тяни зону и углы. Точка — где шея. Тапни зону, чтобы выбрать" : "Тяни зону и углы, точка — где шея";
     const n = projectBeats(project.layers).filter((x) => x >= l.start && x <= l.start + l.duration).length;
     return n ? `${n} битов на этом куске. Точка — на шею` : "Битов нет — нажми «Найти биты». Пока 120 BPM";
@@ -7806,12 +7859,21 @@ function openBopWin(l) {
     b.querySelectorAll("[data-bk2]").forEach((x) => x.classList.toggle("on", x.dataset.bk2 === B.kind));
     b.querySelectorAll("[data-be]").forEach((x) => x.classList.toggle("on", Number(x.dataset.be) === (B.every || 1)));
     const val = { amt: B.amt, body: B.body };
-    for (const k of ["amt", "body"]) { const r = b.querySelector(`[data-bp="${k}"]`); if (r) { r.value = val[k]; rangeP(r); b.querySelector(`#bp-${k}`).textContent = k === "amt" ? `${val[k]}°` : `${val[k]}`; } }
+    if (!BS) for (const k of ["amt", "body"]) { const r = b.querySelector(`[data-bp="${k}"]`); if (r) { r.value = val[k]; rangeP(r); b.querySelector(`#bp-${k}`).textContent = k === "amt" ? `${val[k]}°` : `${val[k]}`; } }
     const z = Z();
     b.querySelector(".bp-zl").innerHTML = B.zones.map((_, i) => `<button data-bz="${i}" class="${i === W.sel ? "on" : ""}">${i + 1}</button>`).join("") +
-      (B.zones.length < 4 ? `<button data-bz="add" aria-label="Ещё зона">+</button>` : "") + (B.zones.length > 1 ? `<button data-bz="del" aria-label="Убрать зону">−</button>` : "");
+      (B.zones.length < (BS ? 1 : 4) ? `<button data-bz="add" aria-label="Ещё зона">+</button>` : "") + (B.zones.length > 1 ? `<button data-bz="del" aria-label="Убрать зону">−</button>` : "");
     b.querySelectorAll("[data-bsh]").forEach((x) => x.classList.toggle("on", W.mode ? x.dataset.bsh === W.mode : x.dataset.bsh === z?.sh));
+    const fo = b.querySelector('[data-bp2="follow"]'); if (fo) { fo.textContent = W.run ? "■ Стоп" : Z()?.trk ? "✓ Следит · заново" : "Следить за героем"; fo.classList.toggle("on", !!Z()?.trk && !W.run); }
     const fb = b.querySelector('[data-bp2="find"]'); if (fb) fb.classList.toggle("busy", W.busy === "Ищу биты…");
+    if (BS) {
+      b.querySelectorAll("[data-btp]").forEach((x) => x.classList.toggle("on", x.dataset.btp === B.tpl));
+      b.querySelectorAll("[data-bfm]").forEach((x) => x.classList.toggle("on", x.dataset.bfm === B.form));
+      b.querySelectorAll("[data-bcl]").forEach((x) => x.classList.toggle("on", x.dataset.bcl === B.color));
+      b.querySelectorAll("[data-bw]").forEach((x) => x.classList.toggle("on", Number(x.dataset.bw) === (B.whole ? 1 : 0)));
+      b.querySelector(".bp-zonetools")?.classList.toggle("hidden", !!B.whole);
+      for (const k of ["amt", "neon", "glow", "trail", "shake", "zoom"]) { const r = b.querySelector(`[data-bp="${k}"]`); if (r) { r.value = B[k] ?? 0; rangeP(r); b.querySelector(`#bp-${k}`).textContent = B[k] ?? 0; } }
+    }
     b.querySelector(".bp-h").textContent = hint();
   };
   let lastH = 0;
@@ -7819,8 +7881,22 @@ function openBopWin(l) {
   const refreshWin = () => { const b = $("#pick-body"); if ($("#sheet-pick")._target === l && b.querySelector(".bp-h")) paint(b); paintOv(); fitH(); };
   const paintNow = refreshWin;
   openMkWindow(l, {
-    title: "Вайб",
-    html: `<div class="mw-body cut">
+    title: BS ? "Бас" : "Вайб",
+    html: BS ? `<div class="mw-body cut">
+      <div class="mw-ch mg-tabs"><button data-bpt="tpl">Шаблоны</button><button data-bpt="set">Настройки</button><button data-bpt="zone">Зона</button></div>
+      <div data-bpane="tpl"><div class="mw-ch mw-scroll bs-tpl">${BASS_TPL.map(([k, n, o]) => `<button data-btp="${k}"><i style="background:${o.color}"></i>${n}</button>`).join("")}</div></div>
+      <div data-bpane="set" class="hidden">
+        <div class="mw-ch">${BASS_FORMS.map(([k, n]) => `<button data-bfm="${k}">${n}</button>`).join("")}<button data-bp2="find" class="bp-find">Найти биты</button></div>
+        <div class="mw-ch bs-cols">${BASS_COLORS.map((c) => `<button data-bcl="${c}" style="--c:${c}" aria-label="Цвет"></button>`).join("")}</div>
+        <div class="bs-grid">${sl("amt", "Сила", 0, 100)}${sl("neon", "Неон", 0, 100)}${sl("glow", "Свечение", 0, 100)}${sl("trail", "Шлейф", 0, 6)}${sl("shake", "Тряска", 0, 100)}${sl("zoom", "Зум", 0, 100)}</div>
+      </div>
+      <div data-bpane="zone" class="hidden">
+        <div class="mw-ch"><button data-bw="0">Зона</button><button data-bw="1">Весь объект</button></div>
+        <div class="bp-zonetools"><div class="mw-ch bp-zl hidden"></div>
+        <div class="mw-ch mw-scroll">${BOP_SHAPES.map(([k, n]) => `<button data-bsh="${k}">${n}</button>`).join("")}</div>
+        ${l.kind === "video" ? `<div class="mw-ch"><button data-bp2="follow" class="bp-fol">Следить за героем</button></div>` : ""}</div>
+      </div>
+      <p class="cut-h bp-h"></p></div>` : `<div class="mw-body cut">
       <div class="mw-ch mg-tabs"><button data-bpt="move">Движение</button><button data-bpt="zone">Зона</button></div>
       <div data-bpane="move">
         <div class="mw-ch">${BOP_KINDS.map(([k, n]) => `<button data-bk2="${k}">${n}</button>`).join("")}<button data-bp2="find" class="bp-find">Найти биты</button></div>
@@ -7830,15 +7906,23 @@ function openBopWin(l) {
       <div data-bpane="zone" class="hidden">
         <div class="mw-ch bp-zl"></div>
         <div class="mw-ch mw-scroll">${BOP_SHAPES.map(([k, n]) => `<button data-bsh="${k}">${n}</button>`).join("")}</div>
+        ${l.kind === "video" ? `<div class="mw-ch"><button data-bp2="follow" class="bp-fol">Следить за героем</button></div>` : ""}
       </div>
       <p class="cut-h bp-h"></p></div>`,
     paint,
-    input: (e) => { const k = e.target.dataset.bp; if (!k) return false; B[k] = Number(e.target.value); return true; },
+    input: (e) => { const k = e.target.dataset.bp; if (!k) return false; B[k] = Number(e.target.value); if (BS) delete B.tpl; return true; },
     click: (e) => {
+      if (BS) {
+        const tp = e.target.closest("[data-btp]")?.dataset.btp; if (tp) { const o = BASS_TPL.find((x) => x[0] === tp)?.[2]; if (o) Object.assign(B, o, { tpl: tp }); return true; }
+        const fm = e.target.closest("[data-bfm]")?.dataset.bfm; if (fm) { B.form = fm; delete B.tpl; return true; }
+        const cl = e.target.closest("[data-bcl]")?.dataset.bcl; if (cl) { B.color = cl; delete B.tpl; return true; }
+        const bw = e.target.closest("[data-bw]")?.dataset.bw; if (bw != null) { B.whole = Number(bw); W.mode = ""; fitH(); return true; }
+      }
       const tb = e.target.closest("[data-bpt]")?.dataset.bpt; if (tb) { W.tab = tb; W.mode = ""; W.busy = ""; fitH(); return true; }
       const k = e.target.closest("[data-bk2]")?.dataset.bk2; if (k) { B.kind = k; return true; }
       const ev = e.target.closest("[data-be]")?.dataset.be; if (ev) { B.every = Number(ev); return true; }
       if (e.target.closest('[data-bp2="find"]')) { if (!W.busy) findBeats(); return false; }
+      if (e.target.closest('[data-bp2="follow"]')) { if (W.run) W.run.stop = true; else if (!W.busy) follow(); return false; }
       const bz = e.target.closest("[data-bz]")?.dataset.bz;
       if (bz === "add") { const o = B.zones.length * 0.06; B.zones.push({ sh: "oval", b: [0.32 + o, 0.3 + o, 0.52 + o, 0.5 + o], px: 0.42 + o, py: 0.5 + o }); W.sel = B.zones.length - 1; W.mode = ""; return true; }
       if (bz === "del") { B.zones.splice(W.sel, 1); W.sel = Math.max(0, W.sel - 1); W.mode = ""; return true; }
@@ -7849,12 +7933,13 @@ function openBopWin(l) {
         if (sh === "pen" || sh === "ai") { W.mode = W.mode === sh ? "" : sh; return true; }
         const z = Z(); W.mode = "";
         if (z.sh === "pen" || z.sh === "ai") { delete z.pts; delete z.m; }
+        delete z.trk;
         z.sh = sh; return true;
       }
       return false;
     },
-    reset: () => { const zs = B.zones; l.bop = { ...BOP_DEF, zones: zs }; Object.assign(B, l.bop); },
-    onClose: () => { cancelAnimationFrame(bopWin?.raf); bopWin = null; ov.classList.add("hidden"); ov.onpointerdown = null; draw(); },
+    reset: () => { const zs = B.zones; if (BS) { const keep = { zones: zs, whole: B.whole }; Object.assign(B, structuredClone(BASS_DEF), keep); delete B.tpl; } else { l.bop = { ...BOP_DEF, zones: zs }; Object.assign(B, l.bop); } },
+    onClose: () => { if (W.run) W.run.stop = true; cancelAnimationFrame(bopWin?.raf); bopWin = null; ov.classList.add("hidden"); ov.onpointerdown = null; draw(); },
   });
   loop();
 }

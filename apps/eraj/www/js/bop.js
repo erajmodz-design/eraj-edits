@@ -57,7 +57,7 @@ function aiImg(src) {
 }
 const masks = new Map();   // zone key -> soft mask canvas (256 px, picture's shape stretched)
 const MS = 256;
-function zoneMask(z) {
+export function zoneMask(z) {
   const key = JSON.stringify([z.sh, z.b, z.sh === "pen" ? z.pts : 0, z.sh === "ai" ? (z.m || "").length + (z.m || "").slice(-24) : 0]);
   let c = masks.get(key);
   if (c) return c;
@@ -73,12 +73,28 @@ function zoneMask(z) {
   return c;
 }
 
+import { quadAt } from "./track.js";
+/** zone followed by «Следить за героем»: centre c1 and scale k at source second st (z.trk = { s: samples, q0 }) */
+export function zoneMove(z, st) {
+  const q = z.trk?.s?.length && st != null ? quadAt(z.trk, st) : null;
+  if (!q) return null;
+  const bb = (a) => { const xs = [a[0], a[2], a[4], a[6]], ys = [a[1], a[3], a[5], a[7]]; return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+  const A = bb(z.trk.q0), B = bb(q), k = Math.max(0.2, Math.min(5, Math.sqrt(((B[2] - B[0]) * (B[3] - B[1])) / Math.max(1e-6, (A[2] - A[0]) * (A[3] - A[1])))));
+  return { c0: [(A[0] + A[2]) / 2, (A[1] + A[3]) / 2], c1: [(B[0] + B[2]) / 2, (B[1] + B[3]) / 2], k };
+}
+/** a zone as it is at source second st (moved with its track): for the overlay */
+export function zoneAt(z, st) {
+  const m = zoneMove(z, st); if (!m) return z;
+  const f = ([u, v]) => [m.c1[0] + (u - m.c0[0]) * m.k, m.c1[1] + (v - m.c0[1]) * m.k];
+  const [a, b] = [f([z.b[0], z.b[1]]), f([z.b[2], z.b[3]])], [px, py] = f([z.px, z.py]);
+  return { ...z, b: [a[0], a[1], b[0], b[1]], px, py, pts: z.pts?.map(f), _m: m };
+}
 const VS = `attribute vec2 p; varying vec2 uv; void main() { uv = p * 0.5 + 0.5; gl_Position = vec4(p.x, -p.y, 0.0, 1.0); }`;
 const FS = `precision mediump float;
-varying vec2 uv; uniform sampler2D img, msk; uniform vec2 neck; uniform float r, ang, nod, ar, body;
+varying vec2 uv; uniform sampler2D img, msk; uniform vec2 neck, mc0, mc1; uniform float r, ang, nod, ar, body, mk;
 void main() {
   vec2 p = uv; p.y -= body;                                     // Тело: the whole picture bounces a little (first zone only)
-  float w = texture2D(msk, clamp(p, 0.0, 1.0)).a;               // the zone (soft edge), body and background stay
+  float w = texture2D(msk, clamp(mc0 + (p - mc1) / mk, 0.0, 1.0)).a;   // the zone (soft edge, moved with its track), body and background stay
   vec2 q = vec2((p.x - neck.x) * ar, p.y - neck.y);            // square units, neck at 0
   float a = -ang * w;
   vec2 s = vec2(cos(a) * q.x - sin(a) * q.y, sin(a) * q.x + cos(a) * q.y);
@@ -101,13 +117,13 @@ function init() {
     for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, val);
     return t; };
   gl.activeTexture(gl.TEXTURE1); tMsk = tex(); gl.activeTexture(gl.TEXTURE0); tImg = tex();
-  for (const n of ["neck", "r", "ang", "nod", "ar", "body", "img", "msk"]) U[n] = gl.getUniformLocation(prog, n);
+  for (const n of ["neck", "r", "ang", "nod", "ar", "body", "img", "msk", "mc0", "mc1", "mk"]) U[n] = gl.getUniformLocation(prog, n);
   gl.uniform1i(U.img, 0); gl.uniform1i(U.msk, 1);
 }
 
 const copies = new Map();   // one picture per layer: two bopping layers never share the GL canvas
 /** src { img, w, h } -> bent picture for timeline second t; key = layer id */
-export function bopFrame(src, bop, t, beats, key, maxSide = 1280) {
+export function bopFrame(src, bop, t, beats, key, maxSide = 1280, st = null) {
   if (broken || !src?.img || !bop) return src;
   const { e, s } = bopEnv(t, beats, bop.every || 1);
   if (e < 0.003) return src;
@@ -131,8 +147,11 @@ export function bopFrame(src, bop, t, beats, key, maxSide = 1280) {
       const m = zoneMask(z); if (!m) continue;
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tMsk); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, m);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tImg); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, input);
-      const zh = Math.max(0.04, Math.min(0.6, (z.b[3] - z.b[1]) / 2));
-      gl.uniform2f(U.neck, z.px ?? (z.b[0] + z.b[2]) / 2, z.py ?? z.b[3]); gl.uniform1f(U.r, zh);
+      const mv = zoneMove(z, st), zk = mv ? mv.k : 1, c0 = mv ? mv.c0 : [0, 0], c1 = mv ? mv.c1 : [0, 0];
+      const nx0 = z.px ?? (z.b[0] + z.b[2]) / 2, ny0 = z.py ?? z.b[3];
+      const zh = Math.max(0.04, Math.min(0.6, ((z.b[3] - z.b[1]) / 2) * zk));
+      gl.uniform2f(U.mc0, c0[0], c0[1]); gl.uniform2f(U.mc1, c1[0], c1[1]); gl.uniform1f(U.mk, zk);
+      gl.uniform2f(U.neck, mv ? c1[0] + (nx0 - c0[0]) * zk : nx0, mv ? c1[1] + (ny0 - c0[1]) * zk : ny0); gl.uniform1f(U.r, zh);
       gl.uniform1f(U.body, n ? 0 : (Math.max(0, Math.min(100, bop.body ?? 30)) / 100) * 0.012 * e);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       x.clearRect(0, 0, ow, oh); x.drawImage(cv, 0, 0); input = c; n++;

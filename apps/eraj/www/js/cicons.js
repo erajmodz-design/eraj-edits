@@ -20,6 +20,7 @@ export const CICON = {
   speed: G('<path d="M5 23a11 11 0 1 1 22 0" stroke="#3a3d45" stroke-width="3.2"/><path d="M5 23a11 11 0 0 1 15-10" stroke="#ff4f4f" stroke-width="3.2"/><path d="M16 23l7-8" stroke="#e8e2d6" stroke-width="2.4"/><circle cx="16" cy="23" r="2.4" fill="#e8e2d6" stroke="none"/>'),
   twixtor: G('<path d="M8 3h16M8 29h16" stroke="#e8e2d6" stroke-width="2.4"/><path d="M10 4c0 7 12 7 12 12s-12 5-12 12h12c0-7-12-7-12-12S22 11 22 4z" stroke="#e8e2d6" stroke-width="2"/><path d="M12 27c1-3 7-3 8 0zM13 8h6l-3 4z" fill="#ff4f4f" stroke="none"/>'),
   grid: G('<rect x="3" y="3" width="12" height="12" rx="3" fill="#ffb13d" stroke="none"/><rect x="17" y="3" width="12" height="12" rx="3" fill="#ffb13d" fill-opacity=".55" stroke="none"/><rect x="3" y="17" width="12" height="12" rx="3" fill="#ffb13d" fill-opacity=".55" stroke="none"/><rect x="17" y="17" width="12" height="12" rx="3" fill="#ffb13d" stroke="none"/>'),
+  bass: G('<path d="M16 9c-1.6-3.2-3.6-5.6-5.4-6-.6 2.6 0 5.4 1.2 7.4M16 9c1.6-3.2 3.6-5.6 5.4-6 .6 2.6 0 5.4-1.2 7.4" stroke="#8fb4ff" stroke-width="2.2"/><circle cx="16" cy="18" r="8.5" fill="#15151d" stroke="#8fb4ff" stroke-width="2.2"/><path d="M12 18h1.5l1-3 1.5 6 1.5-4.5 1 1.5H20" stroke="#e8e2d6" stroke-width="1.8"/>'),
   bop: G('<circle cx="16" cy="14" r="7" fill="#e8e2d6" stroke="none"/><path d="M6 15a10 10 0 0 1 20 0" stroke="#ff4fa3" stroke-width="2.6"/><rect x="3.5" y="13" width="5" height="8" rx="2.5" fill="#ff4fa3" stroke="none"/><rect x="23.5" y="13" width="5" height="8" rx="2.5" fill="#ff4fa3" stroke="none"/><path d="M10 27l2-3 2 3 2-3 2 3 2-3 2 3" stroke="#ff4fa3" stroke-width="2"/>'),
   beat: G('<path d="M2 16h5l3-8 5 16 4-12 2.5 6 2-3H30" stroke="#5ee07a" stroke-width="2.4"/>'),
   bones: G('<path d="M16 7v10l-6 7M16 17l6 7M9 12h14" stroke="#e8e2d6" stroke-width="2.4"/><circle cx="16" cy="5" r="3" fill="#ffd23f" stroke="none"/><circle cx="16" cy="17" r="2.2" fill="#ffd23f" stroke="none"/><circle cx="10" cy="24" r="2.2" fill="#ffd23f" stroke="none"/><circle cx="22" cy="24" r="2.2" fill="#ffd23f" stroke="none"/>'),
@@ -50,7 +51,7 @@ export const CICON = {
 export const TOOL_SEC = {
   anim: "anim", curves: "edit", split: "edit", replace: "edit", fit: "edit", transform: "edit",
   efx: "fx", mblur: "fx", blend: "fx", grid: "fx", border: "fx", mirror: "fx", fade: "fx", fxedit: "fx", fxswap: "fx",
-  magic: "magic", rig: "magic", bop: "magic",
+  magic: "magic", rig: "magic", bop: "magic", bass: "magic",
   filters: "color", adjust: "color", color: "color", "text-style": "color", glow: "color",
   speed: "time", twixtor: "time", freeze: "time", reverse: "time",
   volume: "sound", beats: "sound", wbeats: "sound", beatedit: "sound", autosubs: "sound",

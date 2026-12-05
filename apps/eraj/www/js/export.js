@@ -5,7 +5,7 @@ import {
   Output, Mp4OutputFormat, BufferTarget, CanvasSource, AudioBufferSource,
   canEncodeVideo, canEncodeAudio,
 } from "mediabunny";
-import { getMedia } from "./media.js";
+import { getMedia, mediaUrl } from "./media.js";
 import { preloadCubes } from "./luts.js";
 import { TEXT_FONTS, fontCss } from "./layers.js";
 import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
@@ -20,7 +20,8 @@ let fxCv = null;
 import { srcTime, getProp, setTrackCtx, fxBox } from "./keyframes.js";
 import { loadModel } from "./model3d.js";
 import { soundVol, volChanges } from "./volume.js";
-import { bopOn, bopFrame } from "./bop.js";
+import { bopOn, bopFrame, bopEnv } from "./bop.js";
+import { bassOn, bassFrame, bassSpecAsync } from "./bass.js";
 import { twxOn, sfOf, twxWindow, twxFrame, twxStream } from "./twixtor.js";
 import { isNative, Filesystem, Media, Share } from "./native.js";
 
@@ -463,7 +464,11 @@ async function render(p, o, onProgress) {
         } else if (l.type === "media") src = await bitmap(l.mediaId);
         srcs.set(l.id, src);   // one frame per stream per frame: pictures first, drawing after (a matte needs its picture)
       }
-      { const bt = projectBeats(p.layers); for (const l of layers) { const sr = srcs.get(l.id); if (bopOn(l) && sr && !Array.isArray(sr)) srcs.set(l.id, bopFrame(sr, l.bop, t, bt, l.id, Math.max(width, height))); } }   // Голова
+      { const bt = projectBeats(p.layers); for (const l of layers) { const sr = srcs.get(l.id); if (bopOn(l) && sr && !Array.isArray(sr)) srcs.set(l.id, bopFrame(sr, l.bop, t, bt, l.id, Math.max(width, height), l.kind === "video" ? srcTime(l, t - l.start) : null)); }
+        for (const l of layers) { const sr = srcs.get(l.id); if (!bassOn(l) || !sr || Array.isArray(sr)) continue;   // «Бас»
+          const A = p.layers.filter((x) => x.type === "audio" && !x.hidden), mus = A.find((x) => x.start < l.start + l.duration && x.start + x.duration > l.start) || A[0];
+          const spec = mus ? await bassSpecAsync(mus.mediaId, mediaUrl) : null, ms = mus ? (t - mus.start) * (mus.speed || 1) + (mus.in || 0) : null;
+          srcs.set(l.id, bassFrame(sr, l.bass, { ms, spec, beat: bopEnv(t, bt.length ? bt : null), st: l.kind === "video" ? srcTime(l, t - l.start) : null, key: "bs" + l.id, maxSide: Math.max(width, height) })); } }   // Вайб
       setTrackCtx(layers, width, height);   // Захват объекта: pinned layers find their video
       for (const l of layers) {
         if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
