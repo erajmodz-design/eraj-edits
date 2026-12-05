@@ -41,6 +41,7 @@ const mbShow = { id: null, arrows: false, brush: false, hold: false };
 import { runCut, deleteCut, freeCutEngine, setCutRedraw, cutThumb, runTap, tapPrepare, tapMask, tapMaskMulti, tapForget, freeSam } from "./segment.js";
 import { MAGIC_TYPES, MAGIC_COLORS, MAGIC_APPEAR, MAGIC_PRESETS, SYM_MODES, magicDefaults, magicZoneBox } from "./magic.js";
 import { cicon, TOOL_SEC } from "./cicons.js";
+import { efxIconTile } from "./efxicons.js";
 import { lutLibrary, importCube, loadCube, forgetCube, setCubeReady } from "./luts.js";
 
 const $ = (s) => document.querySelector(s);
@@ -6236,6 +6237,7 @@ const efxShort = (id) => EFX_SHORT[id] || EFFECTS[id].name;
 const EFX_PV = { gblur: { amt: 70 }, dblur: { amt: 80, ang: 0 }, rblur: { amt: 70 }, sblur: { amt: 45 }, tilt: { amt: 100, w: 10 }, ckey: { col: "#ff5a6e", tol: 30 },
   lkey: { lvl: 35 }, emask: { w: 70, h: 45 }, pcheck: { amt: 55, n: 6 }, prepeat: { sc: 30, rad: 32 }, tilt3d: { rx: 45 }, reflect: { pos: 82 } };
 function efxTile(id) {   // the effect on a glossy ball over a grid (owner: previews on a simple object, never a character)
+  return efxIconTile(id, EFFECTS[id]);   // owner 2026-12-05: «мячики непонятны» -> an icon of the effect (the ball preview below is kept unused)
   if (efxTiles.has(id)) return efxTiles.get(id);
   const solo = ["shadow", "stroke", "reflect", "iglow", "electric", "rough", "clines", "rshadow", "choke", "feather", "fillb", "lrepeat", "scatter", "prepeat"].includes(id), base = efxBall(solo), e = newEfx(id);
   Object.assign(e.p, EFX_PV[id] || {});   // stronger settings for the picture only, so a 120 px tile shows what the effect does
