@@ -1,9 +1,10 @@
 /* Eframe: launch intro, project list, new-project settings, editor, export, app settings. */
 import { docHtml } from "./docs.js";
-import { initEditor, openEditor as showEditor, closeEditor, togglePlay, closeSliderSheet, currentProject, mainAction, editorBack, openAddPanel, addText, openAutoCut, openSubsStart, mineData, mineDelete, shareMine, openMineFile } from "./editor.js";
+import { initEditor, openEditor as showEditor, closeEditor, togglePlay, closeSliderSheet, currentProject, mainAction, editorBack, openAddPanel, addText, openAutoCut, openSubsStart, openSlots, mineData, mineDelete, shareMine, openMineFile } from "./editor.js";
 import { projectDuration } from "./timeline.js";
 import { initExport, openExport, startRender } from "./export.js";
-import { deleteMedia, forgetMedia } from "./media.js";
+import { deleteMedia, forgetMedia, importFile } from "./media.js";
+import { parseAlight } from "./amimport.js";
 import { lutLibrary } from "./luts.js";
 import { App, StatusBar, isNative, Gallery, Share } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
@@ -384,6 +385,39 @@ function createProject() {
   else if (q) setTimeout(() => openAddPanel(q), 350);
 }
 
+/* ---------- Импорт XML (Alight Motion preset -> project with slots; amimport.js reads it as data only) ---------- */
+function slotCard(slot, i) {   // a placeholder picture in the slot's shape until the user puts his own file there
+  const k = Math.min(1, 720 / Math.max(slot.w, slot.h)), w = Math.max(64, Math.round(slot.w * k)), h = Math.max(64, Math.round(slot.h * k));
+  const c = Object.assign(document.createElement("canvas"), { width: w, height: h }), x = c.getContext("2d");
+  x.fillStyle = "#1c1e26"; x.fillRect(0, 0, w, h); x.strokeStyle = "#5c6070"; x.setLineDash([14, 10]); x.lineWidth = 4; x.strokeRect(10, 10, w - 20, h - 20);
+  x.fillStyle = "#c9c3b6"; x.textAlign = "center"; x.font = `600 ${Math.round(w / 9)}px Roboto, sans-serif`;
+  x.fillText(`${slot.kind === "video" ? "Видео" : "Фото"} ${i + 1}`, w / 2, h / 2); x.font = `${Math.round(w / 16)}px Roboto, sans-serif`; x.fillStyle = "#8f95a3"; x.fillText("вставь своё", w / 2, h / 2 + w / 9);
+  return new Promise((res) => c.toBlob((b) => res(new File([b], `slot-${i + 1}.png`, { type: "image/png" })), "image/png"));
+}
+function importXml() {
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".xml,text/xml,application/xml,*/*";
+  inp.onchange = async () => {
+    const f = inp.files?.[0]; if (!f) return;
+    if (f.size > 2 * 1024 * 1024) return toast("Файл слишком большой для пресета");
+    let r; try { r = parseAlight(await f.text()); } catch (err) { return toast(String(err?.message || err).slice(0, 90)); }
+    toast("Переношу пресет…");
+    const ratio = r.width / r.height, best = ASPECTS.reduce((a, b) => (Math.abs(b.w / b.h - ratio) < Math.abs(a.w / a.h - ratio) ? b : a));
+    const g = (a, b) => (b ? g(b, a % b) : a), d = g(r.width, r.height);
+    const aspect = Math.abs(best.w / best.h - ratio) < 0.01 ? best.id : `${r.width / d}:${r.height / d}`;
+    const fps = FPS.includes(r.fps) ? r.fps : 30, { width, height } = frameSize(aspect, settings.quality);
+    const media = {};
+    try { for (const [i, s] of r.slots.entries()) { const id = uid(); media[s.key] = { id, info: await importFile(await slotCard(s, i), id) }; } }
+    catch (err) { console.error(err); return toast("Не получилось подготовить слоты"); }
+    const layers = r.layers.map((l) => { const m = media[l.slot]; return { ...l, id: uid(), mediaId: m.id, kind: "image", w: m.info.width, h: m.info.height, thumb: m.info.thumb, srcDuration: m.info.srcDuration }; });
+    const now = Date.now();
+    const p = { id: uid(), name: r.name || nextName(), aspect, quality: settings.quality, fps, width, height, background: r.background, duration: r.duration,
+      layers, slots: r.slots.map((s) => ({ key: s.key, kind: s.kind })), createdAt: now, updatedAt: now };
+    projects.push(p); saveProjects(); renderHome(); openEditor(p.id);
+    setTimeout(() => { openSlots(); if (r.skipped.length) toast(`Не перенеслось: ${r.skipped.slice(0, 4).join(", ")}`); }, 450);
+  };
+  inp.click();
+}
+
 /* ---------- project actions ---------- */
 let actionId = null;
 function openActions(id) {
@@ -496,7 +530,7 @@ document.addEventListener("click", async (e) => {
   if (!e.target.closest("#plus-menu, .nav-plus")) { $("#plus-menu").classList.add("hidden"); $("#screen-home").classList.remove("plus-open"); }
   if (!e.target.closest("#sort-menu, .sort-btn")) $("#sort-menu").classList.add("hidden");
   const plus = e.target.closest("[data-plus]");
-  if (plus) { buzz(); $("#plus-menu").classList.add("hidden"); $("#screen-home").classList.remove("plus-open"); if (plus.dataset.plus === "xml") return toast("Импорт пресетов Alight Motion скоро"); if (plus.dataset.plus === "media") return quickProject("media"); return openNewProject(plus.dataset.plus === "new" ? null : plus.dataset.plus); }
+  if (plus) { buzz(); $("#plus-menu").classList.add("hidden"); $("#screen-home").classList.remove("plus-open"); if (plus.dataset.plus === "xml") return importXml(); if (plus.dataset.plus === "media") return quickProject("media"); return openNewProject(plus.dataset.plus === "new" ? null : plus.dataset.plus); }
   const sortBtn = e.target.closest("[data-sort]");
   if (sortBtn) { buzz(); homeSort = sortBtn.dataset.sort; store.set("eframe.homeSort", homeSort); $("#sort-menu").classList.add("hidden"); renderHome(); return; }
   const quick = e.target.closest("[data-quick]");

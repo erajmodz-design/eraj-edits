@@ -313,7 +313,7 @@ async function ensureGalleryPermission() {
   return false;
 }
 
-let replaceTarget = null;
+let replaceTarget = null, slotKey = null;
 async function pickMedia(mode) {
   pause();
   if (!(await ensureGalleryPermission())) return;
@@ -350,6 +350,16 @@ async function addFiles(files) {
       commit(); select({ type: "layer", id: c.id }); draw();
       return ui.toast("Заменено");
     }
+  }
+  if (pickMode === "slot" && added[0]) {   // Импорт XML / шаблон: the picked file goes into every piece of this slot
+    const { mediaId, info } = added[0], key = slotKey;
+    for (const c of project.layers.filter((x) => x.slot === key)) {
+      const old = layerEls.get(c.id); if (old?.tagName === "VIDEO") old.pause(); layerEls.delete(c.id);
+      Object.assign(c, { mediaId, kind: info.kind, name: info.name, w: info.width, h: info.height, thumb: info.thumb, srcDuration: info.srcDuration, hasAudio: info.hasAudio, freeze: false, in: 0, slotDone: true });
+      if (info.kind === "video" && info.srcDuration < c.duration) c.freeze = false;
+    }
+    commit(); renderTimeline(); draw(); slotPaint();
+    return ui.toast("Вставлено");
   }
   if (pickMode === "overlay" && added[0]) {
     const { mediaId, info } = added[0];
@@ -8328,6 +8338,33 @@ async function acClick(e) {
 /* Главная «Субтитры» (owner 2026-12-05, п.7: «только раздел автосубтитров»): a small card like Авто-нарезка -
    add a video or music, then «Сделать субтитры» opens the Автосубтитры window on it. */
 let sbTick = 0;
+/* Слоты (Импорт XML Alight Motion, шаблоны): a card lists the preset's files; each one is filled with the user's own */
+export function openSlots() {
+  if (!project?.slots?.length) return;
+  let el = $("#slot-card");
+  if (!el) {
+    el = document.createElement("div"); el.id = "slot-card"; el.className = "ac-card"; $("#screen-editor").appendChild(el);
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-sl]"); if (!b) return; ui.buzz();
+      if (b.dataset.sl === "close") return el.classList.add("hidden");
+      slotKey = b.dataset.sl; pickMedia("slot");
+    });
+  }
+  el.classList.remove("hidden"); slotPaint();
+}
+function slotPaint() {
+  const el = $("#slot-card"); if (!el || !project?.slots?.length) return;
+  const rows = project.slots.map((s, i) => {
+    const n = project.layers.filter((x) => x.slot === s.key).length, done = project.layers.some((x) => x.slot === s.key && x.slotDone);
+    const b = document.createElement("button"); b.dataset.sl = s.key; b.className = done ? "ok" : "";
+    b.textContent = `${done ? "✓" : "+"} ${s.kind === "video" ? "Видео" : "Фото"} ${i + 1}${n > 1 ? ` · ${n} кусков` : ""}`;   // text only: names come from the file
+    return b;
+  });
+  const all = project.slots.every((s) => project.layers.some((x) => x.slot === s.key && x.slotDone));
+  el.innerHTML = `<div class="ac-head"><b>${all ? "Готово" : "Вставь свои файлы"}</b><button data-sl="close" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <p class="ac-h">${all ? "Все слоты заполнены. Жми ▶" : "Монтаж из пресета уже стоит: выбери, что вставить в каждый слот"}</p><div class="ac-steps sl-rows"></div>`;
+  el.querySelector(".sl-rows").append(...rows);
+}
 export function openSubsStart() {
   if (!project) return;
   let el = $("#sb-card");
