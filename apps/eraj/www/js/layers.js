@@ -1,7 +1,7 @@
 /* Layers drawn over the main track: overlay media, text/subtitles and 3D objects. Shared by preview and export. */
 import { render3D } from "./three3d.js";
 import { drawShape } from "./shapes.js";
-import { animState, loopState } from "./anim.js";
+import { animState, loopState, itemAnim } from "./anim.js";
 import { drawFit } from "./timeline.js";
 import { transformAt, layerAt, maskList, magicList, getProp, scaleKey, srcTime } from "./keyframes.js";
 import { applyCut } from "./segment.js";
@@ -419,7 +419,7 @@ function fadeK(it, local, len) {
 const look = (it) => ({ flipX: it.flipX, flipY: it.flipY, fx: it._fx, fy: it._fy, blend: it.blend, border: it.border });
 
 export function drawMain(ctx, clip, src, local, W, H) {
-  const st = animState(clip.anim, local);
+  const st = itemAnim(clip, local);
   const tf = transformAt(clip, local);
   const k = clip.fit === "contain" ? Math.min(W / src.w, H / src.h) : Math.max(W / src.w, H / src.h);
   const dw = src.w * k, dh = src.h * k;
@@ -441,7 +441,7 @@ export function drawLayer(ctx, l, W, H, t, source) {
   l = layerAt(l, t - l.start);
   textLocal = t - l.start;
   const box = layerBox(ctx, l, W, H);
-  const st = animState(l.anim, t - l.start);
+  const st = itemAnim(l, t - l.start);
   textBlur = st.blur || 0;
   if (l.type === "text" && l.tloop) loopState(l.tloop, t - l.start, st);   // постоянная анимация текста
   textChars = l.type === "text" ? st.chars || null : null;
@@ -672,7 +672,7 @@ export function mbWindow(l, t, fps) {
 }
 /** How far (in frame pixels) the layer's box moves across the window: decides how many copies are worth drawing. */
 function mbTravel(ctx, l, W, H, a, b) {
-  const A = layerAt(l, a - l.start), B = layerAt(l, b - l.start), sa = animState(l.anim, a - l.start), sb = animState(l.anim, b - l.start);
+  const A = layerAt(l, a - l.start), B = layerAt(l, b - l.start), sa = itemAnim(l, a - l.start), sb = itemAnim(l, b - l.start);
   const box = layerBox(ctx, A, W, H), r = Math.hypot(box.w, box.h) / 2;
   const sk = scaleKey(l), s0 = (A[sk] ?? 1) * sa.scale, s1 = (B[sk] ?? 1) * sb.scale;
   return Math.hypot((B.x - A.x + sb.dx - sa.dx) * W, (B.y - A.y + sb.dy - sa.dy) * H)

@@ -32,11 +32,31 @@ export const ANIMS = [
   { id: "rgbglitch", name: "RGB-глитч", text: 1, g: "Эдит", dur: 0.6 },
   { id: "tshake", name: "Тряска букв", text: 1, g: "Эдит", dur: 0.6 },
   { id: "blink", name: "Мигание", text: 1, g: "Эдит", dur: 0.6 },
+  // owner 2026-12-05 «анимации»: more by letters, words and edit-style
+  { id: "lspin", name: "Буквы крутятся", text: 1, g: "Буквы", dur: 0.9 },
+  { id: "lbounce", name: "Буквы-мячики", text: 1, g: "Буквы", dur: 1 },
+  { id: "lcenter", name: "Из центра", text: 1, g: "Буквы", dur: 0.8 },
+  { id: "lfly", name: "Слёт букв", text: 1, g: "Буквы", dur: 1 },
+  { id: "lhit", name: "Буквы-удар", text: 1, g: "Буквы", dur: 0.8 },
+  { id: "lgrow", name: "Рост букв", text: 1, g: "Буквы", dur: 0.8 },
+  { id: "lneon", name: "Неон включается", text: 1, g: "Буквы", dur: 1 },
+  { id: "lrise", name: "Подъём волной", text: 1, g: "Буквы", dur: 0.9 },
+  { id: "wfall", name: "Слова падают", text: 1, g: "Слова", dur: 0.9 },
+  { id: "wspin", name: "Слова крутятся", text: 1, g: "Слова", dur: 0.9 },
+  { id: "wroll", name: "Слова катятся", text: 1, g: "Слова", dur: 0.9 },
+  { id: "wflash", name: "Слова-вспышки", text: 1, g: "Слова", dur: 0.8 },
+  { id: "stutter", name: "Заикание", text: 1, g: "Эдит", dur: 0.6 },
+  { id: "dpunch", name: "Двойной удар", text: 1, g: "Эдит", dur: 0.6 },
+  { id: "stretch", name: "Растяжение", text: 1, g: "Эдит", dur: 0.5 },
+  { id: "noisein", name: "Из шума", text: 1, g: "Эдит", dur: 0.8 },
+  { id: "drop", name: "Падение-удар", text: 1, g: "Эдит", dur: 0.5 },
+  { id: "swing", name: "Маятник", text: 1, g: "Эдит", dur: 0.9 },
 ];
 /** Постоянные (owner 2026-12-05): play the whole time the text is on screen, together with the appear animation. */
 export const TEXT_LOOPS = [
   { id: "", name: "Нет" }, { id: "pulse", name: "Пульс" }, { id: "sway", name: "Качание" }, { id: "lwave", name: "Волна" },
   { id: "breath", name: "Дыхание" }, { id: "jitter", name: "Дрожь" }, { id: "rgb", name: "RGB-дрожь" }, { id: "flickl", name: "Мерцание" },
+  { id: "float", name: "Парение" }, { id: "hop", name: "Прыжки букв" }, { id: "tilt", name: "Наклон букв" }, { id: "neonoff", name: "Неон-сбой" }, { id: "beatk", name: "Удары" }, { id: "glitchl", name: "Глитч" },
 ];
 const GLYPHS = "АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЭЮЯ0123456789#$%&@!?";
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -58,11 +78,18 @@ export function loopState(id, local, st) {
     case "jitter": { const f = Math.floor(T * 24); st.chars = joinChars(st.chars, (i) => ({ dx: (rnd(f * 3.1 + i * 7.7) - 0.5) * 0.05, dy: (rnd(f * 5.3 + i * 2.9) - 0.5) * 0.05 })); break; }
     case "rgb": { const f = Math.floor(T * 12); st.rgb = Math.max(st.rgb || 0, 0.012 + rnd(f * 1.7) * 0.03); break; }
     case "flickl": { const f = Math.floor(T * 20); st.chars = joinChars(st.chars, (i) => (rnd(f * 4.3 + i * 8.1) < 0.07 ? 0.25 : 1)); break; }
+    case "float": st.dy += 0.012 * Math.sin(T * Math.PI * 0.9); st.rot += 1.5 * Math.sin(T * Math.PI * 0.6); break;
+    case "hop": st.chars = joinChars(st.chars, (i, w, n) => { const ph = (T * 1.4 - i / Math.max(1, n)) % 1, q = ph < 0 ? ph + 1 : ph; return { dy: q < 0.18 ? -0.35 * Math.sin((q / 0.18) * Math.PI) : 0 }; }); break;
+    case "tilt": st.chars = joinChars(st.chars, (i) => ({ r: 0.18 * Math.sin(T * 4 + i * 0.9) })); break;
+    case "neonoff": { const f = Math.floor(T * 24), burst = rnd(Math.floor(T * 1.5)) < 0.6 && (T * 1.5) % 1 < 0.25; st.alpha *= burst && rnd(f * 3.3) < 0.5 ? 0.2 : 1; st.glowK = (st.glowK || 1) * (burst ? 0.6 : 1.2); break; }
+    case "beatk": { const q = (T * 2) % 1; st.scale *= 1 + 0.12 * Math.exp(-q * 9); break; }
+    case "glitchl": { const f = Math.floor(T * 15), on = rnd(f * 2.7) < 0.18; if (on) { st.rgb = Math.max(st.rgb || 0, 0.03); st.chars = joinChars(st.chars, (i) => ({ dx: rnd(f + i * 3.1) > 0.7 ? (rnd(f * 5 + i) - 0.5) * 0.4 : 0 })); } break; }
   }
   return st;
 }
 
 const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+const bounceIn = (q) => q <= 0 ? 1 : q >= 1 ? 0 : (1 - q) * Math.abs(Math.cos(q * Math.PI * 2.5)) * (1 - q);   // 1 high up -> 0 on the line, bouncing
 const backOut = (x) => 1 + 2.7 * Math.pow(x - 1, 3) + 1.7 * Math.pow(x - 1, 2);
 // deterministic pseudo-random, so preview and export shake the same way
 const rnd = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -123,6 +150,24 @@ export function animState(anim, local) {
     case "tshake": { const fr = Math.floor(local * 30), k = 1 - e;
       st.chars = (i) => ({ dx: (rnd(fr * 3.1 + i * 7.7) - 0.5) * 0.25 * k, dy: (rnd(fr * 5.3 + i * 2.9) - 0.5) * 0.25 * k, r: (rnd(fr + i * 4.4) - 0.5) * 0.5 * k }); break; }
     case "blink": st.alpha = p >= 1 ? 1 : Math.floor(local * 16) % 2 ? 0.15 : 1; break;
+    case "lspin": st.chars = (i, w, n) => { const q = clamp01((p - (i / Math.max(1, n)) * 0.6) / 0.4); return { a: Math.min(1, q * 2), r: -Math.PI * 2 * (1 - easeOut(q)), s: 0.3 + 0.7 * easeOut(q) }; }; break;
+    case "lbounce": st.chars = (i, w, n) => { const q = clamp01((p - (i / Math.max(1, n)) * 0.55) / 0.45); return { a: q > 0 ? 1 : 0, dy: -1.6 * bounceIn(q) }; }; break;
+    case "lcenter": st.chars = (i, w, n) => { const c = (i - (n - 1) / 2) / Math.max(1, n); return { a: e, dx: -c * 6 * (1 - e) }; }; break;
+    case "lfly": st.chars = (i, w, n) => { const q = clamp01((p - rnd(i * 3.7) * 0.5) / 0.5), k = 1 - easeOut(q); return { a: Math.min(1, q * 2), dx: (rnd(i * 9.1) - 0.5) * 8 * k, dy: (rnd(i * 4.3) - 0.5) * 6 * k, r: (rnd(i * 2.2) - 0.5) * 3 * k }; }; break;
+    case "lhit": st.chars = (i, w, n) => { const q = clamp01((p - (i / Math.max(1, n)) * 0.6) / 0.4); return { a: q > 0 ? Math.min(1, q * 4) : 0, s: 1 + 2.2 * (1 - easeOut(q)) ** 2 }; }; break;
+    case "lgrow": st.chars = (i, w, n) => { const q = clamp01((p - (i / Math.max(1, n)) * 0.5) / 0.5); return { a: q > 0 ? 1 : 0, s: easeOut(q), dy: 0.3 * (1 - easeOut(q)) }; }; break;
+    case "lneon": { const fr = Math.floor(local * 24); st.chars = (i, w, n) => { const t0 = rnd(i * 6.1) * 0.6; if (p < t0) return 0; if (p > t0 + 0.3) return 1; return rnd(fr * 2.9 + i * 5.7) < 0.5 ? 0.15 : 1; }; break; }
+    case "lrise": st.chars = (i, w, n) => { const q = clamp01((p - (i / Math.max(1, n)) * 0.6) / 0.4); return { a: q, dy: 0.8 * (1 - backOut(q)), s: 0.6 + 0.4 * q }; }; break;
+    case "wfall": st.chars = (i, w, n, nw) => { const q = clamp01((p - (w / Math.max(1, nw)) * 0.6) / 0.4); return { a: q > 0 ? 1 : 0, dy: -1.6 * bounceIn(q) }; }; break;
+    case "wspin": st.chars = (i, w, n, nw) => { const q = clamp01((p - (w / Math.max(1, nw)) * 0.6) / 0.4); return { a: Math.min(1, q * 2), r: Math.PI * (1 - easeOut(q)), s: easeOut(q) }; }; break;
+    case "wroll": st.chars = (i, w, n, nw) => { const q = clamp01((p - (w / Math.max(1, nw)) * 0.6) / 0.4); return { a: easeOut(q), dx: 2.5 * (1 - easeOut(q)), r: 1.2 * (1 - easeOut(q)) }; }; break;
+    case "wflash": st.chars = (i, w, n, nw) => { const q = (p - (w / Math.max(1, nw)) * 0.75) / 0.25; return q < 0 ? 0 : q < 0.35 ? { a: 1, s: 1.35 } : 1; }; st.flash = Math.max(0, 0.35 - p) ; break;
+    case "stutter": { const fr = Math.floor(local * 20); st.alpha = p >= 1 ? 1 : fr % 3 === 1 ? 0 : 1; st.dx = p < 1 && fr % 2 ? (rnd(fr) - 0.5) * 0.05 : 0; st.scale = p < 1 && fr % 4 === 0 ? 1.12 : 1; break; }
+    case "dpunch": { const q = p < 0.5 ? p * 2 : (p - 0.5) * 2; st.scale = 1 + (p < 0.5 ? 0.5 : 0.25) * (1 - easeOut(q)) ** 2; st.alpha = Math.min(1, p * 6); break; }
+    case "stretch": st.scale = 0.4 + 0.6 * backOut(p); st.blur = 0.025 * (1 - e); st.alpha = Math.min(1, p * 3); st.dy = -0.04 * (1 - e); break;
+    case "noisein": { const fr = Math.floor(local * 24); st.rgb = 0.06 * (1 - e); st.chars = (i, w, n) => (rnd(fr * 3.1 + i) < p * 1.2 ? 1 : { a: 0.7, ch: GLYPHS[Math.floor(rnd(fr * 7.7 + i * 3.3) * GLYPHS.length)] }); break; }
+    case "drop": st.dy = -0.4 * bounceIn(p); st.scale = 1 + 0.08 * Math.max(0, 1 - Math.abs(p - 0.4) * 8); st.alpha = Math.min(1, p * 5); break;
+    case "swing": st.rot = 40 * Math.exp(-p * 5) * Math.cos(p * 14); st.alpha = Math.min(1, p * 4); break;
     case "glitch": {
       const on = rnd(Math.floor(local * 30)) > 0.4;
       st.dx = on ? (rnd(local * 30 + 1) - 0.5) * 0.08 * (1 - p) : 0;
@@ -146,3 +191,17 @@ export const FILTERS = [
   { id: "blood", name: "Кровь", a: { hue: -20, saturation: 60, contrast: 25, brightness: -8 } },
   { id: "anime", name: "Аниме", a: { saturation: 30, contrast: 18, brightness: 6 } },
 ];
+
+/** Появление + Исчезновение (owner 2026-12-05): the exit plays any appear animation backwards in the last seconds. */
+export function itemAnim(it, local) {
+  const st = animState(it.anim, local), o = it.animOut;
+  if (!o || o.id === "none" || !(it.duration > 0)) return st;
+  const rem = it.duration - local, d = o.dur || 0.4;
+  if (rem > d || rem < 0) return st;
+  const b = animState(o, rem);
+  st.dx += b.dx; st.dy += b.dy; st.scale *= b.scale; st.rot += b.rot; st.alpha *= b.alpha;
+  if (b.flash > st.flash) { st.flash = b.flash; st.flashColor = b.flashColor; }
+  st.blur = Math.max(st.blur || 0, b.blur || 0); if (b.rgb) st.rgb = Math.max(st.rgb || 0, b.rgb);
+  if (b.chars) st.chars = joinChars(st.chars, b.chars);
+  return st;
+}

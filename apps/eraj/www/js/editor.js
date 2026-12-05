@@ -3223,10 +3223,11 @@ async function onGalleryClick(e) {
 }
 
 /** Plays the first second of an item so the new animation is visible right away. */
-function previewAnim(item) {
+function previewAnim(item, out = false) {
   const start = item.start ?? layout(project.clips).starts[project.clips.indexOf(item)] ?? 0;
-  seek(start).then(() => play());
-  setTimeout(() => { if (playing) pause(); }, Math.max(1200, (item.anim?.dur || 0.4) * 1000 + 500));
+  const d = (out ? item.animOut?.dur : item.anim?.dur) || 0.4, from = out ? Math.max(start, start + (item.duration || 0) - d - 0.4) : start;
+  seek(from).then(() => play());
+  setTimeout(() => { if (playing) pause(); }, Math.max(1200, d * 1000 + 500));
 }
 
 /* ---------- music ---------- */
@@ -3802,9 +3803,11 @@ const filterCss = (a) => {
 let animGroup = "";
 function openAnims(item) {
   const txt = item.type === "text";
-  const GROUPS = txt ? [["", "Появление"], ["Буквы", "Буквы"], ["Слова", "Слова"], ["Эдит", "Эдит"], ["loop", "Постоянные"]] : null;
-  if (!txt) animGroup = "";
-  const list = () => ANIMS.filter((x) => (!x.text || txt) && (txt ? (animGroup === "" ? !x.g : x.g === animGroup) : true));
+  const GROUPS = txt ? [["", "Появление"], ["Буквы", "Буквы"], ["Слова", "Слова"], ["Эдит", "Эдит"], ["out", "Исчезновение"], ["loop", "Постоянные"]] : [["", "Появление"], ["out", "Исчезновение"]];
+  if (!txt && animGroup !== "out") animGroup = "";
+  const isOut = () => animGroup === "out";
+  const A = () => (isOut() ? item.animOut : item.anim);
+  const list = () => ANIMS.filter((x) => (!x.text || txt) && (isOut() || !txt ? true : animGroup === "" ? !x.g : x.g === animGroup));
   const durOf = (id) => ANIMS.find((x) => x.id === id)?.dur || (/^(letters|flick)$/.test(id) ? 0.7 : 0.4);
   openMkWindow(item, {
     title: "Анимация",
@@ -3812,13 +3815,13 @@ function openAnims(item) {
       <div class="mw-card an-dur"><span class="mw-l">Длина</span><input type="range" class="range" id="anim-dur" min="0.1" max="2" step="0.1"><em id="anim-dur-v"></em></div></div>`,
     paint: (b) => {
       b.querySelectorAll("[data-ag]").forEach((x) => x.classList.toggle("on", x.dataset.ag === animGroup));
-      const r = b.querySelector(".an-row"), keep = r.dataset.g === animGroup ? r.scrollLeft : 0, d = item.anim?.dur || 0.4;
+      const r = b.querySelector(".an-row"), keep = r.dataset.g === animGroup ? r.scrollLeft : 0, d = A()?.dur || 0.4;
       r.dataset.g = animGroup;
       if (animGroup === "loop") {
         const cur = item.tloop || "";
         r.innerHTML = TEXT_LOOPS.map((x) => `<button data-al="${x.id}" class="${x.id === cur ? "on" : ""}"><i class="an-txt an-l-${x.id || "none"}">Аа</i><span>${x.name}</span></button>`).join("");
       } else {
-        const cur = item.anim?.id || "none";
+        const cur = A()?.id || "none";
         r.innerHTML = list().map((x) => `<button data-an="${x.id}" class="${x.id === cur ? "on" : ""}"><i class="tpl-${x.id}${x.g ? " an-txt" : ""}">${x.g ? "Аа" : ""}</i><span>${x.name}</span></button>`).join("");
       }
       r.scrollLeft = keep;
@@ -3833,16 +3836,18 @@ function openAnims(item) {
       if (lp != null) { if (lp) item.tloop = lp; else delete item.tloop; return true; }
       const id = e.target.closest("[data-an]")?.dataset.an;
       if (!id) return false;
-      item.anim = id === "none" ? null : { id, dur: item.anim?.id === id ? item.anim.dur : durOf(id) };
-      if (item.anim) previewAnim(item);
+      const nv = id === "none" ? null : { id, dur: A()?.id === id ? A().dur : durOf(id) };
+      if (isOut()) { if (nv) item.animOut = nv; else delete item.animOut; } else item.anim = nv;
+      if (nv) previewAnim(item, isOut());
       return true;
     },
     input: (e) => {
       if (e.target.id !== "anim-dur") return false;
-      item.anim = { id: item.anim?.id || "none", dur: Number(e.target.value) };
+      const nv = { id: A()?.id || "none", dur: Number(e.target.value) };
+      if (isOut()) item.animOut = nv; else item.anim = nv;
       return true;
     },
-    reset: () => { item.anim = null; delete item.tloop; },
+    reset: () => { item.anim = null; delete item.tloop; delete item.animOut; },
   });
 }
 
