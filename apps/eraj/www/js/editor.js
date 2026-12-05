@@ -199,8 +199,10 @@ export function openEditor(p) {
   pause();
   history = { undo: [], redo: [], last: snapshot() };
   updateUndoButtons();
-  closeAddPanel();
+  closeAddPanel(); closeGalleryFull();
   gal.visual = gal.audio = null;
+  galDone.visual = galDone.audio = galBusy.visual = galBusy.audio = false;   // a new project starts with a clean gallery
+  $("#screen-editor").classList.remove("mk-mode", "tf-layer", "keydrag", "trimming", "panel-open");   // nothing left over from the last project
   refreshHeader();
   requestAnimationFrame(() => { fitStage(); renderTimeline(); seek(0); });
   setTimeout(ensureProxies, 800);
@@ -3020,10 +3022,19 @@ async function renderGalleryTab(body, kind) {
   }
   if (!gal[kind]) {
     body.innerHTML = head + `<div class="gal-loading">Загружаю…</div>`;
-    try { gal[kind] = (await Gallery.list({ kind, limit: 60 })).items; } catch (err) { gal[kind] = []; console.error(err); }
-    galDone[kind] = gal[kind].length < 60;
+    // owner 2026-12-05: right after «Создать проект» the list came back short/empty and stayed so until a restart (an
+    // empty or failed answer was cached for the whole editor session) - retry a few times and never cache a failure
+    let got = null;
+    for (let a = 0; a < 3 && !got?.length; a++) {
+      if (a) await new Promise((r) => setTimeout(r, 400 * a));
+      try { got = (await Gallery.list({ kind, limit: 60 })).items || []; } catch (err) { console.error(err); }
+    }
+    galBusy[kind] = false;
+    if (!got) { body.innerHTML = head + `<div class="gal-perm"><b>Галерея не открылась</b><small>Нажми, чтобы попробовать ещё раз</small><button data-gal="retry">Обновить</button></div>`; return; }
+    gal[kind] = got.length ? got : null;   // empty = ask again next time (a fresh phone answer, not a stale one)
+    galDone[kind] = got.length < 60;
   }
-  const items = gal[kind];
+  const items = gal[kind] || [];
   if (audio) body.innerHTML = `<div class="mus-list">${allBtn}${items.map(audioRow).join("") || `<p class="gal-none">На телефоне нет музыки</p>`}</div>`;
   else {
     body.innerHTML = head + `<div class="gal-grid">${allBtn}${items.map((it, i) => visualTile(it, i)).join("")}</div>`;
@@ -3238,6 +3249,7 @@ async function onGalleryClick(e) {
     const kind = apTab === "sound" ? "audio" : "visual";
     if (g.dataset.gal === "perm") { if (await askGallery(kind)) { gal[kind] = null; renderAddTab(true); } return true; }
     if (g.dataset.gal === "all") { openGalleryFull(kind); return true; }
+    if (g.dataset.gal === "retry") { gal[kind] = null; renderAddTab(true); return true; }
   }
   const lis = e.target.closest(".mus[data-ai]");
   if (lis && !e.target.closest("[data-ai-add]")) { ui.buzz(); listenTrack(gal.audio?.[Number(lis.dataset.ai)], lis); return true; }
