@@ -1,4 +1,5 @@
 /* Eframe: launch intro, project list, new-project settings, editor, export, app settings. */
+import { docHtml } from "./docs.js";
 import { initEditor, openEditor as showEditor, closeEditor, togglePlay, closeSliderSheet, currentProject, mainAction, editorBack, openAddPanel, addText } from "./editor.js";
 import { projectDuration } from "./timeline.js";
 import { initExport, openExport, startRender } from "./export.js";
@@ -88,7 +89,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 /* ---------- navigation (with Android back button) ---------- */
 const navStack = ["home"];
 function show(screen) {
-  for (const s of ["home", "editor", "settings"]) {
+  for (const s of ["home", "editor", "settings", "doc"]) {
     const el = $(`#screen-${s}`);
     el.classList.toggle("hidden", s !== screen);
     if (s !== screen) el.classList.remove("no-enter");   // safe only while hidden: removing it on screen restarts the animation
@@ -125,7 +126,7 @@ let pushRun = null;
 function pushAnim(under, over, reverse, fromX = 0, done) {
   pushRun?.finish();
   const a = $(`#screen-${under}`), b = $(`#screen-${over}`), dim = $("#nav-dim");
-  for (const s of ["home", "editor", "settings"]) if (s !== under && s !== over) $(`#screen-${s}`).classList.add("hidden");
+  for (const s of ["home", "editor", "settings", "doc"]) if (s !== under && s !== over) $(`#screen-${s}`).classList.add("hidden");
   a.classList.remove("hidden"); b.classList.remove("hidden");
   a.style.zIndex = 1; dim.style.zIndex = 2; b.style.zIndex = 3; dim.hidden = false;
   const w = innerWidth, x0 = reverse ? fromX : w, x1 = reverse ? w : 0;
@@ -429,13 +430,15 @@ function renderSettings() {
   renderSeg(document.querySelector('[data-setting="aspect"]'), ["9:16", "16:9", "1:1"], settings.aspect, (v) => v, (v) => { settings.aspect = v; saveSettings(); });
   renderSeg(document.querySelector('[data-setting="quality"]'), QUALITIES, settings.quality, (v) => `${v}p`, (v) => { settings.quality = v; saveSettings(); });
   renderSeg(document.querySelector('[data-setting="fps"]'), FPS, settings.fps, (v) => `${v}`, (v) => { settings.fps = v; saveSettings(); });
-  for (const key of ["intro", "haptics", "safeGrid"]) {
+  for (const key of ["haptics", "safeGrid"]) {
     const box = document.querySelector(`input[data-setting="${key}"]`);
     box.checked = !!settings[key];
     box.onchange = () => { settings[key] = box.checked; saveSettings(); buzz(); };
   }
   $("#settings-count").textContent = projects.length;
   $("#app-version").textContent = VERSION;
+  $("#app-version2").textContent = VERSION;
+  navigator.storage?.estimate?.().then((e) => { const mb = (e.usage || 0) / 1048576; $("#settings-space").textContent = mb >= 1024 ? `${(mb / 1024).toFixed(1)} ГБ` : `${Math.round(mb)} МБ`; }).catch(() => { $("#settings-space").textContent = "—"; });
 }
 
 /* ---------- events ---------- */
@@ -475,6 +478,7 @@ document.addEventListener("click", async (e) => {
   else if (a === "close-sheet") $("#sheet-new").classList.add("hidden");
   else if (a === "create-project") createProject();
   else if (a === "open-settings") { renderSettings(); go("settings"); }
+  else if (a === "open-doc") { const d = docHtml(el.dataset.doc); if (d) { $("#doc-title").textContent = d.title; $("#doc-body").innerHTML = d.html; $("#doc-body").scrollTop = 0; go("doc"); } }
   else if (a === "back") back();
   else if (a === "soon") toast(el.dataset.soon || "Скоро");
   else if (["add-menu", "overlay", "add-3d", "subtitles", "add-text", "adjust", "project-settings", "music", "filters", "anim", "undo", "redo", "to-start", "to-end", "keyframe", "fullscreen", "curves-sheet"].includes(a)) mainAction(a);

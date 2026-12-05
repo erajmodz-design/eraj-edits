@@ -225,6 +225,16 @@
   </section>
 
   <!-- Settings -->
+  <section id="screen-doc" class="screen hidden">
+    <header class="topbar">
+      <button class="icon-btn" data-action="back" aria-label="Назад">
+        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="screen-title" id="doc-title"></div>
+      <span class="icon-btn-spacer"></span>
+    </header>
+    <div class="settings-body doc-body" id="doc-body"></div>
+  </section>
   <section id="screen-settings" class="screen hidden">
     <header class="topbar">
       <button class="icon-btn" data-action="back" aria-label="Назад">
@@ -241,9 +251,8 @@
         <div class="row"><span>Кадры в секунду</span><div class="seg" data-setting="fps"></div></div>
       </div>
 
-      <h3>Приложение</h3>
+      <h3>Редактор</h3>
       <div class="card">
-        <label class="row toggle-row"><span>Заставка при запуске</span><input type="checkbox" data-setting="intro"><i class="switch"></i></label>
         <label class="row toggle-row"><span>Вибрация при нажатии</span><input type="checkbox" data-setting="haptics"><i class="switch"></i></label>
         <label class="row toggle-row"><span>Сетка безопасной зоны</span><input type="checkbox" data-setting="safeGrid"><i class="switch"></i></label>
       </div>
@@ -251,10 +260,20 @@
       <h3>Хранилище</h3>
       <div class="card">
         <div class="row"><span>Проектов</span><b id="settings-count">0</b></div>
+        <div class="row"><span>Занято на телефоне</span><b id="settings-space">…</b></div>
         <button class="row danger" data-action="wipe">Удалить все проекты</button>
       </div>
 
-      <p class="about">Eframe <span id="app-version"></span> · сделано для ERAJ EDITZ</p>
+      <h3>О приложении</h3>
+      <div class="card">
+        <button class="row" data-action="open-doc" data-doc="privacy"><span>Конфиденциальность</span><svg class="row-go" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button class="row" data-action="open-doc" data-doc="terms"><span>Условия использования</span><svg class="row-go" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button class="row" data-action="open-doc" data-doc="perms"><span>Разрешения</span><svg class="row-go" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button class="row" data-action="open-doc" data-doc="licenses"><span>Лицензии</span><svg class="row-go" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+        <div class="row"><span>Версия</span><b id="app-version2"></b></div>
+      </div>
+
+      <p class="about">Eframe <span id="app-version"></span> · работает без интернета</p>
     </div>
   </section>
 
