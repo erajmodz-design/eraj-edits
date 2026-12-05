@@ -19,7 +19,7 @@ import { velFrames, forgetVelMedia } from "./mbframes.js";
 import { flowBlur, flowLive } from "./flowblur.js";
 import { TRANSITIONS, TR_CATS, trById, trStateOf, drawTr, trWarm } from "./transitions.js";
 import { FX_KINDS, FX_ORDER, FX_SOON, newFxLayer, applyFx, fxDefaults } from "./fxlayers.js";
-import { bfxOn, bfxRender, bfxWarm, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset } from "./blurfx.js";
+import { bfxOn, bfxRender, bfxWarm, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset, SCH_START, SCH_MID, SCH_END, SCH_DEF, schemeKeys, schemeEase, schemeName } from "./blurfx.js";
 import { BEAT_MODES, BEAT_ACTS, beatsFromUrl, pickBeats, projectBeats, rulerBeats, applyBeatLayer } from "./beats.js";
 import { EFFECTS, EFX_CATS, EFX_CAT_ART, EFX_ORDER, newEfx, efxDefaults, efxRender, efxWarm, efxActive, efxGetter, applyEfxLayer } from "./effects.js";
 let bfxCv = null;
@@ -380,7 +380,7 @@ export async function addText(kind = "text") {
   if (!text || !String(text).trim()) return;
   const value = String(text).replace(/\s*\|\s*/g, "\n").trim();
   if (kind === "subs") addLayer({ type: "text", text: value, style: "classic", size: 0.062, x: 0.5, y: 0.8, rotation: 0, opacity: 1, duration: 2 });
-  else addLayer({ type: "text", text: value, style: "neon", size: 0.11, x: 0.5, y: 0.45, rotation: 0, opacity: 1, duration: 3 });
+  else addLayer({ type: "text", text: value, style: "classic", size: 0.11, x: 0.5, y: 0.45, rotation: 0, opacity: 1, duration: 3 });
 }
 
 /* ---------- preview ---------- */
@@ -3981,7 +3981,7 @@ function openTextStyles(layer) {
       if (e.target.id === "ts-own") { const ck = TS_PROPS.find((x) => x[0] === tsProp)[2]; layer.ts = { ...ts(), [ck]: e.target.value }; draw(); return false; }
       return false;
     },
-    reset: () => { dropKeys(layer, TS_KEYS.map((k) => "ts." + k)); layer.style = "neon"; for (const k of ["font", "arc", "arcSpin", "refl", "echo3", "ts"]) delete layer[k]; if (tsTab === "style") tsTab = "tpl"; rebuild(); },
+    reset: () => { dropKeys(layer, TS_KEYS.map((k) => "ts." + k)); layer.style = "classic"; for (const k of ["font", "arc", "arcSpin", "refl", "echo3", "ts"]) delete layer[k]; if (tsTab === "style") tsTab = "tpl"; rebuild(); },
   });
 }
 
@@ -4135,6 +4135,7 @@ function openEaseSheet() {
   $("#ease-tiles").innerHTML = EASES.map((e) => `<button data-ease="${e.id}" class="${e.id !== "none" && easeMatch(cur, e) ? "on" : ""}">
     <i>${e.id === "none" ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m6.5 6.5 11 11"/></svg>' : easeIcon(e.k)}<em class="ease-edit"><svg viewBox="0 0 24 24"><path d="M4 8h10M18 8h2M4 16h4M12 16h8"/><circle cx="16" cy="8" r="2"/><circle cx="10" cy="16" r="2"/></svg>Настроить</em></i><span>${e.name}</span></button>`).join("")
 ;
+  paintEaseSch();
   $("#ease-hint").textContent = `${keys.length > 1 ? keys.length + " свойства" : "1 свойство"} · отрезок у линии`;
   $("#ease-sheet").classList.remove("hidden");
   runEaseBall(EASES.find((x) => x.id !== "none" && easeMatch(cur, x)) || EASES[2]);
@@ -4161,7 +4162,44 @@ function closeEaseSheet() {
   $("#ease-sheet").classList.add("hidden"); easeTarget = null; commit();
   return true;
 }
+/* Схема хода ключей (owner 2026-12-05): Старт / Середина / Конец cycle on tap, «Поставить» = the curve of the segment
+   under the line + (Размытие / Лёгкое / Держать) a blur peak inside that segment, its kind from what moves. */
+const keySch = { ...SCH_DEF };
+function paintEaseSch() {
+  const nm = (list, v) => list.find((x) => x[0] === v)[1];
+  $("#ease-sch").innerHTML = `<em>Схема</em><button data-esch="a"><small>Старт</small>${nm(SCH_START, keySch.a)}</button><button data-esch="m"><small>Середина</small>${nm(SCH_MID, keySch.m)}</button><button data-esch="z"><small>Конец</small>${nm(SCH_END, keySch.z)}</button><button data-esch="put" class="on">Поставить</button>`;
+}
+function applyKeyScheme() {
+  const it = getLayer() || getClip(); if (!it) return;
+  const local = localOf(it), lists = [...Object.entries(it.kf || {}), ...Object.entries(it.bk || {})].filter(([p]) => p !== "bfx.amt");
+  const ez = schemeEase(keySch); let a = null, b = null; const moved = {};
+  for (const [p, list] of lists) {
+    const i = list.findIndex((k, j) => j < list.length - 1 && local >= list[j].t - 1e-6 && local < list[j + 1].t);
+    if (i < 0) continue;
+    const k = list[i]; for (const f of ["c", "e", "n", "o"]) delete k[f]; Object.assign(k, structuredClone(ez));
+    a = a == null ? k.t : Math.max(a, k.t); b = b == null ? list[i + 1].t : Math.min(b, list[i + 1].t);
+    if (typeof k.v === "number" && typeof list[i + 1].v === "number") moved[p] = list[i + 1].v - k.v;
+  }
+  if (a == null) { ui.toast("Поставь линию между двумя ключами"); return; }
+  if (keySch.m !== "none" && it.type !== "audio") {   // the blur peak follows the move: sideways = line, size = zoom, turn = spin
+    const sc = moved[scaleKey(it)] || 0, rot = moved.rotation || 0, dx = (moved.x || 0) * project.width, dy = (moved.y || 0) * project.height;
+    const type = Math.hypot(dx, dy) > 4 ? "dir" : Math.abs(sc) > 0.02 ? "zoom" : Math.abs(rot) > 2 ? "spin" : "dir";
+    const ang = type === "dir" && Math.hypot(dx, dy) > 4 ? (Math.atan2(dy, dx) * 180) / Math.PI : it.bfx?.ang || 0;
+    applyPreset(it, { id: "sch", type, ang, keys: schemeKeys(keySch) }, a, b - a, isClipItem(it) ? clipLength(it) : it.duration);
+    if (it.bfx) delete it.bfx.pre;
+  }
+  commit(); draw(); renderKeyMarks?.();
+  ui.toast(schemeName(keySch));
+  seek(t - local + a).then(() => { play(); setTimeout(() => { if (playing) pause(); }, Math.max(300, (b - a) * 1000 + 150)); });
+}
 function setupEaseSheet() {
+  $("#ease-sch").addEventListener("click", (e) => {
+    const k = e.target.closest("[data-esch]")?.dataset.esch; if (!k) return;
+    ui.buzz();
+    if (k === "put") return applyKeyScheme();
+    const list = { a: SCH_START, m: SCH_MID, z: SCH_END }[k], i = list.findIndex((x) => x[0] === keySch[k]);
+    keySch[k] = list[(i + 1) % list.length][0]; paintEaseSch();
+  });
   $("#ease-sheet").addEventListener("click", (e) => {
     const b = e.target.closest("[data-ease]");
     if (!b) return;
@@ -4842,6 +4880,15 @@ function moreMenu(btn, id, item) {
   };
 }
 
+/* Схема блюра: the last picked scheme is remembered for the session; «★ Мои» = the user's own blur templates (data only) */
+const blurSch = { ...SCH_DEF, type: "dir", len: 0.5 };
+function myBlur() {
+  try { const v = JSON.parse(localStorage.getItem("eframe.myBlur") || "[]"); if (!Array.isArray(v)) return [];
+    return v.filter((p) => p && typeof p.id === "string" && Array.isArray(p.keys) && ["dir", "zoom", "spin", "gauss"].includes(p.type))
+      .map((p) => ({ id: p.id.slice(0, 20), name: String(p.name || "Мой").slice(0, 40), type: p.type, ang: Number(p.ang) || 0, len: Math.min(3, Math.max(0.1, Number(p.len) || 0.5)), mine: true, why: "Своя схема",
+        keys: p.keys.filter((k) => Array.isArray(k) && typeof k[0] === "number" && typeof k[1] === "number").map(([a, b, e]) => [a, b, Array.isArray(e) ? e.map(Number).slice(0, 4) : e?.c ? { c: String(e.c) } : undefined]) }));
+  } catch { return []; }
+}
 /** Сброс in a window also takes away that window's keys (owner 2026-12-05: «Сброс не работает»). */
 function dropKeys(item, props) {
   for (const st of ["kf", "bk"]) { if (!item[st]) continue; for (const p of props) delete item[st][p]; if (!Object.keys(item[st]).length) delete item[st]; }
@@ -6328,7 +6375,9 @@ function openMBlurWin(it) {
   if (it.mblur?.vel) { it.mblur.inner = true; delete it.mblur.vel; }   // old «Скорость» = the video mode now (frame blending made ghosts)
   let fsel = "amt", ctlSig = "";   // one function at a time (owner 2026-12-04: the window was too tall)
   // owner 2026-12-04: three tabs - Шаблоны (blur effects with ready curves), Эффект (its settings + curve), По движению (old smear)
-  let tab = "pre", xsel = "type", plen = null, lastPre = it.bfx?.pre || null;
+  let tab = "pre", xsel = "type", plen = null, lastPre = it.bfx?.pre || null, preMine = false;
+  const sch = blurSch;
+  const allPre = () => [...myBlur(), ...BFX_PRESETS];
   const FX = () => (it.bfx ??= { on: false, type: "dir", amt: 60, ang: 0, rgb: 0, cx: 0.5, cy: 0.5 });
   const dur = () => (isClipItem(it) ? clipLength(it) : it.duration);
   mbShow.id = it.id; mbShow.brush = false; mbShow.hold = false;
@@ -6381,7 +6430,7 @@ function openMBlurWin(it) {
     const src = canvas(), tw = 96, th = Math.max(40, Math.round((96 * src.height) / src.width));
     const base = document.createElement("canvas"); base.width = tw * 2; base.height = th * 2; base.getContext("2d").drawImage(src, 0, 0, base.width, base.height);
     wrap.querySelectorAll("canvas[data-bpc]").forEach((c) => {
-      const p = BFX_PRESETS.find((x) => x.id === c.dataset.bpc); if (!p) return;
+      const p = allPre().find((x) => x.id === c.dataset.bpc); if (!p) return;
       const peak = Math.max(...p.keys.map((k) => k[1]));
       const out = bfxRender(base, { type: p.type, ang: p.ang || 0, rgb: p.rgb || 0, cx: it.bfx?.cx ?? 0.5, cy: it.bfx?.cy ?? 0.5 }, peak, false);
       c.width = tw; c.height = th; c.getContext("2d").drawImage(out, 0, 0, tw, th);
@@ -6398,15 +6447,28 @@ function openMBlurWin(it) {
     const fc = b.querySelector("#mb-funcs"), ctl = b.querySelector("#mb-ctl"), f = it.bfx || {};
     if (tab === "pre") {
       fc.innerHTML = ""; fc.dataset.sig = "pre";
-      const sig = "pre|" + (plen ?? "") + "|" + lastPre;
+      const sig = "pre|" + (plen ?? "") + "|" + lastPre + "|" + preMine + "|" + myBlur().length;
       if (ctlSig !== sig) {
         ctlSig = sig;
-        const lp = BFX_PRESETS.find((p) => p.id === lastPre), L = plen ?? lp?.len ?? null;
-        ctl.innerHTML = `<div class="bfx-tiles mw-scroll">${BFX_PRESETS.map((p) => `<button data-bp="${p.id}" class="${p.id === lastPre ? "on" : ""}"><canvas data-bpc="${p.id}"></canvas><svg viewBox="0 0 60 18" preserveAspectRatio="none"><polyline points="${presetPath(p)}"/></svg><span>${p.name}</span></button>`).join("")}</div>`
+        const lp = allPre().find((p) => p.id === lastPre), L = plen ?? lp?.len ?? null, shown = preMine ? myBlur() : allPre();
+        ctl.innerHTML = `<div class="mw-ch bfx-mine"><button data-bpm="0" class="${preMine ? "" : "on"}">Все</button><button data-bpm="1" class="${preMine ? "on" : ""}">★ Мои${myBlur().length ? " " + myBlur().length : ""}</button></div>`
+          + (shown.length ? `<div class="bfx-tiles mw-scroll">${shown.map((p) => `<button data-bp="${escapeHtml(p.id)}" class="${p.id === lastPre ? "on" : ""}"><canvas data-bpc="${escapeHtml(p.id)}"></canvas><svg viewBox="0 0 60 18" preserveAspectRatio="none"><polyline points="${presetPath(p)}"/></svg><span>${p.mine ? "★ " : ""}${escapeHtml(p.name)}</span></button>`).join("")}</div>`
+            : `<p class="mk-hint">Своих пока нет: собери во вкладке «Схема» и нажми «★ В Мои»</p>`)
           + `<div class="mw-ch mw-scroll bfx-len"><em>Длина</em>${[0.25, 0.4, 0.6, 1, 1.5].map((v) => `<button data-bpl="${v}" class="${L === v ? "on" : ""}">${String(v).replace(".", ",")} с</button>`).join("")}<button data-bpl="auto" class="${plen == null ? "on" : ""}">Как в шаблоне</button></div>`;
         requestAnimationFrame(() => thumbsOf(ctl));
       }
-      b.querySelector("#mb-hint").textContent = BFX_PRESETS.find((p) => p.id === lastPre)?.why || "Нажми шаблон: он поставит ключи силы с кривой от линии. Потом их можно двигать";
+      b.querySelector("#mb-hint").textContent = allPre().find((p) => p.id === lastPre)?.why || "Нажми шаблон: он поставит ключи силы с кривой от линии. Потом их можно двигать";
+      return;
+    }
+    if (tab === "sch") {   // Схема: старт / середина / конец (owner 2026-12-05)
+      fc.innerHTML = ""; fc.dataset.sig = "sch";
+      const p = { keys: schemeKeys(sch) };
+      const row = (n, list, k) => `<div class="sch-row"><em>${n}</em><div class="mw-ch mw-scroll">${list.map(([v, t]) => `<button data-bsc="${k}:${v}" class="${sch[k] === v ? "on" : ""}">${t}</button>`).join("")}</div></div>`;
+      ctl.innerHTML = row("Старт", SCH_START, "a") + row("Середина", SCH_MID, "m") + row("Конец", SCH_END, "z")
+        + `<div class="sch-row"><em>Вид</em><div class="mw-ch mw-scroll">${BFX_TYPES.filter((x) => x[0] !== "rgb").map(([v, t]) => `<button data-bsc="type:${v}" class="${sch.type === v ? "on" : ""}">${t}</button>`).join("")}<i class="sch-sep"></i>${[0.25, 0.4, 0.5, 0.7, 1].map((v) => `<button data-bsc="len:${v}" class="${sch.len === v ? "on" : ""}">${String(v).replace(".", ",")} с</button>`).join("")}</div></div>`
+        + `<div class="sch-go"><svg class="sch-graph" viewBox="0 0 60 18" preserveAspectRatio="none"><polyline points="${presetPath(p)}"/></svg><button class="sch-put" data-bsc="put">Поставить от линии</button><button class="sch-save" data-bsc="save">★ В Мои</button></div>`;
+      ctlSig = "";
+      b.querySelector("#mb-hint").textContent = "";
       return;
     }
     const sig = "fx|" + XF.map((x) => x[0]).join();
@@ -6435,10 +6497,21 @@ function openMBlurWin(it) {
       ang: "Куда смазывать: 0° вправо, 90° вниз", c: "Откуда идёт зум или вращение", rgb: "Красный и синий расходятся в стороны", curve: segAt() ? "Кривая между ключами под линией" : "Поставь линию между двумя ключами силы" }[xsel] || "";
   }
   function clickFx(e, d) {
-    const bp = d("bp")?.bp, bpl = d("bpl")?.bpl;
+    const bp = d("bp")?.bp, bpl = d("bpl")?.bpl, bpm = d("bpm")?.bpm, bsc = d("bsc")?.bsc;
+    if (bpm != null) { preMine = bpm === "1"; return true; }
+    if (bsc) {
+      const [k, v] = bsc.split(":");
+      if (k === "put" || k === "save") {
+        const P = { id: `my${Date.now().toString(36)}`, name: schemeName(sch, true), type: sch.type, ang: FX().ang || 0, len: sch.len, keys: schemeKeys(sch), mine: true, why: "Своя схема" };
+        if (k === "save") { const list = myBlur(); list.unshift(P); localStorage.setItem("eframe.myBlur", JSON.stringify(list.slice(0, 40))); ui.toast("Сохранено в «★ Мои»"); return true; }
+        const end = applyPreset(it, P, localOf(it), sch.len, dur()); lastPre = null;
+        ui.toast(`${P.name} · ${String(+(end - Math.min(localOf(it), dur())).toFixed(2)).replace(".", ",")} с`); return true;
+      }
+      sch[k] = k === "len" ? Number(v) : v; return true;
+    }
     if (bpl) { plen = bpl === "auto" ? null : Number(bpl); return true; }
     if (bp) {
-      const p = BFX_PRESETS.find((x) => x.id === bp); if (!p) return false;
+      const p = allPre().find((x) => x.id === bp); if (!p) return false;
       const L = plen ?? p.len, end = applyPreset(it, p, localOf(it), L, dur());
       lastPre = p.id; ui.toast(`${p.name} · ${String(+(end - Math.min(localOf(it), dur())).toFixed(2)).replace(".", ",")} с`);
       return true;
@@ -6460,7 +6533,7 @@ function openMBlurWin(it) {
   mbShow.bfxItem = it;
   openMkWindow(it, {
     title: "Моушн-блюр",
-    html: `<div class="mw-body mb-one"><div class="mb-tabs" id="mb-tabs"><button data-mbt="pre">Шаблоны</button><button data-mbt="fx">Эффект</button><button data-mbt="move">По движению</button></div><div class="mk-chips" id="mb-funcs"></div><div class="mb-ctl" id="mb-ctl"></div><p class="mk-hint" id="mb-hint"></p></div>`,
+    html: `<div class="mw-body mb-one"><div class="mb-tabs" id="mb-tabs"><button data-mbt="pre">Шаблоны</button><button data-mbt="sch">Схема</button><button data-mbt="fx">Эффект</button><button data-mbt="move">По движению</button></div><div class="mk-chips" id="mb-funcs"></div><div class="mb-ctl" id="mb-ctl"></div><p class="mk-hint" id="mb-hint"></p></div>`,
     paint: (b) => {
       b.querySelectorAll("[data-mbt]").forEach((x) => x.classList.toggle("on", x.dataset.mbt === tab));
       b.querySelector(".mb-one").dataset.tab = tab;

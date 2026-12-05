@@ -103,6 +103,12 @@ export function bfxRender(pic, fx, amt, lite = false, keep = false) {   // keep:
    Curves: the same Bézier numbers as the editor's curves, or c: "steps" | "random" | "elastic". */
 const LIN = [0, 0, 1, 1], SM = [0.65, 0, 0.35, 1], OUT = [0.1, 0.9, 0.2, 1], IN = [0.8, 0, 0.9, 0.1], VEL = [0.95, 0, 0.05, 1];
 export const BFX_PRESETS = [
+  // по схеме «старт / середина / конец» (owner 2026-12-05)
+  { id: "s_ssm", name: "Резко · смаз · плавно", type: "dir", ang: 0, len: 0.5, keys: [[0, 0, [0.05, 0.75, 0.3, 1]], [0.38, 100, [0.15, 0.85, 0.35, 1]], [1, 0]], why: "Резкий старт, сильный смаз в середине, плавный конец — главный переход эдитов" },
+  { id: "s_zsm", name: "Зум: резко · смаз · плавно", type: "zoom", len: 0.5, keys: [[0, 0, [0.05, 0.75, 0.3, 1]], [0.38, 100, [0.15, 0.85, 0.35, 1]], [1, 0]], why: "То же на зуме: удар из центра, мягко успокаивается" },
+  { id: "s_rsm", name: "Вращение: резко · плавно", type: "spin", len: 0.5, keys: [[0, 0, [0.05, 0.75, 0.3, 1]], [0.38, 100, [0.15, 0.85, 0.35, 1]], [1, 0]], why: "Закрутка с резким началом и мягкой остановкой" },
+  { id: "s_ppp", name: "Плавно · смаз · плавно", type: "dir", ang: 0, len: 0.7, keys: [[0, 0, SM], [0.5, 100, [0.15, 0.85, 0.35, 1]], [1, 0]], why: "Мягкий вход и выход, пик ровно посередине" },
+  { id: "s_shr", name: "Резко · держать · резко", type: "dir", ang: 0, rgb: 30, len: 0.45, keys: [[0, 0, [0.05, 0.75, 0.3, 1]], [0.23, 100, LIN], [0.53, 100, [0.8, 0, 0.95, 0.4]], [1, 0]], why: "Смаз держится в середине и резко обрывается: под жёсткий бит" },
   // направленный
   { id: "flash", name: "Вспышка", type: "dir", ang: 0, len: 0.35, keys: [[0, 0, OUT], [0.3, 100, IN], [1, 0]], why: "Короткий смаз на бит: резко нарастает и быстро уходит" },
   { id: "dash", name: "Рывок", type: "dir", ang: 0, len: 0.4, keys: [[0, 100, OUT], [1, 0]], why: "Начало быстрое, потом успокаивается: вход в новую сцену" },
@@ -168,3 +174,26 @@ export function applyPreset(item, p, from, len, dur) {
   if (keep.every((k) => k.t < a) && add[add.length - 1].v !== 0 && b < dur - 0.01) item.kf["bfx.amt"].push({ t: +Math.min(dur, b + 0.001).toFixed(4), v: 0 });
   return b;
 }
+
+/* ---------- Схема (owner 2026-12-05: «резкий старт, размытие в середине, плавный конец — по этой схеме»): three parts
+   picked by the user; the same scheme drives the blur strength and the move between two keys. ---------- */
+export const SCH_START = [["sharp", "Резкий"], ["smooth", "Плавный"], ["slow", "Медленный"]];
+export const SCH_MID = [["strong", "Размытие"], ["soft", "Лёгкое"], ["hold", "Держать"], ["none", "Без"]];
+export const SCH_END = [["smooth", "Плавный"], ["sharp", "Резкий"], ["spring", "Пружина"]];
+export const SCH_DEF = { a: "sharp", m: "strong", z: "smooth" };
+const S_UP = { sharp: [0.05, 0.75, 0.3, 1], smooth: SM, slow: [0.8, 0, 0.9, 0.3] };        // 0 -> peak
+const S_DOWN = { smooth: [0.15, 0.85, 0.35, 1], sharp: [0.8, 0, 0.95, 0.4], spring: { c: "elastic" } };   // peak -> 0
+/** strength keys of a scheme over 0..1: [part, strength, curve] (like the templates) */
+export function schemeKeys(s) {
+  const peak = s.m === "soft" ? 50 : s.m === "none" ? 0 : 100, mid = s.a === "sharp" ? 0.38 : s.a === "slow" ? 0.62 : 0.5;
+  if (s.m === "hold") return [[0, 0, S_UP[s.a]], [mid - 0.15, 100, LIN], [mid + 0.15, 100, S_DOWN[s.z]], [1, 0]];
+  return [[0, 0, S_UP[s.a]], [mid, peak, S_DOWN[s.z]], [1, 0]];
+}
+/** the move between two keys for a scheme: one Bézier (start handle from «Старт», end handle from «Конец») or elastic */
+export function schemeEase(s) {
+  if (s.z === "spring") return { c: "elastic" };
+  const a = { sharp: [0.05, 0.7], smooth: [0.42, 0], slow: [0.8, 0] }[s.a], z = { smooth: [0.25, 1], sharp: [0.95, 0.45] }[s.z];
+  return { e: [...a, ...z] };
+}
+const SHORT = { sharp: "Резко", smooth: "Плавно", slow: "Медленно", strong: "смаз", soft: "лёгкий", hold: "держать", none: "без", spring: "пружина" };
+export const schemeName = (s, short) => short ? `${SHORT[s.a]} · ${SHORT[s.m]} · ${SHORT[s.z].toLowerCase()}` : `${SCH_START.find((x) => x[0] === s.a)[1]} → ${SCH_MID.find((x) => x[0] === s.m)[1].toLowerCase()} → ${SCH_END.find((x) => x[0] === s.z)[1].toLowerCase()}`;

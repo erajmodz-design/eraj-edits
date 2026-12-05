@@ -2479,3 +2479,23 @@ body { font-family: Roboto, system-ui, sans-serif; }
 .mg-tpls button.on, .ts-tpls button.on { color: #f3efe4; }
 .mg-list button { font-size: 12px; }
 .mg-symrow input { font-size: 16px; }
+/* Схема: старт / середина / конец */
+.sch-row { display: flex; align-items: center; gap: 8px; }
+.sch-row > em { flex: 0 0 64px; font-style: normal; font-size: 12px; color: #928a7d; }
+.sch-row .mw-ch { flex: 1; min-width: 0; }
+.sch-top { display: flex; align-items: center; gap: 10px; }
+.sch-graph { width: 72px; height: 26px; flex: none; }
+.sch-graph polyline { fill: none; stroke: #e2c99c; stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.sch-top b { font: 500 13px Roboto, system-ui, sans-serif; color: #f3efe4; text-wrap: balance; }
+.mb-one[data-tab="sch"] .mb-ctl { display: flex; flex-direction: column; gap: 6px; }
+.ease-sch { display: flex; gap: 6px; align-items: stretch; padding: 4px 12px 8px; overflow-x: auto; scrollbar-width: none; }
+.ease-sch > em { align-self: center; font-style: normal; font-size: 12px; color: #928a7d; flex: none; }
+.ease-sch button { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 74px; padding: 4px 10px; border-radius: 12px; background: #222329; color: #f3efe4; font: 500 12.5px Roboto, system-ui, sans-serif; }
+.ease-sch button small { font-size: 9.5px; color: #928a7d; }
+.ease-sch button.on { background: #e6cfa2; color: #1b1813; }
+.sch-sep { flex: none; width: 1px; align-self: stretch; margin: 6px 4px; background: #ffffff1f; }
+.sch-go { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.sch-go .sch-graph { width: 64px; height: 30px; }
+.sch-go button { height: 36px; border-radius: 18px; font: 500 13px Roboto, system-ui, sans-serif; padding: 0 14px; white-space: nowrap; }
+.sch-put { flex: 1; background: #e6cfa2; color: #1b1813; }
+.sch-save { flex: none; background: #222329; color: #f3efe4; }
