@@ -1286,7 +1286,7 @@ function updateSelBar() {
   } else if (layer.type === "audio") {
     $("#obj-name").textContent = "Звук";
     tools = [["split", "split", "Разрезать"], ["beats", "beat", "Биты", layer.beats?.list?.length ? "on" : ""], ["volume", "volume", "Громкость"],
-      SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")];
+      ["autosubs", "autosubs", "Автосубтитры"], SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")];
   } else if (layer.type === "fx") {   // Эффект-слой: changes everything under it
     $("#obj-name").textContent = fxName(layer);
     tools = layer.fx?.kind === "beat" ? [["beatedit", "beat", "Настройки"], ...(layer.fx.act === "efx" ? [["efx", "fxlayer", "Эффект"]] : []), ["up", "up", "Выше"], ["down", "down", "Ниже"]]
@@ -1303,7 +1303,7 @@ function updateSelBar() {
       ["bgcut", "bgcut", "Вырезать героя", layer.cut?.n ? "on" : ""], ["chroma", "chroma", "Хромакей", layer.efx?.some((e) => e.id === "ckey") ? "on" : ""], ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
       SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), v ? ["track", "track", "Захват объекта", layer.trk?.s?.length ? "on" : ""] : ["track", "track", "Захват объекта"],
       ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
-      SOON("autosubs", "autosubs", "Автосубтитры")];
+      ...(v ? [["autosubs", "autosubs", "Автосубтитры"]] : [])];
   } else {
     const names = { text: "Текст", shape: "Фигура", shape3d: "3D-объект", model3d: "3D-модель", media: layer.drawing ? "Рисунок" : "Наложение" };
     $("#obj-name").textContent = names[layer.type];
@@ -4132,6 +4132,7 @@ async function onSelTool(e) {
   if (tool === "track" && getLayer()) { const L = getLayer(); return L.type === "media" && L.kind === "video" ? openTrackWin(L) : openPinWin(L); }
   if (tool === "grid" && getLayer()) return openGridWin(getLayer());
   if (tool === "bgcut" && getLayer()?.type === "media") return openCutWin(getLayer());
+  if (tool === "autosubs" && (getLayer()?.type === "audio" || getLayer()?.kind === "video")) return openSubsWin(getLayer());
   const qt = getLayer();
   if (qt && ["trimL", "trimR", "mute", "speed"].includes(tool)) return quickTool(tool, qt);
   if (qt && tool === "magnet") {   // owner 2026-12-04: a switch. On = cuts stay on one row (CapCut) + gathers scattered pieces; off = new row per cut (Alight Motion)
@@ -7539,6 +7540,70 @@ function invSrc(V, st) {
   if (srcTime(V, hi) <= st) return hi;
   for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (srcTime(V, m) < st) lo = m; else hi = m; }
   return (lo + hi) / 2;
+}
+/* ---------- Автосубтитры (owner 2026-12-05: Whisper base, model downloaded on first use, phrases of 2-4 words) ---------- */
+const SUB_LANGS = [["russian", "Русский"], ["english", "English"], ["japanese", "日本語"], ["auto", "Авто"]];
+const SUB_SIZES = [[1, 1, "По слову"], [2, 4, "2-4 слова"], [5, 9, "Фразы"]];
+let subLang = "russian", subSize = 1;
+function openSubsWin(l) {
+  pause();
+  let run = null;
+  const html = () => run
+    ? `<div class="trk"><div class="trk-run"><b id="sub-pc">Готовлю…</b><div class="trk-bar"><i id="sub-bar"></i></div>
+       <div class="trk-meta"><span id="sub-st"></span><span></span></div></div><button class="trk-stop" data-sb="stop">■ Стоп</button></div>`
+    : `<div class="mw-body cut">
+      <div class="mw-ch">${SUB_LANGS.map(([k, n]) => `<button data-sl="${k}">${n}</button>`).join("")}</div>
+      <div class="mw-ch">${SUB_SIZES.map(([, , n], i) => `<button data-sz="${i}">${n}</button>`).join("")}</div>
+      <button class="cut-go" data-sb="go"><b>Сделать субтитры</b><em>без интернета</em></button>
+      <p class="cut-h">Первый раз скачается ИИ (~80 МБ, нужен интернет), дальше работает без сети. Текст можно поправить и сменить стиль.</p></div>`;
+  const paint = (b) => {
+    b.querySelectorAll("[data-sl]").forEach((x) => x.classList.toggle("on", x.dataset.sl === subLang));
+    b.querySelectorAll("[data-sz]").forEach((x) => x.classList.toggle("on", Number(x.dataset.sz) === subSize));
+  };
+  const rebuild = () => { const b = $("#pick-body"), h = b.querySelector(".fx-head"); b.querySelectorAll(":scope > :not(.fx-head)").forEach((n) => n.remove()); h.insertAdjacentHTML("afterend", html()); paint(b);
+    requestAnimationFrame(() => { const h2 = $("#sheet-pick .sheet")?.offsetHeight; if (h2) { $("#screen-editor").style.setProperty("--mk-h", `${h2}px`); fitStage(); renderTimeline(); } }); };
+  const prog = (x) => {
+    const pc = $("#sub-pc"), bar = $("#sub-bar"), st = $("#sub-st"); if (!pc) return;
+    const k = Math.round(x.p * 100);
+    pc.textContent = x.stage === "load" ? `Скачиваю ИИ… ${k} %` : x.stage === "audio" ? "Достаю звук…" : `Слушаю… ${k} %`;
+    if (bar) bar.style.width = `${x.stage === "audio" ? 3 : k}%`;
+    if (st) st.textContent = x.stage === "load" && x.mb ? `${x.mb} МБ, один раз` : "";
+  };
+  const go = async () => {
+    run = { stop: false }; rebuild();
+    try {
+      const { audio16k, transcribe, phrases } = await import("./autosubs.js");
+      prog({ stage: "audio", p: 0 });
+      const [a, b] = cutRange(l), pcm = await audio16k(await mediaUrl(l.mediaId), a, b);
+      const words = await transcribe(pcm, { lang: subLang, onProgress: prog, stop: () => run?.stop });
+      const [mn, mx] = SUB_SIZES[subSize], list = phrases(words, mn, mx);
+      if (!list.length) { ui.toast("Речь не найдена"); return; }
+      const lane = ui.uid(), made = [];
+      for (const ph of list) {
+        const t0 = l.start + invSrc(l, a + ph.start), t1 = l.start + invSrc(l, a + ph.end);
+        if (t1 - t0 < 0.05) continue;
+        const L = { id: ui.uid(), type: "text", text: ph.text, style: "classic", size: 0.062, x: 0.5, y: 0.8, rotation: 0, opacity: 1, start: t0, duration: Math.max(0.2, t1 - t0), lane, subs: 1 };
+        project.layers.push(L); made.push(L);
+      }
+      commit(); draw();
+      ui.toast(`Готово: ${made.length} субтитров. Тапни любой, чтобы поправить`);
+    } catch (err) {
+      if (String(err?.message) !== "stopped") ui.dialog({ title: "Субтитры не получились", text: `${err?.message || err}\nНужен интернет при первом запуске. Пришли скрин этого окна.`, ok: "Понятно" });
+    } finally { run = null; if ($("#sheet-pick")._target === l) rebuild(); }
+  };
+  openMkWindow(l, {
+    title: "Автосубтитры", html: html(), paint,
+    onClose: () => { if (run) run.stop = true; },
+    click: (e) => {
+      const sl = e.target.closest("[data-sl]")?.dataset.sl; if (sl) { subLang = sl; return true; }
+      const sz = e.target.closest("[data-sz]")?.dataset.sz; if (sz != null) { subSize = Number(sz); return true; }
+      const a = e.target.closest("[data-sb]")?.dataset.sb;
+      if (a === "go" && !run) { go(); return false; }
+      if (a === "stop" && run) { run.stop = true; return false; }
+      return false;
+    },
+    reset: () => { subLang = "russian"; subSize = 1; },
+  });
 }
 async function openTrackWin(V) {
   const { TRACK_SHAPES, presetQuad, quadAt, mergeSamples } = await import("./track.js");
