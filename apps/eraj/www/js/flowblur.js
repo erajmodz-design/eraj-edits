@@ -13,7 +13,7 @@ const R = 9;         // search radius in grey pixels (~7 % of the width per step
 let gl = null, cv = null, prog = null, U = {}, broken = false;
 const greyCv = [];
 
-function greyOf(slot, img, gw, gh) {
+export function greyOf(slot, img, gw, gh) {
   greyCv[slot] ??= typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(gw, gh) : document.createElement("canvas");
   const c = greyCv[slot];
   if (c.width !== gw || c.height !== gh) { c.width = gw; c.height = gh; }
@@ -23,11 +23,11 @@ function greyOf(slot, img, gw, gh) {
   for (let i = 0; i < out.length; i++) out[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
   return out;
 }
-const meanDiff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i += 3) s += Math.abs(a[i] - b[i]); return (s * 3) / a.length; };
+export const meanDiff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i += 3) s += Math.abs(a[i] - b[i]); return (s * 3) / a.length; };
 
 /** Motion field A -> B per block (grey px); bad matches are zero with low trust. */
-function flowField(a, b, gw, gh, B, passes, fast = false) {
-  const bw = Math.floor(gw / B), bh = Math.floor(gh / B), v = new Float32Array(bw * bh * 2), conf = new Float32Array(bw * bh);
+export function flowField(a, b, gw, gh, B, passes, fast = false, trust = false) {
+  const bw = Math.floor(gw / B), bh = Math.floor(gh / B), v = new Float32Array(bw * bh * 2), conf = new Float32Array(bw * bh), ok = trust ? new Float32Array(bw * bh) : null;
   const NB = B * B;
   for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
     const x0 = bx * B, y0 = by * B;
@@ -51,6 +51,7 @@ function flowField(a, b, gw, gh, B, passes, fast = false) {
     for (let dy = -R + (fast ? 1 : 0); dy <= R; dy += step) for (let dx = -R + (fast ? 1 : 0); dx <= R; dx += step) if (dx || dy) tryAt(dx, dy);
     if (fast) { const cx = bdx, cy = bdy; for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) if ((j || k) && (cx + k || cy + j)) tryAt(cx + k, cy + j); }
     const i = by * bw + bx, textured = varr > NB * 30, err = best / NB;
+    if (ok) ok[i] = err > 16 ? 0 : 1;   // Twixtor: a block that matches nothing is cross-faded, not moved
     if (err > 16) { v[i * 2] = 0; v[i * 2 + 1] = 0; conf[i] = 0.5; }            // no real match: a new drawing, covered - no smear
     else { v[i * 2] = bdx; v[i * 2 + 1] = bdy; conf[i] = textured && best < zero * 0.8 ? 1 : textured ? 0.5 : 0.05; }
   }
@@ -67,7 +68,7 @@ function flowField(a, b, gw, gh, B, passes, fast = false) {
     }
     v.set(o);
   }
-  return { v, bw, bh };
+  return { v, bw, bh, conf: ok };
 }
 
 const VS = `attribute vec2 p; varying vec2 uv; void main() { uv = p * 0.5 + 0.5; gl_Position = vec4(p.x, -p.y, 0.0, 1.0); }`;

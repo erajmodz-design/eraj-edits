@@ -17,6 +17,7 @@ import { isNative, Media, Gallery, App, Proxy, Filesystem, Share } from "./nativ
 import { reverseMedia } from "./reverse.js";
 import { velFrames, forgetVelMedia } from "./mbframes.js";
 import { flowBlur, flowLive } from "./flowblur.js";
+import { twxOn, sfOf, twxWindow, twxFrame, sourceFps } from "./twixtor.js";
 import { TRANSITIONS, TR_CATS, trById, trOf, myTr, myClean, MY_DEF, trStateOf, drawTr, trWarm, trSnap, TRS_ST, TRS_MID, TRS_EN } from "./transitions.js";
 import { FX_KINDS, FX_ORDER, FX_SOON, newFxLayer, applyFx, fxDefaults } from "./fxlayers.js";
 import { bfxOn, bfxRender, bfxWarm, BFX_TYPES, BFX_PRESETS, presetPath, applyPreset, SCH_START, SCH_MID, SCH_END, SCH_DEF, schemeKeys, schemeEase, schemeName } from "./blurfx.js";
@@ -566,8 +567,14 @@ function draw() {
   for (const l of project.layers) {
     if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
     if (l.type === "fx") { if (l.fx?.kind === "beat") applyBeatLayer(ctx, l, t, projectBeats(project.layers), project.fps, project.background, getProp, playing); else if (l.fx?.kind === "efx") applyEfxLayer(ctx, l, t - l.start, getProp, project.background, playing || performance.now() < mbQuietUntil); else applyFx(ctx, l, t - l.start, (k) => getProp(l, "fx." + k, t - l.start), project.fps, project.background, playing); continue; }   // Эффект-слой
-    const src = srcOf(l);
+    let src = srcOf(l);
     if (l.type === "media" && !src) continue;
+    if (twxOn(l) && !playing && performance.now() >= mbQuietUntil && !(mbShow.hold && mbShow.id === l.id)) {   // Twixtor: the in-between frame on pause
+      const sf = sfOf(l), s = Math.max(0, Math.min(srcTime(l, t - l.start), (l.srcDuration || 1e9) - 0.001)), w = twxWindow(s, sf, l.srcDuration);
+      const fr = velFrames(l.mediaId, w.idx.map((i) => (i + 0.25) / sf), () => { if (!playing) draw(); });
+      const out = fr?.length >= 8 ? twxFrame(fr, s, sf, l.twx.mode) : null;
+      if (out) src = out;
+    }
     // Блюр-эффект (blurfx.js): the layer is drawn into a frame-size picture first, then smeared in one GPU pass
     const fxA = bfxOn(l) && !(mbShow.hold && mbShow.id === l.id) ? getProp(l, "bfx.amt", t - l.start) : 0;
     const trS = trStateOf(l, t, project.layers, project.fps);   // Переход на стыке: this piece's half of it
@@ -1301,7 +1308,7 @@ function updateSelBar() {
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
       ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"],
       ["bgcut", "bgcut", "Вырезать героя", layer.cut?.n ? "on" : ""], ["chroma", "chroma", "Хромакей", layer.efx?.some((e) => e.id === "ckey") ? "on" : ""], ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
-      SOON("stab", "stab", "Стабилизация"), SOON("speed", "speed", "Twixtor"), v ? ["track", "track", "Захват объекта", layer.trk?.s?.length ? "on" : ""] : ["track", "track", "Захват объекта"],
+      SOON("stab", "stab", "Стабилизация"), ...(v ? [["twixtor", "speed", "Twixtor", layer.twx?.on ? "on" : ""]] : []), v ? ["track", "track", "Захват объекта", layer.trk?.s?.length ? "on" : ""] : ["track", "track", "Захват объекта"],
       ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
       ...(v ? [["autosubs", "autosubs", "Автосубтитры"]] : [])];
   } else {
@@ -4132,6 +4139,7 @@ async function onSelTool(e) {
   if (tool === "track" && getLayer()) { const L = getLayer(); return L.type === "media" && L.kind === "video" ? openTrackWin(L) : openPinWin(L); }
   if (tool === "grid" && getLayer()) return openGridWin(getLayer());
   if (tool === "bgcut" && getLayer()?.type === "media") return openCutWin(getLayer());
+  if (tool === "twixtor" && getLayer()?.kind === "video") return openTwxWin(getLayer());
   if (tool === "autosubs" && (getLayer()?.type === "audio" || getLayer()?.kind === "video")) return openSubsWin(getLayer());
   const qt = getLayer();
   if (qt && ["trimL", "trimR", "mute", "speed"].includes(tool)) return quickTool(tool, qt);
@@ -7545,6 +7553,35 @@ function invSrc(V, st) {
 const SUB_LANGS = [["russian", "Русский"], ["english", "English"], ["japanese", "日本語"], ["auto", "Авто"]];
 const SUB_SIZES = [[1, 1, "По слову"], [2, 4, "2-4 слова"], [5, 9, "Фразы"]];
 let subLang = "russian", subSize = 1;
+/* Twixtor (owner 2026-12-05): Дорисовка (motion) or Смешивание; seen on pause and in the export */
+const TWX_MODES = [["off", "Выкл"], ["flow", "Дорисовка"], ["blend", "Смешивание"]];
+function openTwxWin(l) {
+  pause();
+  let found = 0;
+  sourceFps(l.mediaId).then((f) => { found = f; if (f && l.twx && l.twx.sf !== f) { l.twx.sf = f; commit(); draw(); } paintNow(); });
+  const sp = () => { const k = l.kf?.speed?.length ? "по ключам" : `×${+(l.speed || 1).toFixed(2)}`; return k; };
+  const paint = (b) => {
+    const m = l.twx?.on ? l.twx.mode : "off";
+    b.querySelectorAll("[data-twm]").forEach((x) => x.classList.toggle("on", x.dataset.twm === m));
+    b.querySelector("#twx-sp").textContent = `Скорость ${sp()} · исходник ${+(l.twx?.sf || found || 0).toFixed(2) || "?"} к/с`;
+  };
+  const paintNow = () => { const b = $("#pick-body"); if ($("#sheet-pick")._target === l && b.querySelector("#twx-sp")) paint(b); };
+  openMkWindow(l, {
+    title: "Twixtor",
+    html: `<div class="mw-body cut">
+      <div class="mw-ch">${TWX_MODES.map(([k, n]) => `<button data-twm="${k}">${n}</button>`).join("")}</div>
+      <button class="cut-go" data-twsp="1"><b id="twx-sp">Скорость</b><em>изменить</em></button>
+      <p class="cut-h">Дорисовка достраивает кадры по движению, смешивание растворяет соседние. Видно на паузе и в экспорте. Повторы кадров в аниме пропускаются сами.</p></div>`,
+    paint,
+    click: (e) => {
+      const m = e.target.closest("[data-twm]")?.dataset.twm;
+      if (m) { if (m === "off") { if (l.twx) l.twx.on = 0; } else l.twx = { ...(l.twx || {}), on: 1, mode: m, ...(found ? { sf: found } : {}) }; draw(); return true; }
+      if (e.target.closest("[data-twsp]")) { closePick(); setTimeout(() => { tfTool = "speed"; openTransform(l); }, 60); return false; }
+      return false;
+    },
+    reset: () => { delete l.twx; },
+  });
+}
 function openSubsWin(l) {
   pause();
   let run = null;

@@ -20,6 +20,7 @@ let fxCv = null;
 import { srcTime, getProp, setTrackCtx } from "./keyframes.js";
 import { loadModel } from "./model3d.js";
 import { soundVol, volChanges } from "./volume.js";
+import { twxOn, sfOf, twxWindow, twxFrame, twxStream } from "./twixtor.js";
 import { isNative, Filesystem, Media, Share } from "./native.js";
 
 const $ = (s) => document.querySelector(s);
@@ -390,7 +391,7 @@ async function render(p, o, onProgress) {
   };
 
   let mainStream = null, mainClipId = null;
-  const layerStreams = new Map();
+  const layerStreams = new Map(), twxStreams = new Map();
   const started = performance.now();
   try {
     for (let f = 0; f < frames; f++) {
@@ -423,9 +424,19 @@ async function render(p, o, onProgress) {
         if (l.type === "audio" || (l.hidden && !mattes.has(l.id))) continue;
         if (!layerActive(l, t)) {
           if (layerStreams.has(l.id)) { await layerStreams.get(l.id).close(); layerStreams.delete(l.id); flowQ.delete(l.id); }
+          if (twxStreams.has(l.id)) { await twxStreams.get(l.id)?.close(); twxStreams.delete(l.id); }
           continue;
         }
         let src = null;
+        if (twxOn(l)) {   // Twixtor: in-between frames from source frames read in order
+          if (!twxStreams.has(l.id)) twxStreams.set(l.id, await twxStream(l.mediaId, sfOf(l), Math.max(width, height)));
+          const ts = twxStreams.get(l.id);
+          if (ts) {
+            const sf = sfOf(l), s = Math.max(0, Math.min(srcTime(l, t - l.start), (l.srcDuration || 1e9) - 0.001)), w = twxWindow(s, sf, l.srcDuration);
+            src = twxFrame(await ts.frames(w.idx), s, sf, l.twx.mode);
+            srcs.set(l.id, src); continue;
+          }
+        }
         if (l.type === "media" && l.kind === "video") {
           const nv = velN(l);   // Моушн-блюр by speed: several source frames inside each frame's shutter window
           if (!layerStreams.has(l.id)) {
@@ -485,6 +496,7 @@ async function render(p, o, onProgress) {
   } finally {
     mainStream?.close();
     for (const s of layerStreams.values()) s.close();
+    for (const s of twxStreams.values()) s?.close();
     for (const b of bitmaps.values()) b.img.close();
   }
 
