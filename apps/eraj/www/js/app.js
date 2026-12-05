@@ -9,7 +9,7 @@ import { App, StatusBar, isNative, Gallery, Share } from "./native.js";
 import { mountProjectForm } from "./projectform.js";
 import { playSplash } from "./splash.js";
 
-const VERSION = "0.21.28";
+const VERSION = "0.21.29";
 window.EFRAME_VERSION = VERSION;   // shown in the playback report (editor.js)
 
 const ASPECTS = [
