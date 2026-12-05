@@ -7,7 +7,7 @@ import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } f
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS, TEXT_LOOPS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
-import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt, maskList, maskOf, maskPre, magicList, magicOf, magicPre, MG_KEYS, TS_KEYS, removeMask, penPointsEdit, setTrackCtx, frameQuad, mediaBox } from "./keyframes.js";
+import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt, maskList, maskOf, maskPre, magicList, magicOf, magicPre, MG_KEYS, TS_KEYS, removeMask, penPointsEdit, setTrackCtx, frameQuad, mediaBox, fxBox } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
 import { loadModel, modelInfo, modelParts, modelBones, modelClips, partPoints, onModelReady, VRM_REST } from "./model3d.js";
 import { putMedia } from "./media.js";
@@ -608,7 +608,7 @@ function draw() {
     if (dc !== ctx) {
       const lite = playing || performance.now() < mbQuietUntil;
       let pic = useFx ? bfxRender(dc.canvas, l.bfx, fxA, lite) : dc.canvas;
-      if (useE) pic = efxRender(pic, l.efx, t - l.start, efxGetter(l, t - l.start, getProp), lite);   // Эффекты stack (like Alight Motion)
+      if (useE) pic = efxRender(pic, l.efx, t - l.start, efxGetter(l, t - l.start, getProp), lite, fxBox(l, t - l.start, W, H));   // Эффекты stack (like Alight Motion)
       if (trS) drawTr(ctx, pic, trS, lite); else ctx.drawImage(pic, 0, 0, ctx.canvas.width, ctx.canvas.height);
     }
   }

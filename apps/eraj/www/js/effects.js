@@ -5,7 +5,7 @@
    Param: [key, name, min, max, default, unit, main]; unit "col" = colour (hex string, not keyable). */
 
 const H = `precision highp float;
-varying vec2 uv; uniform sampler2D img; uniform vec2 res; uniform float t, edge; uniform float p[10]; uniform vec3 c0, c1, c2;
+varying vec2 uv; uniform sampler2D img; uniform vec2 res; uniform float t, edge; uniform float p[10]; uniform vec3 c0, c1, c2; uniform vec4 box; uniform float brot;   // box = the layer's own frame (centre, size in parts of the picture), brot = its turn
 const float PI = 3.14159265;
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 float hash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
@@ -83,12 +83,13 @@ export const EFFECTS = {
   turb: { cat: "dist", name: "Турбулентность", ic: "turb", params: [["amt", "Сила", 0, 100, 35, "", 1], ["size", "Размер", 1, 100, 30, "", 1], ["spd", "Скорость", 0, 10, 1.5, "", 1], ["edge", "Края", 0, 1, 1, "sw"]],
     body: C(`vec2 q = uv * asp() * (101.0 - p[1]) * 0.12; float tt = t * p[2];
       vec2 d = vec2(noise(q + tt), noise(q + 7.3 - tt)) - 0.5; o = tex(uv + d * p[0] / 100.0 * 0.08);`) },
-  tile: { cat: "r3d", name: "Плитка", ic: "grid", params: [["n", "Повторы", 1, 8, 2, "", 1], ["mir", "Зеркало", 0, 1, 1, "sw", 1], ["gap", "Обрезка", 0, 60, 0, "%"], ["off", "Смещение", -100, 100, 0, "%"], ["offv", "Сдвиг столбцов", 0, 1, 0, "sw"], ["rot", "Поворот плиток", -180, 180, 0, "°"]],
-    body: C(`vec2 q = uv * floor(p[0] + 0.5), id = floor(q); float of = p[3] / 100.0;
-      if (p[4] > 0.5) q.y += mod(id.x, 2.0) * of; else q.x += mod(id.y, 2.0) * of;
-      id = floor(q); vec2 f = fract(q); if (p[1] > 0.5) f = mix(f, 1.0 - f, mod(id, 2.0));
-      f = rot2((f - 0.5) * asp(), -p[5] * PI / 180.0) / asp() + 0.5; f = (f - 0.5) / max(0.05, 1.0 - p[2] / 100.0) + 0.5;
-      o = (f.x < 0.0 || f.y < 0.0 || f.x > 1.0 || f.y > 1.0) ? vec4(0.0) : texture2D(img, f);`) },
+  tile: { cat: "r3d", name: "Плитка", ic: "grid", d: "Объект повторяется вокруг себя на весь кадр: под тряску и отдаление без чёрных краёв (как в Alight)", params: [["gap", "Обрезать", 0, 60, 0, "%"], ["off", "Офсет", -100, 100, 0, "%", 1], ["mir", "Отражение", 0, 1, 0, "sw", 1], ["offv", "Офсет по вертикали", 0, 1, 0, "sw"], ["rot", "Поворот плиток", -180, 180, 0, "°"]],
+    body: C(`vec2 bs = box.zw * res, c = box.xy; vec2 g = rot2((uv - c) * res, brot) / bs + 0.5;   // place inside the layer's own frame, in tiles
+      float of = p[1] / 100.0; if (p[3] > 0.5) g.y += mod(floor(g.x), 2.0) * of; else g.x += mod(floor(g.y), 2.0) * of;
+      vec2 id = floor(g), f = fract(g); if (p[2] > 0.5) f = mix(f, 1.0 - f, mod(id, 2.0));
+      f = rot2((f - 0.5) * bs, p[4] * PI / 180.0) / bs + 0.5; f = (f - 0.5) / max(0.05, 1.0 - p[0] / 100.0) + 0.5;
+      if (f.x < 0.0 || f.y < 0.0 || f.x > 1.0 || f.y > 1.0) { o = vec4(0.0); } else { f = clamp(f, 1.0 / bs, 1.0 - 1.0 / bs); vec2 q = c + rot2((f - 0.5) * bs, -brot) / res;   // 1 px in from the edge: no seam between tiles
+        o = (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) ? vec4(0.0) : texture2D(img, q); }`) },
 
   /* ---------- Свет и цвет ---------- */
   glow: { cat: "color", name: "Свечение", ic: "spark", multi: "glow", params: [["amt", "Сила", 0, 200, 80, "", 1], ["rad", "Радиус", 1, 100, 30, "", 1], ["thr", "Порог", 0, 100, 55, "", 1], ["sat", "Цвет", 0, 200, 120, "%"], ["tint", "Окраска", 0, 100, 0, "", 1], ["col", "Цвет свечения", 0, 0, "#ff1f3d", "col"]] },
@@ -537,16 +538,17 @@ function prog(key, body) {
   const fs = H + "uniform sampler2D img2;\nvoid main() { vec4 o = vec4(0.0);\n" + body + "\ngl_FragColor = o; }";
   const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
   if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(key + ": " + gl.getProgramInfoLog(pr));
-  const U = {}; for (const n of ["img", "img2", "res", "t", "edge", "p", "c0", "c1", "c2"]) U[n] = gl.getUniformLocation(pr, n);
+  const U = {}; for (const n of ["img", "img2", "res", "t", "edge", "p", "c0", "c1", "c2", "box", "brot"]) U[n] = gl.getUniformLocation(pr, n);
   return (progs[key] = { pr, U, a: gl.getAttribLocation(pr, "a") });
 }
 const hex = (s) => { const m = /^#?([0-9a-f]{6})$/i.exec(s || ""); const n = m ? parseInt(m[1], 16) : 0xffffff; return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
-function pass(P, src, dst, w, h, { p = [], t = 0, edge = 0, cols = [], src2 = null } = {}) {
+function pass(P, src, dst, w, h, { p = [], t = 0, edge = 0, cols = [], src2 = null, box = null } = {}) {
   gl.useProgram(P.pr);
   gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.fb : null); gl.viewport(0, 0, w, h);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform1i(P.U.img, 0);
   if (src2) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, src2); gl.uniform1i(P.U.img2, 1); gl.activeTexture(gl.TEXTURE0); }
   gl.uniform2f(P.U.res, w, h); gl.uniform1f(P.U.t, t); gl.uniform1f(P.U.edge, edge);
+  if (P.U.box) { const b = box || [0.5, 0.5, 1, 1, 0]; gl.uniform4f(P.U.box, b[0], b[1], b[2], b[3]); gl.uniform1f(P.U.brot, b[4] || 0); }
   const pa = new Float32Array(10); p.forEach((v, i) => { pa[i] = +v || 0; }); gl.uniform1fv(P.U.p, pa);
   for (let i = 0; i < 3; i++) gl.uniform3fv(P.U["c" + i], cols[i] || [1, 1, 1]);
   gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(P.a); gl.vertexAttribPointer(P.a, 2, gl.FLOAT, false, 0, 0);
@@ -559,7 +561,7 @@ const holdCache = new Map();   // Повтор кадров: last output per eff
  * local = seconds into the clip (animated effects). lite = while playing (glow blurs at a lower size).
  * Returns a canvas of pic's size (shared: draw it before the next call) or pic when nothing is on.
  */
-export function efxRender(pic, list, local, get, lite = false) {
+export function efxRender(pic, list, local, get, lite = false, box = null) {
   const on = (list || []).filter((e) => e.on !== false && EFFECTS[e.id]);
   if (broken || !on.length) return pic;
   try {
@@ -609,7 +611,7 @@ export function efxRender(pic, list, local, get, lite = false) {
         const a = ang * Math.PI / 180, d = dist / 100 * 0.08;
         pass(prog("under", EXTRA.under), A.tex, B, w, h, { p: [op / 100, Math.cos(a) * d * h / w, -Math.sin(a) * d], cols, src2: g1.tex });
       } else {
-        pass(prog(e.id, D.body), A.tex, B, w, h, { p: vals, t: local, edge, cols });
+        pass(prog(e.id, D.body), A.tex, B, w, h, { p: vals, t: local, edge, cols, box });
       }
       cur = next();
     }

@@ -469,3 +469,9 @@ function applyTrack(out, l, local) {
   }
   return out;
 }
+/** The layer's own frame for effects like Плитка: [centre x, centre y, width, height] in parts of the picture + turn (rad). */
+export function fxBox(l, local, W, H) {
+  if (!l || l.type !== "media") return null;
+  const L = layerAt(l, local), b = mediaBox(L, W, H);
+  return [L.x ?? 0.5, L.y ?? 0.5, (b.w * (L.sx ?? 1)) / W, (b.h * (L.sy ?? 1)) / H, -((L.rotation || 0) * Math.PI) / 180];
+}

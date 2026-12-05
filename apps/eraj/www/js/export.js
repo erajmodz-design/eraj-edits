@@ -17,7 +17,7 @@ import { efxActive, efxRender, efxGetter, applyEfxLayer } from "./effects.js";
 import { projectBeats, applyBeatLayer } from "./beats.js";
 import { trStateOf, drawTr } from "./transitions.js";
 let fxCv = null;
-import { srcTime, getProp, setTrackCtx } from "./keyframes.js";
+import { srcTime, getProp, setTrackCtx, fxBox } from "./keyframes.js";
 import { loadModel } from "./model3d.js";
 import { soundVol, volChanges } from "./volume.js";
 import { bopOn, bopFrame } from "./bop.js";
@@ -485,7 +485,7 @@ async function render(p, o, onProgress) {
         else drawLayer(dc, l, width, height, t, Array.isArray(sv) ? sv[sv.length >> 1] : sv);
         if (dc !== ctx) {
           let pic = useFx ? bfxRender(fxCv, l.bfx, fxA, false) : fxCv;
-          if (useE) pic = efxRender(pic, l.efx, t - l.start, efxGetter(l, t - l.start, getProp), false);   // Эффекты stack
+          if (useE) pic = efxRender(pic, l.efx, t - l.start, efxGetter(l, t - l.start, getProp), false, fxBox(l, t - l.start, width, height));   // Эффекты stack
           if (trS) drawTr(ctx, pic, trS, false); else ctx.drawImage(pic, 0, 0, width, height);
         }
       }
