@@ -6,6 +6,7 @@
 import { bfxRender, isBfxCanvas } from "./blurfx.js";
 import { styleRender } from "./stylefx.js";
 import { efxRender, efxWarm, EFFECTS } from "./effects.js";
+import { GLTR } from "./gltr-lib.js";
 
 /* PRO recipe (owner 2026-12-04: «переходы на детском уровне», measured on the Blurrr AMV frame by frame):
    - short: the piece before the cut moves only ~4 frames, the next one lands in ~8;
@@ -42,7 +43,7 @@ const whip = (dx, dy) => (u, side, fr) => {
   const p = whipP(side, fr), k = side === "out" ? 1 : -1;
   return { tx: k * dx * p, ty: k * dy * p, shutter: 0.5, exp: side === "out" ? 0.15 * oF(fr) : 0.2 * iF(fr, 0.5) };
 };
-export const TR_CATS = [["all", "Все"], ["amv", "Эдиты"], ["frames", "Кадры"], ["zoom", "Зум"], ["whip", "Хлыст"], ["rot", "Вращение"], ["light", "Свет"], ["hit", "Удар"], ["glitch", "Глитч"], ["mask", "Маска"], ["3d", "3D"]];
+export const TR_CATS = [["all", "Все"], ["amv", "Эдиты"], ["frames", "Кадры"], ["zoom", "Зум"], ["whip", "Хлыст"], ["rot", "Вращение"], ["light", "Свет"], ["hit", "Удар"], ["glitch", "Глитч"], ["mask", "Маска"], ["3d", "3D"], ["shape", "Формы"], ["split", "Раскол"], ["warp", "Искажение"], ["retro", "Ретро"]];
 export const TRANSITIONS = [
   // Кадры-вспышки (owner's 4 reference reels): 1-3 frames of another look right at the cut. fr = frames from the cut.
   { id: "manga", cat: "frames", name: "Манга", why: "На стыке кадр на миг становится чёрно-белой мангой", f: (u, side, fr) => side === "out"
@@ -192,6 +193,63 @@ export const TRANSITIONS = [
     ? { sc: 1 + 2.2 * acc(u), echo: u, exp: 0.5 * Math.pow(u, 4) } : { sc: 1 + 1.2 * pos(land(u)), echo: dec(u), exp: 0.5 * dec(u), sh: 0.01 } },
 ];
 // old projects: the removed «детские» ones fall back to the closest pro one (owner: убрать нахрен)
+/* GL-переходы (owner 2026-12-05: «сколько переходов существует во всем мире»): 66 shaders from gl-transitions (MIT).
+   They need both pictures at once; our pieces never overlap, so the piece before leaves its last frame (snapPrev on a tiny
+   «out» half) and the shader mixes that still frame into the arriving piece. */
+const GL_WHY = { "3d": "3D: кадр поворачивается как предмет и открывает следующий", shape: "Новый кадр открывается фигурой", split: "Кадр раскалывается и уезжает", warp: "Кадр искажается и перетекает в новый", retro: "Пиксели, помехи, плёнка — и новый кадр" };
+for (const g of GLTR) TRANSITIONS.push({ id: g.id, cat: g.cat, name: g.name, why: `${GL_WHY[g.cat] || g.name} · ${g.a ? "шейдер: " + g.a : "gl-transitions"}`, dur: 0.6, mix: 1, ap: 0.12, gl: g, f: () => ({}) });
+let glC = null, glG = null, glBuf = null;
+const glProgs = new Map(), glTex = [];
+function glSetup() {
+  glC = document.createElement("canvas"); glC.width = glC.height = 4;
+  glG = glC.getContext("webgl", { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false });
+  if (!glG) return false;
+  glBuf = glG.createBuffer(); glG.bindBuffer(glG.ARRAY_BUFFER, glBuf); glG.bufferData(glG.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), glG.STATIC_DRAW);
+  for (let i = 0; i < 2; i++) { const t = glG.createTexture(); glG.bindTexture(glG.TEXTURE_2D, t);
+    for (const [k, v] of [[glG.TEXTURE_MIN_FILTER, glG.LINEAR], [glG.TEXTURE_MAG_FILTER, glG.LINEAR], [glG.TEXTURE_WRAP_S, glG.CLAMP_TO_EDGE], [glG.TEXTURE_WRAP_T, glG.CLAMP_TO_EDGE]]) glG.texParameteri(glG.TEXTURE_2D, k, v);
+    glTex.push(t); }
+  return true;
+}
+function glProg(g) {
+  if (glProgs.has(g.id)) return glProgs.get(g.id);
+  const gl = glG, sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  const fs = `precision highp float;\nvarying vec2 _uv;\nuniform sampler2D _from, _to;\nuniform float progress, ratio;\nvec4 getFromColor(vec2 uv) { return texture2D(_from, uv); }\nvec4 getToColor(vec2 uv) { return texture2D(_to, uv); }\n${g.glsl}\nvoid main() { gl_FragColor = transition(_uv); }`;
+  let pr = null;
+  try {
+    pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec2 p; varying vec2 _uv; void main() { _uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }")); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+  } catch (err) { console.warn("gl transition", g.id, err.message); pr = null; }
+  glProgs.set(g.id, pr); return pr;
+}
+function glRender(g, from, to, progress, w, h) {
+  if (!glG && !glSetup()) return null;
+  const gl = glG, pr = glProg(g); if (!pr) return null;
+  if (glC.width !== w || glC.height !== h) { glC.width = w; glC.height = h; }
+  gl.viewport(0, 0, w, h); gl.useProgram(pr);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  [from, to].forEach((img, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, glTex[i]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); });
+  gl.uniform1i(gl.getUniformLocation(pr, "_from"), 0); gl.uniform1i(gl.getUniformLocation(pr, "_to"), 1);
+  gl.uniform1f(gl.getUniformLocation(pr, "progress"), progress); gl.uniform1f(gl.getUniformLocation(pr, "ratio"), w / h);
+  for (const [k, v] of Object.entries(g.def)) {
+    const loc = gl.getUniformLocation(pr, k), ty = g.ty[k]; if (!loc) continue;
+    if (ty === "int" || ty === "bool") gl.uniform1i(loc, Number(v)); else if (ty === "float") gl.uniform1f(loc, v);
+    else if (ty === "ivec2") gl.uniform2iv(loc, v); else if (ty === "vec2") gl.uniform2fv(loc, v); else if (ty === "vec3") gl.uniform3fv(loc, v); else if (ty === "vec4") gl.uniform4fv(loc, v);
+  }
+  const at = gl.getAttribLocation(pr, "p"); gl.bindBuffer(gl.ARRAY_BUFFER, glBuf); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  return glC;
+}
+let glBlack = null;
+function drawGl(ctx, pic, st, lite) {
+  const W = ctx.canvas.width, H = ctx.canvas.height;
+  if (st.side === "out") { if (st.key) snapPrev(st.key, pic); ctx.drawImage(pic, 0, 0, W, H); return; }
+  let prev = st.prev || snaps.get(st.key)?.c;
+  if (!prev) { glBlack = canv(glBlack, 4, 4); const x = glBlack.getContext("2d"); x.fillStyle = "#000"; x.fillRect(0, 0, 4, 4); prev = glBlack; }
+  const k = lite ? 0.5 : 1, w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k));
+  const u = Math.max(0, Math.min(1, st.u)), e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;   // ease in-out: calm ends, fast middle
+  const r = glRender(st.tr.gl, prev, pic, e, w, h);
+  if (r) ctx.drawImage(r, 0, 0, W, H); else ctx.drawImage(pic, 0, 0, W, H);
+}
 const OLD = { zrot: "zspin", swl: "whl", swr: "whr", swu: "whu", swd: "whd", diag: "smear", blocks: "glitch" };
 export const trById = (id) => TRANSITIONS.find((x) => x.id === id) || TRANSITIONS.find((x) => x.id === OLD[id]);
 /* Свой переход (owner 2026-12-05: «раздел где можно создать собственные переходы и сохранить в Мои»): built from parts,
@@ -361,6 +419,7 @@ function drawSmoke(ctx, W, H, level, ph, lite) {
 
 /** Draws `pic` (the layer drawn alone on a frame-size transparent canvas) into ctx with the transition's look. */
 export function drawTr(ctx, pic, st, lite) {
+  if (st.tr.gl) return drawGl(ctx, pic, st, lite);
   const W = ctx.canvas.width, H = ctx.canvas.height;
   const u = Math.max(0, Math.min(1, st.u)), du = st.du || 0.2;
   const frOf = (x) => (st.side === "out" ? 1 - x : x) / du;   // frames from the cut

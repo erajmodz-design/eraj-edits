@@ -6384,7 +6384,7 @@ async function openTrWin(b) {
   const park = () => seek(Math.max(0, b.start - (b.tr?.dur ?? 0.4) / 2 - 0.05), { scroll: true });   // just before the transition: a clean frame
   await park();
   const DURS = [0.2, 0.3, 0.4, 0.6, 0.8, 1.2];   // pro: short (Blurrr AMV: ~4 frames out, ~8 in)
-  const tiles = () => TRANSITIONS.filter((x) => trCat === "all" || x.cat === trCat);
+  const tiles = () => TRANSITIONS.filter((x) => (trCat === "all" ? !x.gl : x.cat === trCat));   // «Все» = ours; the 66 GL ones live in their own tabs (66 shader compiles at once froze the window)
   const imgs = new Map();
   const imgOf = (x, key = x.id) => { if (!imgs.has(key)) imgs.set(key, trTile(fa, fb, x)); return imgs.get(key); };
   const myImg = (c) => imgOf(myTr(c), "my:" + JSON.stringify(myClean(c)));
