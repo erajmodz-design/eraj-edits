@@ -5812,6 +5812,7 @@ function sectionKeyTimes(item) {
 }
 
 let keyDrag = null;
+const STAR_D = "M12.0 2.0 13.2 9.2 16.4 7.6 14.8 10.8 22.0 12.0 14.8 13.2 16.4 16.4 13.2 14.8 12.0 22.0 10.8 14.8 7.6 16.4 9.2 13.2 2.0 12.0 9.2 10.8 7.6 7.6 10.8 9.2z";
 function setupKeyDrag() {
   const sc = $("#tl-scroll");
   sc.addEventListener("pointerdown", (e) => {
@@ -5835,9 +5836,11 @@ function setupKeyDrag() {
     pause();
     m.setPointerCapture?.(e.pointerId);
     const ghost = document.createElement("i");   // hollow mark stays where the key was taken from (owner)
-    ghost.className = "kf-ghost"; ghost.style.left = m.style.left;
+    const isStar = !!m.dataset.star;   // a star key leaves a hollow STAR, not a diamond (owner 2026-12-05)
+    ghost.className = isStar ? "kf-ghost kf-ghost-star" : "kf-ghost"; ghost.style.left = m.style.left;
+    if (isStar) ghost.innerHTML = `<svg viewBox="0 0 24 24"><path d="${STAR_D}"/></svg>`;
     m.parentElement.appendChild(ghost);
-    keyDrag = { m, it, ghost, id: e.pointerId, x: e.clientX, lastX: e.clientX, y: e.clientY, pos: Number(m.dataset.kt), t0: Number(m.dataset.kt), moved: false };
+    keyDrag = { m, it, ghost, star: isStar, id: e.pointerId, x: e.clientX, lastX: e.clientX, y: e.clientY, pos: Number(m.dataset.kt), t0: Number(m.dataset.kt), moved: false };
   }, true);
   sc.addEventListener("pointermove", (e) => {
     if (!keyDrag || e.pointerId !== keyDrag.id) return;
@@ -5876,16 +5879,17 @@ function setupKeyDrag() {
     keyDrag.m.style.left = `${keyX(shown)}px`;
     keyDrag.m.classList.toggle("fine", fine);
     const fl = $("#kd-float"), tr = $(".timeline").getBoundingClientRect();   // big diamond rides on the ruler (Alight)
+    fl.classList.toggle("star", !!keyDrag.star);
     fl.style.left = `${Math.max(14, Math.min(tr.width - 14, e.clientX - tr.left))}px`;
     $("#screen-editor").classList.add("keydrag");
     fl.classList.remove("hidden");
     const d = nt - keyDrag.t0, info = $("#kd-info");
-    info.innerHTML = `<span><svg viewBox="0 0 24 24" class="kd-dia"><path d="M12 3.5 20.5 12 12 20.5 3.5 12z"/></svg> ${fmtTime(nt, project.fps)} <small>(${Math.round((nt / (len || 1)) * 1000) / 10}%)</small></span><span><svg viewBox="0 0 24 24" class="kd-dia"><path d="M4 8h15l-3-3M20 16H5l3 3"/></svg> ${d >= 0 ? "+" : "−"}${fmtTime(Math.abs(d), project.fps)}</span>${fine ? '<span class="kd-fine">Точно ×0.2</span>' : ""}`;
+    info.innerHTML = `<span><svg viewBox="0 0 24 24" class="kd-dia"><path d="${keyDrag.star ? STAR_D : "M12 3.5 20.5 12 12 20.5 3.5 12z"}"/></svg> ${fmtTime(nt, project.fps)} <small>(${Math.round((nt / (len || 1)) * 1000) / 10}%)</small></span><span><svg viewBox="0 0 24 24" class="kd-dia"><path d="M4 8h15l-3-3M20 16H5l3 3"/></svg> ${d >= 0 ? "+" : "−"}${fmtTime(Math.abs(d), project.fps)}</span>${fine ? '<span class="kd-fine">Точно ×0.2</span>' : ""}`;
     info.classList.remove("hidden");
   }, { capture: true, passive: false });
   const end = (e) => {
     if (!keyDrag || e.pointerId !== keyDrag.id) return;
-    const { it, t0, nt, moved, m: km, ghost } = keyDrag;
+    const { it, t0, nt, moved, m: km, ghost, star } = keyDrag;
     cancelAnimationFrame(keyDrag.auto || 0);
     if (ghost) { ghost.classList.add("gone"); setTimeout(() => ghost.remove(), 200); }
     km?.classList.remove("grab", "drag", "fine");
@@ -5901,7 +5905,7 @@ function setupKeyDrag() {
     const start = t - localOf(it);
     if (!moved || nt === undefined) { ui.buzz(); return seek(start + t0); }
     const eps = 0.5 / project.fps;
-    const lists = m.dataset.star ? Object.values(it.bk || {})   // a star moves the star key in every section
+    const lists = star ? Object.values(it.bk || {})   // (was m.dataset.star: m is not defined here -> threw, the key never moved, owner's bug 2026-12-05)   // a star moves the star key in every section
       : tfItem === it ? toolKeys(tfTool).map((p) => it.kf?.[p]).filter(Boolean) : Object.values(it.kf || {});
     for (const list of lists) {
       const k = list.find((x) => Math.abs(x.t - t0) < eps);
