@@ -303,6 +303,13 @@ function renderSeg(el, values, current, label, onPick) {
 /* ---------- new project sheet ---------- */
 let draft;
 let quickStart = null;
+/* «Импорт видео» (owner 2026-12-05: «импорт — открывать сразу галерею»): no project form, default settings, the gallery at once */
+function quickProject(quick) {
+  quickStart = quick;
+  draft = { name: nextName(), aspect: settings.aspect, quality: settings.quality, fps: settings.fps, background: "#000000" };
+  $("#np-name").value = draft.name;
+  createProject();
+}
 function openNewProject(quick = null) {
   quickStart = quick;
   draft = { name: nextName(), aspect: settings.aspect, quality: settings.quality, fps: settings.fps, background: "#000000" };
@@ -456,7 +463,7 @@ document.addEventListener("click", async (e) => {
   if (!e.target.closest("#plus-menu, .nav-plus")) { $("#plus-menu").classList.add("hidden"); $("#screen-home").classList.remove("plus-open"); }
   if (!e.target.closest("#sort-menu, .sort-btn")) $("#sort-menu").classList.add("hidden");
   const plus = e.target.closest("[data-plus]");
-  if (plus) { buzz(); $("#plus-menu").classList.add("hidden"); $("#screen-home").classList.remove("plus-open"); if (plus.dataset.plus === "xml") return toast("Импорт пресетов Alight Motion скоро"); return openNewProject(plus.dataset.plus === "new" ? null : plus.dataset.plus); }
+  if (plus) { buzz(); $("#plus-menu").classList.add("hidden"); $("#screen-home").classList.remove("plus-open"); if (plus.dataset.plus === "xml") return toast("Импорт пресетов Alight Motion скоро"); if (plus.dataset.plus === "media") return quickProject("media"); return openNewProject(plus.dataset.plus === "new" ? null : plus.dataset.plus); }
   const sortBtn = e.target.closest("[data-sort]");
   if (sortBtn) { buzz(); homeSort = sortBtn.dataset.sort; store.set("eframe.homeSort", homeSort); $("#sort-menu").classList.add("hidden"); renderHome(); return; }
   const quick = e.target.closest("[data-quick]");
