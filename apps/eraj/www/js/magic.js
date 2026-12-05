@@ -3,7 +3,7 @@
    Контур, Дымка, plus Заливка (the zone takes the colour) and how it appears (Сразу / Вспышка / Разгорается, Мерцание, Пульс). */
 import { cutMaskAt } from "./segment.js";
 
-export const MAGIC_TYPES = [["even", "Ровное"], ["trail", "Шлейф"], ["rays", "Лучи"], ["beam", "Столб"], ["spikes", "Веер"], ["cross", "Крест"], ["eyes", "Глаза"], ["edge", "Контур"], ["stroke", "Обводка"], ["haze", "Дымка"]];
+export const MAGIC_TYPES = [["even", "Ровное"], ["trail", "Шлейф"], ["rays", "Лучи"], ["beam", "Столб"], ["spikes", "Веер"], ["cross", "Крест"], ["eyes", "Глаза"], ["torch", "Фонарик"], ["edge", "Контур"], ["stroke", "Обводка"], ["haze", "Дымка"]];
 export const MAGIC_COLORS = ["#ff1f3d", "#ff7a1a", "#ffd23f", "#3df5ff", "#3d7bff", "#b84dff", "#ffffff", "#3dff7a"];
 export const MAGIC_APPEAR = [["now", "Сразу"], ["flash", "Вспышка"], ["grow", "Разгорается"]];
 /* Готовые шаблоны (owner 2026-12-05) from the reference reels watched with Gemini (docs: REFERENCE REELS 6, 8, 9):
@@ -17,6 +17,7 @@ export const MAGIC_PRESETS = [
   ["gold", "Золотой контур", { type: "edge", color: "#ffd23f", amt: 120, size: 10, fill: 30, appear: "flash", flicker: false, pulse: true }],
   ["glowe", "Светящиеся глаза", { type: "eyes", color: "#3df5ff", amt: 100, size: 12, fill: 100, rpow: 0, appear: "now", flicker: false, pulse: false }],
   ["glowr", "Глаза + лучи", { type: "eyes", color: "#3df5ff", amt: 100, size: 12, fill: 100, rpow: 120, rlen: 90, rn: 8, rang: -90, appear: "grow", flicker: false, pulse: false }],
+  ["torch", "Фонарик из глаз", { type: "torch", color: "#fff3c4", amt: 100, size: 10, fill: 80, rlen: 90, rang: 0, rw: 24, both: false, appear: "grow", flicker: false, pulse: false }],
   ["eyebeam", "Луч из глаз", { type: "beam", color: "#ffd23f", amt: 140, size: 10, fill: 40, rlen: 90, rang: 0, both: false, appear: "grow", flicker: false, pulse: false }],
   ["pillar", "Столб света", { type: "beam", color: "#ffd23f", amt: 130, size: 12, fill: 40, rlen: 90, rang: -90, appear: "grow", flicker: false, pulse: false }],
   ["sparkle", "Блеск в глазах", { type: "cross", color: "#ffffff", amt: 120, size: 8, fill: 30, rlen: 70, rang: 0, rn: 4, appear: "flash", flicker: false, pulse: true }],
@@ -105,6 +106,21 @@ export function drawMagic(c, mg, s, local, bw, bh, over = null) {
       const L = ((mg.rlen ?? 80) / 100) * Math.max(W, H) * 0.5, an = ((mg.rang ?? -90) * Math.PI) / 180, st = 24;
       for (const dir of mg.both ? [1, -1] : [1]) for (let i = st; i >= 1; i--) { const k = i / st; blurred(A, sz * (0.15 + k * 0.35), 0.55 * (1 - k * 0.85), dir * Math.cos(an) * L * k, dir * Math.sin(an) * L * k); }
       blurred(A, sz * 0.6, 0.9); blurred(A, sz * 0.2, 0.7); break;
+    }
+    case "torch": {   // owner 2026-12-05 «как фонарик»: a cone of light out of every eye, widening and fading forward
+      const an = ((mg.rang ?? 0) * Math.PI) / 180, L = ((mg.rlen ?? 80) / 100) * Math.max(W, H) * 0.6, half = (Math.max(3, Math.min(70, mg.rw ?? 22)) * Math.PI) / 360;
+      const [R, r] = cv(5, W, H);
+      for (const b of blobs(m)) {
+        for (const dir of mg.both ? [0, Math.PI] : [0]) {
+          const a = an + dir, x0 = b.x, y0 = b.y, w0 = b.s * 0.35;
+          const ex = x0 + Math.cos(a) * L, ey = y0 + Math.sin(a) * L, wl = w0 + Math.tan(half) * L, nx = -Math.sin(a), ny = Math.cos(a);
+          const g = r.createLinearGradient(x0, y0, ex, ey); g.addColorStop(0, col); g.addColorStop(0.35, col + "aa"); g.addColorStop(1, col + "00");
+          r.fillStyle = g; r.beginPath();
+          r.moveTo(x0 + nx * w0, y0 + ny * w0); r.lineTo(ex + nx * wl, ey + ny * wl); r.lineTo(ex - nx * wl, ey - ny * wl); r.lineTo(x0 - nx * w0, y0 - ny * w0); r.closePath(); r.fill();
+        }
+      }
+      blurred(R, sz * 1.2, 0.55); blurred(R, sz * 0.3, 0.6);
+      solid = A; blurred(A, sz * 1.2, 0.5); blurred(A, sz * 0.35, 0.6); break;
     }
     case "eyes": {   // owner 2026-12-05 (Alight glowing-eye tutorial): the iris filled with flat colour, a white-hot core, a wide glow,
       // and optional straight rays («Лучи» 0-200 %) out of every eye

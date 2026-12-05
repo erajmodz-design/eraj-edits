@@ -152,8 +152,8 @@ export const maskPre = (i) => (i ? `mask${i}.` : "mask.");
 export const magicList = (item) => (item?.magic ? [item.magic, ...(item.magics || [])] : []);
 export const magicOf = (item, i) => (i === 0 ? item?.magic : item?.magics?.[i - 1]);
 export const magicPre = (i) => (i ? `mg${i}.` : "mg.");
-export const MG_KEYS = ["amt", "size", "fill", "tlen", "tgap", "rlen", "rang", "rn", "rpow"];
-const MG_DEF = { amt: 90, size: 14, fill: 60, tlen: 6, tgap: 3, rlen: 80, rang: -90, rn: 8, rpow: 0 };   // rlen/rang/rn = straight rays (Столб/Веер/Крест)   // tlen/tgap = Шлейф: copies and frames between them (owner 2026-12-05, runner reel)
+export const MG_KEYS = ["amt", "size", "fill", "tlen", "tgap", "rlen", "rang", "rn", "rpow", "rw"];
+const MG_DEF = { amt: 90, size: 14, fill: 60, tlen: 6, tgap: 3, rlen: 80, rang: -90, rn: 8, rpow: 0, rw: 24 };   // rlen/rang/rn = straight rays (Столб/Веер/Крест)   // tlen/tgap = Шлейф: copies and frames between them (owner 2026-12-05, runner reel)
 export function magicProp(prop) { const r = /^mg(\d*)\.(\w+)$/.exec(prop); return r ? [r[1] ? Number(r[1]) : 0, r[2]] : null; }
 /* Свой стиль текста: its numbers ride keys too */
 export const TS_KEYS = ["sw", "sh", "gl", "ed"];
