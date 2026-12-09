@@ -1,4 +1,6 @@
-previews/
+flashmuz.db
 *.db
 .env
 .venv/
+__pycache__/
+previews/
