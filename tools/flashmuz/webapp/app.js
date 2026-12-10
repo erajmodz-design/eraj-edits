@@ -610,6 +610,46 @@ $("#pnew").onsubmit = async (e) => {
   go.disabled = false;
 };
 function closeAdmin() { tab("profile", true); }
+
+/* ---------- bonuses: friends + quick tasks (all numbers come from the server) ---------- */
+let bnData = null;
+function bnTab(p) {
+  document.querySelectorAll("#bn-seg button").forEach((b) => b.classList.toggle("on", b.dataset.p === p));
+  const on = $(`#bn-seg button[data-p="${p}"]`), ink = $("#bn-seg .seg-ink"); ink.style.width = `${on.offsetWidth}px`; ink.style.transform = `translateX(${on.offsetLeft}px)`;
+  $("#bn-fr").classList.toggle("hidden", p !== "fr"); $("#bn-tk").classList.toggle("hidden", p !== "tk");
+}
+function bnRender(d) {
+  bnData = d;
+  $("#bn-came").textContent = d.came; $("#bn-days").textContent = d.days; $("#bn-link").value = d.link;
+  const next = d.tiers.find((t) => !t.got);
+  $("#bn-hint").textContent = next ? `Ещё ${Math.max(0, next.n - d.done)} — и получишь PRO на ${next.days} дн.` : "Все награды получены, ты легенда";
+  $("#bn-bar").style.width = `${Math.min(100, Math.round(d.done / d.tiers[d.tiers.length - 1].n * 100))}%`;
+  const box = $("#bn-tiers"); box.textContent = "";
+  d.tiers.forEach((t) => { const r = el("div", "bn-t" + (t.got ? " got" : "")); r.append(el("span", "n", t.got ? "✓" : t.n), el("span", "", `${t.n} ${t.n === 1 ? "друг" : t.n < 5 ? "друга" : "друзей"}`), el("span", "r", `PRO ${t.days} дн`)); box.append(r); });
+  const tk = $("#bn-tasks"); tk.textContent = "";
+  d.tasks.forEach((t) => {
+    const r = el("div", "bn-k"), info = el("div"), b = el("button", "", t.state === "done" ? "Готово" : t.state === "off" ? "Скоро" : "Забрать");
+    info.append(el("b", "", t.title), el("span", "", t.sub)); b.disabled = t.state !== "ready";
+    b.onclick = async () => {
+      haptic(); b.disabled = true;
+      try { const r2 = await api("/api/bonus/claim", { id: t.id }); toast(r2.text); bnRender(r2.state); refreshMe(); } catch (e) { toast("Ошибка, попробуй позже"); b.disabled = false; }
+    };
+    r.append(info, b); tk.append(r);
+  });
+}
+async function openBonus() {
+  haptic();
+  document.querySelectorAll(".screen").forEach((sc) => { sc.classList.remove("enter-r", "enter-l"); sc.classList.toggle("on", sc.id === "s-bonus"); });
+  $("#s-bonus").classList.add("enter-r"); window.scrollTo({ top: 0 });
+  requestAnimationFrame(() => bnTab("fr"));
+  try { bnRender(await api("/api/bonus")); } catch (e) { toast("Не загрузилось"); }
+}
+function closeBonus() { tab("profile", true); }
+$("#bonus-btn").onclick = openBonus; $("#bonus-back").onclick = closeBonus;
+$("#bn-seg").onclick = (e) => { const b = e.target.closest("button"); if (b) { haptic(); bnTab(b.dataset.p); } };
+$("#bn-copy").onclick = async () => { haptic(); try { await navigator.clipboard.writeText($("#bn-link").value); toast("Ссылка скопирована"); } catch (e) { $("#bn-link").select(); toast("Выдели и скопируй"); } };
+$("#bn-share").onclick = () => { haptic(); const l = $("#bn-link").value; const u = `https://t.me/share/url?url=${encodeURIComponent(l)}&text=${encodeURIComponent("Качай музыку и видео из TikTok без водяного знака 🎵")}`; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, "_blank"); };
+
 $("#owner-btn").onclick = openAdmin; $("#admin-back").onclick = closeAdmin;
 
 /* ---------- tabs ---------- */
@@ -645,7 +685,7 @@ $("#mini").onclick = openPlayer;
 
 /* ---------- the Telegram «<» button: shown only while something can be closed ---------- */
 function syncBack() {
-  const open = $("#psheet").classList.contains("open") || !$("#rec").classList.contains("hidden") || $("#player").classList.contains("open") || $("#s-admin").classList.contains("on");
+  const open = $("#psheet").classList.contains("open") || !$("#rec").classList.contains("hidden") || $("#player").classList.contains("open") || $("#s-admin").classList.contains("on") || $("#s-bonus").classList.contains("on");
   try { open ? tg?.BackButton?.show() : tg?.BackButton?.hide(); } catch (e) {}
 }
 new MutationObserver(syncBack).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] });
@@ -660,6 +700,7 @@ if (tg) {
     else if (!$("#rec").classList.contains("hidden")) closeRec();
     else if ($("#player").classList.contains("open")) closePlayer();
     else if ($("#s-admin").classList.contains("on")) closeAdmin();
+    else if ($("#s-bonus").classList.contains("on")) closeBonus();
     else tg.close();
     syncBack();
   });

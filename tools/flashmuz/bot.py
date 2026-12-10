@@ -51,6 +51,10 @@ CREATE INDEX IF NOT EXISTS ev_key ON events (key);
 CREATE TABLE IF NOT EXISTS searches (uid INTEGER, q TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS snipped (key TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS payments (charge TEXT PRIMARY KEY, uid INTEGER, stars INTEGER, plan TEXT, ts INTEGER);
+CREATE TABLE IF NOT EXISTS referrals (invitee INTEGER PRIMARY KEY, inviter INTEGER, ts INTEGER, done INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ref_inviter ON referrals (inviter);
+CREATE TABLE IF NOT EXISTS ref_tiers (uid INTEGER, tier INTEGER, ts INTEGER, PRIMARY KEY (uid, tier));
+CREATE TABLE IF NOT EXISTS bonus_log (uid INTEGER, kind TEXT, day TEXT, ts INTEGER, PRIMARY KEY (uid, kind, day));
 """)
 for col, sql in (("img", "ALTER TABLE tracks ADD COLUMN img TEXT DEFAULT ''"), ("vip_until", "ALTER TABLE users ADD COLUMN vip_until INTEGER DEFAULT 0"),
                  ("genre", "ALTER TABLE tracks ADD COLUMN genre TEXT DEFAULT ''")):
@@ -92,6 +96,7 @@ def count(uid: int, what: str, n: int = 1):   # what = "dl" | "rec" (n = seconds
     assert what in LIMITS
     DB.execute(f"UPDATE users SET {what}={what}+? WHERE id=?", (max(1, int(n)), uid))
     DB.execute(f"INSERT INTO stats (day, {what}) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET {what}={what}+1", (today(),)); DB.commit()
+    if what in ("dl", "vid"): ref_qualify(uid)   # a friend counts only after his first real download
 def allowed(uid: int, what: str) -> bool:
     u = user(uid)
     return u["vip"] or u[what] < LIMITS[what]()
@@ -230,6 +235,78 @@ def redeem(uid: int, code: str) -> tuple[bool, str]:
     DB.execute("UPDATE users SET vip_until=? WHERE id=?", (until, uid)); DB.commit()
     return True, f"PRO включён на {days} дн — до {time.strftime('%d.%m.%Y', time.localtime(until))}."
 
+# ---------- invite friends + quick bonuses (owner 2026-12-10) ----------
+# every decision is made HERE on the server; the mini app only shows it
+REF_TIERS = [(1, 3), (3, 7), (8, 15), (15, 30)]   # friends -> PRO days (each step once, days stack)
+CHANNEL = os.environ.get("FM_CHANNEL", "")        # e.g. @eraj_editz: subscribe = PRO 1 day (the bot must be an admin there to check)
+ADS_ON = os.environ.get("FM_ADS", "") == "1"      # rewarded ads: off until an ad network is connected
+BONUS_DAILY, BONUS_AD, AD_PER_DAY = 2, 5, 5
+BOTNAME = os.environ.get("FM_BOT_USERNAME", "FlashMuz_bot")
+def grant_days(uid: int, days: int):
+    u = user(uid)
+    until = int(max(time.time(), u["until"] or 0) + days * 86400)
+    DB.execute("UPDATE users SET vip_until=? WHERE id=?", (until, uid)); DB.commit()
+def grant_dl(uid: int, n: int):   # extra downloads for today: the counter goes below zero (it resets at midnight)
+    user(uid); DB.execute("UPDATE users SET dl=dl-? WHERE id=?", (n, uid)); DB.commit()
+def ref_register(invitee: int, raw: str):
+    if not raw.isdigit() or len(raw) > 15: return
+    inviter = int(raw)
+    if inviter == invitee or DB.execute("SELECT 1 FROM users WHERE id=?", (invitee,)).fetchone(): return   # old users cannot be invited
+    if not DB.execute("SELECT 1 FROM users WHERE id=?", (inviter,)).fetchone() or is_banned(inviter): return
+    DB.execute("INSERT OR IGNORE INTO referrals (invitee, inviter, ts) VALUES (?,?,?)", (invitee, inviter, int(time.time()))); DB.commit()
+def ref_stats(uid: int) -> tuple[int, int]:   # (people who came, people who really downloaded)
+    r = DB.execute("SELECT COUNT(*), COALESCE(SUM(done),0) FROM referrals WHERE inviter=?", (uid,)).fetchone()
+    return r[0], r[1]
+def ref_qualify(uid: int):
+    try:
+        r = DB.execute("SELECT inviter FROM referrals WHERE invitee=? AND done=0", (uid,)).fetchone()
+        if not r: return
+        DB.execute("UPDATE referrals SET done=1 WHERE invitee=?", (uid,)); DB.commit()
+        inviter = r[0]; done = ref_stats(inviter)[1]; got = 0
+        for need, days in REF_TIERS:
+            if done >= need and DB.execute("INSERT OR IGNORE INTO ref_tiers VALUES (?,?,?)", (inviter, need, int(time.time()))).rowcount:
+                grant_days(inviter, days); got += days
+        DB.commit()
+        text = f"🎁 Твой друг скачал первую песню. Друзей: {done}." + (f" PRO +{got} дн!" if got else "")
+        asyncio.get_running_loop().create_task(_tell(inviter, text))
+    except Exception as e: logging.warning("ref_qualify: %s", e)
+async def _tell(uid: int, text: str):
+    try: await bot.send_message(uid, text)
+    except Exception: pass
+def ref_link(uid: int) -> str: return f"https://t.me/{BOTNAME}?start=ref_{uid}"
+def bonus_state(uid: int) -> dict:
+    came, done = ref_stats(uid)
+    tiers = [{"n": n, "days": d, "got": bool(DB.execute("SELECT 1 FROM ref_tiers WHERE uid=? AND tier=?", (uid, n)).fetchone())} for n, d in REF_TIERS]
+    used = lambda kind, day: DB.execute("SELECT COUNT(*) FROM bonus_log WHERE uid=? AND kind=? AND day LIKE ?", (uid, kind, day + "%")).fetchone()[0]
+    tasks = [{"id": "daily", "title": "Ежедневный вход", "sub": f"+{BONUS_DAILY} скачивания в день", "state": "done" if used("daily", today()) else "ready"}]
+    if CHANNEL: tasks.append({"id": "channel", "title": "Подписка на канал", "sub": "PRO на 1 день", "state": "done" if used("channel", "once") else "ready"})
+    left = max(0, AD_PER_DAY - used("ad", today()))
+    tasks.append({"id": "ad", "title": "Посмотреть рекламу", "sub": f"+{BONUS_AD} скачиваний · осталось {left} сегодня" if ADS_ON else "скоро",
+                  "state": "off" if not ADS_ON else ("done" if not left else "ready")})
+    return {"link": ref_link(uid), "came": came, "done": done, "days": sum(d for (n, d), t in zip(REF_TIERS, tiers) if t["got"]),
+            "tiers": tiers, "tasks": tasks, "channel": CHANNEL}
+async def bonus_claim(uid: int, task: str) -> tuple[bool, str]:
+    if is_banned(uid): return False, "Недоступно"
+    st = {t["id"]: t for t in bonus_state(uid)["tasks"]}
+    if task not in st or st[task]["state"] != "ready": return False, "Сейчас недоступно"
+    if task == "daily":
+        if not DB.execute("INSERT OR IGNORE INTO bonus_log VALUES (?,?,?,?)", (uid, "daily", today(), int(time.time()))).rowcount: return False, "Уже получено"
+        DB.commit(); grant_dl(uid, BONUS_DAILY); return True, f"+{BONUS_DAILY} скачивания"
+    if task == "channel":
+        try: member = (await bot.get_chat_member(CHANNEL, uid)).status in ("member", "administrator", "creator")
+        except Exception as e: logging.warning("channel check: %s", e); return False, "Не смог проверить, попробуй позже"
+        if not member: return False, "Сначала подпишись на канал"
+        if not DB.execute("INSERT OR IGNORE INTO bonus_log VALUES (?,?,?,?)", (uid, "channel", "once", int(time.time()))).rowcount: return False, "Уже получено"
+        DB.commit(); grant_days(uid, 1); return True, "PRO на 1 день"
+    if task == "ad":   # TODO when an ad network (Adsgram / Monetag) is connected: verify its server callback here, not the page's word
+        return False, "Скоро"
+    return False, "Нет такого задания"
+@dp.message(Command("invite"))
+async def invite_cmd(m: Message):
+    st = bonus_state(m.from_user.id)
+    await m.answer("🎁 <b>Зови друзей — получай PRO</b>\n1 друг — 3 дня, 3 друга — 7 дней, 8 друзей — 15 дней, 15 друзей — 30 дней.\n"
+                   f"Друг считается, когда скачает первую песню.\n\nТвоя ссылка:\n{esc(st['link'])}\n\nДрузей: {st['done']}", parse_mode="HTML")
+
 PROMO_ASK = "🎟 Напиши промокод ответом на это сообщение"
 @dp.message(Command("promo"))
 async def promo_cmd(m: Message, command: CommandObject):
@@ -253,6 +330,8 @@ HELP = ("🎵 <b>FlashMuz</b>\n\n"
 
 @dp.message(CommandStart())
 async def start(m: Message, command: CommandObject):
+    arg = (command.args or "")
+    if arg.lower().startswith("ref_"): ref_register(m.from_user.id, arg[4:])   # must run BEFORE user(): only brand-new people can be invited
     user(m.from_user.id); DB.execute("UPDATE users SET kb=? WHERE id=?", (KB_VER, m.from_user.id)); DB.commit()
     await m.answer(HELP, parse_mode="HTML", reply_markup=main_kb())
     if (command.args or "").lower().startswith("promo_"):   # t.me/<bot>?start=promo_CODE from a channel post: one tap

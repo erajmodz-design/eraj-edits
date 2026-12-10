@@ -28,7 +28,7 @@ def check_init(init: str) -> dict | None:
         return None
 
 # per person per minute (owner 2026-12-03): heavy calls cost the server real work (YouTube, Shazam, ffmpeg)
-HEAVY = {"/api/search": 20, "/api/recognize": 6, "/api/send": 15, "/api/more": 20, "/api/foryou": 10, "/api/promo": 10}
+HEAVY = {"/api/search": 20, "/api/recognize": 6, "/api/send": 15, "/api/more": 20, "/api/foryou": 10, "/api/promo": 10, "/api/bonus/claim": 10, "/api/bonus": 30}
 def who(req) -> dict:
     ip = req.headers.get("X-Forwarded-For", req.remote or "").split(",")[0].strip()
     if not B.rate_ok(("ip", ip), 600): raise web.HTTPTooManyRequests(text="slow down")   # whole page from one address
@@ -179,10 +179,19 @@ async def me(req):
     n = lambda sql: B.DB.execute(sql, (u["id"],)).fetchone()[0]
     return web.json_response({
         "name": (u.get("first_name") or "")[:40], "pro": st["vip"], "until": st["until"], "paid_before": st["paid_before"],
-        "dl": st["dl"], "rec": st["rec"], "vid": st["vid"], "free_dl": B.FREE_DL, "free_rec": B.FREE_REC, "free_vid": B.FREE_VID,
+        "dl": max(0, st["dl"]), "rec": st["rec"], "vid": st["vid"], "free_dl": B.FREE_DL + max(0, -st["dl"]), "free_rec": B.FREE_REC, "free_vid": B.FREE_VID,
         "favs": n("SELECT COUNT(*) FROM favs WHERE uid=?"), "artists": n("SELECT COUNT(*) FROM follows WHERE uid=?"),
         "prices": B.PRICES, "owner": st["owner"], "as_free": st["as_free"], "stats": my_stats(u["id"]),
         "now": {p: B.price_for(u["id"], p) for p in B.PRICES}, "disc": B.discount(u["id"])})
+
+async def bonus(req):
+    u = who(req); return web.json_response(B.bonus_state(u["id"]))
+async def bonus_claim(req):
+    u = who(req)
+    try: task = str((await req.json()).get("id", ""))[:20]
+    except Exception: raise web.HTTPBadRequest()
+    ok, text = await B.bonus_claim(u["id"], task)
+    return web.json_response({"ok": ok, "text": text, "state": B.bonus_state(u["id"])})
 
 async def owner_mode(req):
     """The owner switches himself between PRO and Free to see the app as people see it."""
@@ -479,11 +488,11 @@ async def start(bot_module, port: int):
     app.router.add_static("/app/", os.path.join(HERE, "webapp"))
     for path, fn in (("/api/home", home), ("/api/search", search), ("/api/preview/{key}", preview), ("/api/me", me),
                      ("/api/library", library), ("/api/foryou", foryou), ("/api/admin", admin), ("/api/admin/people", admin_people), ("/api/shz", shz_preview),
-                     ("/api/admin/promos", admin_promos), ("/api/more", more), ("/api/admin/bstatus", admin_bstatus), ("/api/news", news)):
+                     ("/api/admin/promos", admin_promos), ("/api/more", more), ("/api/admin/bstatus", admin_bstatus), ("/api/news", news), ("/api/bonus", bonus)):
         app.router.add_get(path, fn)
     for path, fn in (("/api/played", played), ("/api/send", send), ("/api/fav", fav), ("/api/pro", pro), ("/api/recognize", recognize), ("/api/admin/action", admin_action),
                      ("/api/promo", promo), ("/api/admin/promo", admin_promo), ("/api/owner/mode", owner_mode),
-                     ("/api/admin/media", admin_media), ("/api/admin/broadcast", admin_broadcast), ("/api/admin/news_off", admin_news_off)):
+                     ("/api/admin/media", admin_media), ("/api/admin/broadcast", admin_broadcast), ("/api/admin/news_off", admin_news_off), ("/api/bonus/claim", bonus_claim)):
         app.router.add_post(path, fn)
     runner = web.AppRunner(app); await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", port).start()   # only Caddy (on the same server) talks to it
