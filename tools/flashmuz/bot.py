@@ -343,6 +343,8 @@ for sql in ("ALTER TABLE users ADD COLUMN vid INTEGER DEFAULT 0", "ALTER TABLE s
     except sqlite3.OperationalError: pass
 try: DB.execute("ALTER TABLE files ADD COLUMN secs INTEGER DEFAULT 0")
 except sqlite3.OperationalError: pass
+try: DB.execute("ALTER TABLE follows ADD COLUMN notify INTEGER DEFAULT 1")   # the bell in «Мои авторы»
+except sqlite3.OperationalError: pass
 for col in ("kb INTEGER DEFAULT 0", "banned INTEGER DEFAULT 0", "name TEXT DEFAULT ''", "uname TEXT DEFAULT ''", "seen INTEGER DEFAULT 0"):
     try: DB.execute(f"ALTER TABLE users ADD COLUMN {col}")
     except sqlite3.OperationalError: pass
@@ -735,7 +737,7 @@ async def follow(c: CallbackQuery):
     t = track(c.data[4:])
     a = (t.artist or "").strip() if t else ""
     if not a: return await c.answer("У этого трека не указан автор", show_alert=True)
-    DB.execute("INSERT OR IGNORE INTO follows VALUES (?,?)", (c.from_user.id, a)); DB.commit()
+    DB.execute("INSERT OR IGNORE INTO follows (uid, artist) VALUES (?,?)", (c.from_user.id, a)); DB.commit()
     await c.answer(f"🎤 Слежу за «{a[:40]}». Напишу, когда выйдет новое.", show_alert=True)
 
 @dp.callback_query(F.data.startswith("art:"))
@@ -965,7 +967,7 @@ async def watch_artists():
             for t in fresh: DB.execute("INSERT OR IGNORE INTO seen VALUES (?,?)", (a, t.key))
             DB.commit()
             if first or not fresh: continue
-            for (uid,) in DB.execute("SELECT uid FROM follows WHERE artist=?", (a,)).fetchall():
+            for (uid,) in DB.execute("SELECT uid FROM follows WHERE artist=? AND notify=1", (a,)).fetchall():
                 try: await bot.send_message(uid, f"🔔 Новое у <b>{esc(a)}</b>", parse_mode="HTML", reply_markup=kb(fresh[:3]))
                 except Exception: pass
                 await asyncio.sleep(0.05)   # Telegram allows ~30 messages a second

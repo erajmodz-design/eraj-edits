@@ -186,7 +186,7 @@ function fillPlayer() {
   const chips = $("#pl-chips"); chips.textContent = "";
   [cur.dur ? fmt(cur.dur) : "", { audius: "Audius", jamendo: "Jamendo", sc: "SoundCloud", yt: "YouTube" }[cur.src] || ""].filter(Boolean)
     .forEach((x) => { const s = document.createElement("span"); s.textContent = x; chips.append(s); });
-  $("#pl-star").classList.toggle("on", favSet.has(cur.key));
+  $("#pl-star").classList.toggle("on", favSet.has(cur.key)); syncFollowBtn();
 }
 const backdrop = document.createElement("div"); backdrop.className = "backdrop"; document.body.append(backdrop);
 backdrop.onclick = () => closePlayer();
@@ -284,6 +284,49 @@ async function openRecent() {
   rowsInto($("#recent-list"), lib.recent, "Здесь появятся треки, которые ты скачал");
 }
 function closeRecent() { tab("profile", true); }
+
+/* ---------- authors: follow from the player + «Мои авторы» (the server keeps the list) ---------- */
+let followed = new Map();   // name -> notify
+const AVA = ["#0ea5e9", "#16a34a", "#7c3aed", "#db2777", "#ea580c", "#0891b2"];
+const avaColor = (n) => AVA[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % AVA.length];
+function setFollowed(list) { followed = new Map(list.map((a) => [a.name, a.notify])); syncFollowBtn(); if ($("#s-authors").classList.contains("on")) renderAuthors(); }
+async function loadArtists() { try { setFollowed((await api("/api/artists")).artists); } catch (e) {} }
+async function artistAct(name, act) { try { const r = await api("/api/artist", { name, act }); if (r.artists) { setFollowed(r.artists); refreshMe(); } else if (r.text) toast(r.text); } catch (e) { toast("Ошибка, попробуй позже"); } }
+function syncFollowBtn() {
+  const b = $("#pl-follow"), a = (cur?.artist || "").trim();
+  if (!a || cur?.src === "shazam") return b.classList.add("hidden");
+  b.classList.remove("hidden"); const on = followed.has(a);
+  b.classList.toggle("on", on); b.textContent = on ? "✓ Вы следите за автором" : "＋ Следить за автором";
+}
+$("#pl-follow").onclick = async () => {
+  const a = (cur?.artist || "").trim(); if (!a) return; haptic();
+  const was = followed.has(a); await artistAct(a, was ? "unfollow" : "follow");
+  toast(was ? "Больше не слежу" : "Слежу — напишу, когда выйдет новое");
+};
+const BELL = '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/></svg>';
+const BELL_OFF = '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 1.5-4M18 13v3l1.5 2h-15L6 16M10 21h4M3 3l18 18"/></svg>';
+const XI = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+function renderAuthors() {
+  const box = $("#au-list"); box.textContent = "";
+  $("#au-empty").classList.toggle("hidden", followed.size > 0); $("#au-note").classList.toggle("hidden", followed.size === 0); box.classList.toggle("hidden", followed.size === 0);
+  followed.forEach((notify, name) => {
+    const r = el("div", "au"), ava = el("div", "au-ava", [...name][0].toUpperCase()), info = el("div", "au-in"), bell = el("button", "ib bell" + (notify ? " on" : "")), x = el("button", "ib");
+    ava.style.background = avaColor(name); info.append(el("b", "", name), el("span", notify ? "on" : "", notify ? "Уведомления включены" : "Без уведомлений"));
+    bell.innerHTML = notify ? BELL : BELL_OFF; bell.setAttribute("aria-label", "Уведомления"); x.innerHTML = XI; x.setAttribute("aria-label", "Отписаться");
+    info.onclick = ava.onclick = () => { haptic(); tab("home", true); $("#q").value = name; $("#search-form").requestSubmit(); };
+    bell.onclick = () => { haptic(); artistAct(name, "notify"); };
+    x.onclick = () => { haptic(); artistAct(name, "unfollow"); };
+    r.append(ava, info, bell, x); box.append(r);
+  });
+}
+function openAuthors() {
+  haptic();
+  document.querySelectorAll(".screen").forEach((sc) => { sc.classList.remove("enter-r", "enter-l"); sc.classList.toggle("on", sc.id === "s-authors"); });
+  $("#s-authors").classList.add("enter-r"); window.scrollTo({ top: 0 }); renderAuthors(); loadArtists();
+}
+function closeAuthors() { tab("profile", true); }
+$("#authors-btn").onclick = openAuthors; $("#authors-back").onclick = closeAuthors;
+
 $("#recent-btn").onclick = openRecent; $("#recent-back").onclick = closeRecent;
 $("#pl-star").onclick = async () => {
   if (!cur || cur.src === "shazam") return; haptic();
@@ -694,7 +737,7 @@ $("#mini").onclick = openPlayer;
 
 /* ---------- the Telegram «<» button: shown only while something can be closed ---------- */
 function syncBack() {
-  const open = $("#psheet").classList.contains("open") || !$("#rec").classList.contains("hidden") || $("#player").classList.contains("open") || $("#s-admin").classList.contains("on") || $("#s-bonus").classList.contains("on") || $("#s-recent").classList.contains("on");
+  const open = $("#psheet").classList.contains("open") || !$("#rec").classList.contains("hidden") || $("#player").classList.contains("open") || $("#s-admin").classList.contains("on") || $("#s-bonus").classList.contains("on") || $("#s-recent").classList.contains("on") || $("#s-authors").classList.contains("on");
   try { open ? tg?.BackButton?.show() : tg?.BackButton?.hide(); } catch (e) {}
 }
 new MutationObserver(syncBack).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] });
@@ -711,6 +754,7 @@ if (tg) {
     else if ($("#s-admin").classList.contains("on")) closeAdmin();
     else if ($("#s-bonus").classList.contains("on")) closeBonus();
     else if ($("#s-recent").classList.contains("on")) closeRecent();
+    else if ($("#s-authors").classList.contains("on")) closeAuthors();
     else tg.close();
     syncBack();
   });
@@ -823,7 +867,7 @@ async function loadNews() {
   $("#news-x").onclick = () => { haptic(); try { localStorage.setItem("fm-news-x", String(n.id)); } catch (e) {}
     $("#news").classList.add("out"); setTimeout(() => $("#news").classList.add("hidden"), 200); };
 }
-loadHome(); refreshMe(); loadLib(); loadNews();
+loadHome(); refreshMe(); loadLib(); loadNews(); loadArtists();
 requestAnimationFrame(() => { movePill(); moveInk(); });
 document.fonts?.ready.then(() => { movePill(); moveInk(); });
 addEventListener("resize", () => { movePill(); moveInk(); });
