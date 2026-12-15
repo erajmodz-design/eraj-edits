@@ -292,11 +292,12 @@ const avaColor = (n) => AVA[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % AV
 function setFollowed(list) { followed = new Map(list.map((a) => [a.name, a.notify])); syncFollowBtn(); if ($("#s-authors").classList.contains("on")) renderAuthors(); }
 async function loadArtists() { try { setFollowed((await api("/api/artists")).artists); } catch (e) {} }
 async function artistAct(name, act) { try { const r = await api("/api/artist", { name, act }); if (r.artists) { setFollowed(r.artists); refreshMe(); } else if (r.text) toast(r.text); } catch (e) { toast("Ошибка, попробуй позже"); } }
+const FOL_ICON = '<svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg>', FOL_ON = '<svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 14 0M16 11.5l2 2 4-4"/></svg>';
 function syncFollowBtn() {
   const b = $("#pl-follow"), a = (cur?.artist || "").trim();
   if (!a || cur?.src === "shazam") return b.classList.add("hidden");
   b.classList.remove("hidden"); const on = followed.has(a);
-  b.classList.toggle("on", on); b.textContent = on ? "✓ Вы следите за автором" : "＋ Следить за автором";
+  b.classList.toggle("on", on); b.innerHTML = on ? FOL_ON : FOL_ICON;
 }
 $("#pl-follow").onclick = async () => {
   const a = (cur?.artist || "").trim(); if (!a) return; haptic();
