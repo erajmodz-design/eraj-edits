@@ -328,7 +328,7 @@ async function refreshMe() {
   $("#pf-artists").textContent = me.artists; $("#pf-recent").textContent = me.recent;
   $("#ms-plays").textContent = me.stats.plays; $("#ms-dls").textContent = me.stats.dls;
   $("#ms-fav").textContent = [me.stats.artist && `Любимый исполнитель: ${me.stats.artist}`, me.stats.genre && `жанр: ${me.stats.genre}`].filter(Boolean).join(" · ");
-  $("#owner-btn").classList.toggle("hidden", !me.owner);
+  $("#owner-btn").classList.toggle("hidden", !me.owner || me.as_free);   // in «Смотреть как Free» the owner sees exactly what people see
   $("#lim-n").textContent = `${me.dl}/${me.free_dl}`;
   $("#lim-t").textContent = `Ты скачал ${me.free_dl} треков. Хочешь дальше без паузы?`;
   priceBtn($("#lim-buy"), first ? "Продолжить с PRO · " : "PRO на месяц · ", first ? "first" : "month");

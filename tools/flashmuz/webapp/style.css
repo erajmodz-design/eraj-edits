@@ -8,7 +8,7 @@ body{min-height:100vh}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;transition:transform .16s var(--ease),opacity .2s,background-color .2s}
 button:active{transform:scale(.95)}
 .hidden{display:none!important}
-.glow{position:fixed;inset:-140px -60px auto;height:380px;pointer-events:none;background:radial-gradient(300px 200px at 30% 60%,#38bdf81c,transparent),radial-gradient(260px 200px at 85% 50%,#22c55e16,transparent)}
+.glow{position:fixed;inset:-140px -60px auto;height:560px;pointer-events:none;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);background:radial-gradient(300px 200px at 30% 60%,#38bdf81c,transparent),radial-gradient(260px 200px at 85% 50%,#22c55e16,transparent)}
 main{position:relative}
 .screen{display:none;padding-bottom:calc(190px + var(--safe))}
 .screen.on{display:block}
@@ -347,3 +347,14 @@ s.old{opacity:.55;margin-right:2px;text-decoration-thickness:2px}
 .bn-k div{flex:1;min-width:0}.bn-k b{display:block;font:600 14.5px U}.bn-k span{font-size:12.5px;color:var(--mut)}
 .bn-k button{height:34px;padding:0 14px;border-radius:10px;background:var(--green);color:#03140a;font:700 12.5px U}
 .bn-k button:disabled{background:#ffffff12;color:var(--mut)}
+
+/* authors (2026-12-15) */
+.au-note{margin:0 20px 12px;font-size:13px;color:var(--mut);text-wrap:balance}
+.au-list{margin:0 20px;border-radius:18px;background:var(--s1);border:1px solid var(--line);overflow:hidden}
+.au{display:flex;align-items:center;gap:12px;padding:11px 12px;border-top:1px solid var(--line)}.au:first-child{border-top:0}
+.au-ava{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font:700 17px U;color:#fff;flex:none}
+.au-in{flex:1;min-width:0}.au-in b{display:block;font:600 14.5px U;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.au-in span{font-size:12.5px;color:var(--mut)}
+.au-in span.on{color:var(--sky)}
+.au button.ib{width:38px;height:38px;border-radius:50%;background:#ffffff0d;display:grid;place-items:center;flex:none}
+.au button.ib svg{width:19px;height:19px;fill:none;stroke:var(--mut);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.au button.ib.bell.on{background:#38bdf822}.au button.ib.bell.on svg{stroke:var(--sky)}
