@@ -359,3 +359,5 @@ s.old{opacity:.55;margin-right:2px;text-decoration-thickness:2px}
 .au button.ib svg{width:19px;height:19px;fill:none;stroke:var(--mut);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .au button.ib.bell.on{background:#38bdf822}.au button.ib.bell.on svg{stroke:var(--sky)}
 .star.fol{margin-right:8px}.star.fol svg{stroke:var(--sky);fill:none}.star.fol.on{background:#38bdf822;border-color:#38bdf855}
+.stg{animation:stg .5s var(--ease) both}@keyframes stg{from{opacity:0;transform:translateY(16px)}}
+.loading>*{opacity:0}

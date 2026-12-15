@@ -245,6 +245,17 @@ async function showChip(name) {
 }
 $("#chips").onclick = (e) => { const b = e.target.closest("button"); if (b) { haptic(); showChip(b.dataset.list); } };
 
+/* ---------- sub-screens (Бонусы / Недавние / Мои авторы): slide in, then the content rises in one after another ---------- */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function stagger(box, from = 0) {   // every direct child fades up with a small step
+  [...box.children].forEach((c, i) => { c.classList.remove("stg"); void c.offsetWidth; c.style.animationDelay = `${(from + i) * 55}ms`; c.classList.add("stg"); });
+}
+function openSub(id) {
+  haptic();
+  document.querySelectorAll(".screen").forEach((sc) => { sc.classList.remove("enter-r", "enter-l"); sc.classList.toggle("on", sc.id === id); });
+  const scr = $(`#${id}`); window.scrollTo({ top: 0, behavior: "instant" }); void scr.offsetWidth; scr.classList.add("enter-r");
+  return scr;
+}
 /* ---------- search ---------- */
 let lastQ = "";
 $("#search-form").onsubmit = async (e) => {
@@ -276,20 +287,18 @@ async function showFavs() {
   rowsInto($("#fav-list"), lib.favs, "Нажми ☆ в плеере — трек появится здесь");
 }
 async function openRecent() {
-  haptic();
-  document.querySelectorAll(".screen").forEach((sc) => { sc.classList.remove("enter-r", "enter-l"); sc.classList.toggle("on", sc.id === "s-recent"); });
-  $("#s-recent").classList.add("enter-r"); window.scrollTo({ top: 0 });
+  openSub("s-recent");
   skeleton($("#recent-list"), 3);
-  const lib = await loadLib();
+  const [lib] = await Promise.all([loadLib(), sleep(300)]);   // the rows come after the slide ends
   rowsInto($("#recent-list"), lib.recent, "Здесь появятся треки, которые ты скачал");
 }
 function closeRecent() { tab("profile", true); }
 
 /* ---------- authors: follow from the player + «Мои авторы» (the server keeps the list) ---------- */
-let followed = new Map();   // name -> notify
+let followed = new Map(), authorsOpening = false;   // name -> notify
 const AVA = ["#0ea5e9", "#16a34a", "#7c3aed", "#db2777", "#ea580c", "#0891b2"];
 const avaColor = (n) => AVA[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % AVA.length];
-function setFollowed(list) { followed = new Map(list.map((a) => [a.name, a.notify])); syncFollowBtn(); if ($("#s-authors").classList.contains("on")) renderAuthors(); }
+function setFollowed(list) { followed = new Map(list.map((a) => [a.name, a.notify])); syncFollowBtn(); if (!authorsOpening && $("#s-authors").classList.contains("on")) renderAuthors(); }
 async function loadArtists() { try { setFollowed((await api("/api/artists")).artists); } catch (e) {} }
 async function artistAct(name, act) { try { const r = await api("/api/artist", { name, act }); if (r.artists) { setFollowed(r.artists); refreshMe(); } else if (r.text) toast(r.text); } catch (e) { toast("Ошибка, попробуй позже"); } }
 const FOL_ICON = '<svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg>', FOL_ON = '<svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 14 0M16 11.5l2 2 4-4"/></svg>';
@@ -320,10 +329,10 @@ function renderAuthors() {
     r.append(ava, info, bell, x); box.append(r);
   });
 }
-function openAuthors() {
-  haptic();
-  document.querySelectorAll(".screen").forEach((sc) => { sc.classList.remove("enter-r", "enter-l"); sc.classList.toggle("on", sc.id === "s-authors"); });
-  $("#s-authors").classList.add("enter-r"); window.scrollTo({ top: 0 }); renderAuthors(); loadArtists();
+async function openAuthors() {
+  authorsOpening = true; openSub("s-authors"); $("#au-list").classList.add("hidden"); $("#au-empty").classList.add("hidden");
+  await Promise.all([loadArtists(), sleep(260)]);
+  authorsOpening = false; renderAuthors(); stagger($("#au-list"));
 }
 function closeAuthors() { tab("profile", true); }
 $("#authors-btn").onclick = openAuthors; $("#authors-back").onclick = closeAuthors;
@@ -691,11 +700,10 @@ function bnRender(d) {
   });
 }
 async function openBonus() {
-  haptic();
-  document.querySelectorAll(".screen").forEach((sc) => { sc.classList.remove("enter-r", "enter-l"); sc.classList.toggle("on", sc.id === "s-bonus"); });
-  $("#s-bonus").classList.add("enter-r"); window.scrollTo({ top: 0 });
-  requestAnimationFrame(() => bnTab("fr"));
-  try { bnRender(await api("/api/bonus")); } catch (e) { toast("Не загрузилось"); }
+  openSub("s-bonus"); bnTab("fr");
+  $("#bn-fr").classList.add("loading");
+  let d; try { [d] = await Promise.all([api("/api/bonus"), sleep(300)]); } catch (e) { return toast("Не загрузилось"); }
+  bnRender(d); $("#bn-fr").classList.remove("loading"); stagger($("#bn-fr")); stagger($("#bn-tasks"), 1);
 }
 function closeBonus() { tab("profile", true); }
 $("#bonus-btn").onclick = openBonus; $("#bonus-back").onclick = closeBonus;
