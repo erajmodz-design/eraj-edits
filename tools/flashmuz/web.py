@@ -197,7 +197,8 @@ async def artist_act(req):
     uid = u["id"]
     if act == "follow":
         n = B.DB.execute("SELECT COUNT(*) FROM follows WHERE uid=?", (uid,)).fetchone()[0]
-        if n >= 100: return web.json_response({"ok": False, "text": "Максимум 100 авторов"})
+        cap = 100 if B.user(uid)["vip"] else 10   # Free 10, PRO 100 (owner 2026-12-15)
+        if n >= cap: return web.json_response({"ok": False, "text": f"Максимум {cap} авторов" + ("" if cap == 100 else " — в PRO до 100")})
         B.DB.execute("INSERT OR IGNORE INTO follows (uid, artist) VALUES (?,?)", (uid, name))
     elif act == "unfollow": B.DB.execute("DELETE FROM follows WHERE uid=? AND artist=?", (uid, name))
     else: B.DB.execute("UPDATE follows SET notify=1-COALESCE(notify,1) WHERE uid=? AND artist=?", (uid, name))
