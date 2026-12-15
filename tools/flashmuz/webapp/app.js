@@ -877,6 +877,7 @@ async function loadNews() {
     $("#news").classList.add("out"); setTimeout(() => $("#news").classList.add("hidden"), 200); };
 }
 loadHome(); refreshMe(); loadLib(); loadNews(); loadArtists();
+if (location.hash === "#bonus") setTimeout(openBonus, 400);   // opened from the «Открыть бонусы» button
 requestAnimationFrame(() => { movePill(); moveInk(); });
 document.fonts?.ready.then(() => { movePill(); moveInk(); });
 addEventListener("resize", () => { movePill(); moveInk(); });

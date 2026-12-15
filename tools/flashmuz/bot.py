@@ -334,6 +334,9 @@ async def start(m: Message, command: CommandObject):
     if arg.lower().startswith("ref_"): ref_register(m.from_user.id, arg[4:])   # must run BEFORE user(): only brand-new people can be invited
     user(m.from_user.id); DB.execute("UPDATE users SET kb=? WHERE id=?", (KB_VER, m.from_user.id)); DB.commit()
     await m.answer(HELP, parse_mode="HTML", reply_markup=main_kb())
+    if arg.lower() == "bonus" and WEBAPP_URL:   # t.me/FlashMuz_bot?start=bonus from a broadcast button: one tap to the bonuses
+        await m.answer("🎁 <b>Бонусы</b>\nЗови друзей и получай PRO. Нажми, чтобы открыть.", parse_mode="HTML",
+                       reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text="🎁 Открыть бонусы", web_app=WebAppInfo(url=WEBAPP_URL.rstrip("/") + "/#bonus"))]]))
     if (command.args or "").lower().startswith("promo_"):   # t.me/<bot>?start=promo_CODE from a channel post: one tap
         ok, text = redeem(m.from_user.id, command.args[6:])
         await m.answer(("👑 " if ok else "❌ ") + text)
