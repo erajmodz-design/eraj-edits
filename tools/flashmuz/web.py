@@ -180,7 +180,7 @@ async def me(req):
     return web.json_response({
         "name": (u.get("first_name") or "")[:40], "pro": st["vip"], "until": st["until"], "paid_before": st["paid_before"],
         "dl": max(0, st["dl"]), "rec": st["rec"], "vid": st["vid"], "free_dl": B.FREE_DL + max(0, -st["dl"]), "free_rec": B.FREE_REC, "free_vid": B.FREE_VID,
-        "favs": n("SELECT COUNT(*) FROM favs WHERE uid=?"), "artists": n("SELECT COUNT(*) FROM follows WHERE uid=?"),
+        "favs": n("SELECT COUNT(*) FROM favs WHERE uid=?"), "recent": n("SELECT COUNT(*) FROM recent WHERE uid=?"), "artists": n("SELECT COUNT(*) FROM follows WHERE uid=?"),
         "prices": B.PRICES, "owner": st["owner"], "as_free": st["as_free"], "stats": my_stats(u["id"]),
         "now": {p: B.price_for(u["id"], p) for p in B.PRICES}, "disc": B.discount(u["id"])})
 

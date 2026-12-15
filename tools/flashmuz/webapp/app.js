@@ -274,8 +274,17 @@ async function showFavs() {
   skeleton($("#fav-list"), 3);
   const lib = await loadLib();
   rowsInto($("#fav-list"), lib.favs, "Нажми ☆ в плеере — трек появится здесь");
+}
+async function openRecent() {
+  haptic();
+  document.querySelectorAll(".screen").forEach((sc) => { sc.classList.remove("enter-r", "enter-l"); sc.classList.toggle("on", sc.id === "s-recent"); });
+  $("#s-recent").classList.add("enter-r"); window.scrollTo({ top: 0 });
+  skeleton($("#recent-list"), 3);
+  const lib = await loadLib();
   rowsInto($("#recent-list"), lib.recent, "Здесь появятся треки, которые ты скачал");
 }
+function closeRecent() { tab("profile", true); }
+$("#recent-btn").onclick = openRecent; $("#recent-back").onclick = closeRecent;
 $("#pl-star").onclick = async () => {
   if (!cur || cur.src === "shazam") return; haptic();
   try { const r = await api("/api/fav", { key: cur.key }); r.fav ? favSet.add(cur.key) : favSet.delete(cur.key); fillPlayer(); const st = $("#pl-star"); st.classList.remove("pop"); void st.offsetWidth; st.classList.add("pop"); toast(r.fav ? "Добавлено в избранное" : "Убрано из избранного"); }
@@ -316,7 +325,7 @@ async function refreshMe() {
   $("#buy-main").dataset.plan = first && !me.pro ? "first" : "month";
   priceBtn($("#buy-year"), "Год сразу · ", "year");
   $("#buy-sub").textContent = first ? `Дальше ${me.prices.month} ⭐ в месяц · без автосписаний` : "Без автосписаний";
-  $("#pf-artists").textContent = me.artists; $("#pf-favs").textContent = me.favs;
+  $("#pf-artists").textContent = me.artists; $("#pf-recent").textContent = me.recent;
   $("#ms-plays").textContent = me.stats.plays; $("#ms-dls").textContent = me.stats.dls;
   $("#ms-fav").textContent = [me.stats.artist && `Любимый исполнитель: ${me.stats.artist}`, me.stats.genre && `жанр: ${me.stats.genre}`].filter(Boolean).join(" · ");
   $("#owner-btn").classList.toggle("hidden", !me.owner);
@@ -685,7 +694,7 @@ $("#mini").onclick = openPlayer;
 
 /* ---------- the Telegram «<» button: shown only while something can be closed ---------- */
 function syncBack() {
-  const open = $("#psheet").classList.contains("open") || !$("#rec").classList.contains("hidden") || $("#player").classList.contains("open") || $("#s-admin").classList.contains("on") || $("#s-bonus").classList.contains("on");
+  const open = $("#psheet").classList.contains("open") || !$("#rec").classList.contains("hidden") || $("#player").classList.contains("open") || $("#s-admin").classList.contains("on") || $("#s-bonus").classList.contains("on") || $("#s-recent").classList.contains("on");
   try { open ? tg?.BackButton?.show() : tg?.BackButton?.hide(); } catch (e) {}
 }
 new MutationObserver(syncBack).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] });
@@ -701,6 +710,7 @@ if (tg) {
     else if ($("#player").classList.contains("open")) closePlayer();
     else if ($("#s-admin").classList.contains("on")) closeAdmin();
     else if ($("#s-bonus").classList.contains("on")) closeBonus();
+    else if ($("#s-recent").classList.contains("on")) closeRecent();
     else tg.close();
     syncBack();
   });
