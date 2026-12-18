@@ -30,7 +30,7 @@ export function bopEnv(t, beats, every = 1) {
  * bop.zones = [{ sh: oval|rect|star|heart|pen|ai, b: [x0,y0,x1,y1] (parts of the picture), pts: [[u,v]..] (pen),
  *   m: "data:image/png..." (ai mask, whole frame), px, py (neck = the point it turns around) }].
  * Old projects (x, y, r only) get one oval above the neck. Each zone is one GL pass with its own soft mask. */
-export const BOP_SHAPES = [["oval", "Овал"], ["rect", "Квадрат"], ["star", "Звезда"], ["heart", "Сердце"], ["pen", "Перо"], ["ai", "ИИ"]];
+export const BOP_SHAPES = [["oval", "Овал"], ["rect", "Квадрат"], ["star", "Звезда"], ["heart", "Сердце"], ["pen", "Перо"]];
 export function bopZones(bop, ar = 1) {
   if (bop.zones?.length) return bop.zones;
   const r = bop.r ?? 0.16, x = bop.x ?? 0.5, y = bop.y ?? 0.42, rx = r / ar;

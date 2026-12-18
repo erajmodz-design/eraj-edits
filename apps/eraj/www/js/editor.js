@@ -39,7 +39,7 @@ function bfxScratch(c) {
 }
 const mbOpts = (l) => ({ max: l.mblur.max ?? 8, detail: l.mblur.detail ?? 50, smooth: l.mblur.smooth ?? 2, protect: l.mblur.protect, thr: l.mblur.thr, rgb: l.mblur.rgb, edge: l.mblur.edge });
 const mbShow = { id: null, arrows: false, brush: false, hold: false };
-import { runCut, deleteCut, freeCutEngine, setCutRedraw, cutThumb, runTap, tapPrepare, tapMask, tapMaskMulti, tapForget, freeSam } from "./segment.js";
+import { AI_ENABLED, runCut, deleteCut, freeCutEngine, setCutRedraw, cutThumb, runTap, tapPrepare, tapMask, tapMaskMulti, tapForget, freeSam } from "./segment.js";   // AI_ENABLED = false: ИИ отложен (docs/eframe/ii-potom/README.md)
 import { MAGIC_TYPES, MAGIC_COLORS, MAGIC_APPEAR, MAGIC_PRESETS, SYM_MODES, magicDefaults, magicZoneBox } from "./magic.js";
 import { cicon, TOOL_SEC } from "./cicons.js";
 import { efxIconTile } from "./efxicons.js";
@@ -1344,7 +1344,7 @@ function updateSelBar() {
   } else if (layer.type === "audio") {
     $("#obj-name").textContent = "Звук";
     tools = [["split", "split", "Разрезать"], ["beats", "beat", "Биты", layer.beats?.list?.length ? "on" : ""], ["volume", "volume", "Громкость"],
-      ["autosubs", "autosubs", "Автосубтитры"], SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")];
+      AI_ENABLED ? ["autosubs", "autosubs", "Автосубтитры"] : SOON("autosubs", "autosubs", "Автосубтитры"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")];
   } else if (layer.type === "fx") {   // Эффект-слой: changes everything under it
     $("#obj-name").textContent = fxName(layer);
     tools = layer.fx?.kind === "beat" ? [["beatedit", "beat", "Настройки"], ...(layer.fx.act === "efx" ? [["efx", "fxlayer", "Эффект"]] : []), ["up", "up", "Выше"], ["down", "down", "Ниже"]]
@@ -1358,10 +1358,10 @@ function updateSelBar() {
       ["blend", "blend", "Наложение"], ["mirror", "mirror", "Отразить"], ["fade", "fade", "Затемнение"], ["border", "border", "Граница"],
       ...(layer.fit ? [["fit", "fit", layer.fit === "cover" ? "Вписать" : "Заполнить"]] : []), ["replace", "replace", "Заменить"],
       ...(v ? [] : [["rig", "bones", "Кости"]]), ["magic", "magic", "Колдовать", "magic"], ["bop", "beat", "Вайб", layer.bop?.on ? "on" : ""], ["bass", "beat", "Бас", layer.bass?.on ? "on" : ""],
-      ["bgcut", "bgcut", "Удалить фон", layer.cut?.n ? "on" : ""], ["chroma", "chroma", "Хромакей", layer.efx?.some((e) => e.id === "ckey") ? "on" : ""], ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
+      AI_ENABLED ? ["bgcut", "bgcut", "Удалить фон", layer.cut?.n ? "on" : ""] : SOON("bgcut", "bgcut", "Удалить фон"), ["chroma", "chroma", "Хромакей", layer.efx?.some((e) => e.id === "ckey") ? "on" : ""], ["mask", "mask", "Маска"], ...(v ? [["reverse", "reverse", "Реверс", layer.rev ? "on" : ""]] : []),
       SOON("stab", "stab", "Стабилизация"), ...(v ? [["twixtor", "speed", "Twixtor", layer.twx?.on ? "on" : ""]] : []), v ? ["track", "track", "Захват объекта", layer.trk?.s?.length ? "on" : ""] : ["track", "track", "Захват объекта"],
       ...(v ? [SOON("extract", "audio", "Извлечь звук"), SOON("denoise", "denoise", "Шумоподавление"), SOON("voice", "voice", "Отделить голос")] : []),
-      ...(v ? [["autosubs", "autosubs", "Автосубтитры"]] : [])];
+      ...(v ? [AI_ENABLED ? ["autosubs", "autosubs", "Автосубтитры"] : SOON("autosubs", "autosubs", "Автосубтитры")] : [])];
   } else {
     const names = { text: "Текст", shape: "Фигура", shape3d: "3D-объект", model3d: "3D-модель", media: layer.drawing ? "Рисунок" : "Наложение" };
     $("#obj-name").textContent = names[layer.type];
@@ -7075,6 +7075,7 @@ function openGridWin(it) {
 const CUT_FPS = [[12, "12 к/с · быстро"], [24, "24 к/с"], [0, "Все кадры"]];
 function cutRange(l) { const a = srcTime(l, 0), b = srcTime(l, l.duration); return [Math.min(a, b), Math.max(a, b)]; }
 function openCutWin(l) {
+  if (!AI_ENABLED) return ui.toast("Удалить фон скоро: ИИ пока отложен");
   const v = l.kind === "video";
   let fpsSel = l.cut?.fps || 12, run = null, tap = null;   // tap: { taps: [[u,v,label]], mode 1|0, mask, busy, s }
   if (![12, 24].includes(fpsSel)) fpsSel = l.cut?.fps ? 0 : 12;
@@ -7322,6 +7323,9 @@ function openMagicWin(l) {
     if (!M()?.n && isObj) return `<div class="mw-body cut">${magicList(l).length ? list() : ""}
       <p class="cut-h">Свечение вокруг всего объекта: другой цвет, контур, лучи, дымка.</p>
       <button class="cut-go" data-mg="obj"><b>Добавить свечение</b><em>на весь объект</em></button></div>`;
+    if (!M()?.n && !AI_ENABLED) return `<div class="mw-body cut">${magicList(l).length ? list() : ""}
+      <p class="cut-h">Свечение вокруг всего кадра. Зоны по глазам и герою вернутся вместе с ИИ.</p>
+      <button class="cut-go" data-mg="obj"><b>Добавить свечение</b><em>на весь кадр</em></button></div>`;
     if (!M()?.n) return `<div class="mw-body cut">${magicList(l).length ? list() : ""}
       <p class="cut-h">${magicList(l).length ? "Новое свечение: выбери зону." : "Тапни по зоне — ИИ поведёт её по видео."}</p>
       <button class="cut-go" data-mg="tap"><b>Тапнуть по глазам</b><em>или любой зоне</em></button>
@@ -7346,10 +7350,10 @@ function openMagicWin(l) {
     </div></div>`;
     if (m.obj) return `<div class="mw-body cut">${list()}${tabs()}
       <p class="cut-h">${isObj ? "Светится весь объект по своей форме." : "Светится весь кадр по его форме (PNG и вырезанный герой — по контуру)."}</p>
-      <div class="mw-ch">${isObj ? "" : '<button data-mg="tap">Выбрать зону</button>'}<button data-mg="off">${m.off ? "Вкл" : "Выкл"}</button><button data-mg="del">Убрать</button></div></div>`;
+      <div class="mw-ch">${isObj || !AI_ENABLED ? "" : '<button data-mg="tap">Выбрать зону</button>'}<button data-mg="off">${m.off ? "Вкл" : "Выкл"}</button><button data-mg="del">Убрать</button></div></div>`;
     return `<div class="mw-body cut">${list()}${tabs()}
       <div class="cut-top"><canvas id="cut-th" width="160" height="90"></canvas><p id="cut-info"></p></div>
-      <div class="mw-ch">${m.lostAt != null ? '<button data-mg="retap" class="on">Тапнуть тут</button>' : ""}<button data-mg="tap">Новая зона</button><button data-mg="off">${m.off ? "Вкл" : "Выкл"}</button><button data-mg="del">Убрать</button></div></div>`;
+      <div class="mw-ch">${AI_ENABLED && m.lostAt != null ? '<button data-mg="retap" class="on">Тапнуть тут</button>' : ""}${AI_ENABLED ? '<button data-mg="tap">Новая зона</button>' : ""}<button data-mg="off">${m.off ? "Вкл" : "Выкл"}</button><button data-mg="del">Убрать</button></div></div>`;
   };
   const sheetIs = () => $("#sheet-pick")?._target === l && !$("#sheet-pick").classList.contains("hidden");
   const rebuild = () => { const b = $("#pick-body"), h = b.querySelector(".fx-head"); b.querySelectorAll(":scope > :not(.fx-head)").forEach((n) => n.remove()); h.insertAdjacentHTML("afterend", html()); paint(b);
@@ -7985,6 +7989,7 @@ function openTwxWin(l) {
   });
 }
 function openSubsWin(l) {
+  if (!AI_ENABLED) return ui.toast("Автосубтитры скоро: ИИ пока отложен");
   pause();
   let run = null;
   const html = () => run
@@ -8369,6 +8374,7 @@ function slotPaint() {
 }
 export function openSubsStart() {
   if (!project) return;
+  if (!AI_ENABLED) return ui.toast("Автосубтитры скоро: ИИ пока отложен");
   let el = $("#sb-card");
   if (!el) {
     el = document.createElement("div"); el.id = "sb-card"; el.className = "ac-card"; $("#screen-editor").appendChild(el);
