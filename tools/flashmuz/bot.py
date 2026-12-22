@@ -2,6 +2,7 @@
 Search by text, links (TikTok / Instagram / YouTube ...), recognition of voice / video / video notes, favourites,
 recent tracks, followed artists with new-track notices, gentle daily limits (VIP = no limits, payments come later)."""
 import asyncio, html, re, logging, os, shutil, sqlite3, tempfile, time
+import aiohttp
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import (KeyboardButton as KB, ReplyKeyboardMarkup, ForceReply, CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, LabeledPrice, Message,
@@ -939,10 +940,38 @@ async def broadcast(ids: list, text: str, media: dict | None, btn: str, url: str
     logging.info("broadcast done: %s", BCAST)
 
 # ---------- text: a link or a search ----------
+GENERIC_SOUND = re.compile(r"(?i)^(original|оригинальн|suara asli|son original|sonido original|som original|origineel|originalton|orijinal|âm thanh gốc|ses|audio original|original audio)")
+async def tiktok_sound_name(url: str):
+    """A TikTok link can lead to a SOUND page (/music/<name>-<id>), not to a video: yt-dlp cannot open it.
+    Returns None (not a sound page), "" (a sound page with a generic name) or the real song name."""
+    if "tiktok.com" not in url.lower(): return None
+    final = url
+    if "/music/" not in url:
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8), headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"}) as ses:
+                async with ses.get(url, allow_redirects=True) as r: final = str(r.url)
+        except Exception as e:
+            logging.warning("tiktok resolve: %s", e); return None
+    mm = re.search(r"/music/(.+?)-(\d{8,})", final)
+    if not mm: return None
+    from urllib.parse import unquote
+    name = " ".join(unquote(mm.group(1)).replace("-", " ").split())
+    if GENERIC_SOUND.match(name) or len(re.findall(r"[A-Za-zА-Яа-яЁё]", name)) < 3: return ""
+    return name
+async def search_flow(m: Message, q: str):
+    logq(m.from_user.id, q)
+    tr = await legal(q, limit=6)
+    await m.answer(f"🔍 По запросу «{esc(q)}»:" if tr else f"🔍 Ищу «{esc(q)}» везде — жми ниже.", parse_mode="HTML", reply_markup=kb(tr, f"yt:{q}", f"sc:{q}"))
+
 @dp.message(F.text & ~F.text.startswith("/"))
 async def text(m: Message):
     link = S.URL_RE.search(m.text)
     if link:
+        snd = await tiktok_sound_name(link.group(0))
+        if snd is not None:   # a link to a TikTok sound page, not a video (owner 2026-12-21)
+            if snd: return await search_flow(m, snd[:100])
+            return await m.answer("🎵 Это ссылка на звук TikTok, а не на видео, поэтому я не могу его открыть.\n\n"
+                                  "Открой само видео, нажми «Поделиться» → «Копировать ссылку» и пришли её сюда.")
         t = S.link_track(link.group(0))
         known = track(t.key)   # keep the real title / author saved after the first download (re-sending a link must not wipe them)
         if known and known.title not in ("Трек по ссылке", "Звук из видео"): t = known
