@@ -6,7 +6,7 @@ import {
 } from "mediabunny";
 import { getMedia } from "./media.js";
 import { clipLength, layout, locate, drawFit, projectDuration, migrateClips } from "./timeline.js";
-import { drawLayer, drawMain, layerActive } from "./layers.js";
+import { drawLayer, drawMain, layerActive, matteIds, drawMatted } from "./layers.js";
 import { srcTime, getProp } from "./keyframes.js";
 import { isNative, Filesystem, Media, Share } from "./native.js";
 
@@ -359,8 +359,9 @@ async function render(p, o, onProgress) {
       }
 
       // layers, bottom to top
+      const srcs = new Map(), mattes = matteIds(layers);
       for (const l of layers) {
-        if (l.type === "audio" || l.hidden) continue;
+        if (l.type === "audio" || (l.hidden && !mattes.has(l.id))) continue;
         if (!layerActive(l, t)) {
           if (layerStreams.has(l.id)) { layerStreams.get(l.id).close(); layerStreams.delete(l.id); }
           continue;
@@ -374,7 +375,13 @@ async function render(p, o, onProgress) {
           }
           src = await layerStreams.get(l.id).next();
         } else if (l.type === "media") src = await bitmap(l.mediaId);
-        drawLayer(ctx, l, width, height, t, src);
+        srcs.set(l.id, src);   // one frame per stream per frame: pictures first, drawing after (a matte needs its picture)
+      }
+      for (const l of layers) {
+        if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
+        const m = l.matte?.id && layers.find((x) => x.id === l.matte.id && x.id !== l.id);
+        if (m) drawMatted(ctx, l, m, width, height, t, srcs.get(l.id), srcs.get(m.id));
+        else drawLayer(ctx, l, width, height, t, srcs.get(l.id));
       }
 
       if (f % fps === 0) await feedAudio(t);

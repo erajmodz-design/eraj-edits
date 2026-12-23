@@ -2,12 +2,12 @@
    clip and layer tools, + menu, 3D objects, text/subtitles, adjustments, project settings. */
 import { importFile, importAudio, putDrawing, mediaUrl } from "./media.js";
 import { MIN_CLIP, clipLength, layout, locate, drawFit, fmtTime, projectDuration, migrateClips } from "./timeline.js";
-import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask } from "./layers.js";
+import { drawLayer, drawMain, hitLayer, layerActive, layerBox, ADJUST, TEXT_STYLES, maskPath, hasMask, matteIds, drawMatted, penToBezier } from "./layers.js";
 import { curveFn, CURVE_CH, HSL_COLORS, LOOKS, applyGL, fadeLook, lookFading } from "./glfx.js";
 import { SHAPES_2D, SHAPE_CATS, shapeSvg } from "./shapes.js";
 import { ANIMS, FILTERS } from "./anim.js";
 import { mountProjectForm } from "./projectform.js";
-import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt } from "./keyframes.js";
+import { isClipItem, scaleKey, getProp, setProp, layerAt, toggleKey, toggleKeyProp, hasKeyAt, hasBaseKeyAt, splitBaseKeys, setKeyZone, keyNear, keyTimes, segmentAt, curvedProps, CURVE_PRESETS, CURVE_TYPES, SMOOTH, easeOf, resetTransform, srcTime, speedAt, maskList, maskOf, maskPre, removeMask, penPointsEdit } from "./keyframes.js";
 import { SHAPES, MATERIALS, render3D } from "./three3d.js";
 import { isNative, Media, Gallery, App } from "./native.js";
 
@@ -367,12 +367,20 @@ function draw() {
     if (src) drawMain(ctx, hit.clip, src, hit.local, W, H);
   }
   const selLayer = getLayer();
-  for (const l of project.layers) {
-    if (l.type === "audio" || l.hidden || !layerActive(l, t)) continue;
+  const mattes = matteIds(project.layers);   // layers used as «Маска слоем» are not drawn themselves
+  const srcOf = (l) => {
     let src = l.type === "media" ? mediaSource(layerEls.get(l.id)) : null;
     if (l.type === "media" && !src) src = twinSource(l);   // split/copy: borrow the twin's picture while its own video loads
-    if (l.type === "media" && !src) { layerElement(l); continue; }
-    drawLayer(ctx, l, W, H, t, src);
+    if (l.type === "media" && !src) layerElement(l);
+    return src;
+  };
+  for (const l of project.layers) {
+    if (l.type === "audio" || l.hidden || !layerActive(l, t) || mattes.has(l.id)) continue;
+    const src = srcOf(l);
+    if (l.type === "media" && !src) continue;
+    const m = l.matte?.id && project.layers.find((x) => x.id === l.matte.id && x.id !== l.id);
+    if (m) drawMatted(ctx, l, m, W, H, t, src, m.type === "media" ? srcOf(m) : null);
+    else drawLayer(ctx, l, W, H, t, src);
   }
   if (snapGuides && (snapGuides.v || snapGuides.h)) {
     ctx.save(); ctx.strokeStyle = SNAP_RED; ctx.lineWidth = Math.max(1.5, W / 400);
@@ -587,11 +595,12 @@ function renderTimeline() {
       <span class="clip-kind">${c.kind === "video" ? (c.hasAudio ? "♪ видео" : "видео") : "фото"}</span>
       <span class="clip-len">${len.toFixed(1)}s</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>`;
   }).join("");
-  const rows = [...project.layers].reverse();   // top row = drawn on top
-  const fresh = new Set(rows.filter((l) => knownRows && !knownRows.has(l.id)).map((l) => l.id));
-  knownRows = new Set(rows.map((l) => l.id));
+  const rows = [];   // top row = drawn on top; pieces with one lane (Магнит) share a row, like CapCut's line
+  for (const l of [...project.layers].reverse()) { const k = laneOf(l), r = rows.find((x) => x.key === k); if (r) r.items.push(l); else rows.push({ key: k, items: [l] }); }
+  const fresh = new Set(rows.filter((r) => knownRows && !knownRows.has(r.key)).map((r) => r.key));
+  knownRows = new Set(rows.map((r) => r.key));
   const ICO = { text: "text", shape: "spark", shape3d: "cube", audio: "audio", media: "media" };
-  $("#layer-rows").innerHTML = rows.map((l) => {
+  const barOf = (l) => {
     const on = sel?.type === "layer" && sel.id === l.id;
     const label = l.type === "text" ? escapeHtml(l.text.split("\n")[0]).slice(0, 24)
       : l.type === "shape3d" ? `3D ${SHAPES.find((s) => s.id === l.obj.shape)?.name || ""}`
@@ -600,13 +609,21 @@ function renderTimeline() {
       : l.drawing ? "Рисунок" : l.fit ? (l.kind === "video" ? "Видео" : "Фото") : "Наложение";
     const bg = l.type === "media" ? `background-image:url(${l.thumb})` : "";
     const thumb = l.type === "media" && l.thumb ? `<i class="lthumb" style="background-image:url(${l.thumb})"></i>` : `<i class="lthumb ico">${svg(ICO[l.type] || "media")}</i>`;
-    return `<div class="lrow ${on ? "cur" : ""} ${l.hidden ? "off" : ""} ${fresh.has(l.id) ? "row-in" : ""}" data-row="${l.id}">
-      <div class="lhead"><button class="leye" data-eye="${l.id}" aria-label="Показать или скрыть">${svg(l.hidden ? "eyeoff" : "eye")}</button>${thumb}</div>
-      <div class="lbar ${l.type} ${on ? "sel" : ""} ${on && l.id !== lastSelDrawn ? "fresh-sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>
-      <button class="lgrip" data-grip="${l.id}" aria-label="Переставить"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 12h16M4 16h16"/></svg></button></div>`;
+    return { thumb, html: `<div class="lbar ${l.type} ${on ? "sel" : ""} ${on && l.id !== lastSelDrawn ? "fresh-sel" : ""}" data-lid="${l.id}" style="left:${half + l.start * pxPerSec}px;width:${Math.max(24, l.duration * pxPerSec)}px;${bg}"><span>${label}</span>${on ? '<i class="trim-h l" data-trim="l"></i><i class="trim-h r" data-trim="r"></i>' : ""}</div>` };
+  };
+  $("#layer-rows").innerHTML = rows.map(({ key, items }) => {
+    const first = items[0], on = items.some((l) => sel?.type === "layer" && sel.id === l.id), bars = items.map(barOf);
+    const byTime = [...items].sort((a, b) => a.start - b.start);   // joints between pieces end to end (CapCut's transition marks)
+    const isSel = (x) => sel?.type === "layer" && sel.id === x.id;   // the selected piece shows its trim handles there instead
+    const joints = byTime.slice(1).filter((l, i) => Math.abs(byTime[i].start + byTime[i].duration - l.start) < 1.5 / project.fps && !isSel(l) && !isSel(byTime[i]))
+      .map((l) => `<button class="ljoint" data-joint="${l.id}" style="left:${half + l.start * pxPerSec}px" aria-label="Переход"><i></i></button>`).join("");
+    return `<div class="lrow ${on ? "cur" : ""} ${items.every((l) => l.hidden) ? "off" : ""} ${fresh.has(key) ? "row-in" : ""}" data-row="${key}">
+      <div class="lhead"><button class="leye" data-eye="${first.id}" aria-label="Показать или скрыть">${svg(first.hidden ? "eyeoff" : "eye")}</button>${bars[0].thumb}</div>
+      ${bars.map((b) => b.html).join("")}${joints}
+      <button class="lgrip" data-grip="${first.id}" aria-label="Переставить"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 12h16M4 16h16"/></svg></button></div>`;
   }).join("");
   lastSelDrawn = sel?.id ?? null;   // edge handles pop in only for a newly picked object, not on every rebuild (audit 2026-11-30)
-  $("#tl-inner").style.height = `${36 + rows.length * 30 + 70}px`;
+  $("#tl-inner").style.height = `${36 + rows.length * 30 + 70}px`;   // rows = lines, not pieces
   drawRuler(half, end);
   renderKeyMarks();
   const empty = !project.clips.length && !project.layers.length;
@@ -768,12 +785,13 @@ function onTrackClick(e) {
 
 function onLayerRowClick(e) {
   if (Date.now() - trimEndAt < 300 || e.target.closest("[data-trim]") || e.target.closest("[data-grip]")) return;
+  if (e.target.closest("[data-joint]")) { ui.buzz(); return ui.toast("Переходы между кусками — скоро"); }
   const eye = e.target.closest("[data-eye]");
   if (eye) {   // eye off: stays on its row, but not drawn, not exported, muted (correction 6)
     ui.buzz();
     const l = project.layers.find((x) => x.id === eye.dataset.eye);
-    l.hidden = !l.hidden;
-    if (!l.hidden) delete l.hidden;
+    const hide = !l.hidden;
+    for (const x of project.layers.filter((y) => laneOf(y) === laneOf(l))) { if (hide) x.hidden = true; else delete x.hidden; }
     commit(); syncLayerVideos(false); draw();
     return ui.toast(l.hidden ? "Скрыто: не видно и не попадёт в видео" : "Снова видно");
   }
@@ -1644,6 +1662,7 @@ function setupTransformPanel() {
       commit(); draw(); return renderTfCurve();
     }
     const b = e.target.closest("[data-tf]");
+    if (b && !tfItem && $("#screen-editor").classList.contains("mk-mode") && (b.dataset.tf === "kprev" || b.dataset.tf === "knext")) return jumpKey(b.dataset.tf === "kprev" ? -1 : 1);
     if (!b || !tfItem) return;
     ui.buzz();
     const v = b.dataset.tf;
@@ -2392,11 +2411,21 @@ const MASK_SHAPES = [["none", "Нет", '<circle cx="12" cy="12" r="8"/><path d=
   ["star", "Звезда", '<path d="M12 3.5l2.6 5.6 6 .7-4.5 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6L3.4 9.8l6-.7z"/>'],
   ["pen", "Перо", '<path d="M4 20l4-1 10.5-10.5-3-3L5 16z"/><path d="M14 7l3 3"/>']];
 let maskTab = "feather", maskClip = null;   // copied mask (Копировать / Вставить) stays while the app is open
+const MK_MODES = [["add", "Добавить", '<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>'],
+  ["sub", "Вычесть", '<circle cx="9" cy="12" r="6"/><path d="M15 6a6 6 0 0 1 0 12" stroke-dasharray="2 2"/>'],
+  ["isect", "Пересечь", '<path d="M12 7.2a6 6 0 0 1 0 9.6a6 6 0 0 1 0-9.6z" fill="currentColor"/><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>']];
+const MK_LAYER_IC = '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5" />';
 function openMask(item) {
   const sheet = $("#sheet-pick"), body = $("#pick-body");
   const fps = project.fps, local = () => localOf(item);
-  const val = (k) => getProp(item, "mask." + k, local());
-  const set = (k, v) => { if (item.mask) { setProp(item, "mask." + k, v, local(), fps); draw(); paintOv(); paint(); } };
+  let sel = 0, penSel = -1;   // selected mask (number, or "matte" for Маска слоем) and selected pen point
+  const cur = () => (sel === "matte" ? null : maskOf(item, sel));
+  const count = () => maskList(item).length;
+  const pre = () => maskPre(sel === "matte" ? 0 : sel);
+  const val = (k) => getProp(item, pre() + k, local());
+  let rafQ = 0;   // phone lag (owner 2026-12-02): many changes per frame -> one redraw per frame
+  const redraw = () => { if (rafQ) return; rafQ = requestAnimationFrame(() => { rafQ = 0; draw(); paintOv(); paint(); }); };
+  const set = (k, v) => { if (cur()) { setProp(item, pre() + k, v, local(), fps); redraw(); } };
   const OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   /* variant A (owner 2026-12-01): thin shape icons, chips with values, one ruler dial like Перемещение */
   const PRM = { x: ["X", -100, 100, 100, "%"], y: ["Y", -100, 100, 100, "%"], w: ["Ширина", 2, 300, 100, "%"], h: ["Высота", 2, 300, 100, "%"],
@@ -2407,25 +2436,54 @@ function openMask(item) {
   const INV = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>';
   const CP = '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
   const PS = '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2"/><path d="M9 12h6M9 16h4"/></svg>';
+  const DEL = '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+  const fresh = (t) => ({ type: t, mode: "add", x: 0, y: 0, w: t === "mirror" ? 1 : 0.6, h: t === "mirror" ? 0.3 : 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0, invert: false, pts: [], ...(t === "pen" ? { bz: 1 } : {}) });
+  for (const m of maskList(item)) if (m.type === "pen" && !m.bz) { m.pts = penToBezier(m.pts || []); m.bz = 1; }   // old pen: same outline, now with handles
+  const layerName = (l) => l.type === "text" ? `Текст «${String(l.text || "").slice(0, 12)}»` : { media: l.kind === "video" ? "Видео" : "Фото", shape: "Фигура", shape3d: "3D" }[l.type] || "Слой";
   body.dataset.title = "mask";
-  body.innerHTML = `<div class="fx-head"><b>Маска</b><button class="mk-ib" data-mk="copy" aria-label="Копировать маску">${CP}</button><button class="mk-ib" data-mk="paste" aria-label="Вставить маску">${PS}</button>
-      <button class="mk-ib mk-inv" data-mk="invert" aria-label="Инверсия">${INV}</button><button class="adj-ok" data-mk="done" aria-label="Готово">${OK}</button></div>
-    <div class="mk-row">${MASK_SHAPES.map(([k, n, ic]) => `<button data-mshape="${k}"><svg viewBox="0 0 24 24">${ic}</svg><span>${n}</span></button>`).join("")}</div>
+  body.innerHTML = `<div class="fx-head"><b>Маска</b><button class="mk-ib" data-mk="delpt" aria-label="Удалить точку" hidden>${DEL}</button><button class="mk-ib" data-mk="copy" aria-label="Копировать маску">${CP}</button><button class="mk-ib" data-mk="paste" aria-label="Вставить маску">${PS}</button>
+      <button class="mk-ib mk-inv" data-mk="invert" aria-label="Инверсия">${INV}</button><button class="mk-ib mk-star" data-mk="star" aria-label="Ключ">${STAR_SVG}</button><button class="adj-ok" data-mk="done" aria-label="Готово">${OK}</button></div>
+    <div class="mk-list" id="mk-list"></div>
+    <div class="mk-row">${MASK_SHAPES.map(([k, n, ic]) => `<button data-mshape="${k}"><svg viewBox="0 0 24 24">${ic}</svg><span>${n}</span></button>`).join("")}<button data-mshape="layer"><svg viewBox="0 0 24 24">${MK_LAYER_IC}</svg><span>Слой</span></button></div>
+    <div class="mk-layers hidden" id="mk-layers"></div>
     <div class="mk-chips" id="mk-chips"></div>
     <div class="mk-dialbox"><div class="mk-dial" id="mk-dial"><div class="mk-strip" id="mk-strip"></div></div><i class="mk-needle"></i></div>
     <p class="mk-hint" id="mk-hint"></p>`;
   const PER = 4;   // ruler: px per unit
-  const dial = $("#mk-dial"), strip = $("#mk-strip");
+  const dial = $("#mk-dial"), strip = $("#mk-strip"), listEl = $("#mk-list"), layersEl = $("#mk-layers");
   const fmtV = (k) => { const [, , , mul, u] = PRM[k]; return `${Math.round(val(k) * mul)}${u}`; };
+  const paintList = () => {   // Маска 1 · Маска 2 · Слой · +   (tap = choose, hold = delete); mode buttons for the chosen one
+    const n = count(), ms = maskList(item);
+    if (sel !== "matte" && sel >= n) sel = Math.max(0, n - 1);
+    if (sel === "matte" && !item.matte) sel = 0;
+    const modeIc = (m) => `<svg viewBox="0 0 24 24">${MK_MODES.find((x) => x[0] === (m.mode || "add"))[2]}</svg>`;
+    listEl.innerHTML = (n || item.matte ? ms.map((m, i) => `<button data-mi="${i}" class="${sel === i ? "on" : ""}">${n > 1 ? modeIc(m) : ""}Маска ${i + 1}</button>`).join("")
+      + (item.matte ? `<button data-mi="matte" class="${sel === "matte" ? "on" : ""}"><svg viewBox="0 0 24 24">${MK_LAYER_IC}</svg>Слой</button>` : "")
+      + (n ? `<button data-mi="add" class="mk-add" aria-label="Ещё маска"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>` : "") : "")
+      + (n > 1 && sel !== "matte" ? `<span class="mk-modes">${MK_MODES.map(([k, nm, ic]) => `<button data-mmode="${k}" class="${(cur()?.mode || "add") === k ? "on" : ""}" aria-label="${nm}"><svg viewBox="0 0 24 24">${ic}</svg></button>`).join("")}</span>` : "");
+    listEl.classList.toggle("hidden", !n && !item.matte);
+  };
   const paint = () => {
-    const m = item.mask, type = m?.type || "none";
+    paintList();
+    const m = cur(), mt = sel === "matte", type = mt ? "layer" : m?.type || "none";
     body.querySelectorAll("[data-mshape]").forEach((b) => b.classList.toggle("on", b.dataset.mshape === type));
-    body.querySelector(".mk-inv").classList.toggle("on", !!m?.invert);
-    for (const b of body.querySelectorAll("[data-mk=invert],[data-mk=copy]")) b.disabled = !m;
+    body.querySelector(".mk-inv").classList.toggle("on", mt ? !!item.matte?.invert : !!m?.invert);
+    body.querySelector("[data-mk=invert]").disabled = !m && !mt;
+    body.querySelector("[data-mk=copy]").disabled = !m;
+    body.querySelector(".mk-star").classList.toggle("on", hasBaseKeyAt(item, local(), fps));
     body.querySelector("[data-mk=paste]").disabled = !maskClip;
+    body.querySelector("[data-mk=delpt]").hidden = !(m?.type === "pen" && penSel >= 0 && penSel < (m.pts?.length || 0));
+    const chips = $("#mk-chips");
+    if (mt) {   // Маска слоем: by transparency or by brightness
+      const sig = "matte:" + item.matte.by;
+      if (chips.dataset.sig !== sig) { chips.dataset.sig = sig; chips.innerHTML = [["alpha", "По прозрачности"], ["luma", "По яркости"]].map(([k, n]) => `<button data-mby="${k}" class="${item.matte.by === k ? "on" : ""}">${n}</button>`).join(""); }
+      dial.classList.add("off");
+      const src = project.layers.find((x) => x.id === item.matte.id);
+      $("#mk-hint").textContent = src ? `Видно только внутри: ${layerName(src)}. Сам слой спрятан` : "Слой удалён — выбери другой";
+      return;
+    }
     const list = m ? chipsFor(type) : [];
     if (!list.includes(maskTab)) maskTab = list.includes("feather") ? "feather" : list[0] || "x";
-    const chips = $("#mk-chips");
     if (chips.dataset.sig !== type) { chips.dataset.sig = type; chips.innerHTML = list.map((k) => `<button data-mkp="${k}">${PRM[k][0]}<b></b></button>`).join(""); }
     chips.querySelectorAll("[data-mkp]").forEach((b) => { b.classList.toggle("on", b.dataset.mkp === maskTab); b.querySelector("b").textContent = fmtV(b.dataset.mkp); });
     dial.classList.toggle("off", !m);
@@ -2443,12 +2501,12 @@ function openMask(item) {
       const want = (clampN(val(maskTab) * mul, mn, mx) - mn) * PER;
       if (!dial._touch && Math.abs(dial.scrollLeft - want) > 1) { dial._prog = true; dial.scrollLeft = want; }
     }
-    $("#mk-hint").textContent = !m ? "Выбери форму" : type === "pen" ? (m.pts?.length || 0) < 3 ? "Нажимай на картинку — ставь точки (минимум 3)" : "Тащи точки. Двойной тап по точке — удалить"
+    $("#mk-hint").textContent = !m ? "Выбери форму" : type === "pen" ? (val("pts").length < 3 ? "Нажми — острая точка, нажми и тяни — плавная (минимум 3)" : "Тащи точки и ручки. Двойной тап — острая/плавная")
       : "Тащи рамку пальцем, два пальца — размер и поворот";
   };
   dial.addEventListener("scroll", () => {
     if (dial._prog) { dial._prog = false; return; }
-    if (!item.mask) return;
+    if (!cur()) return;
     const [, mn, mx, mul] = PRM[maskTab];
     const u = clampN(Math.round(mn + dial.scrollLeft / PER), mn, mx);
     if (Math.round(val(maskTab) * mul) !== u) { set(maskTab, u / mul); if (ui.settings().haptics && navigator.vibrate && u % 10 === 0) navigator.vibrate(2); }
@@ -2456,6 +2514,17 @@ function openMask(item) {
   dial.addEventListener("pointerdown", () => { dial._touch = true; });
   dial.addEventListener("pointerup", () => { dial._touch = false; commit(); });
   dial.addEventListener("touchend", () => { dial._touch = false; setTimeout(commit, 300); }, { passive: true });
+  /* hold a mask chip = delete it */
+  let holdT = 0;
+  listEl.addEventListener("pointerdown", (e) => {
+    const b = e.target.closest("[data-mi]"); if (!b || b.dataset.mi === "add") return;
+    holdT = setTimeout(() => {
+      holdT = -1; ui.buzz();
+      if (b.dataset.mi === "matte") delete item.matte; else { removeMask(item, Number(b.dataset.mi)); sel = 0; }
+      penSel = -1; commit(); draw(); paintOv(); paint(); ui.toast("Маска удалена");
+    }, 520);
+  });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) listEl.addEventListener(ev, () => { if (holdT > 0) clearTimeout(holdT); });
   /* ---- the frame on the picture ---- */
   let ov = $("#mask-ov");
   if (!ov) { ov = document.createElementNS("http://www.w3.org/2000/svg", "svg"); ov.id = "mask-ov"; $(".stage-wrap").appendChild(ov); }
@@ -2467,54 +2536,80 @@ function openMask(item) {
   };
   const toScr = (g, bx, by) => { const x = bx * g.sx, y = by * g.sy; return [g.cx + x * Math.cos(g.rot) - y * Math.sin(g.rot), g.cy + x * Math.sin(g.rot) + y * Math.cos(g.rot)]; };
   const toBox = (g, X, Y) => { const dx = X - g.cx, dy = Y - g.cy; const x = dx * Math.cos(-g.rot) - dy * Math.sin(-g.rot), y = dx * Math.sin(-g.rot) + dy * Math.cos(-g.rot); return [x / g.sx, y / g.sy]; };
+  // mask space (parts of the box around the mask centre, unturned) <-> screen
+  const mkScr = (g, a, b, i = sel) => { const pr = maskPre(i), L = local();
+    const mx = getProp(item, pr + "x", L) * g.bw, my = getProp(item, pr + "y", L) * g.bh, mr = getProp(item, pr + "rot", L) * Math.PI / 180, ek = Math.max(0.02, 1 + getProp(item, pr + "exp", L) / 100);
+    const px = a * g.bw * ek, py = b * g.bh * ek;
+    return toScr(g, px * Math.cos(mr) - py * Math.sin(mr) + mx, px * Math.sin(mr) + py * Math.cos(mr) + my); };
+  const scrMk = (g, X, Y) => { const [bx, by] = toBox(g, X, Y), mx = val("x") * g.bw, my = val("y") * g.bh, mr = -val("rot") * Math.PI / 180, ek = Math.max(0.02, 1 + val("exp") / 100);
+    const dx = bx - mx, dy = by - my; return [(dx * Math.cos(mr) - dy * Math.sin(mr)) / g.bw / ek, (dx * Math.sin(mr) + dy * Math.cos(mr)) / g.bh / ek]; };
+  const outline = (g, i, cls) => {
+    const pr = maskPre(i), L = local(), m = maskOf(item, i);
+    const mm = { ...m, ...Object.fromEntries(["w", "h", "round", "exp", "pts"].map((k) => [k, getProp(item, pr + k, L)])) };
+    if (!hasMask(mm)) return "";
+    const mx = getProp(item, pr + "x", L) * g.bw, my = getProp(item, pr + "y", L) * g.bh, mr = getProp(item, pr + "rot", L) * Math.PI / 180;
+    const local2 = (px, py) => toScr(g, px * Math.cos(mr) - py * Math.sin(mr) + mx, px * Math.sin(mr) + py * Math.cos(mr) + my);
+    const path = new Path2DRecorder(); maskPath(path, mm, g.bw, g.bh);
+    return `<path d="${path.svg(local2, Math.max(g.bw, g.bh))}" class="${cls}"/>`;
+  };
   function paintOv() {
-    const m = item.mask;
-    if (!m || !hasMaskShape(m)) { ov.innerHTML = m?.type === "pen" ? penDots() : ""; return; }
-    const g = geo(), mx = val("x") * g.bw, my = val("y") * g.bh, mr = val("rot") * Math.PI / 180;
+    const m = cur(), g = geo();
+    const ghosts = maskList(item).map((_, i) => (i === sel ? "" : outline(g, i, "mk-ghost"))).join("");   // the other masks, faint
+    if (!m) { ov.innerHTML = ghosts; return; }
+    if (m.type === "pen") { ov.innerHTML = ghosts + outline(g, sel, "mk-line") + penDots(g); return; }
+    const mx = val("x") * g.bw, my = val("y") * g.bh, mr = val("rot") * Math.PI / 180;
     const local2 = (px, py) => { const x = px * Math.cos(mr) - py * Math.sin(mr) + mx, y = px * Math.sin(mr) + py * Math.cos(mr) + my; return toScr(g, x, y); };
-    const path = new Path2DRecorder(); maskPath(path, { ...m, w: val("w"), h: val("h"), round: val("round") }, g.bw, g.bh);
-    const d = path.svg(local2, Math.max(g.bw, g.bh));
-    const base = Math.min(g.bw, g.bh), w = val("w") * base, h = val("h") * (m.type === "mirror" ? g.bh : base);
+    const base = Math.min(g.bw, g.bh), ek = Math.max(0.02, 1 + val("exp") / 100), w = val("w") * base * ek, h = val("h") * (m.type === "mirror" ? g.bh : base) * ek;
     const hw = local2(w / 2 + 14 / g.sx, 0), hh = local2(0, -h / 2 - 14 / g.sy), c = local2(0, 0);
     const fe = local2(0, (m.type === "line" ? 0 : h / 2) + (26 + val("feather") * 0.5) / g.sy);
-    ov.innerHTML = `<path d="${d}" class="mk-line"/>${m.type === "pen" ? penDots() : ""}<circle cx="${c[0]}" cy="${c[1]}" r="4" class="mk-c"/>
+    ov.innerHTML = `${ghosts}${outline(g, sel, "mk-line")}<circle cx="${c[0]}" cy="${c[1]}" r="4" class="mk-c"/>
       ${["circle", "rect", "heart", "star"].includes(m.type) ? `<circle cx="${hw[0]}" cy="${hw[1]}" r="7" class="mk-h" data-h="w"/>` : ""}
       ${["circle", "rect", "heart", "star", "mirror"].includes(m.type) ? `<circle cx="${hh[0]}" cy="${hh[1]}" r="7" class="mk-h" data-h="h"/>` : ""}
       <path d="M${fe[0] - 7} ${fe[1] - 4}L${fe[0]} ${fe[1] + 4}L${fe[0] + 7} ${fe[1] - 4}" class="mk-f" data-h="f"/><circle cx="${fe[0]}" cy="${fe[1]}" r="14" class="mk-hit" data-h="f"/>`;
   }
-  function penDots() {
-    const g = geo(), mx = val("x") * g.bw, my = val("y") * g.bh, mr = val("rot") * Math.PI / 180;
-    return (item.mask?.pts || []).map(([a, b], i) => { const px = a * g.bw, py = b * g.bh;
-      const [X, Y] = toScr(g, px * Math.cos(mr) - py * Math.sin(mr) + mx, px * Math.sin(mr) + py * Math.cos(mr) + my);
-      return `<circle cx="${X}" cy="${Y}" r="7" class="mk-pt" data-pt="${i}"/>`; }).join("");
+  function penDots(g) {   // points; the chosen one shows its two handles (in = mirrored out)
+    const P = val("pts");
+    let out = "";
+    if (penSel >= 0 && P[penSel] && (P[penSel][2] || P[penSel][3])) {
+      const [a, b, c, d] = P[penSel], o = mkScr(g, a, b), h1 = mkScr(g, a + c, b + d), h2 = mkScr(g, a - c, b - d);
+      out += `<path d="M${h2[0]} ${h2[1]}L${o[0]} ${o[1]}L${h1[0]} ${h1[1]}" class="mk-arm"/><circle cx="${h1[0]}" cy="${h1[1]}" r="6" class="mk-hd" data-hd="1"/><circle cx="${h2[0]}" cy="${h2[1]}" r="6" class="mk-hd" data-hd="-1"/>`;
+    }
+    return out + P.map(([a, b, c, d], i) => { const [X, Y] = mkScr(g, a, b);
+      return `<rect x="${X - 6}" y="${Y - 6}" width="12" height="12" rx="${c || d ? 6 : 1.5}" class="mk-pt${i === penSel ? " on" : ""}" data-pt="${i}"/><circle cx="${X}" cy="${Y}" r="16" class="mk-hit" data-pt="${i}"/>`; }).join("");
   }
-  const hasMaskShape = (m) => hasMask(m);
+  /* pen editing goes through the keys (owner: points on keys): every change writes a NEW array */
+  const setPts = (fn) => set("pts", fn(structuredClone(val("pts"))));
+  const autoHandle = (P, i) => { const n = P.length, a = P[(i - 1 + n) % n], b = P[(i + 1) % n]; return [(b[0] - a[0]) / 6, (b[1] - a[1]) / 6]; };
   /* gestures on the frame */
   const pts = new Map(); let drag = null, lastTap = { t: 0, i: -1 };
   ov.onpointerdown = (e) => {
-    e.stopPropagation(); if (!item.mask) return;
+    e.stopPropagation(); const m = cur(); if (!m) return;
     ov.setPointerCapture(e.pointerId);
     const wr = $(".stage-wrap").getBoundingClientRect(), X = e.clientX - wr.left, Y = e.clientY - wr.top;
     pts.set(e.pointerId, { X, Y });
-    const g = geo(), m = item.mask;
+    const g = geo();
     if (pts.size === 2) {   // two fingers: size and turn
       const [a, b] = [...pts.values()];
-      drag = { kind: "pinch", d0: Math.hypot(a.X - b.X, a.Y - b.Y), a0: Math.atan2(b.Y - a.Y, b.X - a.X), w0: val("w"), h0: val("h"), r0: val("rot") };
+      drag = { kind: "pinch", d0: Math.hypot(a.X - b.X, a.Y - b.Y), a0: Math.atan2(b.Y - a.Y, b.X - a.X), w0: val("w"), h0: val("h"), r0: val("rot"), e0: val("exp") };
       return;
     }
-    const hd = e.target.dataset?.h, pi = e.target.dataset?.pt;
+    const hd = e.target.dataset?.h, pi = e.target.dataset?.pt, hn = e.target.dataset?.hd;
+    if (hn != null) { drag = { kind: "hd", s: Number(hn) }; return; }
     if (pi != null) {
-      const now = performance.now();
-      if (now - lastTap.t < 320 && lastTap.i === Number(pi)) { m.pts.splice(Number(pi), 1); commit(); draw(); paintOv(); paint(); drag = null; return; }
-      lastTap = { t: now, i: Number(pi) };
-      drag = { kind: "pt", i: Number(pi) }; return;
+      const i = Number(pi), now = performance.now();
+      if (now - lastTap.t < 320 && lastTap.i === i) {   // double tap: sharp <-> smooth
+        setPts((P) => { const p = P[i]; if (p[2] || p[3]) { p[2] = 0; p[3] = 0; } else { const [c, d] = autoHandle(P, i); p[2] = c; p[3] = d; } return P; });
+        ui.buzz(); commit(); drag = null; lastTap = { t: 0, i: -1 }; return;
+      }
+      lastTap = { t: now, i }; penSel = i; paintOv(); paint();
+      drag = { kind: "pt", i, X0: X, Y0: Y }; return;
     }
     if (hd) { drag = { kind: hd, X0: X, Y0: Y, w0: val("w"), h0: val("h"), f0: val("feather") }; return; }
-    if (m.type === "pen") {   // a tap adds a point (in box parts around the mask centre)
-      const [bx, by] = toBox(g, X, Y), mx = val("x") * g.bw, my = val("y") * g.bh, mr = -val("rot") * Math.PI / 180;
-      const dx = bx - mx, dy = by - my;
-      m.pts ??= []; m.pts.push([(dx * Math.cos(mr) - dy * Math.sin(mr)) / g.bw, (dx * Math.sin(mr) + dy * Math.cos(mr)) / g.bh]);
-      ui.buzz(); draw(); paintOv(); paint(); drag = { kind: "pt", i: m.pts.length - 1 }; return;
+    if (m.type === "pen") {   // tap = sharp point; tap and pull = smooth point with handles (like Illustrator / Alight)
+      const [a, b] = scrMk(g, X, Y), n = val("pts").length;
+      penPointsEdit(item, sel, (P) => { const q = P[P.length - 1], r = P[0]; P.push(q && r ? [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2, 0, 0] : [a, b, 0, 0]); return P; });
+      setPts((P) => { if (P.length === n) P.push([a, b, 0, 0]); else P[n] = [a, b, 0, 0]; return P; });
+      penSel = n; ui.buzz(); paint(); drag = { kind: "new", i: n, X0: X, Y0: Y }; return;
     }
     drag = { kind: "move", X0: X, Y0: Y, x0: val("x"), y0: val("y") };
   };
@@ -2527,7 +2622,9 @@ function openMask(item) {
     if (drag.kind === "pinch" && pts.size === 2) {
       const [a, b] = [...pts.values()], k = Math.hypot(a.X - b.X, a.Y - b.Y) / drag.d0;
       let ang = ((Math.atan2(b.Y - a.Y, b.X - a.X) - drag.a0) * 180) / Math.PI; ang = ((ang + 540) % 360) - 180;
-      set("w", clampN(drag.w0 * k, 0.02, 2)); set("h", clampN(drag.h0 * k, 0.02, 2)); set("rot", Math.round((drag.r0 + ang) * 10) / 10);
+      if (cur().type === "pen") set("exp", clampN(Math.round(((1 + drag.e0 / 100) * k - 1) * 100), -100, 100));   // pen: two fingers grow the whole shape
+      else { set("w", clampN(drag.w0 * k, 0.02, 2)); set("h", clampN(drag.h0 * k, 0.02, 2)); }
+      set("rot", Math.round((drag.r0 + ang) * 10) / 10);
       return;
     }
     if (drag.kind === "move") {
@@ -2535,47 +2632,114 @@ function openMask(item) {
       set("x", clampN(drag.x0 + (b1x - b0x) / g.bw, -1, 1)); set("y", clampN(drag.y0 + (b1y - b0y) / g.bh, -1, 1)); return;
     }
     if (drag.kind === "pt") {
-      const [bx, by] = toBox(g, X, Y), mx = val("x") * g.bw, my = val("y") * g.bh, mr = -val("rot") * Math.PI / 180, dx = bx - mx, dy = by - my;
-      item.mask.pts[drag.i] = [(dx * Math.cos(mr) - dy * Math.sin(mr)) / g.bw, (dx * Math.sin(mr) + dy * Math.cos(mr)) / g.bh];
-      draw(); paintOv(); return;
+      if (Math.hypot(X - drag.X0, Y - drag.Y0) < 4 && !drag.moved) return;
+      drag.moved = true;
+      const [a, b] = scrMk(g, X, Y); setPts((P) => { P[drag.i][0] = a; P[drag.i][1] = b; return P; }); return;
+    }
+    if (drag.kind === "new") {   // pulling right after the tap: the point gets handles towards the finger
+      if (Math.hypot(X - drag.X0, Y - drag.Y0) < 8 && !drag.moved) return;
+      drag.moved = true;
+      const [a, b] = scrMk(g, X, Y);
+      setPts((P) => { const p = P[drag.i]; p[2] = a - p[0]; p[3] = b - p[1]; return P; }); return;
+    }
+    if (drag.kind === "hd") {
+      const [a, b] = scrMk(g, X, Y);
+      setPts((P) => { const p = P[penSel]; p[2] = (a - p[0]) * drag.s; p[3] = (b - p[1]) * drag.s; return P; }); return;
     }
     const [b0x, b0y] = toBox(g, drag.X0, drag.Y0), [b1x, b1y] = toBox(g, X, Y), mr = -val("rot") * Math.PI / 180;
     const ddx = (b1x - b0x) * Math.cos(mr) - (b1y - b0y) * Math.sin(mr), ddy = (b1x - b0x) * Math.sin(mr) + (b1y - b0y) * Math.cos(mr);
     const base = Math.min(g.bw, g.bh);
     if (drag.kind === "w") set("w", clampN(drag.w0 + (2 * ddx) / base, 0.02, 3));
-    if (drag.kind === "h") set("h", clampN(drag.h0 - (2 * ddy) / (item.mask.type === "mirror" ? g.bh : base), 0.02, 3));
+    if (drag.kind === "h") set("h", clampN(drag.h0 - (2 * ddy) / (cur().type === "mirror" ? g.bh : base), 0.02, 3));
     if (drag.kind === "f") set("feather", clampN(drag.f0 + ddy * g.sy * 0.6, 0, 100));
   };
   ov.onpointerup = ov.onpointercancel = (e) => { pts.delete(e.pointerId); if (!pts.size) { if (drag) commit(); drag = null; } };
+  const pickLayer = () => {   // «Слой»: which layer cuts this object
+    const opts = project.layers.filter((l) => l.id !== item.id && l.type !== "audio");
+    layersEl.innerHTML = opts.length ? `<button data-mlayer="">Нет</button>` + opts.map((l, i) => `<button data-mlayer="${i + 1}" class="${item.matte?.id === l.id ? "on" : ""}"></button>`).join("")
+      : `<p class="mk-hint">Добавь сверху текст или фигуру — видео будет видно только внутри неё</p>`;
+    opts.forEach((l, i) => { layersEl.querySelectorAll("[data-mlayer]")[i + 1].textContent = layerName(l); });   // user text only as textContent
+    layersEl._opts = opts;
+    layersEl.classList.toggle("hidden");
+  };
   body.onclick = (e) => {
+    const lb = e.target.closest("[data-mlayer]");
+    if (lb) {
+      ui.buzz(); layersEl.classList.add("hidden");
+      if (!lb.dataset.mlayer) { delete item.matte; sel = 0; }
+      else { item.matte = { id: layersEl._opts[Number(lb.dataset.mlayer) - 1].id, by: item.matte?.by || "alpha", invert: !!item.matte?.invert }; sel = "matte"; }
+      commit(); draw(); paintOv(); paint(); return;
+    }
+    const mi = e.target.closest("[data-mi]");
+    if (mi) {
+      if (holdT === -1) { holdT = 0; return; }   // the hold already deleted it
+      ui.buzz(); layersEl.classList.add("hidden"); penSel = -1;
+      if (mi.dataset.mi === "add") {   // another mask (adds; the mode buttons change it)
+        (item.masks ??= []).push(fresh("circle")); sel = count() - 1;
+        commit(); draw();
+      } else sel = mi.dataset.mi === "matte" ? "matte" : Number(mi.dataset.mi);
+      paintOv(); paint(); return;
+    }
+    const mm = e.target.closest("[data-mmode]");
+    if (mm && cur()) { ui.buzz(); cur().mode = mm.dataset.mmode; commit(); draw(); paint(); return; }
+    const by = e.target.closest("[data-mby]");
+    if (by && item.matte) { ui.buzz(); item.matte.by = by.dataset.mby; $("#mk-chips").dataset.sig = ""; commit(); draw(); paint(); return; }
     const sh = e.target.closest("[data-mshape]");
     if (sh) {
       ui.buzz();
       const t = sh.dataset.mshape;
-      if (t === "none") item.mask = undefined;
-      else if (!item.mask) item.mask = { type: t, x: 0, y: 0, w: t === "mirror" ? 1 : 0.6, h: t === "mirror" ? 0.3 : 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0, invert: false, pts: [] };
-      else item.mask.type = t;
-      if (item.mask?.type === "mirror" && val("h") > 1) set("h", 0.3);
+      if (t === "layer") return pickLayer();
+      layersEl.classList.add("hidden");
+      penSel = -1;
+      if (t === "none") { if (sel === "matte") delete item.matte; else removeMask(item, sel); sel = 0; commit(); draw(); paintOv(); paint(); return; }
+      if (sel === "matte") sel = count();   // from the matte chip, a shape makes a new shape mask
+      if (!cur()) { if (!item.mask) { item.mask = fresh(t); sel = 0; } else { (item.masks ??= []).push(fresh(t)); sel = count() - 1; } }
+      else { const m = cur(); if (t === "pen" && m.type !== "pen") { m.bz = 1; m.pts = []; } m.type = t; }
+      if (cur()?.type === "mirror" && val("h") > 1) set("h", 0.3);
       commit(); draw(); paintOv(); paint(); return;
     }
     const cp = e.target.closest("[data-mkp]");
     if (cp) { ui.buzz(); maskTab = cp.dataset.mkp; return paint(); }
     const a = e.target.closest("[data-mk]")?.dataset.mk;
-    if (a === "copy" && item.mask) { ui.buzz(); maskClip = structuredClone(item.mask); paint(); return ui.toast("Маска скопирована"); }
-    if (a === "paste" && maskClip) { ui.buzz(); item.mask = structuredClone(maskClip); commit(); draw(); paintOv(); paint(); return ui.toast("Маска вставлена"); }
-    if (a === "invert" && item.mask) { ui.buzz(); item.mask.invert = !item.mask.invert; commit(); draw(); paint(); return; }
+    if (a === "copy" && cur()) { ui.buzz(); maskClip = structuredClone(cur()); paint(); return ui.toast("Маска скопирована"); }
+    if (a === "paste" && maskClip) {
+      ui.buzz();
+      if (!item.mask) { item.mask = structuredClone(maskClip); sel = 0; }
+      else if (cur()) { const all = maskList(item); all[sel] = { ...structuredClone(maskClip), mode: cur().mode }; item.mask = all[0]; item.masks = all.slice(1); if (!item.masks.length) delete item.masks; }
+      else { (item.masks ??= []).push(structuredClone(maskClip)); sel = count() - 1; }
+      commit(); draw(); paintOv(); paint(); return ui.toast("Маска вставлена");
+    }
+    if (a === "invert" && sel === "matte" && item.matte) { ui.buzz(); item.matte.invert = !item.matte.invert; commit(); draw(); paint(); return; }
+    if (a === "invert" && cur()) { ui.buzz(); cur().invert = !cur().invert; commit(); draw(); paint(); return; }
+    if (a === "delpt" && cur()?.type === "pen" && penSel >= 0) {
+      ui.buzz(); const i = penSel, n = val("pts").length;
+      penPointsEdit(item, sel, (P) => { P.splice(i, 1); return P; });
+      if (val("pts").length === n) setPts((P) => { P.splice(i, 1); return P; });   // no keys: the plain shape
+      penSel = -1; commit(); draw(); paintOv(); paint(); return;
+    }
+    if (a === "star") {   // the star key, like in Перемещение: every setting incl. the mask remembered here
+      ui.buzz(); toggleKey(item, local(), fps); commit(); draw(); paintOv(); paint(); renderKeyMarks(); updateKfButton(); return;
+    }
     if (a === "done") { ui.buzz(); closePick(); }
   };
   sheet.classList.add("fx-mode", "mask-mode");
   sheet.classList.remove("hidden");
+  const scr = $("#screen-editor");
+  scr.classList.add("mk-mode", "tf-layer");
+  const fitAbove = () => { const h = sheet.querySelector(".sheet")?.offsetHeight || 300; scr.style.setProperty("--mk-h", `${h}px`); fitStage(); renderTimeline(); paintOv(); };
+  requestAnimationFrame(() => requestAnimationFrame(fitAbove));
   $("#sheet-pick")._target = item;
-  $("#sheet-pick")._onHide = () => { ov.classList.add("hidden"); ov.innerHTML = ""; sheet.classList.remove("mask-mode"); openMask._repaint = null; commit(); };
+  $("#sheet-pick")._onHide = () => {
+    ov.classList.add("hidden"); ov.innerHTML = ""; sheet.classList.remove("mask-mode"); openMask._repaint = null; commit();
+    if (!tfItem) scr.classList.remove("tf-layer"); scr.classList.remove("mk-mode");
+    requestAnimationFrame(() => { if (project) { fitStage(); renderTimeline(); } });
+  };
   if (!sheet._maskObs) {   // closed any other way (tap beside, back): the frame goes too
     sheet._maskObs = new MutationObserver(() => { if (sheet.classList.contains("hidden")) { sheet._onHide?.(); sheet._onHide = null; } });
     sheet._maskObs.observe(sheet, { attributes: true, attributeFilter: ["class"] });
   }
   paint(); paintOv();
-  openMask._repaint = paintOv;
+  openMask._repaint = () => { paintOv(); body.querySelector(".mk-star")?.classList.toggle("on", hasBaseKeyAt(item, local(), fps)); };
 }
 /** Records canvas path calls so the same mask outline can be drawn as an SVG frame on the picture. */
 class Path2DRecorder {
@@ -2959,7 +3123,7 @@ function cutSnapshot(l) {
 }
 /** The cut-away part fades and sinks where it was, the rest stays (trim before/after the line). */
 function cutGhost(snap, l, side, px) {
-  const row = document.querySelector(`.lrow[data-row="${l.id}"]`);
+  const row = rowEl(l);
   if (!snap.bar || !row || reduceMotion()) return;
   const g = snap.bar;
   g.querySelectorAll(".trim-h, .kf-clip, .kf-mark").forEach((x) => x.remove());
@@ -3024,6 +3188,7 @@ function glueTool(tool, l) {
   const rows = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
   l.start = Math.max(0, Math.round(at * project.fps) / project.fps);
   if (tool === "glueU" || tool === "glueD") {
+    delete l.lane;
     project.layers.splice(project.layers.indexOf(l), 1);
     const ti = project.layers.indexOf(target);
     project.layers.splice(tool === "glueU" ? ti + 1 : ti, 0, l);   // rows are shown top = last
@@ -3051,11 +3216,14 @@ function glueTool(tool, l) {
     : { glueL: "Склеено слева", glueR: "Склеено справа", glueU: "Склеено сверху", glueD: "Склеено снизу" }[tool]);
 }
 
+/** The row a layer sits on: its lane (pieces glued by Магнит share one) or its own. */
+const laneOf = (l) => (l.lane && project.layers.some((x) => x !== l && x.lane === l.lane) ? l.lane : l.id);
+const rowEl = (l) => document.querySelector(`.lrow[data-row="${laneOf(l)}"]`);
 /** Pieces cut from one object: split marks them with fam; older projects fall back to the same video/music file. */
 const famOf = (x) => x.fam || ((x.type === "media" || x.type === "audio") && x.mediaId ? "m:" + x.mediaId : x.id);
 
-/** Магнит (owner 2026-12-01): every piece of this object comes back together end to end, in their original order,
- *  each on its own row like right after cutting; the bars glide there. */
+/** Магнит (owner 2026-12-02, CapCut screenshot): every piece of this object comes back together end to end, in their
+ *  original order, on ONE line, with a joint mark between pieces (transitions later); the bars glide there. */
 function magnetTool(l) {
   const fam = famOf(l);
   const group = project.layers.filter((x) => x.type === l.type && famOf(x) === fam);
@@ -3064,7 +3232,7 @@ function magnetTool(l) {
   const bars = new Map([...document.querySelectorAll(".lbar[data-lid]")].map((b) => [b.dataset.lid, b.getBoundingClientRect()]));
   const rows = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
   let at = Math.min(...group.map((x) => x.start));
-  for (const x of order) { x.start = Math.round(at * project.fps) / project.fps; at = x.start + x.duration; }
+  for (const x of order) { x.start = Math.round(at * project.fps) / project.fps; at = x.start + x.duration; x.lane = order[0].id; }
   const first = Math.min(...group.map((x) => project.layers.indexOf(x)));
   for (const x of group) project.layers.splice(project.layers.indexOf(x), 1);
   project.layers.splice(first, 0, ...order);   // first piece lowest, the next right above it (rows are shown top = last)
@@ -3088,7 +3256,7 @@ function magnetTool(l) {
     });
   }
   ui.buzz();
-  ui.toast(`Магнит: собрано кусков — ${group.length}`);
+  ui.toast(`Магнит: ${group.length} кусков в одной строке`);
 }
 
 /** Quick row: cut away before / after the line, mute, speed (0.1×–10×). */
@@ -3278,14 +3446,14 @@ async function layerTool(tool, l) {
   if (tool === "copy") {
     const copy = structuredClone(l);
     copy.id = ui.uid();
-    delete copy.fam;   // a copy is a new object, not a piece of this one (Магнит)
+    delete copy.fam; delete copy.lane;   // a copy is a new object, not a piece of this one (Магнит)
     copy.x = Math.min(0.95, l.x + 0.04); copy.y = Math.min(0.95, l.y + 0.04);
     project.layers.splice(i + 1, 0, copy);
     commit(); select({ type: "layer", id: copy.id });
     return ui.toast("Копия добавлена");
   }
   if (tool === "delete") {
-    const row = document.querySelector(`.lrow[data-row="${l.id}"]`);
+    const row = laneOf(l) === l.id ? rowEl(l) : null;   // a piece on a shared line: only the bar goes, the line stays
     if (row && !row._out) {   // only this row folds away (rows below glide up), the panel slides down; the rest stays put (owner)
       row._out = true;
       row.classList.add("row-gone");   // a transition: .lrow height is !important, animations cannot touch it
@@ -3767,6 +3935,7 @@ function setupRowDrag() {
       const to = n - 1 - disp, from = project.layers.indexOf(l);
       if (to !== from) {
         const before = new Map([...document.querySelectorAll(".lrow[data-row]")].map((r) => [r.dataset.row, r.getBoundingClientRect().top]));
+        delete l.lane;   // dragged up/down: the piece leaves the shared line
         project.layers.splice(from, 1);
         project.layers.splice(to, 0, l);
         if (navigator.vibrate && ui.settings().haptics) navigator.vibrate(4);
@@ -3778,7 +3947,7 @@ function setupRowDrag() {
           requestAnimationFrame(() => { r.style.transition = "transform .2s cubic-bezier(.2,.9,.3,1)"; r.style.transform = ""; });
         });
       }
-      document.querySelector(`.lrow[data-row="${l.id}"]`)?.classList.add("lifting");
+      rowEl(l)?.classList.add("lifting");
     }
   };
   const end = (e) => {

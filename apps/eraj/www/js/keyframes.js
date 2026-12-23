@@ -90,10 +90,18 @@ function interp(keys, t) {
   if (t >= last.t) return last.v;
   for (let i = 0; i < keys.length - 1; i++) {
     const a = keys[i], b = keys[i + 1];
-    if (t >= a.t && t <= b.t) return a.v + (b.v - a.v) * easeOf(a, (t - a.t) / (b.t - a.t || 1));
+    if (t >= a.t && t <= b.t) return lerpV(a.v, b.v, easeOf(a, (t - a.t) / (b.t - a.t || 1)));
   }
   return last.v;
 }
+/* pen points ride keys too (owner 2026-12-01): a key value may be a nested array of numbers; shapes of the same
+   length glide point by point, a different point count jumps at the next key */
+function lerpV(a, b, e) {
+  if (typeof a === "number") return typeof b === "number" ? a + (b - a) * e : a;
+  if (Array.isArray(a) && Array.isArray(b) && a.length === b.length) return a.map((x, i) => lerpV(x, b[i], e));
+  return a;
+}
+const cloneV = (v) => (Array.isArray(v) ? structuredClone(v) : v);
 
 /** Value of `prop` at `local` seconds into the item, with keyframes applied. */
 export function getProp(item, prop, local) {
@@ -101,14 +109,15 @@ export function getProp(item, prop, local) {
   if (keys?.length) return interp(keys, local);
   if (prop.startsWith("adj.")) return item.adjust?.[prop.slice(4)] ?? (prop === "adj.lookAmt" ? 100 : 0);
   if (prop === "volume") return item.volume ?? 1;
-  if (prop.startsWith("mask.")) return item.mask?.[prop.slice(5)] ?? MASK_DEF[prop.slice(5)] ?? 0;
+  const mp = maskProp(prop);
+  if (mp) return cloneV(maskOf(item, mp[0])?.[mp[1]] ?? MASK_DEF[mp[1]] ?? 0);
   const v = holder(item)[prop];
   return v ?? DEFAULTS[prop];
 }
 const writePlain = (item, prop, value) => {
   if (prop.startsWith("adj.")) { item.adjust ??= {}; item.adjust[prop.slice(4)] = value; }
   else if (prop === "volume") item.volume = value;
-  else if (prop.startsWith("mask.")) { if (item.mask) item.mask[prop.slice(5)] = value; }
+  else if (maskProp(prop)) { const [i, k] = maskProp(prop), m = maskOf(item, i); if (m) m[k] = cloneV(value); }
   else holder(item)[prop] = value;
 };
 /** Settings the quick key (◆ in the panel) remembers besides the transform: colour settings and volume (owner: like CapCut). */
@@ -116,9 +125,15 @@ export const ADJ_KEYS = ["brightness", "contrast", "saturation", "hue", "blur", 
   "highlights", "shadows", "whites", "blacks", "temp", "tint", "fade", "vignette", "grain", "lookAmt"];
 /* Маска (owner 2026-12-01): its numbers ride the star key too, so a mask can move between two stars like CapCut. */
 export const MASK_KEYS = ["x", "y", "w", "h", "rot", "feather", "round", "op", "exp"];
-export const MASK_DEF = { x: 0, y: 0, w: 0.6, h: 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0 };
+export const MASK_DEF = { x: 0, y: 0, w: 0.6, h: 0.6, rot: 0, feather: 0, round: 0, op: 100, exp: 0, pts: [] };
+/* several masks per object (owner 2026-12-01): item.mask = the first, item.masks = the rest; props "mask.x", "mask1.x", ... */
+export const maskList = (item) => (item?.mask ? [item.mask, ...(item.masks || [])] : []);
+export const maskOf = (item, i) => (i === 0 ? item?.mask : item?.masks?.[i - 1]);
+export const maskPre = (i) => (i ? `mask${i}.` : "mask.");
+export function maskProp(prop) { const r = /^mask(\d*)\.(\w+)$/.exec(prop); return r ? [r[1] ? Number(r[1]) : 0, r[2]] : null; }
+const maskKeyNames = (m) => (m.type === "pen" ? ["x", "y", "rot", "feather", "op", "exp", "pts"] : m.type === "layer" ? [] : MASK_KEYS);
 const baseKeyProps = (item) => [...ALL_PROPS(item), ...(item.type !== "audio" ? ADJ_KEYS.map((k) => "adj." + k) : []),
-  ...(item.mask && item.mask.type !== "pen" ? MASK_KEYS.map((k) => "mask." + k) : item.mask ? ["mask.x", "mask.y", "mask.rot", "mask.feather", "mask.op", "mask.exp"] : []),   // the star = every section (owner 2026-12-01)
+  ...maskList(item).flatMap((m, i) => maskKeyNames(m).map((k) => maskPre(i) + k)),   // the star = every section (owner 2026-12-01)
   ...((item.type === "media" && item.kind === "video") || item.type === "audio" ? ["volume"] : [])];
 
 /** All transform values at `local` seconds. */
@@ -135,7 +150,11 @@ export function layerAt(l, local) {
   const has = (p) => l.kf?.[p]?.length || l.bk?.[p]?.length;
   if (ADJ_KEYS.some((k) => has("adj." + k))) out.adjust = { ...l.adjust, ...Object.fromEntries(ADJ_KEYS.map((k) => [k, getProp(l, "adj." + k, local)])) };   // keeps Кривые
   if (has("volume")) out.volume = getProp(l, "volume", local);
-  if (l.mask && MASK_KEYS.some((k) => has("mask." + k))) out.mask = { ...l.mask, ...Object.fromEntries(MASK_KEYS.map((k) => [k, getProp(l, "mask." + k, local)])) };
+  if (l.mask) {
+    const bake = (m, i) => { const ks = [...MASK_KEYS, "pts"].filter((k) => has(maskPre(i) + k)); return ks.length ? { ...m, ...Object.fromEntries(ks.map((k) => [k, getProp(l, maskPre(i) + k, local)])) } : m; };
+    out.mask = bake(l.mask, 0);
+    if (l.masks?.length) out.masks = l.masks.map((m, i) => bake(m, i + 1));
+  }
   return out;
 }
 
@@ -173,7 +192,7 @@ export function setProp(item, prop, value, local, fps, forceKey = false) {
       const baseHere = baseTimes(item, fps).some((x) => nearEdit(x, here, fps)) && !keyTimes({ kf: item.kf }, fps).some((x) => nearEdit(x, here, fps));
       const times = baseHere ? baseTimes(item, fps) : all;
       const store = baseHere ? (item.bk ??= {}) : (item.kf ??= {});
-      store[prop] = times.map((x) => ({ t: x, v: near(x, here, fps) ? value : old }));
+      store[prop] = times.map((x) => ({ t: x, v: cloneV(near(x, here, fps) ? value : old) }));
       return;
     }
   }
@@ -181,8 +200,8 @@ export function setProp(item, prop, value, local, fps, forceKey = false) {
     item.kf ??= {};
     const list = (item.kf[prop] ??= []);
     const k = list.find((x) => nearEdit(x.t, local, fps));
-    if (k) k.v = value;
-    else { list.push({ t: local, v: value }); list.sort((a, b) => a.t - b.t); }
+    if (k) k.v = cloneV(value);
+    else { list.push({ t: local, v: cloneV(value) }); list.sort((a, b) => a.t - b.t); }
   } else writePlain(item, prop, value);
 }
 
@@ -191,15 +210,15 @@ export function setProp(item, prop, value, local, fps, forceKey = false) {
 /** One setting into the star key at `local`; a setting the stars never had gets keys at every star time with its old value. */
 function starSet(item, prop, value, local, fps, stars) {
   item.bk ??= {};
-  if (!item.bk[prop]?.length) { const old = getProp(item, prop, local); item.bk[prop] = stars.map((t) => ({ t, v: old })); }
+  if (!item.bk[prop]?.length) { const old = getProp(item, prop, local); item.bk[prop] = stars.map((t) => ({ t, v: cloneV(old) })); }
   setBase(item, prop, value, local, fps);
 }
 function setBase(item, prop, value, local, fps) {
   item.bk ??= {};
   const list = (item.bk[prop] ??= []);
   const k = list.find((x) => nearEdit(x.t, local, fps));
-  if (k) k.v = value;
-  else { list.push({ t: local, v: value }); list.sort((a, b) => a.t - b.t); }
+  if (k) k.v = cloneV(value);
+  else { list.push({ t: local, v: cloneV(value) }); list.sort((a, b) => a.t - b.t); }
 }
 const baseTimes = (item, fps) => keyTimes({ kf: item.bk }, fps);
 export const hasBaseKeyAt = (item, local, fps) => baseTimes(item, fps).some((t) => nearEdit(t, local, fps));
@@ -302,3 +321,26 @@ export function srcTime(l, local) {
 }
 /** Speed at `local` (with keys). */
 export const speedAt = (l, local) => getProp(l, "speed", local) || 1;
+
+/** A pen point added or removed while the pen shape has keys: every key gets the same change, so the point count
+    stays equal across keys and the shape keeps gliding (new point = midpoint of its neighbours in that key). */
+export function penPointsEdit(item, i, fn) {
+  const p = maskPre(i) + "pts";
+  for (const store of [item.kf, item.bk]) for (const k of store?.[p] || []) k.v = fn(structuredClone(k.v));
+}
+/** Removes mask i; keys of the masks after it move down one number. */
+export function removeMask(item, i) {
+  const n = maskList(item).length;
+  if (i >= n) return;
+  for (const store of [item.kf, item.bk]) {
+    if (!store) continue;
+    for (const k of Object.keys(store)) { const mp = maskProp(k); if (mp && mp[0] === i) delete store[k]; }
+    for (let j = i + 1; j < n; j++) for (const k of Object.keys(store)) { const mp = maskProp(k); if (mp && mp[0] === j) { store[maskPre(j - 1) + mp[1]] = store[k]; delete store[k]; } }
+  }
+  const all = maskList(item); all.splice(i, 1);
+  item.mask = all[0]; item.masks = all.slice(1);
+  if (!item.masks.length) delete item.masks;
+  if (!item.mask) delete item.mask;
+  if (item.kf && !Object.keys(item.kf).length) delete item.kf;
+  if (item.bk && !Object.keys(item.bk).length) delete item.bk;
+}

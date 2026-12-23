@@ -3,6 +3,25 @@
 Read this first in a new chat about Eframe, together with `CLAUDE.md` (memory) and `docs/eframe/editor-corrections.md`.
 The owner reads Russian; this note is for the next Claude session.
 
+## Магнит like CapCut (owner 2026-12-02, after 0.20.11, NOT built into an APK yet - he said no APK, went to sleep)
+Pieces of one object (fam) go end to end on ONE line: layers share `lane` (= id of the first piece), renderTimeline
+groups rows by laneOf(); white joint marks (.ljoint) between pieces that touch (hidden next to the selected piece,
+tap = «Переходы — скоро»); dragging a piece up/down, glue up/down and copy drop the lane; delete of a piece on a
+shared line removes only its bar. Next: real transitions on the joints (his CapCut screenshot has them there).
+
+## NEXT (owner 2026-12-02 evening): «Head-bop / эффект на бит» in Eframe
+Owner wants the CapCut head-bop trick (his reference: CapCut tutorial reel, transcript summary below) as an Eframe
+feature, and cutting + animating right while editing. Ask him short questions first (AskUserQuestion), picture before APK.
+- Auto beats on the music row (yellow beat dots, like CapCut Beats -> Auto-generate); keys snap to beats.
+- One-tap «Бит-эффект» on a layer: a key on every beat with twist/rotate/zoom and a key between them back to 0,
+  curves cubic-in on the hit / cubic-out after (all editable keys, not a baked preset).
+- Camera shake per layer with its own strength (tutorial: 7, 8, 9, 10 so each layer bops differently).
+- Head separate from body: a pivot point the user places (neck), the part above bends/tilts/nods more than the body.
+- Pose/clip swaps on beats with a transition only at the swap (blur + flash + RGB split).
+- Cut out (remove background) and animate without leaving the editor.
+Prototype that shows the maths: `tools/beatbop/viz.html` (shader headMove + body warp). Owner did not like the
+rendered result itself, so ask what exactly he expects (show reference) before building.
+
 ## After 0.20.9 (owner's test, 2026-12-01; in code, not built)
 - Star keys now behave like CapCut/Alight (owner: «как у CapCut и Alight, две звезды»): once an object has a star, a change
   made off a star creates a new FULL star there (all settings as they are now, starSet in keyframes.js) and only that star
@@ -24,7 +43,7 @@ The owner reads Russian; this note is for the next Claude session.
 - item.mask {type line|mirror|circle|rect|heart|star|pen, x,y (parts of the layer box from its centre), w,h (parts of the
   box's SHORT side so a circle stays round; mirror h = part of box height), rot, feather 0-100, round 0-100, invert, pts}.
   Drawn in layers.js (maskPath/applyMask: layer painted apart, destination-in, blur = feather). Keyed via the star
-  (mask.* in baseKeyProps; pen points are not keyable). Window = #sheet-pick mask-mode (backdrop lets touches through):
+  (mask.* in baseKeyProps; pen points keyable since the MASK TODO pass). Window = #sheet-pick mask-mode (backdrop lets touches through):
   shapes row, Инверсия, ✓, tabs Положение/Поворот/Растушёвка/Размер/Скругление with sliders; on the picture an SVG frame
   #mask-ov: drag = move, two fingers = size+turn, side dots = width/height, arrow = feather; Перо: tap adds a point,
   drag moves, double tap removes. Main-track clips still show Маска «скоро» (layers only).
@@ -33,9 +52,15 @@ The owner reads Russian; this note is for the next Claude session.
   chips with values (X, Y, Ширина, Высота, Поворот, Растушёвка, Скругление, Расширение, Прозрачность), one ruler dial
   (#mk-dial, 4 px per unit, ticks every 5), copy / paste / invert icons by ✓. Added: Прозрачность (op 0-100, how hard
   the mask hides), Расширение (exp -100..100, scales the shape), copy/paste (maskClip, while the app is open).
-- **MASK TODO (owner asked for all 9; next chat):** several masks per object with add/subtract; mask from another layer
-  (track matte: video inside letters); pen with Bezier handles; pen points on keys. Main track = not needed (old clips
-  migrate to rows). Mask follows object = with «Захват объекта» later.
+- **MASK TODO DONE in code 2026-12-01 (not built; owner picked the recommended option for each):** several masks = item.mask
+  (first) + item.masks (rest), props mask.x / mask1.x / ... (keyframes.js maskProp/maskOf/maskPre, removeMask renumbers keys);
+  chips «Маска 1 · Маска 2 · +» above the shapes (hold = delete), mode buttons Добавить/Вычесть/Пересечь (m.mode, layers.js
+  applyMasks); other masks drawn faint on the picture. Маска слоем = tile «Слой» -> list of layers -> l.matte {id, by alpha|luma,
+  invert}; matte layer is hidden itself (matteIds), drawn via drawMatted in preview and export. Pen with Bezier: m.bz=1,
+  pts [x,y,ox,oy] (in handle mirrored); tap = sharp point, tap+pull = smooth, double tap toggles, trash in the head deletes
+  the chosen point, two fingers = Расширение + turn; old pens converted exactly (penToBezier). Pen points on keys: «mask.pts»
+  is keyable (array values interpolate point by point, penPointsEdit keeps the count equal across keys).
+  Checked in Playwright (circle minus pen, picture inside «ERAJ»). Mask follows object = with «Захват объекта» later.
 
 ## Plan agreed 2026-12-01 (no neural nets until the end)
 Mask (now) -> effects screen (+ live fog/snow overlays, transitions) -> chroma key -> keys for curves/HSL -> reverse,
